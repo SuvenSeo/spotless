@@ -123,7 +123,6 @@ class Api constructor(
             refreshed.clear()
             LikedCache.clear()
             ArtistCache.clear()
-            ScreenCache.clear()
         }
     }
 

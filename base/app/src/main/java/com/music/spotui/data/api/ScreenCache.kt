@@ -19,14 +19,14 @@ import java.io.File
 /**
  * The last home feed, library and Liked Songs (and a few playlist and album pages), kept on disk: after a restart the screens
  * show them at once, while the hidden Web Player is still starting, then refresh.
- * Private app storage; cleared on logout ([clear]).
+ * Private app storage by confirmed owner; removed on explicit sign-out ([forget]).
  */
 object ScreenCache {
     private const val TAG = "ScreenCache"
     // Bumped when a cached model changes shape.
     private const val DIR = "screen_cache2"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
-    // One thread: writes and clear() run in call order, so a write already in
+    // One thread: writes and forget() run in call order, so a write already in
     // flight at logout cannot land after the clear and restore the old account.
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     /** Missing ownership is a cache miss, never a reason to adopt another account's files. */
@@ -142,13 +142,14 @@ object ScreenCache {
         }
     }
 
-    /** Logout / account switch. */
-    fun clear() {
-        val root = File(Graph.app.filesDir, DIR)
-        // Deletes are serialized with writes. The previous shared cache is never read.
+    /** Explicit sign-out or account removal only. A temporary detach leaves every
+     * account's offline pages intact. Never resolve the path from a future session. */
+    internal fun forget(key: String?) {
+        if (key == null || !com.music.spotui.data.index.ProfileIndexStore.validKey(key)) return
+        val folder = File(File(Graph.app.filesDir, DIR), key)
         io.launch {
-            root.deleteRecursively()
-            File(Graph.app.filesDir, "screen_cache1").deleteRecursively()
+            // A rapid re-login to the same identity must not erase its new pages.
+            if (LibraryIndex.ownerKey != key) folder.deleteRecursively()
         }
     }
 }

@@ -79,6 +79,7 @@ object SessionActions {
             "LikedSongsFromSpotify", "LikedAlbums", "FollowedArtists").forEach { name ->
             app.getSharedPreferences(name, android.content.Context.MODE_PRIVATE).edit().clear().apply()
         }
+        if (forget) com.music.spotui.data.api.ScreenCache.forget(key)
         if (forget) com.music.spotui.data.local.ListenHistory.clear()
         else com.music.spotui.data.local.ListenHistory.park(key)
         AutoBrowser.clearSession()
@@ -151,6 +152,7 @@ object SessionActions {
             host.switchProfile(next.profile)
         } else {
             Logbook.log("account: removing an account kept on the phone")
+            com.music.spotui.data.api.ScreenCache.forget(gone.key)
             gone.key?.let { com.music.spotui.data.local.ListenHistory.forget(it) }
         }
         host.removeProfile(profile)

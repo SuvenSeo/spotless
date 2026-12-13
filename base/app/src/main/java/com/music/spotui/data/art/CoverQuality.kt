@@ -12,6 +12,20 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class CoverCandidate(val url: String, val shortEdge: Int, val preference: Int)
 
+private val archiveFront = Regex("/front(?:-(?:250|500|1200))?$")
+private val archiveImage = Regex("/([0-9]+)(?:-(?:250|500|1200))?\\.jpg$")
+
+/** CAA's front endpoint is extensionless; a 640px path isn't a supported thumbnail tier. */
+internal fun archiveThumbnail(url: String, px: Int, frontOnly: Boolean = false): String {
+    val tier = when {
+        px <= 250 -> 250
+        px < 1200 -> 500
+        else -> 1200
+    }
+    if (archiveFront.containsMatchIn(url)) return url.replace(archiveFront, "/front-$tier")
+    return if (frontOnly) url else url.replace(archiveImage) { "/${it.groupValues[1]}-$tier.jpg" }
+}
+
 /** Beat the native Spotify cover rather than trusting a CDN URL or a stretched thumbnail. */
 internal fun bestCover(candidates: List<CoverCandidate>): CoverCandidate? = candidates.asSequence()
     .filter { it.shortEdge >= 800 }
@@ -64,7 +78,15 @@ internal suspend fun compareCoverSources(
     }
     val found = mutableListOf<CoverCandidate>()
     try {
-        withTimeoutOrNull(budgetMs) { repeat(sources.size) { results.receive()?.let(found::add) } }
+        withTimeoutOrNull(budgetMs) {
+            repeat(sources.size) {
+                val candidate = results.receive() ?: return@repeat
+                found.add(candidate)
+                // At the display cap no source can outrank the first tie-breaker. Do not
+                // hold this cover (and a lookup permit) while slower lanes finish.
+                if (candidate.shortEdge >= 2048 && candidate.preference == 0) return@withTimeoutOrNull
+            }
+        }
     } finally {
         jobs.forEach { it.cancel() }
     }

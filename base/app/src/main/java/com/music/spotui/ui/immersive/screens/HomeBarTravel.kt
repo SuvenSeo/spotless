@@ -22,6 +22,25 @@ internal object HomeBarTravel {
         else -> 0f
     }
 
+    /** Carry the finger's projected release velocity into a monotonic Hermite landing.
+     * A 10% nudge should not spend the same 245ms in flight as a full reveal. */
+    internal class Landing(
+        private val start: Float, private val target: Float, velocityY: Float, height: Int,
+    ) {
+        private val distance = target - start
+        val millis = (70f + (if (target == 0f) 175f else 135f) *
+            kotlin.math.sqrt(abs(distance))).toInt()
+        private val tangent = if (height <= 0 || distance == 0f) 0f else
+            (-velocityY * millis / (1000f * height * distance)).coerceIn(0f, 3f)
+
+        fun at(progress: Float): Float {
+            val t = progress.coerceIn(0f, 1f)
+            val u = 1f - t
+            val eased = t * t * (3f - 2f * t) + tangent * t * u * u
+            return (start + distance * eased).coerceIn(0f, 1f)
+        }
+    }
+
     fun opacity(fraction: Float): Float {
         val x = ((fraction - .32f) / .68f).coerceIn(0f, 1f)
         return 1f - x * x * (3f - 2f * x)

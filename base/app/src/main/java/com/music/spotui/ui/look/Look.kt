@@ -4,6 +4,8 @@ import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -16,7 +18,8 @@ val LocalLook = compositionLocalOf { Look.CLASSIC }
 /** Hands the chosen look ([LookPref.look]) to everything inside. */
 @Composable
 fun ProvideLook(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalLook provides LookPref.look, content = content)
+    val reduced = rememberReduceMotion()
+    CompositionLocalProvider(LocalLook provides LookPref.look, LocalReduceMotion provides reduced, content = content)
 }
 
 /**
@@ -39,15 +42,34 @@ val LocalReduceMotion = compositionLocalOf<Boolean?> { null }
 
 /**
  * True when the phone asks for no animation ("Remove animations": the animator duration
- * scale is 0). Read once per composition; the setting rarely changes while a screen is up.
+ * scale is 0). Live across system setting changes and while returning from the background.
  */
 @Composable
 fun rememberReduceMotion(): Boolean = LocalReduceMotion.current ?: rememberReduceMotionSetting()
 
 @Composable
 private fun rememberReduceMotionSetting(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    val resolver = LocalContext.current.contentResolver
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    fun read() = runCatching {
+        Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }.getOrDefault(false)
+    val value = remember(resolver) { mutableStateOf(read()) }
+    DisposableEffect(resolver, owner) {
+        val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { value.value = read() }
+        }
+        val lifecycle = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) value.value = read()
+        }
+        val registered = runCatching {
+            resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        }.isSuccess
+        owner.lifecycle.addObserver(lifecycle)
+        onDispose {
+            owner.lifecycle.removeObserver(lifecycle)
+            if (registered) runCatching { resolver.unregisterContentObserver(observer) }
+        }
     }
+    return value.value
 }

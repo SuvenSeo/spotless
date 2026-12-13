@@ -77,7 +77,6 @@ fun SpotuiTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.attributes = window.attributes.apply { preferredRefreshRate = policy.displayRefreshCap }
             window.statusBarColor = Color.Transparent.toArgb()
             // White icons on the dark palette; dark ones on the Immersive look's light page.
             val lightBars = com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE &&

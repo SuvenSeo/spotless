@@ -98,6 +98,7 @@ import com.music.spotui.ui.immersive.shell.immersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.TabReselect
+import kotlinx.coroutines.flow.collectLatest
 import com.music.spotui.ui.navigation.albumRoute
 import com.music.spotui.ui.navigation.artistRoute
 import com.music.spotui.ui.navigation.categoryRoute
@@ -157,7 +158,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
     val listState = rememberLazyListState()
     val fieldFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        TabReselect.search.collect {
+        TabReselect.search.collectLatest {
             runCatching { fieldFocus.requestFocus() }
             if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
                 listState.animateScrollToItem(0)

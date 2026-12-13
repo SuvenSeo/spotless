@@ -77,6 +77,7 @@ class FullBleedPanelEntryTest {
     private val shuffleMode = androidx.compose.runtime.mutableIntStateOf(0)
     private val repeatMode = androidx.compose.runtime.mutableIntStateOf(ImmersiveRepeat.OFF)
     private val seeks = mutableListOf<Long>()
+    private val occurrence = androidx.compose.runtime.mutableStateOf("first")
     private lateinit var lyricState: MutableStateFlow<LyricsViewModel.State>
     private var savedQueue: SongPlayer.EngineQueue? = null
     private val queueState get() = SongPlayer.engineQueue as MutableState<SongPlayer.EngineQueue>
@@ -127,6 +128,7 @@ class FullBleedPanelEntryTest {
                     state = ImmersivePlayerState(
                         title = title,
                         artist = artist,
+                        occurrenceKey = occurrence.value,
                         coverUrl = cover,
                         playing = false,
                         buffering = buffering,
@@ -468,6 +470,21 @@ class FullBleedPanelEntryTest {
         }
         assertEquals(2, seeks.size)
         assertTrue(seeks.last() in 134_500L..135_500L)
+    }
+
+    @Test fun releasingAScrubAfterTheSameSongStartsAgainDoesNotSeekIt() {
+        show(reduce = true)
+        val slider = control(R.string.playback_seek_description)
+        slider.performTouchInput {
+            down(center)
+            moveTo(center + Offset(width * .25f, 0f))
+        }
+        rule.runOnIdle { occurrence.value = "second" }
+        draw(64)
+        slider.performTouchInput { up() }
+        assertTrue(seeks.isEmpty())
+        slider.performTouchInput { down(center); up() }
+        assertEquals(1, seeks.size)
     }
 
     @Test fun pendingPlaybackCanBePausedThroughRealTransport() {

@@ -746,8 +746,9 @@ private fun ImmersiveContextContent(
             }
             val numbered = p.type == "album"
             // While a song is moved: the rows in the order under the finger.
-            val (listed, keys) = drag.order?.takeIf { reordering }?.let { o -> o to o.map(PlaylistReorder::key) } ?: shown
-            itemsIndexed(listed, key = { i, _ -> keys[i] }, contentType = { _, _ -> "song" }) { index, song ->
+            val (baseRows, keys) = shown
+            val listed = drag.order?.takeIf { reordering } ?: baseRows
+            itemsIndexed(listed, key = { i, song -> if (reordering) PlaylistReorder.key(song) else keys[i] }, contentType = { _, _ -> "song" }) { index, song ->
                 Column(if (reordering) movableRow(drag, song, Immersive.Raised) else Modifier) {
                     com.music.spotui.ui.components.SwipeToQueue(
                         song,
@@ -772,7 +773,9 @@ private fun ImmersiveContextContent(
                                     Icons.Rounded.DragHandle,
                                     contentDescription = stringResource(R.string.edit_playlist_items_move_chip),
                                     tint = Immersive.TextSecondary,
-                                    modifier = Modifier.padding(start = if (adder != null) 8.dp else 0.dp).then(drag.handle(song.rowUid)).size(28.dp),
+                                    modifier = Modifier.padding(start = if (adder != null) 8.dp else 0.dp)
+                                        .then(drag.moveActions(index, song.rowUid)).then(drag.handle(song.rowUid))
+                                        .size(48.dp).padding(10.dp),
                                 )
                             }
                         }

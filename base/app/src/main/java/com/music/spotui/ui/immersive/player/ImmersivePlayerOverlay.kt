@@ -11,11 +11,12 @@
 package com.music.spotui.ui.immersive.player
 
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -26,7 +27,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -44,7 +44,6 @@ import com.music.spotui.ui.navigation.LocalPageSettled
 import com.music.spotui.ui.navigation.PlayerSheet
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 /** How far toward the bar a full back swipe pulls the player before it is let go. */
 private const val PREDICTIVE_BACK_SHARE = 0.33f
@@ -62,6 +61,7 @@ private fun slideSpec(reduce: Boolean) = com.music.spotui.ui.immersive.motion.Im
  * a pull down and closes with the finger's speed, closes on the back button and on any navigation.
  * A podcast episode gets [ImmersivePodcastPlayer].
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun ImmersivePlayerOverlay(navController: NavController) {
     // Any navigation from the player (album, artist, playlist…) lands on that page.
@@ -69,7 +69,6 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         navController.currentBackStackEntryFlow.drop(1).collect { PlayerSheet.close() }
     }
     val open = PlayerSheet.open.value
-    val scope = rememberCoroutineScope()
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     var heightPx by remember { mutableIntStateOf(0) }
     // How far down the sheet is (px): 0 open, the rest place away when it is down.
@@ -83,29 +82,43 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     var primed by remember { mutableStateOf(false) }
     // The finger's hold on the sheet, or NaN when it has none.
     var held by remember { mutableFloatStateOf(Float.NaN) }
-    var closeVelocity by remember { mutableFloatStateOf(0f) }
+    var releaseVelocity by remember { mutableFloatStateOf(0f) }
+    var releaseId by remember { mutableIntStateOf(0) }
     val settled = remember { mutableStateOf(false) }
 
-    LaunchedEffect(open) {
+    // One owner for every spring, including a cancelled back or a drag during entry. A
+    // second animateTo could cancel opening before it hid the underlying tabs from TalkBack.
+    fun releaseSheet(velocity: Float, close: Boolean) {
+        if (!PlayerSheet.open.value) return
+        releaseVelocity = velocity
+        releaseId++
+        if (close) PlayerSheet.close()
+    }
+    LaunchedEffect(open, releaseId, reduce) {
+        val velocity = releaseVelocity
+        releaseVelocity = 0f
+        if (!held.isNaN()) {
+            offset.snapTo(held)
+            held = Float.NaN
+        }
         if (open) {
-            val wasShown = shown
             shown = true
-            if (!wasShown) {
+            if (!primed) {
                 settled.value = false
                 snapshotFlow { heightPx }.first { it > 0 }
                 PlayerSheet.restPx = PlayerSheet.miniTop.takeIf { it > 0f && it < heightPx } ?: heightPx.toFloat()
                 offset.snapTo(restPx())
                 primed = true
             }
-            offset.animateTo(0f, slideSpec(reduce))
-            settled.value = true
-            PlayerSheet.covering.value = true
+            offset.animateTo(0f, slideSpec(reduce), initialVelocity = velocity)
+            if (PlayerSheet.open.value && held.isNaN()) {
+                settled.value = true
+                PlayerSheet.covering.value = true
+            }
         } else if (shown) {
             settled.value = false
             PlayerSheet.covering.value = false
-            val velocity = closeVelocity.coerceAtLeast(0f)
-            closeVelocity = 0f
-            offset.animateTo(restPx(), slideSpec(reduce), initialVelocity = velocity)
+            offset.animateTo(restPx(), slideSpec(reduce), initialVelocity = velocity.coerceAtLeast(0f))
             // A closed sheet is exactly closed, whatever a finger or a cancelled animation left.
             offset.snapTo(restPx())
             shown = false
@@ -122,15 +135,9 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     androidx.activity.compose.PredictiveBackHandler(enabled = open) { progress ->
         try {
             progress.collect { event -> held = restPx() * PREDICTIVE_BACK_SHARE * event.progress }
-            if (!held.isNaN()) offset.snapTo(held)
-            held = Float.NaN
-            PlayerSheet.close()
+            releaseSheet(0f, close = true)
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
-            scope.launch {
-                if (!held.isNaN()) offset.snapTo(held)
-                held = Float.NaN
-                offset.animateTo(0f, slideSpec(reduce))
-            }
+            if (!held.isNaN()) releaseSheet(0f, close = false)
             throw cancelled
         }
     }
@@ -160,17 +167,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                     velocity <= -FLING_VELOCITY -> false
                     else -> from > restPx() / 2f
                 }
-                scope.launch {
-                    offset.snapTo(from)
-                    held = Float.NaN
-                    if (close) {
-                        // The finger's own speed goes into the spring: the sheet carries on as it was moving.
-                        closeVelocity = velocity
-                        PlayerSheet.close()
-                    } else {
-                        offset.animateTo(0f, slideSpec(reduce), initialVelocity = velocity)
-                    }
-                }
+                releaseSheet(velocity, close)
             }
         }
     }
@@ -195,9 +192,11 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             }
             .playerTouchShield()
             .semantics {
+                testTagsAsResourceId = true
                 paneTitle = nowPlaying
                 isTraversalGroup = true
-            },
+            }
+            .testTag("spotless_player"),
     ) {
         // The glass sheets opened from the player (sound quality, devices…) sample the player, not
         // the page under it: the player records itself and stands in for the page recording.

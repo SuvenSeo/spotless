@@ -126,8 +126,13 @@ class SpotlessUpdateSheetTest {
             val available = rule.onNodeWithText(app.getString(R.string.updates_available, release.version))
             available.assertIsDisplayed()
             val notes = updateNotes(UpdateChecker.cleanNotes(BuildConfig.INSTALLED_RELEASE_NOTES))
-            if (BuildConfig.VERSION_NAME == "14.1.9") {
-                assertEquals(listOf("Home top bar", "About"), notes.map { it.title })
+            when (BuildConfig.VERSION_NAME) {
+                "14.1.9" -> assertEquals(listOf("Home top bar", "About"), notes.map { it.title })
+                "15.0.0" -> {
+                    assertEquals("Aperture", notes.firstOrNull()?.title)
+                    assertTrue("Spotless 15 must contain more than one shipped change",
+                        notes.count { it.title.isNotBlank() } >= 2)
+                }
             }
             if (notes.isEmpty()) {
                 // Local builds need not have a changelog section. Never substitute the cached offer.

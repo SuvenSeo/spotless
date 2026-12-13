@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+package app.myspoti
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FrameDigestTest {
+    @Test fun oneEarlyHitchSurvivesBeforeOneMinuteAndClearsOnStop() {
+        val d = FrameDigest()
+        d.add(FrameSurface.HOME, FrameMaterial.LENS, 120, 30_000_001, true, 21_000_000)
+        val first = d.report().single()
+        assertEquals("frames HOME", first.first)
+        assertTrue(first.second.contains("frames=1 jank=1 displayHz=120"))
+        assertTrue(first.second.contains("ui95/99ms=31/31"))
+        assertTrue(first.second.contains("missed=1/1 overrun95/99ms=21/21"))
+        assertEquals(first, d.report(clear = true).single())
+        assertTrue(d.report().isEmpty())
+    }
+
+    @Test fun reportsDoNotTreatUnknownTimingAsSuccess() {
+        val d = FrameDigest()
+        d.add(FrameSurface.OTHER, FrameMaterial.FROST, 0, 700_000_000, true, FrameDigest.UNKNOWN)
+        val text = d.report().single().second
+        assertTrue(text.contains("deadline=n/a"))
+        assertTrue(text.contains("250+/250+ worstUiMs=700"))
+    }
+
+    @Test fun quantilesUseAllSamplesAndDescribeSwitches() {
+        val d = FrameDigest()
+        repeat(100) { i ->
+            val normal = i < 95
+            d.add(FrameSurface.SEARCH, if (normal) FrameMaterial.FROST else FrameMaterial.SOLID,
+                if (normal) 60 else 120, if (normal) 7_000_000 else 30_000_000,
+                !normal, if (normal) -4_000_000 else 8_000_000)
+        }
+        val text = d.report().single().second
+        assertTrue(text.contains("displayHz=60..120 material=FROST/SOLID"))
+        assertTrue(text.contains("ui95/99ms=7/30"))
+        assertTrue(text.contains("missed=5/100 overrun95/99ms=0/8"))
+    }
+
+    @Test fun routeDoesNotCarryIdentity() {
+        assertEquals(FrameSurface.COLLECTION, FrameSurface.from("playlist/private-id?name=private", false, false))
+        assertEquals(FrameSurface.OTHER, FrameSurface.from("unknown/private-id", false, false))
+        assertEquals(FrameSurface.PLAYER, FrameSurface.from("album", true, false))
+        assertEquals(FrameSurface.INTRO, FrameSurface.from("home", false, true))
+    }
+
+    @Test fun saverClearsBothCompetingHintsWhenReversed() {
+        assertEquals(RefreshHint(4, 0f), refreshHint(4, 0f))
+        assertEquals(RefreshHint(0, 60f), refreshHint(4, 60f))
+        assertEquals(RefreshHint(9, 0f), refreshHint(9, 0f))
+        assertEquals(RefreshHint(0, 0f), refreshHint(null, 0f))
+    }
+}

@@ -9,6 +9,34 @@ import org.junit.Test
 class QueueDragMathTest {
     private val H = "heading"
 
+    @Test fun selectionNeverJumpsToADifferentCopyWhenPlaybackAdvances() {
+        val rows = listOf("A" to "1", "B" to "2", "A" to "3")
+        fun keys(items: List<Pair<String, String>>) = QueueDragMath.rowKeys(items, { it.first }, { it.second })
+        val before = keys(rows)
+        val after = keys(rows.drop(1))
+        assertEquals(listOf(before[2]), QueueDragMath.retainSelection(listOf(before[0], before[2]), after.toSet()))
+        assertEquals(before[2], after[1])
+        for (id in listOf("", "reused")) {
+            val ambiguous = keys(listOf("A" to id, "A" to id))
+            assertEquals(2, ambiguous.toSet().size)
+            assertTrue(QueueDragMath.retainSelection(ambiguous, ambiguous.toSet()).isEmpty())
+        }
+    }
+
+    @Test fun cheapAccessibilityCheckMatchesActualMoves() {
+        for (order in listOf(listOf("q", "r"), listOf("q", H, "n", "a", "b"), listOf(H, "a", "n"))) {
+            val block: (String) -> Int = { if (it == "a" || it == "b") 1 else 0 }
+            val heading = order.indexOf(H)
+            val sorted = QueueDragMath.nextPart(order, H).map(block).zipWithNext().all { (a,b) -> a <= b }
+            for (i in order.indices) for (d in listOf(-1, 1)) for (local in listOf(true, false)) {
+                val j = i + d
+                val next = order.getOrNull(j) ?: continue
+                val possible = QueueDragMath.canStep(i, j, order.size, heading, local, sorted, block(order[i]) != block(next))
+                assertEquals(QueueDragMath.swap(order, order[i], next, H, local, block) != null, possible)
+            }
+        }
+    }
+
     /** cur, then [nq] queued songs q0.., then [nn] list songs n0.. */
     private fun local(nq: Int, nn: Int): Triple<List<String>, Set<String>, Int> {
         val queued = (0 until nq).map { "q$it" }

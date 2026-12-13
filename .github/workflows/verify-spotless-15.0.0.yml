@@ -4,7 +4,7 @@ on:
     branches: [verify/spotless-15.0.0]
 concurrency:
   group: verify-spotless-15
-  cancel-in-progress: true
+  cancel-in-progress: false
 permissions:
   contents: read
 defaults:
@@ -59,6 +59,14 @@ jobs:
         run: ./gradlew unitTests --continue
       - name: Lint non-baselined errors
         run: ./gradlew :app:lintDebug
+      - name: Build opt-in benchmark and profile test APKs
+        run: ./gradlew -PsonnetMacrobenchmark -Pbaselineprofile :macrobenchmark:assembleDebugAndroidTest :baselineprofile:assembleBenchmark
+      - name: Verify measurement tooling
+        working-directory: .
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s tools -p 'sonnet*_test.py'
+          python3 -B -m unittest discover -s tools -p 'spotless_profile_test.py'
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:

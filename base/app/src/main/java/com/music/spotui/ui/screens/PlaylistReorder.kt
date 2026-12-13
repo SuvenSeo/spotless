@@ -15,7 +15,15 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import app.myspoti.engine.R
+import com.music.spotui.ui.components.movePreview
+import com.music.spotui.ui.components.reorderSpeed
+import com.music.spotui.ui.components.scrollWhileHeld
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -23,7 +31,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.music.spotui.data.entity.SongsModel
 
@@ -79,21 +86,26 @@ object PlaylistReorder {
  */
 class PlaylistDrag(private val listState: LazyListState, private val haptic: HapticFeedback) {
     /** The rows as shown while one moves, and after the drop until the page has the new order. */
-    var order by mutableStateOf<List<SongsModel>?>(null)
+    var order by mutableStateOf<List<SongsModel>?>(null, referentialEqualityPolicy())
     /** The row under the finger, by its row id. */
     var dragged by mutableStateOf<String?>(null)
         private set
     var offset by mutableFloatStateOf(0f)
         private set
-    private var start: List<String> = emptyList()
+    private var originalRows: List<SongsModel>? = null
+    private var originalIndex = -1
+    private var heldIndex = -1
 
     /** Set at every composition by the page: the rows it shows now, and what a drop does. */
     var rows: List<SongsModel> = emptyList()
     var onDrop: (PlaylistReorder.RowMove) -> Boolean = { false }
 
     private fun begin(uid: String) {
+        originalIndex = rows.indexOfFirst { it.rowUid == uid }
+        if (originalIndex < 0) return
+        heldIndex = originalIndex
+        originalRows = rows
         order = rows
-        start = rows.map { it.rowUid }
         dragged = uid
         offset = 0f
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -107,13 +119,17 @@ class PlaylistDrag(private val listState: LazyListState, private val haptic: Hap
         val centre = item.offset + offset + item.size / 2f
         val target = info.firstOrNull { it.key != key && (it.key as? String)?.startsWith("row:") == true && centre.toInt() in it.offset until it.offset + it.size } ?: return
         val current = order ?: return
-        val from = current.indexOfFirst { PlaylistReorder.key(it) == key }
-        val to = current.indexOfFirst { PlaylistReorder.key(it) == target.key }
-        if (from < 0 || to < 0) return
+        // The song rows are contiguous; subtracting visible indexes drops all header rows.
+        // Confirm the target occurrence if another pointer sample arrived before remeasure.
+        val from = heldIndex
+        val to = from + (target.index - item.index)
+        if (current.getOrNull(from)?.rowUid != dragged ||
+            current.getOrNull(to)?.let(PlaylistReorder::key) != target.key) return
         // Keeps the list still when the first visible row is involved.
         if (listState.firstVisibleItemIndex == item.index || listState.firstVisibleItemIndex == target.index)
             listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-        order = current.toMutableList().apply { add(to, removeAt(from)) }
+        order = movePreview(current, from, to)
+        heldIndex = to
         offset += item.offset - target.offset
     }
 
@@ -122,12 +138,16 @@ class PlaylistDrag(private val listState: LazyListState, private val haptic: Hap
         dragged = null
         offset = 0f
         haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
-        val move = order?.let { PlaylistReorder.rowMove(start, it.map(SongsModel::rowUid), uid) }
+        // If the backing snapshot changed under the gesture, never submit the old destination.
+        val move = order?.takeIf { originalRows === rows && originalIndex != heldIndex && it.getOrNull(heldIndex)?.rowUid == uid }
+            ?.let { PlaylistReorder.RowMove(uid, it.getOrNull(heldIndex + 1)?.rowUid) }
+        originalRows = null
         // Back where it was, or the page could not take it: the rows as the page has them.
         if (move == null || !onDrop(move)) order = null
     }
 
     private fun cancel() {
+        originalRows = null
         dragged = null
         offset = 0f
         order = null
@@ -149,25 +169,42 @@ class PlaylistDrag(private val listState: LazyListState, private val haptic: Hap
         } finally { if (dragged == uid) cancel() }
     }
 
-    /** Near the top or bottom edge, the list scrolls by itself while a row is held. */
-    internal suspend fun autoScroll(edge: Float) {
-        while (dragged != null) {
-            val info = listState.layoutInfo
-            val item = info.visibleItemsInfo.firstOrNull { it.key == "row:" + dragged }
-            if (item != null) {
-                val top = item.offset + offset
-                val bottom = top + item.size
-                val speed = when {
-                    bottom > info.viewportEndOffset - edge -> 18f
-                    top < info.viewportStartOffset + edge -> -18f
-                    else -> 0f
-                }
-                if (speed != 0f) {
-                    offset += listState.scrollBy(speed)
-                    follow()
-                }
+    /** Same occurrence-preserving command as a drop, also available without a drag. */
+    @Composable
+    fun moveActions(index: Int, uid: String): Modifier {
+        val earlier = stringResource(R.string.immersive_queue_move_earlier)
+        val later = stringResource(R.string.immersive_queue_move_later)
+        fun move(to: Int): Boolean {
+            if (dragged != null || rows.getOrNull(index)?.rowUid != uid || to !in rows.indices) return false
+            val next = if (to < index) rows[to].rowUid else rows.getOrNull(to + 1)?.rowUid
+            return onDrop(PlaylistReorder.RowMove(uid, next))
+        }
+        val count = rows.size
+        return Modifier.semantics {
+            customActions = if (dragged != null) emptyList() else buildList {
+                if (index > 0) add(CustomAccessibilityAction(earlier) { move(index - 1) })
+                if (index < count - 1) add(CustomAccessibilityAction(later) { move(index + 1) })
             }
-            withFrameNanos { }
+        }
+    }
+
+    internal suspend fun autoScroll(density: Float) {
+        val held = dragged ?: return
+        val key = "row:$held"
+        scrollWhileHeld(
+            active = { dragged == held },
+            speed = speed@ {
+                val info = listState.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return@speed 0f
+                reorderSpeed(density, item.offset + offset, item.size, info.viewportStartOffset, info.viewportEndOffset,
+                    listState.canScrollBackward, listState.canScrollForward)
+            },
+        ) { step ->
+            val moved = listState.scrollBy(step)
+            if (moved != 0f && dragged == held) {
+                offset += moved
+                follow()
+            }
         }
     }
 }
@@ -176,8 +213,8 @@ class PlaylistDrag(private val listState: LazyListState, private val haptic: Hap
 fun rememberPlaylistDrag(listState: LazyListState): PlaylistDrag {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val drag = remember(listState) { PlaylistDrag(listState, haptic) }
-    val edge = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
-    LaunchedEffect(drag, drag.dragged) { if (drag.dragged != null) drag.autoScroll(edge) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    LaunchedEffect(drag, drag.dragged, density) { drag.autoScroll(density) }
     return drag
 }
 

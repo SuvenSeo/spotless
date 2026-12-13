@@ -179,7 +179,7 @@ internal fun PlayerScrubber(
     /** h:mm:ss for an episode, m:ss for a song. */
     format: (Long) -> String = ::playerClock,
 ) {
-    val scrub = rememberPlayerScrub(state.title, state.positionMs, state.durationMs)
+    val scrub = rememberPlayerScrub(state.occurrenceKey, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
     // Covered by a sheet: nothing of the bar is on screen, and the page is not the glass's source
     // while one is up (see GlassHold), so the clock stops until the sheet goes.
@@ -192,6 +192,7 @@ internal fun PlayerScrubber(
             .graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f },
     ) {
         PlayerSeekBar(
+            owner = scrub,
             value = {
                 frame.value // redraw each frame
                 scrub.shown(state.positionMs(), state.durationMs)
@@ -229,6 +230,7 @@ private fun TintedSpeedNote(modifier: Modifier = Modifier) {
  */
 @Composable
 internal fun PlayerSeekBar(
+    owner: PlayerScrub,
     value: () -> Float,
     onDrag: (Float) -> Unit,
     onRelease: () -> Unit,
@@ -252,6 +254,7 @@ internal fun PlayerSeekBar(
             onValueChange = onDrag,
             onValueChangeFinished = onRelease,
             onValueChangeCancelled = onCancel,
+            gestureKey = owner,
             loading = loading,
             // Thick and solid white: a bar you can catch with a thumb without aiming. Under the
             // thumb it doubles, so the place you are dragging to is easy to see past the finger.
@@ -444,7 +447,7 @@ internal fun OriginalScrubber(
     onSeek: (Long) -> Unit,
     centerLabel: (@Composable () -> Unit)? = null,
 ) {
-    val scrub = rememberPlayerScrub(state.title, state.positionMs, state.durationMs)
+    val scrub = rememberPlayerScrub(state.occurrenceKey, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
     // Covered by a sheet: nothing of the bar is on screen, and the page is not the glass's source
     // while one is up (see GlassHold), so the clock stops until the sheet goes.
@@ -453,6 +456,7 @@ internal fun OriginalScrubber(
     // credits, dimmed through the switch rather than jumping at full strength.
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f }) {
         PlayerSeekBar(
+            owner = scrub,
             value = { frame.value; scrub.shown(state.positionMs(), state.durationMs) },
             onDrag = scrub::drag,
             onCancel = scrub::cancel,
@@ -715,7 +719,7 @@ private fun Modifier.transportPress(
     onClick: () -> Unit,
 ): Modifier {
     if (hold == null) return this.immersiveClickable(pressedScale = TRANSPORT_PRESS_SCALE, onClick = onClick)
-    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    val scale = remember(hold) { androidx.compose.animation.core.Animatable(1f) }
     val scope = rememberCoroutineScope()
     return this
         .graphicsLayer {
@@ -734,8 +738,7 @@ private fun Modifier.transportPress(
                     true -> onClick()
                     null -> {
                         hold.start(direction)
-                        awaitHeldLift(down.id)
-                        hold.stop()
+                        try { awaitHeldLift(down.id) } finally { hold.stop() }
                     }
                     // Another gesture has the finger: the glyph springs back and does nothing.
                     else -> Unit
@@ -831,8 +834,7 @@ internal fun ImmersiveTransportRow(
                 if (pressed == null) {
                     jumped[0] = true
                     hold.start(direction)
-                    awaitHeldLift(down.id)
-                    hold.stop()
+                    try { awaitHeldLift(down.id) } finally { hold.stop() }
                 }
             }
         },

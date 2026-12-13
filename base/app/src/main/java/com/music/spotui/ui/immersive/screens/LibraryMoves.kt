@@ -4,6 +4,8 @@ package com.music.spotui.ui.immersive.screens
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.referentialEqualityPolicy
+import com.music.spotui.ui.components.movePreview
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -22,7 +24,7 @@ internal class LibraryMoves(
     private val persist: (String, List<String>) -> Unit = LibraryOrder::saveCustom,
 ) {
     private var saved = entries.distinctBy(LibraryOrder::key)
-    val rows = mutableStateOf(saved)
+    val rows = mutableStateOf(saved, referentialEqualityPolicy())
 
     fun canMove(from: Int, to: Int): Boolean {
         val items = rows.value
@@ -32,7 +34,7 @@ internal class LibraryMoves(
 
     fun move(from: Int, to: Int): Boolean {
         if (!canMove(from, to)) return false
-        rows.value = rows.value.toMutableList().apply { add(to, removeAt(from)) }
+        rows.value = movePreview(rows.value, from, to)
         return true
     }
 
@@ -41,7 +43,8 @@ internal class LibraryMoves(
             rows.value = saved
             return false
         }
-        saved = rows.value
+        saved = rows.value.toList()
+        rows.value = saved
         persist(level, saved.drop(fixed).map(LibraryOrder::key))
         return true
     }

@@ -93,6 +93,8 @@ data class ImmersivePlayerState(
     val playbackRequested: Boolean = playing,
     /** The original sleeve remains available if a catalogue image fails to load. */
     val fallbackCoverUrl: String = "",
+    /** The queue entry a touch belongs to, not its possibly repeated display title. */
+    val occurrenceKey: String = trackId.ifBlank { song?.url.orEmpty() }.ifBlank { "$title|$artist" },
 )
 
 /** What the player does; nothing here touches the UI, the screen owns its sheets and panels. */
@@ -128,6 +130,9 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
     val vm: PlayerViewModel = viewModel()
     val context = LocalContext.current
     val np by SongPlayer.nowPlaying
+    val playingUid by remember {
+        androidx.compose.runtime.derivedStateOf { SongPlayer.engineQueue.value.currentUid }
+    }
     val title = vm.currentSongTitle.value
     val singer = vm.currentSongSinger.value
     val cover = vm.currentSongCoverUri.value
@@ -147,7 +152,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
     // The length is plain data in the engine, not Compose state: asked again until it changes
     // (a track still loading reports 0), then left alone.
     var duration by remember { mutableLongStateOf(SongPlayer.getDuration()) }
-    LaunchedEffect(songId, np.uri) {
+    LaunchedEffect(songId, np.uri, playingUid) {
         while (true) {
             val d = SongPlayer.getDuration()
             if (d != duration) duration = d
@@ -178,6 +183,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
         title = outgoing?.song?.title ?: title,
         artist = outgoing?.song?.artist ?: singer,
         trackId = confirmedTrackId,
+        occurrenceKey = "$playingUid|$songId|${np.uri}|${outgoing != null}|$adPlaying",
         album = album,
         coverUrl = sleeve,
         fallbackCoverUrl = Artwork.cover(null, cover),

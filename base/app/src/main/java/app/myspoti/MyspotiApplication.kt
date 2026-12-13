@@ -80,7 +80,7 @@ class MyspotiApplication : Application() {
         // The report's header: the extensions installed, with their versions.
         app.myspoti.host.android.Logbook.headerExtras = {
             val all = com.music.spotui.extensions.Extensions.registry.value.extensions
-            listOf("extensions" to (all.joinToString { "${it.id} ${it.version}${if (it.enabled) "" else " (off)"}" }.ifEmpty { "none" }))
+            listOf("extensions" to (all.joinToString { "${it.id} ${it.version}${if (it.enabled) "" else " (off)"}" }.ifEmpty { "none" })) + AppFrames.local.report()
         }
         app.myspoti.host.android.Logbook.playbackExtras = {
             val pref = com.music.spotui.data.preferences.StrictLosslessPref

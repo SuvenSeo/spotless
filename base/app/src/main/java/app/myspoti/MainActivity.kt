@@ -37,6 +37,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlin.math.roundToInt
 import app.myspoti.engine.R
 import app.myspoti.host.android.LoginLoad
 import app.myspoti.host.android.Logbook
@@ -128,11 +132,7 @@ class MainActivity : AppCompatActivity() {
         // under the status bar and handle its inset, otherwise a band of the window's colour sits
         // above their gradient on 14 and older.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
-        // The panel's fastest mode, asked for on the window: Android otherwise picks a rate for the
-        // content — 60 on a 120 Hz panel, for a screen that is mostly still — so the pages animate at
-        // half the rate the phone can show. The system still has the last word under thermal or power
-        // pressure; this is what it is allowed to give.
-        holdTheFastestDisplay()
+        setupDisplayPolicy()
         watchJank()
         // The user's rotation choice (portrait by default); changes are applied from the UI below.
         requestedOrientation = orientationFor(resources.configuration)
@@ -165,6 +165,17 @@ class MainActivity : AppCompatActivity() {
                         Modifier.phoneSidePadding()
                     } else Modifier
                     Box(frame.fillMaxSize()) {
+                        if (!signedIn || showLook || setupNeeded || tv) {
+                            val surface = when {
+                                showingLogin || connecting -> FrameSurface.LOGIN
+                                !signedIn -> FrameSurface.WELCOME
+                                else -> FrameSurface.OTHER
+                            }
+                            androidx.compose.runtime.SideEffect {
+                                AppFrames.surface = surface
+                                AppFrames.material = FrameMaterial.DEFAULT
+                            }
+                        }
                         when {
                             showLook -> com.music.spotui.ui.look.LookStep(onNext = {
                                 com.music.spotui.data.preferences.LookPref.setChosen(this@MainActivity); showLook = false
@@ -392,50 +403,54 @@ class MainActivity : AppCompatActivity() {
         handle(intent)
     }
 
-    // The clip player follows the app on screen: paused with its side jobs in the background.
-    /**
-     * The display's highest refresh mode, on this activity's window
-     * ([android.view.WindowManager.LayoutParams.preferredDisplayModeId] and `preferredRefreshRate`):
-     * Android otherwise picks a mode for the content and settles at 60 on a 120 Hz panel for a screen
-     * that is mostly still. Nothing here overrides the system's own choice under thermal or power
-     * pressure — it is what the app asks for when it is free to.
-     */
-    private fun holdTheFastestDisplay() {
-        val fast: android.view.Display.Mode = runCatching<android.view.Display.Mode?> {
-            @Suppress("DEPRECATION")
-            val shown = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
-            fastestAtCurrentResolution(shown?.mode, shown?.supportedModes.orEmpty().toList())
-        }.getOrNull() ?: return
-        runCatching {
-            val attributes = window.attributes
-            attributes.preferredDisplayModeId = fast.modeId
-            attributes.preferredRefreshRate = fast.refreshRate
-            window.attributes = attributes
+    private var jank: androidx.metrics.performance.JankStats? = null
+    @Volatile private var observedHz = 0
+
+    /** A single owner of both hints, refreshed after a display change or saver switch. */
+    private fun setupDisplayPolicy() {
+        val displays = getSystemService(android.hardware.display.DisplayManager::class.java)
+        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) = applyDisplayPolicy()
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                runCatching { displays?.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper())) }
+                try {
+                    app.myspoti.power.EnergySettings.state.map { it.policy.displayRefreshCap }
+                        .distinctUntilChanged().collect { applyDisplayPolicy() }
+                } finally {
+                    runCatching { displays?.unregisterDisplayListener(listener) }
+                }
+            }
         }
     }
 
-    private var jank: androidx.metrics.performance.JankStats? = null
-    private var janky = 0
-    private var worstMs = 0L
-    private var jankLoggedAt = 0L
+    private fun applyDisplayPolicy() {
+        runCatching {
+            @Suppress("DEPRECATION")
+            val shown = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+            observedHz = shown?.refreshRate?.takeIf { it.isFinite() && it > 0f }?.roundToInt() ?: 0
+            val fast = fastestAtCurrentResolution(shown?.mode, shown?.supportedModes.orEmpty().toList())
+            val hint = refreshHint(fast?.modeId, app.myspoti.power.EnergySettings.state.value.policy.displayRefreshCap)
+            val attributes = window.attributes
+            if (attributes.preferredDisplayModeId != hint.modeId || attributes.preferredRefreshRate != hint.rate) {
+                attributes.preferredDisplayModeId = hint.modeId
+                attributes.preferredRefreshRate = hint.rate
+                window.attributes = attributes
+            }
+        }
+    }
 
-    /**
-     * The frames that ran late, into the log: a performance claim with nothing behind it is how a
-     * janky build ships as a smooth one. Counting them costs a listener per frame; a line is written
-     * at most once a minute, with the worst of it, so a report says where the session lost frames.
-     */
     private fun watchJank() {
         if (jank != null) return
         jank = runCatching {
-            androidx.metrics.performance.JankStats.createAndTrack(window) { stats ->
-                if (!stats.isJank) return@createAndTrack
-                janky++
-                worstMs = maxOf(worstMs, stats.frameDurationUiNanos / 1_000_000L)
-                val now = System.currentTimeMillis()
-                if (jankLoggedAt == 0L) jankLoggedAt = now
-                if (now - jankLoggedAt < 60_000L) return@createAndTrack
-                Logbook.log("jank: $janky frames late in ${(now - jankLoggedAt) / 1000} s, worst ${worstMs} ms")
-                janky = 0; worstMs = 0; jankLoggedAt = now
+            androidx.metrics.performance.JankStats.createAndTrack(window) { frame ->
+                val overrun = if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                    frame is androidx.metrics.performance.FrameDataApi31) frame.frameOverrunNanos else FrameDigest.UNKNOWN
+                AppFrames.local.add(AppFrames.surface, AppFrames.material, observedHz,
+                    frame.frameDurationUiNanos, frame.isJank, overrun)
             }
         }.getOrNull()
     }
@@ -444,6 +459,7 @@ class MainActivity : AppCompatActivity() {
         // Beta and dev builds only, like the log button: a stable release has no freeze reports to read.
         if (com.music.spotui.data.api.UpdateChecker.isBeta || app.myspoti.engine.BuildConfig.DEBUG) app.myspoti.host.android.MainThreadWatch.start()
         super.onStart()
+        runCatching { jank?.isTrackingEnabled = true }
         com.music.spotui.video.MusicVideoController.onForeground()
         // On screen: the player's watcher has work again even with nothing playing.
         MyspotiRuntime.setAppVisible(true)
@@ -462,6 +478,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        runCatching { jank?.isTrackingEnabled = false }
+        AppFrames.local.report(clear = true).forEach { (label, summary) -> Logbook.log("$label: $summary") }
         launchIntro = false
         // The sign-in is only in memory until the WebView saves it: leaving the app (and being swiped away) must not lose it.
         MyspotiRuntime.host.flushCookies()

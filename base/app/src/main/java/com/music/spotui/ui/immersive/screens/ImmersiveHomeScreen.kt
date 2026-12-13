@@ -129,6 +129,7 @@ import com.music.spotui.ui.navigation.showRoute
 import com.music.spotui.ui.screens.ContextViewModel
 import com.music.spotui.ui.viewmodel.HomeViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -203,11 +204,13 @@ internal fun ImmersiveHomeContent(
         }
     }
     LaunchedEffect(listState, reduce, barScroll) {
-        TabReselect.home.collect {
+        // A drag can cancel the list's scroll job. Give each tap its own child so
+        // cancelling one return-to-top never kills the subscription for future taps.
+        TabReselect.home.collectLatest {
+            barScroll?.showAtTop()
             if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
                 if (reduce) listState.scrollToItem(0) else listState.animateScrollToItem(0)
             }
-            barScroll?.showAtTop()
         }
     }
 

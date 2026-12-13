@@ -35,6 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import com.music.spotui.ui.immersive.launch.dismissLaunchOnTouch
 import com.music.spotui.ui.navigation.MainBottomNavigation
+import app.myspoti.AppFrames
+import app.myspoti.FrameMaterial
+import app.myspoti.FrameSurface
 import com.music.spotui.ui.navigation.MyNavHost
 import com.music.spotui.ui.navigation.navigateSingleTop
 
@@ -130,7 +133,15 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     val liquidGlass = immersive && com.music.spotui.ui.immersive.shell.rememberLiquidGlassActive()
     // Without it (Android 12+), the frost blurs the same recording, which follows page and tab
     // transitions frame by frame where Haze lagged behind.
-    val frostPage = immersive && !liquidGlass && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    val solid = immersive && com.music.spotui.data.preferences.SolidSurfacesPref.on
+    val frostPage = immersive && !solid && !liquidGlass && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    ObserveFrameSurface(navController, drawIntro, when {
+        !immersive -> FrameMaterial.DEFAULT
+        solid -> FrameMaterial.SOLID
+        !liquidGlass -> FrameMaterial.FROST
+        android.os.Build.VERSION.SDK_INT >= 33 -> FrameMaterial.LENS
+        else -> FrameMaterial.BLUR
+    })
     // The floating chrome's fold (iOS 26): pages scroll it through immersiveChromeScroll().
     val chrome = com.music.spotui.ui.immersive.shell.rememberImmersiveChromeState()
     androidx.compose.runtime.CompositionLocalProvider(
@@ -497,5 +508,19 @@ private fun UpdateDialog(
                 modifier = Modifier.padding(top = 8.dp).pressable(0.96f, onClick = onLater).padding(horizontal = 24.dp, vertical = 12.dp),
             )
         }
+    }
+}
+
+// Read Compose and Navigation only in this small composition scope, never in the metrics callback.
+@Composable
+private fun ObserveFrameSurface(
+    navController: androidx.navigation.NavHostController, intro: Boolean, material: FrameMaterial,
+) {
+    val route = navController.currentBackStackEntryAsState().value?.destination?.route
+    val surface = FrameSurface.from(route, com.music.spotui.ui.navigation.PlayerSheet.open.value ||
+        com.music.spotui.ui.navigation.PlayerSheet.covering.value, intro)
+    androidx.compose.runtime.SideEffect {
+        AppFrames.surface = surface
+        AppFrames.material = material
     }
 }

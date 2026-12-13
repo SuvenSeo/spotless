@@ -153,7 +153,7 @@ object Artwork {
         return when {
             url.contains("mzstatic.com/image/thumb/") -> url.replace(APPLE_SIZE, APPLE_FULL)
             url.contains("dzcdn.net/images/cover/") -> url.replace(DEEZER_SIZE, DEEZER_FULL)
-            url.contains("coverartarchive.org/") -> url.replace(ARCHIVE_THUMB, ".jpg")
+            url.contains("coverartarchive.org/") -> archiveThumbnail(url.replace(ARCHIVE_THUMB, ".jpg"), 1200, frontOnly = true)
             else -> url
         }
     }
@@ -179,7 +179,7 @@ object Artwork {
         return when {
             url.contains("mzstatic.com/image/thumb/") -> url.replace(APPLE_SIZE, "/${px}x${px}bb.jpg")
             url.contains("dzcdn.net/images/cover/") -> url.replace(DEEZER_SIZE, "/${px}x${px}-000000-80-0-0.jpg")
-            url.contains("coverartarchive.org/") -> url.replace(ARCHIVE_THUMB, "-$px.jpg")
+            url.contains("coverartarchive.org/") -> archiveThumbnail(url, px)
             else -> url
         }
     }

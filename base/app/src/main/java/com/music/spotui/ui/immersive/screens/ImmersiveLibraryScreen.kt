@@ -61,7 +61,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import com.music.spotui.ui.components.reorderSpeed
+import com.music.spotui.ui.components.scrollWhileHeld
+import com.music.spotui.ui.look.rememberReduceMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,6 +116,7 @@ import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.immersive.shell.rememberTopBarCollapse
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.TabReselect
+import kotlinx.coroutines.flow.collectLatest
 import com.music.spotui.ui.navigation.albumRoute
 import com.music.spotui.ui.navigation.artistRoute
 import com.music.spotui.ui.navigation.folderRoute
@@ -203,9 +206,10 @@ fun ImmersiveLibraryScreen(navController: NavController) {
     // Read through the name, which redraws the screen once the account is known.
     val myId = ProfileCache.name?.let { ProfileCache.id }
     val artistSort = LibraryOrder.sort
-    val (shownEntries, shownArtists) = remember(kind, allEntries, followedArtists, followedShows, searchQuery, myId, artistSort) {
+    val sortedArtists = remember(followedArtists, artistSort) { LibraryOrder.arrangeArtists(followedArtists, artistSort) }
+    val (shownEntries, shownArtists) = remember(kind, allEntries, sortedArtists, followedShows, searchQuery, myId) {
         val (byKind, artists) = LibraryChips.apply(
-            kind, allEntries, LibraryOrder.arrangeArtists(followedArtists, artistSort), LIBRARY_SONG_IDS, myId, followedShows, setOf(Api.HomeCache.EPISODES_ID),
+            kind, allEntries, sortedArtists, LIBRARY_SONG_IDS, myId, followedShows, setOf(Api.HomeCache.EPISODES_ID),
         )
         if (searchQuery.isBlank()) byKind to artists
         else byKind.filter {
@@ -340,7 +344,7 @@ fun ImmersiveLibraryScreen(navController: NavController) {
 
     // Re-tap on the Library tab: an animated scroll back to the top of the rows already loaded.
     LaunchedEffect(showingGrid) {
-        TabReselect.library.collect {
+        TabReselect.library.collectLatest {
             if (showingGrid) {
                 if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) gridState.animateScrollToItem(0)
             } else if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
@@ -561,6 +565,7 @@ internal fun LibraryList(
     val density = LocalDensity.current
     // The rows as shown, moved live under the finger; saved when the finger lifts. One state
     // for the screen's life: the drag gestures hold on to it.
+    val reduce = rememberReduceMotion()
     val moves = rememberLibraryMoves(entries, reorderLevel, pinned)
     val rows by moves.rows
     var dragKey by remember(moves) { mutableStateOf<String?>(null) }
@@ -573,8 +578,12 @@ internal fun LibraryList(
         val dragged = info.firstOrNull { it.key == key } ?: return
         val centre = dragged.offset + dragOffset + dragged.size / 2f
         val target = info.firstOrNull { it.key != key && it.key is String && centre.toInt() in it.offset until it.offset + it.size } ?: return
-        val from = rows.indexOfFirst { LibraryOrder.key(it) == key }
-        val to = rows.indexOfFirst { LibraryOrder.key(it) == target.key }
+        // The sole item before movable entries is the header. Refuse a stale layout
+        // between two measures rather than moving a different row.
+        val from = dragged.index - 1
+        val to = target.index - 1
+        if (rows.getOrNull(from)?.let(LibraryOrder::key) != key ||
+            rows.getOrNull(to)?.let(LibraryOrder::key) != target.key) return
         if (!moves.canMove(from, to)) return
         // Keeps the list still when the first visible row is involved.
         if (listState.firstVisibleItemIndex == dragged.index || listState.firstVisibleItemIndex == target.index) {
@@ -591,27 +600,22 @@ internal fun LibraryList(
     }
 
     // Near the top or bottom edge, the list scrolls by itself while a row is dragged.
-    LaunchedEffect(dragKey, moves) {
-        if (dragKey == null) return@LaunchedEffect
-        val edge = with(density) { 72.dp.toPx() }
-        while (dragKey != null) {
-            val info = listState.layoutInfo
-            val dragged = info.visibleItemsInfo.firstOrNull { it.key == dragKey }
-            if (dragged != null) {
-                val top = dragged.offset + dragOffset
-                val bottom = top + dragged.size
-                val speed = when {
-                    bottom > info.viewportEndOffset - edge -> 18f
-                    top < info.viewportStartOffset + edge -> -18f
-                    else -> 0f
-                }
-                if (speed != 0f) {
-                    val moved = listState.scrollBy(speed)
-                    dragOffset += moved
-                    follow()
-                }
+    LaunchedEffect(dragKey, moves, density) {
+        val held = dragKey ?: return@LaunchedEffect
+        scrollWhileHeld(
+            active = { dragKey == held },
+            speed = speed@ {
+                val info = listState.layoutInfo
+                val dragged = info.visibleItemsInfo.firstOrNull { it.key == held } ?: return@speed 0f
+                reorderSpeed(density.density, dragged.offset + dragOffset, dragged.size,
+                    info.viewportStartOffset, info.viewportEndOffset, listState.canScrollBackward, listState.canScrollForward)
+            },
+        ) { step ->
+            val moved = listState.scrollBy(step)
+            if (moved != 0f && held == dragKey) {
+                dragOffset += moved
+                follow()
             }
-            withFrameNanos { }
         }
     }
 
@@ -647,7 +651,7 @@ internal fun LibraryList(
                         // gesture detector below and cancel the drag as soon as it starts.
                         .animateItem(
                             fadeInSpec = null, fadeOutSpec = null,
-                            placementSpec = if (dragged) null else spring(
+                            placementSpec = if (dragged || reduce) null else spring(
                                 stiffness = Spring.StiffnessMediumLow,
                                 visibilityThreshold = IntOffset.VisibilityThreshold,
                             ),
@@ -655,7 +659,7 @@ internal fun LibraryList(
                         .zIndex(if (dragged) 1f else 0f)
                         .graphicsLayer {
                             translationY = if (dragged) dragOffset else 0f
-                            if (dragged) { scaleX = 1.03f; scaleY = 1.03f }
+                            if (dragged && !reduce) { scaleX = 1.03f; scaleY = 1.03f }
                         }
                         .background(if (dragged) Immersive.Raised else androidx.compose.ui.graphics.Color.Transparent, Immersive.CoverMedium)
                         .libraryMoveActions(moves, index, key, dragKey != null)
@@ -778,6 +782,7 @@ private fun LibraryGrid(
     val density = LocalDensity.current
     // Same as the list view, in two dimensions: the tile follows the finger and takes the place
     // of the tile its centre is over.
+    val reduce = rememberReduceMotion()
     val moves = rememberLibraryMoves(entries, reorderLevel, pinned)
     val rows by moves.rows
     var dragKey by remember(moves) { mutableStateOf<String?>(null) }
@@ -793,8 +798,12 @@ private fun LibraryGrid(
             it.key != key && it.key is String &&
                 cx >= it.offset.x && cx < it.offset.x + it.size.width && cy >= it.offset.y && cy < it.offset.y + it.size.height
         } ?: return
-        val from = rows.indexOfFirst { LibraryOrder.key(it) == key }
-        val to = rows.indexOfFirst { LibraryOrder.key(it) == target.key }
+        // The sole item before movable entries is the header. Refuse a stale layout
+        // between two measures rather than moving a different row.
+        val from = dragged.index - 1
+        val to = target.index - 1
+        if (rows.getOrNull(from)?.let(LibraryOrder::key) != key ||
+            rows.getOrNull(to)?.let(LibraryOrder::key) != target.key) return
         if (!moves.canMove(from, to)) return
         if (gridState.firstVisibleItemIndex == dragged.index || gridState.firstVisibleItemIndex == target.index) {
             gridState.requestScrollToItem(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
@@ -809,27 +818,22 @@ private fun LibraryGrid(
         dragOffset = Offset.Zero
     }
 
-    LaunchedEffect(dragKey, moves) {
-        if (dragKey == null) return@LaunchedEffect
-        val edge = with(density) { 72.dp.toPx() }
-        while (dragKey != null) {
-            val info = gridState.layoutInfo
-            val dragged = info.visibleItemsInfo.firstOrNull { it.key == dragKey }
-            if (dragged != null) {
-                val top = dragged.offset.y + dragOffset.y
-                val bottom = top + dragged.size.height
-                val speed = when {
-                    bottom > info.viewportEndOffset - edge -> 18f
-                    top < info.viewportStartOffset + edge -> -18f
-                    else -> 0f
-                }
-                if (speed != 0f) {
-                    val moved = gridState.scrollBy(speed)
-                    dragOffset += Offset(0f, moved)
-                    follow()
-                }
+    LaunchedEffect(dragKey, moves, density) {
+        val held = dragKey ?: return@LaunchedEffect
+        scrollWhileHeld(
+            active = { dragKey == held },
+            speed = speed@ {
+                val info = gridState.layoutInfo
+                val dragged = info.visibleItemsInfo.firstOrNull { it.key == held } ?: return@speed 0f
+                reorderSpeed(density.density, dragged.offset.y + dragOffset.y, dragged.size.height,
+                    info.viewportStartOffset, info.viewportEndOffset, gridState.canScrollBackward, gridState.canScrollForward)
+            },
+        ) { step ->
+            val moved = gridState.scrollBy(step)
+            if (moved != 0f && held == dragKey) {
+                dragOffset += Offset(0f, moved)
+                follow()
             }
-            withFrameNanos { }
         }
     }
 
@@ -872,7 +876,7 @@ private fun LibraryGrid(
                     // Same modifier chain while dragging (see the list view).
                     .animateItem(
                         fadeInSpec = null, fadeOutSpec = null,
-                        placementSpec = if (dragged) null else spring(
+                        placementSpec = if (dragged || reduce) null else spring(
                             stiffness = Spring.StiffnessMediumLow,
                             visibilityThreshold = IntOffset.VisibilityThreshold,
                         ),
@@ -881,7 +885,7 @@ private fun LibraryGrid(
                     .graphicsLayer {
                         translationX = if (dragged) dragOffset.x else 0f
                         translationY = if (dragged) dragOffset.y else 0f
-                        if (dragged) { scaleX = 1.06f; scaleY = 1.06f }
+                        if (dragged && !reduce) { scaleX = 1.06f; scaleY = 1.06f }
                     }
                     .libraryMoveActions(moves, index, key, dragKey != null)
                     .pressHint { prefetchLibraryEntry(entry) }

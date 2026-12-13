@@ -37,6 +37,26 @@ class HomeBarTravelTest {
         assertEquals(0f, HomeBarTravel.settle(0f, 0f, 550f), 0f)
     }
 
+    @Test fun landingsAreContinuousAndNeverReverseEvenAtExtremeVelocity() {
+        for (start in listOf(.01f, .25f, .6f, .99f)) {
+            for (end in listOf(0f, 1f)) {
+                for (speed in listOf(-25000f, -850f, 0f, 850f, 25000f)) {
+                    val landing = HomeBarTravel.Landing(start, end, speed, 122)
+                    val samples = (0..120).map { landing.at(it / 120f) }
+                    assertEquals(start, samples.first(), .00001f)
+                    assertEquals(end, samples.last(), .00001f)
+                    assertTrue(samples.zipWithNext().all { (a, b) ->
+                        if (end == 0f) b <= a + .00001f else b >= a - .00001f
+                    })
+                }
+            }
+        }
+        assertTrue(HomeBarTravel.Landing(.1f, 0f, 0f, 100).millis <
+            HomeBarTravel.Landing(1f, 0f, 0f, 100).millis)
+        assertTrue(HomeBarTravel.Landing(.8f, 0f, 900f, 100).at(.1f) <
+            HomeBarTravel.Landing(.8f, 0f, 0f, 100).at(.1f))
+    }
+
     @Test fun opacityTucksTheBarAwayWithoutAnEndpointFlash() {
         val samples = (0..100).map { HomeBarTravel.opacity(it / 100f) }
         assertEquals(1f, samples.first(), .0001f)

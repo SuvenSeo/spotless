@@ -118,12 +118,12 @@ fun ThinSlider(
      * grows a lot under the thumb moves nothing around it.
      */
     touchHeight: Dp = activeHeight + 22.dp,
+    /** Changing the owner cancels this pointer sequence, never commits it on the next song. */
+    gestureKey: Any = Unit,
 ) {
-    var dragging by remember { mutableStateOf(false) }
+    var dragging by remember(gestureKey) { mutableStateOf(false) }
     val reduceMotion = rememberReduceMotion()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    // Where the last tick fired, on the 0..1 scale of the bar.
-    var lastTick by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     // The gesture loop below starts once; it calls the latest callbacks, not the first ones (a
     // seek computed with the song shown when the player opened went past a shorter song's end).
     val change by rememberUpdatedState(onValueChange)
@@ -168,9 +168,11 @@ fun ThinSlider(
             // One gesture loop for both taps and drags. Two separate detectors
             // — a drag one plus a tap one — meant taps never landed: the drag
             // detector took the pointer and a tap has no drag to report.
-            .pointerInput(Unit) {
+            .pointerInput(gestureKey) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    var lastTick = 0f
+                    var lastTickMs = down.uptimeMillis
                     if (size.width <= 0) return@awaitEachGesture
                     try {
                         while (true) {
@@ -201,9 +203,11 @@ fun ThinSlider(
                                 if (!dragging) {
                                     dragging = true
                                     lastTick = at
+                                    lastTickMs = pointer.uptimeMillis
                                     haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                                } else if (kotlin.math.abs(at - lastTick) >= TICK_STEP) {
+                                } else if (pointer.uptimeMillis - lastTickMs >= TICK_MIN_MS && kotlin.math.abs(at - lastTick) >= TICK_STEP) {
                                     lastTick = at
+                                    lastTickMs = pointer.uptimeMillis
                                     haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 }
                                 change(at)
@@ -271,7 +275,8 @@ fun ThinSlider(
     }
 }
 
-/** One haptic detent per 2% of the bar: a full sweep of a song is 50 ticks, ~10 s of a scrub. */
+/** A fast fling need not send fifty motor commands. Keep taps and the first threshold immediate. */
+private const val TICK_MIN_MS = 50L
 private const val TICK_STEP = 0.02f
 
 private const val SHEEN_BAND_FRACTION = 0.34f

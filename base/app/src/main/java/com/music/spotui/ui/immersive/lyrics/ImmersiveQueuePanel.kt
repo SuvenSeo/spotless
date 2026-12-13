@@ -143,8 +143,8 @@ private val QUEUE_ROW_MOTION = tween<IntOffset>(durationMillis = 200, easing = F
 
 /** Placement-only item motion; see [QUEUE_ROW_MOTION]. */
 @OptIn(ExperimentalFoundationApi::class)
-private fun LazyItemScope.queueMotion(): Modifier =
-    Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = QUEUE_ROW_MOTION)
+private fun LazyItemScope.queueMotion(reduce: Boolean): Modifier =
+    if (reduce) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = QUEUE_ROW_MOTION)
 
 /**
  * The page of the list the queue is playing from — album, playlist, artist — as the app's own route
@@ -190,6 +190,7 @@ fun ImmersiveQueuePanel(
     fullBleedActions: ImmersivePlayerActions? = null,
 ) {
     val queue by SongPlayer.engineQueue
+    val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
     // The clearer setlist queue, the default since the Labs switch went in 13.6.0.
     val editorial = true
     val song = Graph.currentSongState
@@ -207,7 +208,14 @@ fun ImmersiveQueuePanel(
     // Select songs: rows are ticked instead of played, and a bar at the foot acts on all of them.
     var selecting by remember { mutableStateOf(false) }
     val picked = remember { mutableStateListOf<String>() }
-    LaunchedEffect(queue) { removed.clear() }
+    val live = remember(queue) { queueRows(queue) }
+    val liveKeys = remember(live) { live.mapTo(HashSet()) { it.key } }
+    LaunchedEffect(queue) {
+        removed.clear()
+        // Clear departed occurrences, not a different row with the same song.
+        val keep = QueueDragMath.retainSelection(picked, liveKeys)
+        if (keep.size != picked.size) { picked.clear(); picked.addAll(keep) }
+    }
     // Rows just dragged, shown in their new order until the queue reports exactly that order (or
     // PENDING_ORDER_MS passes): the reports in between are of the queue before the move.
     var pending by remember { mutableStateOf<QueueDragMath.Pending<QRow>?>(null) }
@@ -220,7 +228,7 @@ fun ImmersiveQueuePanel(
     LaunchedEffect(queue, pending) {
         val p = pending ?: return@LaunchedEffect
         val now = SystemClock.elapsedRealtime()
-        when (val v = p.report(queue.queued.map { it.uri }, queue.nextUp.map { it.uri }, queue.current?.url, now)) {
+        when (val v = p.report(queue.queued.map { it.reportId }, queue.nextUp.map { it.reportId }, queue.playingId, now)) {
             QueueDragMath.Verdict.Keep -> {}
             QueueDragMath.Verdict.Matched -> { settling = true; Logbook.log("queue order: matched by the engine's report") }
             is QueueDragMath.Verdict.Drop -> endPending(p, v.why)
@@ -236,7 +244,11 @@ fun ImmersiveQueuePanel(
             p.expired(SystemClock.elapsedRealtime())?.let { endPending(p, it) }
         }
     }
-    val rows = shownRows(queue, pending, removed)
+    val rows = remember(live, pending, removed.toList()) {
+        val hidden = removed.toHashSet()
+        val shown = pending?.let { it.queued + it.next } ?: live
+        if (hidden.isEmpty()) shown else shown.filterNot { it.key in hidden }
+    }
 
     // While a row is dragged, the order on screen: each row or heading it passes swaps with it
     // (sh.calvin.reorderable), and the engine's reports wait for the drop. The drag used to draw
@@ -245,11 +257,13 @@ fun ImmersiveQueuePanel(
     var dragOrder by remember { mutableStateOf<List<String>?>(null) }
     var dragStart by remember { mutableStateOf<List<String>>(emptyList()) }
     var dragRows by remember { mutableStateOf<Map<String, QRow>>(emptyMap()) }
-    val order = dragOrder ?: flatOrder(rows)
-    val byKey = if (dragOrder != null) dragRows else rows.associateBy { it.key }
+    val order = dragOrder ?: remember(rows) { flatOrder(rows) }
+    val byKey = if (dragOrder != null) dragRows else remember(rows) { rows.associateBy { it.key } }
+    val positions = remember(order) { order.withIndex().associate { it.value to it.index } }
+    val headingAt = positions[HEADING_NEXT] ?: -1
     // The first upcoming row, the song that plays next: it has nowhere sooner to go.
     val nextKey = order.firstOrNull { it != HEADING_NEXT }
-    val queuedKeys = QueueDragMath.queuedPart(order, HEADING_NEXT)
+    val queuedKeys = remember(order) { QueueDragMath.queuedPart(order, HEADING_NEXT) }
     val setlist = if (editorial) remember(order, byKey) {
         QueueSetlist.runs(order, HEADING_NEXT) { byKey[it]?.item?.provider == AUTOPLAY }
     } else emptyList()
@@ -260,7 +274,8 @@ fun ImmersiveQueuePanel(
     val current = queue.current
     val hasCurrent = song.title.value.isNotBlank() || current != null
     val topPad = contentPadding.calculateTopPadding() + 8.dp
-    val bottomPad = contentPadding.calculateBottomPadding() + 24.dp
+    var selectionHeight by remember { mutableStateOf(52.dp) }
+    val bottomPad = contentPadding.calculateBottomPadding() + 24.dp + if (selecting) selectionHeight else 0.dp
     // A speed, not a jump: the list's height every 100 ms was dozens of songs flying by (seen in a recording).
     // It grows with how far into the edge zone the finger is (QueueDragMath.edgePace): slow at the
     // zone's border, to stop on a row, about eight rows a second at the very edge.
@@ -268,7 +283,7 @@ fun ImmersiveQueuePanel(
     val maxSpeed = with(density) { 480.dp.toPx() }
     val edgeZone = with(density) { 72.dp.toPx() }
     val topPadPx = with(density) { (contentPadding.calculateTopPadding() + 8.dp).toPx() }
-    val bottomPadPx = with(density) { (contentPadding.calculateBottomPadding() + 24.dp).toPx() }
+    val bottomPadPx = with(density) { bottomPad.toPx() }
     // The list scrolls toward an edge only once the finger has gone that way: a row taken near the
     // bottom of the screen made the list run at once, the finger not having moved (reported).
     val gate = remember { EdgeScrollGate() }
@@ -300,6 +315,8 @@ fun ImmersiveQueuePanel(
         val known = dragRows
         dragOrder = null
         val row = known[k] ?: return@stop
+        // The engine may have advanced during a long drag. Never replay an obsolete order.
+        if (known.keys != rows.mapTo(HashSet()) { it.key }) return@stop
         val move = QueueDragMath.moveFor(start, after, k, HEADING_NEXT, blockOf(known))
         val call: () -> Unit = when (move) {
             QueueDragMath.Move.None -> return@stop
@@ -316,10 +333,10 @@ fun ImmersiveQueuePanel(
         val nextNew = QueueDragMath.nextPart(after, HEADING_NEXT).mapNotNull { known[it]?.copy(queued = false) }
         pending = QueueDragMath.Pending(
             queuedNew, nextNew,
-            QueueDragMath.queuedPart(start, HEADING_NEXT).mapNotNull { known[it]?.item?.uri },
-            QueueDragMath.nextPart(start, HEADING_NEXT).mapNotNull { known[it]?.item?.uri },
-            queuedNew.map { it.item.uri }, nextNew.map { it.item.uri },
-            row.item.uri, queue.current?.url, SystemClock.elapsedRealtime(), pending?.detach(),
+            QueueDragMath.queuedPart(start, HEADING_NEXT).mapNotNull { known[it]?.item?.reportId },
+            QueueDragMath.nextPart(start, HEADING_NEXT).mapNotNull { known[it]?.item?.reportId },
+            queuedNew.map { it.item.reportId }, nextNew.map { it.item.reportId },
+            row.item.reportId, queue.playingId, SystemClock.elapsedRealtime(), pending?.detach(),
         )
         settling = false
         Logbook.log("queue order: set (${row.item.uri}: $move)")
@@ -328,19 +345,24 @@ fun ImmersiveQueuePanel(
         call()
     }
 
+    val blocksOrdered = setlist.size < 2 || (setlist.size == 2 && !setlist.first().autoplay)
     fun accessibilityMove(key: String, direction: Int): (() -> Boolean)? {
         val row = byKey[key] ?: return null
-        val neighbor = order.getOrNull(order.indexOf(key) + direction) ?: return null
-        // Accessibility uses the same block rules and drop confirmation as the physical handle.
-        val swapped = QueueDragMath.swap(order, key, neighbor, HEADING_NEXT,
-            canLeaveQueue = row.item.provider == SongPlayer.LOCAL, block = blockOf(byKey)) ?: return null
-        return {
-            if (dragOrder != null) false else {
-                onDragStarted(key)
-                dragOrder = swapped
-                onDragStopped(key)
-                true
-            }
+        val from = positions[key] ?: return null
+        val to = from + direction
+        val neighbor = order.getOrNull(to) ?: return null
+        val local = row.item.provider == SongPlayer.LOCAL
+        val different = (row.item.provider == AUTOPLAY) != (byKey[neighbor]?.item?.provider == AUTOPLAY)
+        if (!QueueDragMath.canStep(from, to, order.size, headingAt, local, blocksOrdered, different)) return null
+        // Build a candidate order only when the action is actually performed.
+        return perform@{
+            if (dragOrder != null) return@perform false
+            val swapped = QueueDragMath.swap(order, key, neighbor, HEADING_NEXT,
+                canLeaveQueue = local, block = blockOf(byKey)) ?: return@perform false
+            onDragStarted(key)
+            dragOrder = swapped
+            onDragStopped(key)
+            true
         }
     }
     if (confirmClear) AlertDialog(
@@ -399,7 +421,7 @@ fun ImmersiveQueuePanel(
                 item(key = "heading-now") {
                     QueueHeading(
                         title = stringResource(if (editorial) R.string.edition_queue_now else R.string.immersive_queue_now_playing),
-                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp).then(queueMotion()),
+                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp).then(queueMotion(reduceMotion)),
                         editorial = editorial,
                     )
                 }
@@ -418,7 +440,7 @@ fun ImmersiveQueuePanel(
                         },
                         onLongClick = { menuSong = nowPlayingSong(playerViewModel) },
                         plate = if (editorial) Immersive.Text.copy(alpha = 0.06f) else null,
-                        modifier = queueMotion().then(
+                        modifier = queueMotion(reduceMotion).then(
                             if (editorial) Modifier.clip(RoundedCornerShape(14.dp)).background(Immersive.Text.copy(alpha = 0.06f))
                             else Modifier,
                         ),
@@ -430,7 +452,7 @@ fun ImmersiveQueuePanel(
                 item(key = "heading-queued", contentType = "queue:heading") {
                     QueueHeading(
                         title = stringResource(if (editorial) R.string.edition_queue_your_queue else R.string.next_in_queue),
-                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
+                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion(reduceMotion)),
                         editorial = editorial,
                     ) {
                         Text(
@@ -452,7 +474,7 @@ fun ImmersiveQueuePanel(
             val rowItem: @Composable LazyItemScope.(String) -> Unit = rowItem@{ k ->
                 if (k == HEADING_NEXT) {
                     // A place the dragged row swaps with (it then changes part), never dragged itself.
-                    ReorderableItem(reorder, key = k, animateItemModifier = queueMotion()) {
+                    ReorderableItem(reorder, key = k, animateItemModifier = queueMotion(reduceMotion)) {
                         QueueHeading(
                             title = when {
                                 editorial && setlist.firstOrNull()?.autoplay == true -> stringResource(R.string.queue_autoplay_heading)
@@ -490,7 +512,7 @@ fun ImmersiveQueuePanel(
                     return@rowItem
                 }
                 val row = byKey[k] ?: return@rowItem
-                ReorderableItem(reorder, key = k, animateItemModifier = queueMotion()) { dragging ->
+                ReorderableItem(reorder, key = k, animateItemModifier = queueMotion(reduceMotion)) { dragging ->
                     QueueEntry(row, removed, next = k == nextKey, dragging, dimmed = reorder.isAnyItemDragging && !dragging,
                         moveEarlier = accessibilityMove(k, -1), moveLater = accessibilityMove(k, 1),
                         handle = Modifier.draggableHandle(onDragStarted = { onDragStarted(k) }, onDragStopped = { onDragStopped(k) }),
@@ -510,7 +532,7 @@ fun ImmersiveQueuePanel(
                     if (index != 0) item(key = run.headingKey(order), contentType = "queue:heading") {
                         QueueHeading(
                             title = stringResource(if (run.autoplay) R.string.queue_autoplay_heading else R.string.next_up),
-                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion(reduceMotion)),
                             editorial = true,
                         )
                     }
@@ -526,7 +548,7 @@ fun ImmersiveQueuePanel(
                     item(key = "heading-autoplay", contentType = "queue:heading") {
                         QueueHeading(
                             title = stringResource(R.string.queue_autoplay_heading),
-                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion(reduceMotion)),
                         )
                     }
                     items(
@@ -550,15 +572,16 @@ fun ImmersiveQueuePanel(
 
     // The selection's actions, at the foot of the queue while songs are being picked.
     if (selecting) {
+        val selectedRows = picked.mapNotNull { k -> if (k in liveKeys) byKey[k] else null }
         QueueSelectionBar(
-            count = picked.size,
+            count = selectedRows.size,
             onPlayNext = {
                 // Last first: each goes in front of the one before, so they keep the queue's order.
-                picked.mapNotNull { byKey[it] }.sortedBy { it.index }.asReversed().forEach { CollectionQueue.playNext(it.item) }
+                selectedRows.sortedBy { positions[it.key] }.asReversed().forEach { CollectionQueue.playNext(it.item) }
                 picked.clear(); selecting = false
             },
             onRemove = {
-                picked.mapNotNull { byKey[it] }.forEach { row ->
+                selectedRows.forEach { row ->
                     removed += row.key
                     SongPlayer.removeFromQueue(row.item)
                 }
@@ -566,7 +589,8 @@ fun ImmersiveQueuePanel(
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = contentPadding.calculateBottomPadding() + 12.dp, start = startPad, end = Immersive.Gutter),
+                .padding(bottom = contentPadding.calculateBottomPadding() + 12.dp, start = startPad, end = Immersive.Gutter)
+                .onSizeChanged { selectionHeight = with(density) { it.height.toDp() } },
         )
     }
     // The menu a held row opens: the player's own song menu, over the queue.
@@ -627,24 +651,18 @@ private fun flatOrder(rows: List<QRow>): List<String> {
     return rows.filter { it.queued }.map { it.key } + (if (next.isEmpty()) emptyList() else listOf(HEADING_NEXT)) + next
 }
 
-/**
- * The rows to draw: the order just dropped while the engine has not reported it (its reports in
- * between show the queue as it was, or a song out of one part and not yet in the other), else the
- * queue as reported. Keyed by song and occurrence, not by the row id Spotify gives: that changes
- * with a move, and a changed key makes the row vanish and reappear.
- */
-private fun shownRows(queue: SongPlayer.EngineQueue, pending: QueueDragMath.Pending<QRow>?, removed: List<String>): List<QRow> {
-    // The same keys whichever list is drawn, so swapping the pending order for the engine's moves nothing.
-    val all = if (pending != null) {
-        (pending.queued + pending.next).map { it.item to it.queued }
-    } else {
-        queue.queued.map { it to true } + queue.nextUp.map { it to false }
-    }
-    val seen = HashMap<String, Int>()
-    return all.map { (item, queued) ->
-        val count = seen.merge(item.uri, 1, Int::plus)!!
-        Triple(if (count == 1) item.uri else "${item.uri}~$count", item, queued)
-    }.filter { it.first !in removed }.mapIndexed { i, (k, item, queued) -> QRow(k, item, queued, i) }
+// Spotify can replace a row ID when moving it between sections. Only for the *order
+// acknowledgement* tolerate those replacement IDs. Selection always uses exact IDs.
+private val SongPlayer.QueueItem.reportId: String
+    get() = if (provider == SongPlayer.LOCAL) uid else uri
+
+private val SongPlayer.EngineQueue.playingId: String?
+    get() = currentUid.takeIf { it.isNotBlank() } ?: current?.url
+
+private fun queueRows(queue: SongPlayer.EngineQueue): List<QRow> {
+    val all = queue.queued + queue.nextUp
+    val keys = QueueDragMath.rowKeys(all, { it.uri }, { it.uid })
+    return all.mapIndexed { i, item -> QRow(keys[i], item, i < queue.queued.size, i) }
 }
 
 /**

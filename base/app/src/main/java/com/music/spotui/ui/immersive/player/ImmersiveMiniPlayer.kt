@@ -49,6 +49,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,7 +93,7 @@ private val MINI_RISE = 16.dp
  * its room with it. Give it the horizontal margin and the room above the tab bar through
  * [modifier]; it fills the width it is given.
  */
-@OptIn(ExperimentalGlideComposeApi::class)
+@OptIn(ExperimentalGlideComposeApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
     val vm: PlayerViewModel = viewModel()
@@ -120,6 +123,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
     ) {
         Row(
             modifier = modifier
+                .semantics { testTagsAsResourceId = true }
+                .testTag("spotless_mini_player")
                 .fillMaxWidth()
                 // At least the capsule's height; a larger font size makes it taller rather than clipped.
                 .heightIn(min = MINI_HEIGHT)

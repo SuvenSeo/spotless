@@ -286,6 +286,9 @@ object LocalPlayer {
             if (p.isPlaying && !errors.started && !CastPlayback.active &&
                 current()?.uri?.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME &&
                 !hasNonFlacTrack(p, p.currentTracks)) errors.markStarted()
+            // Fades change deck gain every ~20 ms. Gain isn't part of our notification,
+            // widgets or session state. A batch with any other event must still publish.
+            if (events.size() == 1 && events.contains(Player.EVENT_VOLUME_CHANGED)) return
             publish(includeQueue = events.containsAny(
                 Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
             ))
@@ -2842,9 +2845,11 @@ object LocalPlayer {
     }
 
     /** The Spotify id of [t]: a downloaded song's, or the song an extension streams; "" for the phone's own files. */
-    fun spotifyIdOf(t: LocalTrack): String =
-        com.music.spotui.data.offline.OfflineStore.byLocalId(t.id)?.trackId
-            ?: t.uri.takeIf { it.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME }?.lastPathSegment.orEmpty()
+    fun spotifyIdOf(t: LocalTrack): String = when (t.uri.scheme) {
+        com.music.spotui.extensions.ExtensionAudio.SCHEME -> t.uri.lastPathSegment.orEmpty()
+        "file" -> com.music.spotui.data.offline.OfflineStore.byLocalId(t.id)?.trackId.orEmpty()
+        else -> ""
+    }
 
     /**
      * A live stream drops often (a weak connection, the server's own hiccup): reconnected instead

@@ -588,7 +588,9 @@ private fun FullBleedImmersivePlayer(
     // apart from the controls. A surface sampling the recording it is inside of would draw itself
     // into itself, which is why the page behind is recorded on its own here.
     val sleevePage = rememberLayerBackdrop()
-    val glassSampled = LocalImmersiveBackdrop.current != null || LocalImmersiveFrostPage.current != null
+    val outerGlass = LocalImmersiveBackdrop.current
+    val outerFrost = LocalImmersiveFrostPage.current
+    val glassSampled = outerGlass != null || outerFrost != null
     val sleeveUrl = state.coverUrl
     val palette = rememberPlayerColors(state.coverUrl.takeIf { it.isNotBlank() })
     // A crossfade: the colours of the song going out, as they were when it began (the new cover's
@@ -709,8 +711,8 @@ private fun FullBleedImmersivePlayer(
             LocalPlayerTint provides tint,
             // Everything the player draws in glass (the control plate, the share bar of the
             // lyrics, a sheet opened over it) samples what is behind it, not the player itself.
-            LocalImmersiveBackdrop provides if (glassSampled) sleevePage else LocalImmersiveBackdrop.current,
-            LocalImmersiveFrostPage provides if (glassSampled) sleevePage else LocalImmersiveFrostPage.current,
+            LocalImmersiveBackdrop provides outerGlass?.let { sleevePage },
+            LocalImmersiveFrostPage provides outerFrost?.let { sleevePage },
         ) {
             if (landscape) LandscapePlayer(
                 state = state,
@@ -1852,6 +1854,7 @@ private fun OriginalControlsBlock(
         onPrevious = actions.previous,
         onPlayPause = actions.playPause,
         onNext = actions.next,
+        hold = rememberPlayerHoldSeek(state, actions.seekTo),
         appleSkipIcons = fullBleed,
     )
     Spacer(Modifier.height(if (fullBleed) 4.dp else if (showVolume) 12.dp else 4.dp))

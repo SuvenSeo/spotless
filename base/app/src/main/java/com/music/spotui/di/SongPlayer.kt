@@ -226,6 +226,7 @@ object SongPlayer {
         val current: SongsModel? = null,
         val queued: List<QueueItem> = emptyList(),
         val nextUp: List<QueueItem> = emptyList(),
+        val currentUid: String = "",
     )
     private val _queue = mutableStateOf(EngineQueue())
     private var apiQueue: app.myspoti.api.Queue? = null
@@ -442,7 +443,9 @@ object SongPlayer {
     private var fallbackLocalQueue: LastSession.QueueSnapshot? = null
     private val queueIds = java.util.IdentityHashMap<LocalTrack, String>()
     private var queueIdNext = 0L
-    private fun queueOccurrence(t: LocalTrack) = queueIds.getOrPut(t) { "local-${++queueIdNext}-${java.util.UUID.randomUUID()}" }
+    // Uniqueness across launches for persisted occurrences, without a SecureRandom call per row.
+    private val queueProcessId by lazy { java.util.UUID.randomUUID().toString() }
+    private fun queueOccurrence(t: LocalTrack) = queueIds.getOrPut(t) { "local-${++queueIdNext}-$queueProcessId" }
     // Who played the saved session and when it was saved: Spotify's state at launch is older than a
     // local-player (extension / download) session saved after it, and must not replace it.
     private var savedSource = com.music.spotui.data.preferences.LastSession.SOURCE_SPOTIFY
@@ -504,7 +507,7 @@ object SongPlayer {
             }
             _queue.value = EngineQueue(current = snapshot.current.song,
                 queued = snapshot.upcoming.filter { it.manual }.map(::row),
-                nextUp = snapshot.upcoming.filterNot { it.manual }.map(::row))
+                nextUp = snapshot.upcoming.filterNot { it.manual }.map(::row), currentUid = snapshot.current.occurrenceId)
         }
     }
 
@@ -1023,6 +1026,7 @@ object SongPlayer {
             current = q.current?.let(::songOf),
             queued = items(q.queued),
             nextUp = items(q.nextUp),
+            currentUid = q.current?.uid.orEmpty(),
         )
         saveSpotifyQueue()
     }
@@ -1050,7 +1054,7 @@ object SongPlayer {
      * [carQueue] (a uid is empty for some remote rows).
      */
     private fun publishCarQueue(q: EngineQueue, contextName: String) {
-        val rows = (q.queued + q.nextUp).take(CAR_QUEUE_MAX)
+        val rows = (q.queued.asSequence() + q.nextUp.asSequence()).take(CAR_QUEUE_MAX).toList()
         carQueue = rows
         // The widget's peek follows the same queue, which moves without the song changing.
         com.music.spotui.widget.QueueWidget.showQueue(Graph.app, rows.map { peekOf(it.song) })
@@ -1064,8 +1068,8 @@ object SongPlayer {
     }
 
     /** The songs the queue widget peeks at, in play order: the queued ones, then the page's list. */
-    private fun upNextPeek(): List<com.music.spotui.widget.QueueWidgetContent.Song> =
-        _queue.value.let { q -> (q.queued + q.nextUp).map { peekOf(it.song) } }
+    private fun upNextPeek(): Iterable<com.music.spotui.widget.QueueWidgetContent.Song> =
+        _queue.value.let { q -> (q.queued.asSequence() + q.nextUp.asSequence()).map { peekOf(it.song) }.asIterable() }
 
     private fun peekOf(s: SongsModel) = com.music.spotui.widget.QueueWidgetContent.Song(s.title, s.singer, s.coverUri)
 
@@ -3382,15 +3386,12 @@ object SongPlayer {
 
     // ── Queue (the API pushes every change) ──
 
-    /**
-     * The queue row [item] stands for in Spotify's latest queue: by its row id, else by its song
-     * (a row moved a moment ago got a new id, and the list on screen may still show the old one).
-     */
+    /** An old occurrence must never be redirected to a different copy of the same recording. */
+    private fun findQueueItem(item: QueueItem, q: app.myspoti.api.Queue) =
+        matchingOccurrence(q.queued, q.nextUp, item.uri, item.uid, { it.uri }, { it.uid })
+
     private fun apiItem(item: QueueItem): app.myspoti.api.NowPlaying? =
-        apiQueue?.let { q ->
-            val all = q.queued + q.nextUp
-            all.firstOrNull { it.uri == item.uri && (item.uid.isBlank() || it.uid == item.uid) } ?: all.firstOrNull { it.uri == item.uri }
-        }
+        apiQueue?.let { findQueueItem(item, it) }
 
     /**
      * [item] in the page's queue, waited for when the page does not list it yet: an edit made while
@@ -3400,10 +3401,9 @@ object SongPlayer {
     private suspend fun liveItem(item: QueueItem): app.myspoti.api.NowPlaying? {
         apiItem(item)?.let { return it }
         val q = kotlinx.coroutines.withTimeoutOrNull(QUEUE_READY_MS) {
-            api.player.queue.first { q -> q != null && (q.queued + q.nextUp).any { it.uri == item.uri } }
+            api.player.queue.first { q -> q != null && findQueueItem(item, q) != null }
         } ?: return null.also { app.myspoti.host.android.Logbook.log("queue edit: ${item.uri} not in the page's queue, edit dropped") }
-        val all = q.queued + q.nextUp
-        return all.firstOrNull { it.uri == item.uri && it.uid == item.uid } ?: all.firstOrNull { it.uri == item.uri }
+        return findQueueItem(item, q)
     }
     private const val QUEUE_READY_MS = 12_000L
 
@@ -3508,6 +3508,7 @@ object SongPlayer {
         if (strictLossless() && item.uri.startsWith(SPOTIFY_TRACK_PREFIX)) {
             playSong(item.uri, songs = upcomingSongs(item.song)); return
         }
+        val target = apiItem(item) ?: return
         cancelBurst()
         playedByHand = item.uri
         val id = trackIdOf(item.uri)
@@ -3515,7 +3516,6 @@ object SongPlayer {
         boundState?.updateSongState(item.song.coverUri, item.song.title, item.song.singer, true, item.song.id, 0, item.song.album)
         durationMs = item.song.durationMs.toLong()
         pushNotification(item.song, false)
-        val target = apiItem(item) ?: return
         transport(waitReady = !stateSeen) { api.player.skipTo(target) }
     }
 
@@ -3624,7 +3624,7 @@ object SongPlayer {
             api.player.addToQueue(listOf(a.uri))
             val added = awaitQueue { q -> q.queued.any { it.uri == a.uri } }?.queued?.lastOrNull { it.uri == a.uri } ?: return@queueMove
             // Queued at the end: moved to the place it was dropped (the front when no target).
-            val t = target?.let(::apiItem) ?: first?.takeIf { it.uid != added.uid } ?: return@queueMove
+            val t = (if (target != null) apiItem(target) else first?.takeIf { it.uid != added.uid }) ?: return@queueMove
             val placeAfter = if (target == null) false else after
             // Already there (dropped last in the queue): nothing to move.
             if (api.player.queue.value?.let { placed(it, added.uri, t.uri, placeAfter) } == true) return@queueMove
@@ -3882,7 +3882,8 @@ object SongPlayer {
         main.post {
             if (!LocalPlayer.active.value || LocalPlayer.current() !== current) return@post
             val items = upcoming.map { (_, t) -> QueueItem(localSong(t), "local:${t.id}", queueOccurrence(t), LOCAL) }
-            _queue.value = EngineQueue(current = localSong(current), queued = items.take(queuedCount), nextUp = items.drop(queuedCount))
+            _queue.value = EngineQueue(current = localSong(current), queued = items.take(queuedCount),
+                nextUp = items.drop(queuedCount), currentUid = queueOccurrence(current))
             if (current.isRadio || savedSource != LastSession.SOURCE_LOCAL) return@post
             val snapshot = makeLocalSnapshot(current, upcoming, queuedCount) ?: return@post
             val p = lastTrackPrefs()

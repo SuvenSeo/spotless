@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.screens
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.offset
@@ -31,6 +31,7 @@ internal class HomeBarScroll(
     private var fraction by mutableFloatStateOf(0f)
     private var measuredHeight = 0
     private var settling: Job? = null
+    private var destination = 0f
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         if (source == NestedScrollSource.UserInput) {
@@ -51,18 +52,23 @@ internal class HomeBarScroll(
 
     fun finishDrag(velocityY: Float = 0f) {
         if (settling?.isActive == true) return
-        val start = fraction
-        val target = HomeBarTravel.settle(start, velocityY, decisiveVelocity)
-        if (start == target) return
-        settling = scope.launch {
-            animate(start, target, animationSpec = tween(durationMillis = if (target == 0f) 245 else 205,
-                easing = FastOutSlowInEasing)) { value, _ -> fraction = value }
-        }
+        land(HomeBarTravel.settle(fraction, velocityY, decisiveVelocity), velocityY)
     }
 
-    fun showAtTop() {
+    /** Reselect reveals at the same time as the list moves, not a pop at the very end. */
+    fun showAtTop() = land(0f, 0f)
+
+    private fun land(target: Float, velocityY: Float) {
+        if (settling?.isActive == true && destination == target) return
         settling?.cancel()
-        fraction = 0f
+        destination = target
+        if (fraction == target) return
+        val landing = HomeBarTravel.Landing(fraction, target, velocityY, measuredHeight)
+        settling = scope.launch {
+            animate(0f, 1f, animationSpec = tween(durationMillis = landing.millis,
+                easing = LinearEasing)) { value, _ -> fraction = landing.at(value) }
+            fraction = target
+        }
     }
 
     fun cancel() { settling?.cancel() }

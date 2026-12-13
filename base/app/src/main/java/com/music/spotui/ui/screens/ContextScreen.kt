@@ -1218,8 +1218,9 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
         // While a song is moved: the rows in the order under the finger.
-        val (listed, keys) = drag.order?.takeIf { reordering }?.let { o -> o to o.map(PlaylistReorder::key) } ?: shown
-        itemsIndexed(listed, key = { i, _ -> keys[i] }) { _, song ->
+        val (baseRows, keys) = shown
+        val listed = drag.order?.takeIf { reordering } ?: baseRows
+        itemsIndexed(listed, key = { i, song -> if (reordering) PlaylistReorder.key(song) else keys[i] }) { _, song ->
             // This row's place in the player and its own marks, followed for this song alone: the
             // player and the download store are written for one song at a time, and a row that read
             // them plainly redrew for the writes of all the others.

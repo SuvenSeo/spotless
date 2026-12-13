@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import kotlinx.coroutines.CoroutineStart
@@ -55,13 +56,22 @@ internal class PressScaleNode(
     var pressedScale: Float,
     var release: () -> AnimationSpec<Float>,
 ) : Modifier.Node(), DrawModifierNode {
-    private val scale = Animatable(1f)
+    private var scale = Animatable(1f)
 
     override val shouldAutoInvalidate: Boolean get() = false
 
     private var listening: kotlinx.coroutines.Job? = null
 
-    override fun onAttach() = listen()
+    override fun onAttach() {
+        // A recycled row must never inherit the old row's half-finished return spring.
+        if (scale.value != 1f || scale.isRunning) scale = Animatable(1f)
+        listen()
+    }
+
+    override fun onReset() {
+        listening?.cancel()
+        scale = Animatable(1f)
+    }
 
     override fun onDetach() {
         listening = null
@@ -84,7 +94,11 @@ internal class PressScaleNode(
     fun updateSource(new: InteractionSource) {
         if (new == source) return
         source = new
-        if (isAttached) listen()
+        scale = Animatable(1f)
+        if (isAttached) {
+            listen()
+            invalidateDraw()
+        }
     }
 
     override fun ContentDrawScope.draw() {
@@ -150,13 +164,12 @@ private class HintNode(onHint: () -> Unit) : LatestCallbackPointerNode<() -> Uni
     }
 }
 
-private class HintElement(val onHint: () -> Unit) : ModifierNodeElement<HintNode>() {
+// Equality must include the callback. Compose skips update() for equal elements. A different
+// action should update the existing node, not recreate or restart its pointer detector.
+private data class HintElement(val onHint: () -> Unit) : ModifierNodeElement<HintNode>() {
     override fun create() = HintNode(onHint)
     override fun update(node: HintNode) { node.callback = onHint }
     override fun InspectorInfo.inspectableProperties() { name = "pressHint" }
-    // Every HintElement is the same node: only its callback is swapped, the gesture keeps running.
-    override fun equals(other: Any?) = other is HintElement
-    override fun hashCode() = HintElement::class.hashCode()
 }
 
 /** [pressHint] as a node. */
@@ -176,12 +189,10 @@ private class SecondaryClickNode(action: () -> Unit) : LatestCallbackPointerNode
     }
 }
 
-private class SecondaryClickElement(val action: () -> Unit) : ModifierNodeElement<SecondaryClickNode>() {
+private data class SecondaryClickElement(val action: () -> Unit) : ModifierNodeElement<SecondaryClickNode>() {
     override fun create() = SecondaryClickNode(action)
     override fun update(node: SecondaryClickNode) { node.callback = action }
     override fun InspectorInfo.inspectableProperties() { name = "secondaryClick" }
-    override fun equals(other: Any?) = other is SecondaryClickElement
-    override fun hashCode() = SecondaryClickElement::class.hashCode()
 }
 
 /** [secondaryClick] as a node. */

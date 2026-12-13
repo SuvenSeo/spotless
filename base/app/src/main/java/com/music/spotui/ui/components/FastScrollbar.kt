@@ -1,7 +1,6 @@
 package com.music.spotui.ui.components
 
-import com.music.spotui.ui.theme.AppText
-
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -16,73 +15,106 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.music.spotui.ui.theme.AppText
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/**
- * A thin draggable thumb on the right edge of a long [LazyListState] list: shown while the
- * list scrolls or the thumb is dragged, hidden otherwise. Place it in a Box over the list.
- */
+/** Read only from placement or the frame consumer; never recompose the bar on each scroll sample. */
+private inline fun <T> LazyListState.measureThumb(
+    read: (first: Int, fraction: Float, last: Int, hiddenLast: Float, rowSize: Int) -> T,
+): T {
+    val info = layoutInfo
+    val first = firstVisibleItemIndex
+    val row = info.visibleItemsInfo.firstOrNull { it.index == first }
+    val last = info.visibleItemsInfo.lastOrNull()
+    val size = (row?.size ?: 1).coerceAtLeast(1)
+    val fraction = (firstVisibleItemScrollOffset.toFloat() / size).coerceIn(0f, 1f)
+    val hidden = if (last == null) 0f else {
+        val end = info.viewportEndOffset - info.afterContentPadding
+        ((last.offset + last.size - end).toFloat() / last.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+    }
+    return read(first, fraction, last?.index ?: first, hidden, size)
+}
+
+/** A draggable thumb for long lists. One pending seek at most, regardless of pointer sample rate. */
 @Composable
 fun FastScrollbar(state: LazyListState, modifier: Modifier = Modifier, minItems: Int = 30) {
-    // The layout info changes on every scroll step: only the count, which rarely changes, is
-    // read in composition.
-    val total by remember { derivedStateOf { state.layoutInfo.totalItemsCount } }
+    val total by remember(state) { derivedStateOf { state.layoutInfo.totalItemsCount } }
     if (total <= minItems) return
-    var dragging by remember { mutableStateOf(false) }
-    var visible by remember { mutableStateOf(false) }
+    val thumbPx = with(LocalDensity.current) { 56.dp.toPx() }
+    val requests = remember(state, total, thumbPx) { Channel<Float>(Channel.CONFLATED) }
+    var finger by remember(requests) { mutableFloatStateOf(-1f) }
+    val dragging by remember(requests) { derivedStateOf { finger >= 0f } }
+    var visible by remember(state) { mutableStateOf(false) }
     val scrolling = state.isScrollInProgress
     LaunchedEffect(scrolling, dragging) {
         if (scrolling || dragging) visible = true else { delay(1200); visible = false }
     }
-    val alpha by androidx.compose.animation.core.animateFloatAsState(if (visible) 1f else 0f, label = "scrollbar")
-    if (alpha == 0f) return
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val thumbPx = with(density) { 56.dp.toPx() }
-    Box(modifier.fillMaxHeight().width(28.dp).alpha(alpha)) {
+    val opacity = animateFloatAsState(if (visible) 1f else 0f, label = "scrollbar")
+    val drawn by remember(opacity) { derivedStateOf { opacity.value > 0f } }
+    if (!drawn) return
+
+    LaunchedEffect(requests) {
+        for (request in requests) {
+            withFrameNanos { }
+            val fraction = requests.tryReceive().getOrNull() ?: request
+            if (!fraction.isFinite() || state.layoutInfo.totalItemsCount != total) continue
+            state.measureThumb { first, hidden, last, tail, rowSize ->
+                val span = last - first + 1f - hidden - tail
+                val position = scrubPosition(total, fraction, span)
+                val index = position.toInt()
+                state.requestScrollToItem(index, ((position - index) * rowSize).roundToInt())
+            }
+        }
+    }
+    Box(modifier.fillMaxHeight().width(28.dp).graphicsLayer { alpha = opacity.value }) {
         Box(
             Modifier
                 .align(androidx.compose.ui.Alignment.TopEnd)
                 .offset {
-                    // Read in layout: the thumb follows the scroll without recomposing the bar.
                     val travel = (state.layoutInfo.viewportSize.height - thumbPx).coerceAtLeast(0f)
-                    val first = state.firstVisibleItemIndex.toFloat()
-                    val fraction = if (total <= 1) 0f else (first / (total - 1)).coerceIn(0f, 1f)
+                    val fraction = if (finger >= 0f) finger else state.measureThumb { first, hidden, last, tail, _ ->
+                        thumbProgress(total, first, hidden, last, tail, state.canScrollBackward, state.canScrollForward)
+                    }
                     IntOffset(0, (fraction * travel).roundToInt())
                 }
                 .padding(end = 3.dp)
                 .size(width = 5.dp, height = 56.dp)
                 .background(AppText.copy(alpha = if (dragging) 0.8f else 0.5f), RoundedCornerShape(50))
         )
-        // A wider invisible strip so the thin thumb is easy to grab.
         Box(
-            Modifier
-                .fillMaxHeight()
-                .width(28.dp)
-                .pointerInput(total) {
+            Modifier.fillMaxHeight().width(28.dp).pointerInput(requests) {
+                fun scrub(y: Float) {
+                    val travel = (size.height - thumbPx).coerceAtLeast(1f)
+                    finger = ((y - thumbPx / 2f) / travel).coerceIn(0f, 1f)
+                    requests.trySend(finger)
+                }
+                try {
                     detectVerticalDragGestures(
-                        onDragStart = { dragging = true },
-                        onDragEnd = { dragging = false },
-                        onDragCancel = { dragging = false },
+                        onDragStart = { scrub(it.y) },
+                        onDragEnd = { finger = -1f },
+                        onDragCancel = {
+                            finger = -1f
+                            requests.trySend(Float.NaN)
+                        },
                     ) { change, _ ->
                         change.consume()
-                        val h = (size.height - thumbPx).coerceAtLeast(1f)
-                        val f = ((change.position.y - thumbPx / 2) / h).coerceIn(0f, 1f)
-                        scope.launch { state.scrollToItem((f * (total - 1)).roundToInt()) }
+                        scrub(change.position.y)
                     }
-                }
+                } finally { finger = -1f }
+            }
         )
     }
 }

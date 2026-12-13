@@ -78,6 +78,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.sp
@@ -296,6 +297,9 @@ internal fun ImmersiveHomeContent(
         "audiobooks-chip" to stringResource(R.string.audiobooks_title),
     )
     val density = LocalDensity.current
+    // Measured in Home's own window, after safe insets and large-type wrapping. Do not
+    // key this on the scroll fraction: moving the glass must never remeasure the pager.
+    var apertureHeader by remember(density, topBar, layout) { mutableStateOf<Dp?>(null) }
     var facetsHeight by remember(density) { mutableStateOf(54.dp) }
     var topBarHeight by remember(density, topBar) { mutableStateOf(estimatedHomeBarHeight(topBar)) }
     // What the cards' glass refracts (see HomeCardGlass): one recording for the whole page, drawn
@@ -323,6 +327,7 @@ internal fun ImmersiveHomeContent(
             val header = if (topBar == HomeHeader.CURRENT) immersiveHeaderContentPadding() + facetsHeight + HomeFacetsBarGap
                 else immersiveHeaderContentPadding() - ImmersiveHeaderContentHeight + topBarHeight
             val bleed = edition?.plan?.fullBleed == true && !(offline && hasDownloads)
+            val artworkTop = if (bleed) apertureHeader?.plus(8.dp) ?: header else 0.dp
             // One sweep for every placeholder the feed draws while it loads (see ImmersiveSkeletonSweep).
             ImmersiveSkeletonSweep(active = home is Response.Loading) {
                 LazyColumn(
@@ -369,7 +374,7 @@ internal fun ImmersiveHomeContent(
                     }
                     if (edition != null) {
                         item(key = EDITION_KEY, contentType = edition.plan.layout) {
-                            Box(arrivingRow()) { HomeEditionLead(edition, navController, if (bleed) header else 0.dp) }
+                            Box(arrivingRow()) { HomeEditionLead(edition, navController, artworkTop) }
                         }
                     } else if (!renderedShortcuts.isNullOrEmpty()) {
                         item(key = "home:shortcuts", contentType = "home:shortcuts") {
@@ -441,7 +446,9 @@ internal fun ImmersiveHomeContent(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().then(barScroll?.headerModifier() ?: Modifier)) {
+        val measureHeader = if (edition?.plan?.fullBleed == true) Modifier.testTag("home_aperture_header")
+            .onSizeChanged { apertureHeader = with(density) { it.height.toDp() } } else Modifier
+        Box(Modifier.fillMaxWidth().then(barScroll?.headerModifier() ?: Modifier).then(measureHeader)) {
             if (topBar != HomeHeader.CURRENT) {
                 AlternateHomeHeader(
                     style = topBar, title = title, previous = previous, facet = facet, labels = facetLabels,

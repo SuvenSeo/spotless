@@ -2,7 +2,7 @@ package com.music.spotui.ui.components
 
 import app.myspoti.engine.R
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -31,6 +31,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +47,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -113,11 +118,18 @@ fun SwipeRow(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val threshold = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
-    val maxDrag = threshold * 1.4f
-    val offset = remember { Animatable(0f) }
-    // The side the finger has armed: 1 start, -1 end, 0 neither.
-    var armed by remember { mutableStateOf(0) }
-    val actions = listOfNotNull(start, end)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
+    // A palette change, a progress update or a recomposed callback is not a new gesture.
+    // A different occurrence, direction or set of available actions is.
+    val bounds = remember(key, threshold, rtl, enabled, start != null, end != null, reduce) {
+        SwipeBounds(threshold, start != null, end != null, rtl)
+    }
+    val currentStart by rememberUpdatedState(start)
+    val currentEnd by rememberUpdatedState(end)
+    val offset = remember(bounds) { mutableFloatStateOf(0f) }
+    var armed by remember(bounds) { mutableIntStateOf(0) }
+    val actions = if (enabled) listOfNotNull(start, end) else emptyList()
 
     Box(
         modifier = modifier
@@ -129,8 +141,8 @@ fun SwipeRow(
         // The strip appears with the first pixel of travel and leaves with the last, but the value
         // behind it is written on every pointer event: derived, so a drag recomposes the row twice
         // (in, out) instead of once per frame.
-        val moving by remember { derivedStateOf { offset.value != 0f } }
-        val forward by remember { derivedStateOf { offset.value > 0f } }
+        val moving by remember(offset) { derivedStateOf { offset.floatValue != 0f } }
+        val forward by remember(offset) { derivedStateOf { offset.floatValue > 0f } }
         if (moving) {
             val action = if (forward) start else end
             if (action != null) {
@@ -157,35 +169,48 @@ fun SwipeRow(
         }
         Box(
             modifier = Modifier
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .offset { IntOffset(offset.floatValue.roundToInt(), 0) }
                 .background(style.row)
-                .pointerInput(key, start, end, enabled) {
-                    // A row under a drag handle belongs to the drag; its finger never swipes.
+                .pointerInput(bounds) {
                     if (!enabled) return@pointerInput
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val done = when (armed) { 1 -> start; -1 -> end; else -> null }
-                            armed = 0
-                            done?.onAction()
-                            scope.launch { offset.animateTo(0f, spring()) }
-                        },
-                        onDragCancel = {
-                            armed = 0
-                            scope.launch { offset.animateTo(0f, spring()) }
-                        },
-                    ) { change, dx ->
-                        change.consume()
-                        val low = if (end != null) -maxDrag else 0f
-                        val high = if (start != null) maxDrag else 0f
-                        val next = (offset.value + dx).coerceIn(low, high)
-                        scope.launch { offset.snapTo(next) }
-                        val now = when {
-                            start != null && next >= threshold -> 1
-                            end != null && next <= -threshold -> -1
-                            else -> 0
+                    var reset: kotlinx.coroutines.Job? = null
+                    var travel = 0f
+                    fun release() {
+                        armed = 0
+                        reset?.cancel()
+                        val from = offset.floatValue
+                        if (reduce || from == 0f) offset.floatValue = 0f
+                        else reset = scope.launch {
+                            animate(from, 0f, animationSpec = spring(dampingRatio = 1f)) { value, _ ->
+                                offset.floatValue = value
+                            }
                         }
-                        if (now != 0 && armed == 0) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                        armed = now
+                    }
+                    try {
+                        detectHorizontalDragGestures(
+                            onDragStart = { reset?.cancel(); travel = 0f },
+                            onDragEnd = {
+                                val done = when (armed) { 1 -> currentStart; -1 -> currentEnd; else -> null }
+                                release()
+                                done?.onAction()
+                            },
+                            onDragCancel = { release() },
+                        ) { change, dx ->
+                            change.consume()
+                            val next = bounds.travel(offset.floatValue, dx)
+                            // Follow the finger synchronously. Only the single return uses a coroutine.
+                            offset.floatValue = next
+                            // A returning row can be caught again. Its old offset does not count
+                            // towards the next action; each release needs its own deliberate swipe.
+                            travel = bounds.travel(travel, dx)
+                            val now = bounds.side(next).takeIf { it == bounds.side(travel) } ?: 0
+                            if (now != 0 && armed != now) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                            armed = now
+                        }
+                    } finally {
+                        reset?.cancel()
+                        armed = 0
+                        offset.floatValue = 0f
                     }
                 },
         ) { content() }
@@ -206,7 +231,7 @@ fun SwipeToQueue(
     content: @Composable () -> Unit,
 ) {
     SwipeRow(
-        key = song.id,
+        key = if (song.rowUid.isBlank()) song.id else song.id to song.rowUid,
         start = SwipeAction(stringResource(R.string.queue_swipe_queue), Icons.AutoMirrored.Filled.PlaylistAdd) { addToQueue(song) },
         end = end,
         modifier = modifier,

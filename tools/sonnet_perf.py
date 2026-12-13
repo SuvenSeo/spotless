@@ -13,7 +13,10 @@ import time
 from uuid import uuid4
 import xml.etree.ElementTree as ET
 
-PKGS = {"app.myspoti.stable", "app.myspoti.stable.dev", "app.myspoti.dev"}
+DEFAULT_PACKAGE = "app.spotless.music"
+# Explicit list only: never send commands to an arbitrary installed package.
+PKGS = {DEFAULT_PACKAGE, "app.spotless.music.beta", "app.spotless.music.beta.dev",
+        "app.spotless.music.dev", "app.myspoti.stable", "app.myspoti.stable.dev", "app.myspoti.dev"}
 
 
 def fields(output):
@@ -71,7 +74,7 @@ def compare(paths):
 
 def capture(a):
     if a.package not in PKGS or a.iterations < 3 or a.iterations > 30:
-        raise ValueError("use an actual Sonnet package and 3–30 iterations")
+        raise ValueError("use a supported Spotless package and 3–30 iterations")
     if not a.dedicated_test_device:
         raise ValueError("confirm a dedicated, unlocked test phone via --dedicated-test-device")
     x, start, end = a.swipe
@@ -163,7 +166,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("capture")
     c.add_argument("--adb", default="adb")
-    c.add_argument("--package", default="app.myspoti.stable")
+    c.add_argument("--package", default=DEFAULT_PACKAGE)
     c.add_argument("--serial", required=True)
     c.add_argument("--device-label", required=True, help="anonymous label for one specific physical test phone")
     c.add_argument("--condition", required=True)

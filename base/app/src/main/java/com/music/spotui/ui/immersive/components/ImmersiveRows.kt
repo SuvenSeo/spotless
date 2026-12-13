@@ -34,9 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -230,7 +228,6 @@ private fun RowScaffold(
     subtitleLeading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -239,12 +236,7 @@ private fun RowScaffold(
             .combinedClickable(
                 role = Role.Button,
                 onClick = onClick,
-                onLongClick = onLongClick?.let { long ->
-                    {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        long()
-                    }
-                },
+                onLongClick = onLongClick, // combinedClickable already supplies the long-press tick.
             )
             .padding(horizontal = Immersive.Gutter, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

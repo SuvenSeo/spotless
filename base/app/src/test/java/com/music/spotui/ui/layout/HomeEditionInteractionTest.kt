@@ -19,6 +19,8 @@ import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
+import com.music.spotui.data.preferences.HomeHeader
+import com.music.spotui.data.preferences.HomeHeaderPref
 import com.music.spotui.data.preferences.HomeLayout
 import com.music.spotui.data.preferences.HomeLayoutPref
 import com.music.spotui.di.Graph
@@ -42,6 +44,47 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = app.myspoti.MyspotiApplication::class)
 class HomeEditionInteractionTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test fun apertureKeepsSharpArtBelowAllMeasuredHeadersAndFillsTheWidth() {
+        val app = RuntimeEnvironment.getApplication()
+        val original = HomeLayoutPref.current
+        val originalHeader = HomeHeaderPref.current
+        val offline = DataSaver.offline
+        val album = HomeItem.Album("fixture", "Melodrama", "", "Lorde")
+        val feed = Response.Success(HomeFeedModel(sections = listOf(HomeSection("Albums", listOf(album)))))
+        var density = 1f
+        try {
+            DataSaver.setOfflineMode(true)
+            HomeLayoutPref.set(app, HomeLayout.APERTURE)
+            rule.setContent {
+                val nav = rememberNavController()
+                density = LocalDensity.current.density
+                CompositionLocalProvider(LocalReduceMotion provides true) {
+                    LayoutChecks.host {
+                        ImmersiveHomeContent(nav, feed, "", null, emptyList(), {}, {},
+                            editionLibrary = HomeEditionLibrary())
+                    }
+                }
+            }
+            fun bounds(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            for (style in HomeHeader.entries) {
+                rule.runOnIdle { HomeHeaderPref.set(app, style) }
+                val bar = bounds("home_aperture_header")
+                val art = bounds("home_aperture_art")
+                val pager = bounds("home_aperture")
+                assertEquals("$style clearance", 8f * density, art.top - bar.bottom, 1f)
+                assertEquals("$style left", pager.left, art.left, 1f)
+                assertEquals("$style right", pager.right, art.right, 1f)
+            }
+        } finally {
+            rule.runOnIdle {
+                HomeHeaderPref.set(app, originalHeader)
+                HomeLayoutPref.set(app, original)
+                DataSaver.setOfflineMode(offline)
+            }
+        }
+    }
 
     @Config(qualifiers = "w320dp-h700dp-xhdpi")
     @Test fun apertureGivesTheTitleTheFullRowWithDoubleSizeType() {

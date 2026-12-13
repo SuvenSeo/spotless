@@ -22,13 +22,24 @@ class SonnetBenchmark {
     private val target: String
         get() = (InstrumentationRegistry.getArguments().getString("sonnetPackage")
             ?: "app.spotless.music.beta.dev").also {
-            require(it == "app.spotless.music.beta.dev" || it == "app.spotless.music")
+            require(it in setOf("app.spotless.music.beta.dev", "app.spotless.music.beta",
+                "app.spotless.music", "app.spotless.music.dev"))
+        }
+
+    private val compilation: CompilationMode
+        get() = when (InstrumentationRegistry.getArguments().getString("spotlessCompilation")) {
+            null, "installed" -> CompilationMode.Ignore()
+            "requireProfile" -> CompilationMode.Partial(
+                baselineProfileMode = androidx.benchmark.macro.BaselineProfileMode.Require,
+            )
+            "none" -> CompilationMode.None()
+            else -> error("Use installed, requireProfile or none.")
         }
 
     @Test fun coldLaunch() = benchmark.measureRepeated(
         packageName = target,
         metrics = listOf(StartupTimingMetric()),
-        compilationMode = CompilationMode.Ignore(),
+        compilationMode = compilation,
         startupMode = StartupMode.COLD,
         iterations = 10,
         setupBlock = { pressHome() },
@@ -37,7 +48,7 @@ class SonnetBenchmark {
     @Test fun homeScroll() = benchmark.measureRepeated(
         packageName = target,
         metrics = listOf(FrameTimingMetric()),
-        compilationMode = CompilationMode.Ignore(),
+        compilationMode = compilation,
         iterations = 10,
         setupBlock = {
             startActivityAndWait()
@@ -46,7 +57,19 @@ class SonnetBenchmark {
             }
             // Restore one end of the same long feed outside the measured window.
             home.setGestureMargin(device.displayWidth / 12)
-            check(home.fling(androidx.test.uiautomator.Direction.UP, 5_000) || home.isScrollable)
+            check(home.isScrollable)
+            var swipes = 0
+            while (home.fling(androidx.test.uiautomator.Direction.UP, 5_000)) {
+                check(++swipes < 8) { "Could not restore the start of the test fixture." }
+            }
+            device.waitForIdle()
+            // Verify movement outside the measured block, not merely that input was injected.
+            val before = home.children.map { it.visibleBounds }
+            home.scroll(androidx.test.uiautomator.Direction.DOWN, 0.5f)
+            device.waitForIdle()
+            val after = checkNotNull(device.findObject(By.res(HOME))).children.map { it.visibleBounds }
+            check(before.isNotEmpty() && after.isNotEmpty() && before != after) { "Home did not visibly scroll." }
+            home.fling(androidx.test.uiautomator.Direction.UP, 5_000)
             device.waitForIdle()
         },
     ) {
@@ -59,6 +82,28 @@ class SonnetBenchmark {
             check(device.swipe(x, low, x, high, 24))
             check(device.swipe(x, high, x, low, 24))
         }
+    }
+
+    @Test fun openAndClosePlayer() = benchmark.measureRepeated(
+        packageName = target,
+        metrics = listOf(FrameTimingMetric()),
+        compilationMode = compilation,
+        iterations = 10,
+        setupBlock = {
+            startActivityAndWait()
+            check(device.wait(Until.hasObject(By.res(HOME)), 20_000))
+            check(device.wait(Until.hasObject(By.res("spotless_mini_player")), 5_000)) {
+                "Load a paused local test track first."
+            }
+            device.waitForIdle()
+        },
+    ) {
+        checkNotNull(device.findObject(By.res("spotless_mini_player"))).click()
+        check(device.wait(Until.hasObject(By.res("spotless_player")), 5_000))
+        device.waitForIdle()
+        device.pressBack()
+        check(device.wait(Until.gone(By.res("spotless_player")), 5_000))
+        device.waitForIdle()
     }
 
     private companion object {

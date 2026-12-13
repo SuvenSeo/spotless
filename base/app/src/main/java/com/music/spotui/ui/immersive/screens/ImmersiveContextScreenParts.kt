@@ -613,7 +613,6 @@ internal fun AppleTrackRow(
 ) {
     val adaptive = LocalEditorialArtwork.current
     val ink = adaptive?.ink ?: Immersive.Text
-    val haptics = LocalHapticFeedback.current
     val leadingSize = if (editorial) EditorialTrackLeadingSize else AppleRowCover
     val trackTitleStyle = if (editorial) AppleRowTitle.copy(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
         else AppleRowTitle
@@ -644,10 +643,7 @@ internal fun AppleTrackRow(
             .combinedClickable(
                 role = Role.Button,
                 onClick = onClick,
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onMore()
-                },
+                onLongClick = onMore, // combinedClickable already supplies the long-press tick.
             )
             // Dimmed when marked "Not interested" or unplayable, as every other list of the look.
             .alpha(if (shown) 1f else 0.45f)

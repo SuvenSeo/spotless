@@ -99,7 +99,7 @@ internal fun KaraokePanel(
     val scoreLines = remember(lines) {
         lines.map { line -> ScoreLine(line.startMs, line.endMs, line.words.map { it.startMs }, line.interpolated) }
     }
-    val take = rememberKaraokeTake(trackKey + saved, scoreLines, playing, readPosition)
+    val take = rememberKaraokeTake(trackKey + saved, scoreLines, playing, head)
 
     Box(modifier.fillMaxSize().padding(contentPadding)) {
         if (lines.isEmpty()) {

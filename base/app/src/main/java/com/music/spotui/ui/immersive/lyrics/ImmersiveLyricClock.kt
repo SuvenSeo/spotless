@@ -20,6 +20,16 @@ private const val PAUSED_POLL_MS = 120L
 
 internal class LyricsPlayhead(startMs: Long) {
     val clock = mutableLongStateOf(startMs)
+
+    // The audio reader must never query ExoPlayer from its recording thread. Publish the
+    // main-thread media timestamp alongside the stage clock without a background snapshot read.
+    @Volatile var sampledMs = startMs
+        private set
+
+    fun sample(position: Long) {
+        sampledMs = position.coerceAtLeast(0L)
+        clock.longValue = sampledMs
+    }
 }
 
 internal val currentLyricsPosition: () -> Long = { SongPlayer.getLyricsPosition() }
@@ -45,13 +55,13 @@ internal fun rememberLyricsPlayhead(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(clock, playing, lifecycle, readPosition) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            clock.longValue = readPosition().coerceAtLeast(0L)
+            head.sample(readPosition())
             while (isActive) {
                 if (playing) withFrameNanos {
-                    clock.longValue = readPosition().coerceAtLeast(0L)
+                    head.sample(readPosition())
                 } else {
                     delay(PAUSED_POLL_MS)
-                    clock.longValue = readPosition().coerceAtLeast(0L)
+                    head.sample(readPosition())
                 }
             }
         }

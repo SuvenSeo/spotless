@@ -119,15 +119,16 @@ class KaraokeMic(private val context: Context) {
     }
 
     private fun readLoop(position: () -> Long, onFrame: (positionMs: Long, hz: Double?, clarity: Double) -> Unit) {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
         val shorts = ShortArray(PitchDetector.FRAME_SAMPLES)
         val floats = FloatArray(PitchDetector.FRAME_SAMPLES)
         try {
             while (started.get()) {
                 val recorder = record ?: break
                 val read = recorder.read(shorts, 0, shorts.size, AudioRecord.READ_BLOCKING)
+                if (!started.get()) break
                 if (read <= 0) {
-                    if (read == AudioRecord.ERROR_DEAD_OBJECT || read == AudioRecord.ERROR_INVALID_OPERATION) {
+                    if (read < 0) {
                         if (started.get()) failure = "the microphone stopped (error $read)"
                         break
                     }
@@ -146,8 +147,11 @@ class KaraokeMic(private val context: Context) {
                 onFrame(position(), frame?.hz, frame?.clarity ?: 0.0)
             }
         } catch (_: Throwable) {
-            // A read cut off by stop() is the normal way out.
+            // A read cut off by stop() is the normal way out. Other failures need a retry chip.
+            if (started.get()) failure = "the microphone stopped"
         } finally {
+            started.set(false)
+            lastLevel = 0f
             releaseOnce()
         }
     }

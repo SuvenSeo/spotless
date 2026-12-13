@@ -8,7 +8,13 @@ plugins {
 android {
     namespace = "app.myspoti.baselineprofile"
     compileSdk = 37
+    // Mirrors :app's benchmark applicationId (including a side-by-side -PoverDev build).
+    val version = providers.gradleProperty("appVersionName").orNull
+    val target = "app.spotless.music" +
+        (if (version == null || version.contains("-beta")) ".beta" else "") +
+        (if (providers.gradleProperty("overDev").isPresent) ".dev" else "")
     defaultConfig {
+        testInstrumentationRunnerArguments["spotlessProfileTarget"] = target
         minSdk = 29
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

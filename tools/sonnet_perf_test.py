@@ -3,10 +3,26 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from sonnet_perf import compare, fields, frames, percent
+from sonnet_perf import compare, fields, frames, percent, PKGS, DEFAULT_PACKAGE
+from types import SimpleNamespace
+from unittest.mock import patch
+import sonnet_startup
+import sonnet_perf
 
 
 class PerfTest(unittest.TestCase):
+    def test_spotless_and_legacy_scoped_to_explicit_packages(self):
+        self.assertEqual(DEFAULT_PACKAGE, "app.spotless.music")
+        for name in ("app.spotless.music", "app.spotless.music.beta", "app.spotless.music.beta.dev",
+                     "app.spotless.music.dev", "app.myspoti.stable"):
+            self.assertIn(name, PKGS)
+        with patch("subprocess.run") as mock:
+            for capture in (sonnet_startup.capture, sonnet_perf.capture):
+                for name in ("app.spotless.music.other", "app.spotless.music;reboot", "com.example"):
+                    with self.assertRaises(ValueError):
+                        capture(SimpleNamespace(package=name, dedicated_test_device=True, iterations=10))
+            mock.assert_not_called()
+
     def test_parse_cold_launch(self):
         self.assertEqual(fields("Status: ok\nLaunchState: COLD\nTotalTime: 195\n")["TotalTime"], "195")
 

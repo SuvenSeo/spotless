@@ -13,19 +13,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -33,18 +34,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -54,7 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -101,6 +106,38 @@ private fun PageMarks(pager: PagerState, reduced: Boolean, modifier: Modifier) {
     }
 }
 
+/** The only sharp request stays below the measured glass. Extend just its cache-only,
+ * softened color up into the header, never the face, lettering or a second full-size decode. */
+@Composable
+private fun ApertureCover(
+    cover: String, top: Dp, frame: Modifier, artwork: Modifier,
+) {
+    var ready by remember(cover) { mutableStateOf(false) }
+    Box(frame.padding(top = top).clipToBounds().testTag("home_aperture_art")) {
+        // A square request anchored at its *top*, not a center-crop to a portrait header.
+        // The lower margin may fall behind the caption. No stretch, no baked-in artwork.
+        FrontRowSharpArtwork(cover, { ready = true }, Modifier.fillMaxWidth()
+            .wrapContentHeight(align = Alignment.Top, unbounded = true).aspectRatio(1f)
+            .then(artwork).background(Immersive.Raised))
+    }
+    if (top <= 0.dp) return // Offline downloads already placed this card below the header.
+    val sample = rememberFrontRowFrost(cover.takeIf { ready })
+    val page = Immersive.Page
+    val scrim = Immersive.Scrim
+    val fallback = Immersive.Raised
+    val wash = remember(sample, top, page, scrim, fallback) {
+        val tint = if (sample == null || sample.isRecycled) fallback else
+            lerp(Color(sample.getPixel(2, 3)), Color(sample.getPixel(9, 3)), .5f)
+        val join = top / (top + 22.dp)
+        val edge = lerp(scrim, tint, .47f)
+        Brush.verticalGradient(
+            0f to lerp(page, tint, .06f), join * .55f to lerp(scrim, tint, .29f),
+            join to edge, 1f to edge.copy(alpha = 0f),
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(top + 22.dp).background(wash))
+}
+
 @Composable
 internal fun Aperture(edition: HomeEdition, header: Dp) {
     val pager = rememberEditionPager(edition)
@@ -110,63 +147,62 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
     val page = Immersive.Page
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        // A 58 dp play control beside the title can strand a final letter at large text
-        // sizes on narrow phones. Share the credit row instead of shrinking accessible type.
         val fontScale = LocalDensity.current.fontScale
         val stackPlay = maxWidth < 360.dp && fontScale >= 1.75f
-        val height = (maxWidth * 1.18f).coerceIn(368.dp, 590.dp)
-            .coerceAtLeast(header + if (stackPlay) 312.dp else 250.dp)
-        val titleSize = if (maxWidth < 360.dp || fontScale > 1.3f) 34 else 44
+        val height = header + (maxWidth * .80f).coerceIn(274.dp, 520.dp)
+        val titleSize = (maxWidth.value * .072f).coerceIn(26f, 34f)
+        // The fade belongs to the caption, not a percentage of the screen: tall type can
+        // grow into more page space rather than covering the focal part of the sleeve.
         val contrast = remember(page, scrim) {
             Brush.verticalGradient(
-                0f to scrim.copy(alpha = .84f), .22f to scrim.copy(alpha = .48f),
-                .40f to Color.Transparent, .55f to scrim.copy(alpha = .06f),
-                .70f to scrim.copy(alpha = .64f), .87f to scrim.copy(alpha = .78f), 1f to page,
+                0f to scrim.copy(alpha = 0f), .35f to scrim.copy(alpha = .70f),
+                .75f to scrim.copy(alpha = .86f), 1f to page,
             )
         }
         HorizontalPager(
-            state = pager, key = { items[it].playUri }, verticalAlignment = Alignment.Bottom,
+            state = pager, key = { items[it].playUri }, verticalAlignment = Alignment.Top,
             modifier = Modifier.fillMaxWidth().testTag("home_aperture"),
         ) { i ->
             val item = items[i]
-            Box(Modifier.fillMaxWidth().heightIn(min = height).clip(androidx.compose.ui.graphics.RectangleShape)
-                .immersiveClickable({ edition.actions.open(item) }, pressedScale = 1f)) {
-                EditionArtwork(edition, item.imageUrl, Modifier.matchParentSize().graphicsLayer {
+            val kind = stringResource(if (item is HomeItem.Album) R.string.home_edition_album_pick
+                else R.string.downloads_kind_playlist)
+            Box(Modifier.fillMaxWidth().heightIn(min = height).clipToBounds()
+                .immersiveClickable({ edition.actions.open(item) }, pressedScale = 1f)
+                .semantics { stateDescription = kind }) {
+                ApertureCover(item.imageUrl, header, Modifier.matchParentSize(), Modifier.graphicsLayer {
                     if (!edition.reduced) {
                         val delta = pager.getOffsetDistanceInPages(i).coerceIn(-1f, 1f)
+                        transformOrigin = TransformOrigin(.5f, 0f)
                         translationX = -(size.width * delta * .075f * direction)
                         scaleX = 1f + abs(delta) * .15f + (1f - edition.arrival.value) * .045f
                         scaleY = scaleX
                     }
                 })
-                Box(Modifier.matchParentSize().background(contrast))
-                Row(Modifier.fillMaxWidth().align(Alignment.BottomStart).padding(horizontal = Immersive.Gutter)
-                    .padding(top = header + 58.dp, bottom = 49.dp).editionArrival(edition, 1),
+                Row(Modifier.fillMaxWidth().align(Alignment.BottomStart)
+                    .padding(top = header + 76.dp).background(contrast)
+                    .padding(horizontal = Immersive.Gutter).padding(top = 58.dp, bottom = 31.dp),
                     verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Rounded.Album, null, Modifier.size(16.dp), tint = ink)
-                            Text(stringResource(if (item is HomeItem.Album) R.string.home_edition_album_pick
-                                else R.string.downloads_kind_playlist),
-                                style = Immersive.Caption.homeText().copy(color = ink, fontWeight = FontWeight.Bold))
-                        }
-                        Text(item.name, style = Immersive.LargeTitle.homeDisplay().copy(color = ink,
-                            fontSize = titleSize.sp, lineHeight = (titleSize + 2).sp, letterSpacing = (-.8).sp),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f).editionArrival(edition, 1),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        val wrapTitle = edition.reduced || fontScale > 1.3f
+                        Text(item.name, Modifier.titleMarquee(enabled = !wrapTitle && pager.settledPage == i),
+                            style = Immersive.LargeTitle.homeDisplay().copy(color = ink,
+                                fontSize = titleSize.sp, lineHeight = (titleSize + 3f).sp, letterSpacing = (-.6).sp),
+                            maxLines = if (wrapTitle) 2 else 1, overflow = TextOverflow.Ellipsis)
                         val credit = item.editionCredit()
                         if (stackPlay) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Box(Modifier.weight(1f)) { ApertureCredit(credit, ink) }
-                                EditionPlay(edition, item, 58.dp)
+                                EditionPlay(edition, item, 52.dp)
                             }
                         } else ApertureCredit(credit, ink)
                     }
-                    if (!stackPlay) EditionPlay(edition, item, 58.dp, Modifier.padding(bottom = 3.dp))
+                    if (!stackPlay) EditionPlay(edition, item, 52.dp, Modifier.editionArrival(edition, 1))
                 }
             }
         }
-        PageMarks(pager, edition.reduced, Modifier.align(Alignment.BottomCenter).padding(bottom = 17.dp))
+        PageMarks(pager, edition.reduced, Modifier.align(Alignment.BottomCenter).padding(bottom = 11.dp))
     }
 }
 

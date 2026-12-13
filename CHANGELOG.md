@@ -4,6 +4,11 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.1
+
+- **Aperture:** Album colours now bleed softly behind the glass header and blend into the sharp cover, without the dark strip between them.
+- **Recommendations:** The “More like this” heading, titles, and artist names stay readable on light and dark album and playlist backgrounds.
+
 ## 15.0.0
 
 - **Aperture:** Sharp cover art starts below the glass header, with a soft album-color wash behind it. The navbar and mini-player keep their existing look.

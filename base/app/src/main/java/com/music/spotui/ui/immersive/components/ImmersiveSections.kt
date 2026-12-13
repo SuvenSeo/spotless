@@ -74,6 +74,11 @@ const val ImmersiveHeroCardRatio = 0.92f
  */
 fun immersiveHeroCardWidth(available: Dp): Dp = minOf(available * HERO_CARD_FRACTION, HERO_CARD_MAX_WIDTH)
 
+/** Explicitly supplied only for text drawn directly on a tinted collection page.
+ * Other shelves, cover overlays and menus keep their own theme and surfaces. */
+@androidx.compose.runtime.Immutable
+data class ImmersiveItemInk(val primary: Color, val secondary: Color, val accent: Color)
+
 /**
  * A section's heading: [title] in the page's title type, an optional [subtitle] line and, when
  * [onSeeAll] is set, a "See all" link in the accent at the end.
@@ -86,6 +91,7 @@ fun SectionHeader(
     onSeeAll: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     subtitle: String = "",
+    itemInk: ImmersiveItemInk? = null,
 ) {
     Row(
         modifier = modifier
@@ -97,6 +103,7 @@ fun SectionHeader(
             Text(
                 text = title,
                 style = Immersive.Title,
+                color = itemInk?.primary ?: Immersive.Title.color,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -104,6 +111,7 @@ fun SectionHeader(
                 Text(
                     text = subtitle,
                     style = Immersive.Subhead,
+                    color = itemInk?.secondary ?: Immersive.Subhead.color,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -112,7 +120,7 @@ fun SectionHeader(
         if (onSeeAll != null) {
             Text(
                 text = stringResource(R.string.immersive_shell_see_all),
-                style = Immersive.Subhead.copy(color = Immersive.AccentInk, fontWeight = FontWeight.Medium),
+                style = Immersive.Subhead.copy(color = itemInk?.accent ?: Immersive.AccentInk, fontWeight = FontWeight.Medium),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onSeeAll)
                     .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
@@ -161,10 +169,11 @@ fun ImmersiveShelf(
     onSeeAll: (() -> Unit)? = null,
     subtitle: String = "",
     state: LazyListState = rememberLazyListState(),
+    itemInk: ImmersiveItemInk? = null,
     content: LazyListScope.() -> Unit,
 ) {
     Column(modifier.padding(bottom = 26.dp)) {
-        SectionHeader(title = title, onSeeAll = onSeeAll, subtitle = subtitle)
+        SectionHeader(title = title, onSeeAll = onSeeAll, subtitle = subtitle, itemInk = itemInk)
         ImmersiveShelfRow(state = state, content = content)
     }
 }
@@ -192,6 +201,7 @@ fun ImmersiveShelfCard(
     badge: (@Composable BoxScope.() -> Unit)? = null,
     textFont: androidx.compose.ui.text.font.FontFamily? = null,
     titleFont: androidx.compose.ui.text.font.FontFamily? = textFont,
+    itemInk: ImmersiveItemInk? = null,
 ) {
     Column(
         modifier = modifier.immersiveClickable(onClick = onClick, onLongClick = onLongClick),
@@ -212,7 +222,7 @@ fun ImmersiveShelfCard(
             style = Immersive.Body.copy(
                 fontWeight = FontWeight.Medium,
                 fontFamily = titleFont ?: Immersive.Body.fontFamily,
-                color = if (playing) Immersive.AccentInk else Immersive.Text,
+                color = if (playing) itemInk?.accent ?: Immersive.AccentInk else itemInk?.primary ?: Immersive.Text,
             ),
             textAlign = if (round) TextAlign.Center else TextAlign.Start,
             maxLines = 1,
@@ -223,6 +233,7 @@ fun ImmersiveShelfCard(
             Text(
                 text = subtitle,
                 style = Immersive.Subhead.copy(fontFamily = textFont ?: Immersive.Subhead.fontFamily),
+                color = itemInk?.secondary ?: Immersive.Subhead.color,
                 textAlign = if (round) TextAlign.Center else TextAlign.Start,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -90,11 +90,12 @@ fun ImmersiveSongRow(
     showAlbum: Boolean = false,
     liked: Boolean = false,
     offline: OfflineStatus? = null,
+    itemInk: ImmersiveItemInk? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     // A swap, not an animation: the colour changes at most twice per screenful per track, and an
     // animator per row re-armed on every track change cost more than the change is worth.
-    val titleColor = if (current) Immersive.AccentInk else Immersive.Text
+    val titleColor = if (current) itemInk?.accent ?: Immersive.AccentInk else itemInk?.primary ?: Immersive.Text
     val subtitle = if (showAlbum && song.album.isNotBlank() && song.singer.isNotBlank()) {
         "${song.singer} · ${song.album}"
     } else {
@@ -119,8 +120,10 @@ fun ImmersiveSongRow(
         onClick = onClick,
         onLongClick = onMore,
         // Dimmed too when marked "Not interested": lists skip it, a tap still plays it.
-        modifier = modifier.alpha(if (shown && !needsConnection) 1f else 0.45f),
-        titleColor = titleColor,
+        // Keep the offline hint readable over tinted artwork; dim the cover, not the type.
+        modifier = modifier.alpha(if (itemInk != null || (shown && !needsConnection)) 1f else 0.45f),
+        titleColor = if (itemInk != null && (!shown || needsConnection)) itemInk.secondary else titleColor,
+        subtitleColor = itemInk?.secondary ?: Immersive.Subhead.color,
         explicit = song.explicit,
         leading = {
             if (trackNumber != null) {
@@ -137,7 +140,8 @@ fun ImmersiveSongRow(
                     }
                 }
             } else {
-                Box(Modifier.size(RowCover)) {
+                val dimCover = itemInk != null && (!shown || needsConnection)
+                Box(Modifier.size(RowCover).then(if (dimCover) Modifier.alpha(0.45f) else Modifier)) {
                     ImmersiveCover(song.coverUri, Modifier.matchParentSize(), Immersive.CoverSmall)
                     if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
                 }
@@ -183,9 +187,10 @@ fun ImmersiveListRow(
     onMore: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     playing: Boolean = false,
+    itemInk: ImmersiveItemInk? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val titleColor = if (playing) Immersive.AccentInk else Immersive.Text
+    val titleColor = if (playing) itemInk?.accent ?: Immersive.AccentInk else itemInk?.primary ?: Immersive.Text
     RowScaffold(
         title = title,
         subtitle = subtitle.orEmpty(),
@@ -193,6 +198,7 @@ fun ImmersiveListRow(
         onLongClick = onMore,
         modifier = modifier,
         titleColor = titleColor,
+        subtitleColor = itemInk?.secondary ?: Immersive.Subhead.color,
         explicit = false,
         leading = {
             Box(Modifier.size(RowCover)) {
@@ -220,6 +226,7 @@ private fun RowScaffold(
     onLongClick: (() -> Unit)?,
     modifier: Modifier,
     titleColor: Color,
+    subtitleColor: Color,
     explicit: Boolean,
     leading: @Composable () -> Unit,
     gapAfterLeading: Dp,
@@ -252,6 +259,7 @@ private fun RowScaffold(
                     Text(
                         text = subtitle,
                         style = Immersive.Subhead,
+                        color = subtitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

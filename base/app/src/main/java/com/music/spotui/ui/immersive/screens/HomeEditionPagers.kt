@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -62,6 +63,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,7 +112,7 @@ private fun PageMarks(pager: PagerState, reduced: Boolean, modifier: Modifier) {
  * softened color up into the header, never the face, lettering or a second full-size decode. */
 @Composable
 private fun ApertureCover(
-    cover: String, top: Dp, frame: Modifier, artwork: Modifier, continuity: Modifier,
+    cover: String, top: Dp, overlap: Dp, frame: Modifier, artwork: (Dp) -> Modifier, continuity: Modifier,
 ) {
     var ready by remember(cover) { mutableStateOf(false) }
     Box(frame.padding(top = top).clipToBounds().testTag("home_aperture_art").then(continuity)) {
@@ -117,24 +120,34 @@ private fun ApertureCover(
         // The lower margin may fall behind the caption. No stretch, no baked-in artwork.
         FrontRowSharpArtwork(cover, { ready = true }, Modifier.fillMaxWidth()
             .wrapContentHeight(align = Alignment.Top, unbounded = true).aspectRatio(1f)
-            .then(artwork).background(Immersive.Raised))
+            .then(artwork(0.dp)).background(Immersive.Raised))
     }
     if (top <= 0.dp) return // Offline downloads already placed this card below the header.
-    val sample = rememberFrontRowFrost(cover.takeIf { ready })
-    val page = Immersive.Page
-    val scrim = Immersive.Scrim
-    val fallback = Immersive.Raised
-    val wash = remember(sample, top, page, scrim, fallback) {
-        val tint = if (sample == null || sample.isRecycled) fallback else
-            lerp(Color(sample.getPixel(2, 3)), Color(sample.getPixel(9, 3)), .5f)
-        val join = top / (top + 22.dp)
-        val edge = lerp(scrim, tint, .47f)
-        Brush.verticalGradient(
-            0f to lerp(page, tint, .06f), join * .55f to lerp(scrim, tint, .29f),
-            join to edge, 1f to edge.copy(alpha = 0f),
-        )
+    val sample = rememberApertureGradient(cover.takeIf { ready })
+    val strip = Modifier.fillMaxWidth().height(top + overlap).then(artwork(top))
+    if (sample == null || sample.isRecycled) {
+        // Loading, a cache miss or Solid surfaces: never show a different cover's colour.
+        val raised = Immersive.Raised
+        Box(strip.background(remember(raised, top, overlap) {
+            Brush.verticalGradient(0f to raised, top / (top + overlap) to raised,
+                1f to raised.copy(alpha = 0f))
+        }))
+        return
     }
-    Box(Modifier.fillMaxWidth().height(top + 22.dp).background(wash))
+    val image = remember(sample) { sample.asImageBitmap() }
+    // Neighbouring bands share one pixel boundary and a matching row. The second band's
+    // alpha is in the bitmap; no saveLayer, per-frame blur or whole-cover mask is required.
+    Canvas(strip) {
+        val join = top.roundToPx()
+        val width = size.width.toInt()
+        val tail = size.height.toInt() - join
+        if (width <= 0 || join <= 0 || tail <= 0 || sample.isRecycled) return@Canvas
+        val split = ApertureOptics.HEADER
+        drawImage(image, srcOffset = IntOffset.Zero, srcSize = IntSize(image.width, split),
+            dstOffset = IntOffset.Zero, dstSize = IntSize(width, join))
+        drawImage(image, srcOffset = IntOffset(0, split), srcSize = IntSize(image.width, image.height - split),
+            dstOffset = IntOffset(0, join), dstSize = IntSize(width, tail))
+    }
 }
 
 @Composable
@@ -148,6 +161,7 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         val fontScale = LocalDensity.current.fontScale
         val stackPlay = maxWidth < 360.dp && fontScale >= 1.75f
+        val overlap = maxWidth * ApertureOptics.OVERLAP
         val height = header + (maxWidth * .80f).coerceIn(274.dp, 520.dp)
         val titleSize = (maxWidth.value * .072f).coerceIn(26f, 34f)
         // The fade belongs to the caption, not a percentage of the screen: tall type can
@@ -169,15 +183,19 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
             Box(Modifier.fillMaxWidth().heightIn(min = height).clipToBounds()
                 .immersiveClickable({ edition.actions.open(item, continuity) }, pressedScale = 1f)
                 .semantics { stateDescription = kind }) {
-                ApertureCover(item.imageUrl, header, Modifier.matchParentSize(), Modifier.graphicsLayer {
-                    if (!edition.reduced) {
-                        val delta = pager.getOffsetDistanceInPages(i).coerceIn(-1f, 1f)
-                        transformOrigin = TransformOrigin(.5f, 0f)
-                        translationX = -(size.width * delta * .075f * direction)
-                        scaleX = 1f + abs(delta) * .15f + (1f - edition.arrival.value) * .045f
-                        scaleY = scaleX
-                    }
-                }, continuity?.artworkModifier() ?: Modifier)
+                // Both layers pivot on the same seam, even while dragging or zooming in.
+                ApertureCover(item.imageUrl, header, overlap,
+                    Modifier.matchParentSize(), { pivot ->
+                        Modifier.graphicsLayer {
+                            if (!edition.reduced) {
+                                val delta = pager.getOffsetDistanceInPages(i).coerceIn(-1f, 1f)
+                                transformOrigin = TransformOrigin(.5f, pivot.roundToPx() / size.height.coerceAtLeast(1f))
+                                translationX = -(size.width * delta * .075f * direction)
+                                scaleX = 1f + abs(delta) * .15f + (1f - edition.arrival.value) * .045f
+                                scaleY = scaleX
+                            }
+                        }
+                    }, continuity?.artworkModifier() ?: Modifier)
                 Row(Modifier.fillMaxWidth().align(Alignment.BottomStart)
                     .padding(top = header + 76.dp).background(contrast)
                     .padding(horizontal = Immersive.Gutter).padding(top = 58.dp, bottom = 31.dp),

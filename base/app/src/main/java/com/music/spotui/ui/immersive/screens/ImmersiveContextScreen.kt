@@ -85,6 +85,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -131,6 +132,7 @@ import com.music.spotui.ui.immersive.motion.rememberImmersiveAlbumDestinationCov
 import com.music.spotui.ui.navigation.LocalPageSettled
 import com.music.spotui.ui.immersive.components.ImmersiveExplicitBadge
 import com.music.spotui.ui.immersive.components.ImmersiveListRow
+import com.music.spotui.ui.immersive.components.ImmersiveItemInk
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.ImmersiveRowDividerInset
 import com.music.spotui.ui.immersive.components.ImmersiveSearchField
@@ -648,6 +650,7 @@ private fun ImmersiveContextContent(
     val pagePalette = if (useLikedStack) likedSongsPagePalette(preferLight) else adaptive
     val fallback = if (preferLight) lerp(tint, Immersive.Page, 0.92f) else lerp(tint, Color(0xFF111017), 0.73f)
     val editorialGround = pagePalette?.ground ?: fallback
+    val itemInk = if (editorial) rememberCollectionItemInk(pagePalette ?: EditorialArtworkColor(editorialGround, Immersive.Text)) else null
     androidx.compose.runtime.CompositionLocalProvider(LocalEditorialArtwork provides pagePalette) {
     Box(
         Modifier.fillMaxSize().background(
@@ -895,7 +898,7 @@ private fun ImmersiveContextContent(
                 val playlistId = p.uri.substringAfterLast(":")
                 val additions = LocalPlaylists.additions[playlistId].orEmpty()
                 if (additions.isNotEmpty()) {
-                    item(key = "local-header") { SectionHeader(stringResource(R.string.local_added_section), modifier = Modifier.padding(top = 14.dp)) }
+                    item(key = "local-header") { SectionHeader(stringResource(R.string.local_added_section), modifier = Modifier.padding(top = 14.dp), itemInk = itemInk) }
                     itemsIndexed(additions, key = { _, item -> "local:${item.key}" }, contentType = { _, _ -> "song" }) { index, item ->
                         val track = item.toTrack()
                         // Each row's own share of the player: a track change or a pause redraws the
@@ -905,6 +908,7 @@ private fun ImmersiveContextContent(
                         }
                         ImmersiveListRow(
                             title = item.title,
+                            itemInk = itemInk,
                             subtitle = item.artist,
                             imageUrl = item.artUri,
                             round = false,
@@ -914,7 +918,7 @@ private fun ImmersiveContextContent(
                                 Icon(
                                     Icons.Rounded.Close,
                                     contentDescription = stringResource(R.string.immersive_detail_remove_local),
-                                    tint = Immersive.TextSecondary,
+                                    tint = itemInk?.secondary ?: Immersive.TextSecondary,
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(CircleShape)
@@ -927,10 +931,10 @@ private fun ImmersiveContextContent(
                 }
             }
             // "Recommended songs", as under an own playlist in the official apps (an empty one too).
-            if (p.type == "playlist" && vm.editableContext.value && find.isBlank() && !p.isBlend) immersiveRecommended(vm, p, context, playerVm)
+            if (p.type == "playlist" && vm.editableContext.value && find.isBlank() && !p.isBlend) immersiveRecommended(vm, p, context, playerVm, itemInk)
             // An album: "More like this", albums close to its first song.
             if (p.type == "album") item(key = "similar") {
-                SimilarAlbums(navController, p.tracks.firstOrNull()?.spotifyTrackId.orEmpty(), p.uri)
+                SimilarAlbums(navController, p.tracks.firstOrNull()?.spotifyTrackId.orEmpty(), p.uri, itemInk)
             }
         }
       }
@@ -1689,19 +1693,45 @@ private fun SortMenu(
     else DropdownMenu(expanded = open, onDismissRequest = onDismiss, containerColor = Immersive.Raised, content = entries)
 }
 
+/** The parent page, not the recommended album or the app theme, owns this background.
+ * Measure the final composited secondary ink. Solid surfaces use full-contrast labels. */
+@Composable
+internal fun rememberCollectionItemInk(page: EditorialArtworkColor): ImmersiveItemInk {
+    val accent = Immersive.AccentInk
+    val solid = com.music.spotui.data.preferences.SolidSurfacesPref.on
+    return remember(page, accent, solid) {
+        ImmersiveItemInk(
+            primary = page.ink,
+            secondary = if (solid) page.ink else page.readable(page.secondary.compositeOver(page.ground)),
+            accent = page.readable(accent, minimum = if (solid) 7f else 4.5f),
+        )
+    }
+}
+
 /** "More like this" under an album: the catalogue's similar albums, from its first song. */
 @Composable
-private fun SimilarAlbums(navController: NavController, firstTrackId: String, albumUri: String) {
+private fun SimilarAlbums(navController: NavController, firstTrackId: String, albumUri: String, itemInk: ImmersiveItemInk?) {
     val albums by produceState(emptyList<app.myspoti.api.Album>(), firstTrackId) {
         if (firstTrackId.isBlank()) return@produceState
         value = runCatching { MyspotiRuntime.api.catalog.similarAlbums("spotify:track:$firstTrackId", 12) }
             .getOrDefault(emptyList()).filter { it.uri != albumUri }
     }
+    SimilarAlbumsShelf(albums, itemInk) { album, artists ->
+        navController.navigate(albumRoute(album.name, artists, album.uri.substringAfterLast(':')))
+    }
+}
+
+@Composable
+internal fun SimilarAlbumsShelf(
+    albums: List<app.myspoti.api.Album>,
+    itemInk: ImmersiveItemInk?,
+    onOpen: (app.myspoti.api.Album, String) -> Unit,
+) {
     if (albums.isEmpty()) return
     // The album whose card ⋯ was tapped, and its menu (the album page's own sheet).
     var menuCollection by remember { mutableStateOf<com.music.spotui.ui.components.CollectionMenu?>(null) }
     menuCollection?.let { card -> com.music.spotui.ui.components.CollectionOptionsSheet(card) { menuCollection = null } }
-    ImmersiveShelf(title = stringResource(R.string.more_like_this), modifier = Modifier.padding(top = 24.dp)) {
+    ImmersiveShelf(title = stringResource(R.string.more_like_this), modifier = Modifier.padding(top = 24.dp), itemInk = itemInk) {
         items(albums.size, key = { albums[it].uri }) { i ->
             val a = albums[i]
             val artists = a.artists.joinToString(", ") { it.name }
@@ -1709,7 +1739,8 @@ private fun SimilarAlbums(navController: NavController, firstTrackId: String, al
                 title = a.name,
                 subtitle = artists,
                 imageUrl = a.images.maxByOrNull { it.width ?: 0 }?.url,
-                onClick = { navController.navigate(albumRoute(a.name, artists, a.uri.substringAfterLast(':'))) },
+                itemInk = itemInk,
+                onClick = { onOpen(a, artists) },
                 badge = {
                     com.music.spotui.ui.components.CollectionMoreButton(a.name, onClick = {
                         menuCollection = com.music.spotui.ui.components.collectionMenu(a.uri, a.name, a.images.maxByOrNull { it.width ?: 0 }?.url.orEmpty())
@@ -1723,8 +1754,9 @@ private fun SimilarAlbums(navController: NavController, firstTrackId: String, al
 private const val RECS_COUNT_SHOWN = 10
 
 /** The suggestions under an own playlist: tap to listen, "+" to add, "Refresh" for others. */
-private fun androidx.compose.foundation.lazy.LazyListScope.immersiveRecommended(
+internal fun androidx.compose.foundation.lazy.LazyListScope.immersiveRecommended(
     vm: ContextViewModel, p: ContextPageModel, context: android.content.Context, playerVm: com.music.spotui.ui.viewmodel.PlayerViewModel,
+    itemInk: ImmersiveItemInk?,
 ) {
     item(key = "recs-title") {
         LaunchedEffect(p.uri) { vm.loadRecs(p) }
@@ -1733,14 +1765,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.immersiveRecommended(
             modifier = Modifier.fillMaxWidth().padding(start = Immersive.Gutter, end = 8.dp, top = 28.dp, bottom = 4.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.recommended_songs), style = Immersive.Headline)
+                Text(stringResource(R.string.recommended_songs), style = Immersive.Headline, color = itemInk?.primary ?: Immersive.Headline.color)
                 Text(
                     stringResource(if (p.tracks.isEmpty()) R.string.recommended_songs_from_name else R.string.recommended_songs_from_songs),
-                    style = Immersive.Caption.copy(color = Immersive.TextSecondary),
+                    style = Immersive.Caption.copy(color = itemInk?.secondary ?: Immersive.TextSecondary),
                 )
             }
             androidx.compose.material3.TextButton(onClick = { vm.loadRecs(p, refresh = true) }) {
-                Text(stringResource(R.string.recommended_songs_refresh), color = Immersive.AccentInk, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.recommended_songs_refresh), color = itemInk?.accent ?: Immersive.AccentInk, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1755,6 +1787,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.immersiveRecommended(
         val current by remember(song.spotifyTrackId) { derivedStateOf { song.id == playerVm.currentSongId.value } }
         ImmersiveSongRow(
             song = song,
+            itemInk = itemInk,
             playing = false,
             current = current,
             onClick = { SongPlayer.playSong(song.url, context, songs = listOf(song)) },
@@ -1764,7 +1797,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.immersiveRecommended(
                 Icon(
                     androidx.compose.material.icons.Icons.Outlined.AddCircleOutline,
                     contentDescription = stringResource(R.string.recommended_songs_add),
-                    tint = Immersive.Text,
+                    tint = itemInk?.primary ?: Immersive.Text,
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)

@@ -3,8 +3,6 @@ package com.music.spotui.ui.components
 import com.music.spotui.ui.theme.LookText
 import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.tone
-import com.music.spotui.ui.theme.AppText
-import com.music.spotui.ui.theme.AppMuted
 
 import android.content.Context
 import android.content.Intent
@@ -54,6 +52,10 @@ import com.music.spotui.data.api.SupportReminder
 import com.music.spotui.data.api.rememberUpdateCheckState
 import com.music.spotui.ui.theme.AppAccent
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.heightIn
+import com.music.spotui.data.api.UpdateChecker
+import com.music.spotui.ui.navigation.isImmersive
+import com.music.spotui.updateRelease
 
 private fun openUrl(context: Context, url: String) {
     runCatching {
@@ -70,11 +72,18 @@ fun AboutSheet(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = tone(0xFF282828),
-    ) { AboutContent() }
+    ) {
+        AboutContent(onReviewUpdate = { release ->
+            // About and the update prompt are separate modal windows. Hand off to
+            // the root prompt rather than stacking two sheets or their install observers.
+            onDismiss()
+            updateRelease.value = release
+        })
+    }
 }
 
 @Composable
-internal fun AboutContent() {
+internal fun AboutContent(onReviewUpdate: (UpdateChecker.Release) -> Unit) {
     Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp)) {
             Image(
@@ -99,18 +108,17 @@ internal fun AboutContent() {
                     runCatching { uriHandler.openUri("https://github.com/SuvenSeo/Myspoti") }
                 }
                 .padding(horizontal = 8.dp, vertical = 12.dp))
-        UpdateSection()
+        UpdateSection(onReviewUpdate = if (isImmersive()) onReviewUpdate else null)
     }
 }
 
 /**
  * The version's update check, under the name: "Check for updates" asks GitHub now and says what
- * happened; a newer release is a card with its version, what changed and one Install action that
- * downloads the APK and hands it to the system installer. Android's "Install unknown apps" switch
- * is a detour the card names and offers when it is off.
+ * happened. Immersive hands the release to the shared update popup. Classic keeps its inline card
+ * and its own permission handoff.
  */
 @Composable
-private fun UpdateSection() {
+private fun UpdateSection(onReviewUpdate: ((UpdateChecker.Release) -> Unit)?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val check = rememberUpdateCheckState(context, openCard = false)
@@ -119,7 +127,7 @@ private fun UpdateSection() {
     val release = check.release
     // Back from the "Install unknown apps" page with the switch on: carry on by itself.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, release?.version) {
+    if (onReviewUpdate == null) DisposableEffect(lifecycle, release?.version) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && release != null &&
                 updater.state.value == AppUpdater.State.NeedsPermission && updater.canInstall(context)) {
@@ -147,7 +155,23 @@ private fun UpdateSection() {
                 ) { Text(stringResource(R.string.updates_check), color = LookText, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
         }
-        if (release != null) UpdateCard(release, state) { updater.update(context, release) }
+        if (release != null) {
+            if (onReviewUpdate == null) {
+                UpdateCard(release, state) { updater.update(context, release) }
+            } else {
+                Box(
+                    modifier = Modifier.padding(top = 10.dp).fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, LookText.copy(alpha = 0.35f), RoundedCornerShape(50))
+                        .pressable(0.96f) { onReviewUpdate(release) }
+                        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.updates_available, release.version), color = LookText,
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

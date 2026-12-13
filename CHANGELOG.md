@@ -4,6 +4,10 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 14.1.5
+
+- **Updater:** In Immersive, the Version/About sheet opens the same Liquid Glass update popup as the main app. Review the full release notes before choosing to install; the old dark update card is gone from About.
+
 ## 14.1.4
 
 - **Offline library:** A failed playlist refresh no longer deletes saved tracks. Library and Liked Songs keep loading beyond pages containing an unavailable item.

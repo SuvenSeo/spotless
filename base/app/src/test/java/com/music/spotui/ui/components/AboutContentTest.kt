@@ -24,7 +24,7 @@ class AboutContentTest {
     @Test
     fun keepsIdentityAndUpdaterWithoutCommunityOrDonationLinks() {
         val app = RuntimeEnvironment.getApplication()
-        rule.setContent { AboutContent() }
+        rule.setContent { AboutContent(onReviewUpdate = {}) }
 
         rule.onNodeWithText(app.getString(R.string.app_name)).assertIsDisplayed()
         rule.onNodeWithText(BuildConfig.VERSION_NAME, substring = true).assertIsDisplayed()

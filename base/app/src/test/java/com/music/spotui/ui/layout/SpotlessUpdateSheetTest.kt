@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
@@ -24,6 +27,7 @@ import app.myspoti.engine.R
 import app.myspoti.extensions.ProtectedSurface
 import app.myspoti.extensions.SurfaceGuard
 import com.music.spotui.UpdatePrompt
+import com.music.spotui.ui.components.AboutSheet
 import com.music.spotui.data.api.AppUpdater
 import com.music.spotui.data.api.UpdateChecker
 import com.music.spotui.data.preferences.AutoUpdateCheckPref
@@ -98,6 +102,47 @@ class SpotlessUpdateSheetTest {
         assertEquals(AppUpdater.State.Idle, AppUpdater.state.value)
         assertEquals(release.version, app.getSharedPreferences("updates", Context.MODE_PRIVATE).getString("dismissed", null))
         assertFalse(ProtectedSurface.UPDATE in SurfaceGuard.app.state.value)
+    }
+
+    @Test fun aboutHandsOffToTheSameGlassPromptWithoutStartingAnInstall() {
+        AutoUpdateCheckPref.set(app, false)
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
+        val prefs = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
+        prefs.edit().putString("version", release.version).putString("url", release.pageUrl)
+            .putString("notes", release.notes).putString("apk", release.apkUrl)
+            .putLong("apk_bytes", release.apkBytes).apply()
+
+        try {
+            rule.setContent {
+                CompositionLocalProvider(LocalLook provides Look.IMMERSIVE) {
+                    LayoutChecks.host {
+                        var about by remember { mutableStateOf(true) }
+                        Box(Modifier.fillMaxSize().immersiveHazeSource())
+                        if (about) AboutSheet(onDismiss = { about = false })
+                        UpdatePrompt()
+                    }
+                }
+            }
+
+            val title = app.getString(R.string.spotless_update_title)
+            rule.onNodeWithText(title).assertDoesNotExist()
+            rule.onNodeWithText(app.getString(R.string.updates_changes)).assertDoesNotExist()
+            rule.onNodeWithText(app.getString(R.string.updates_available, release.version))
+                .assertIsDisplayed().assertHasClickAction().performClick()
+            rule.onNodeWithText(title).assertIsDisplayed()
+            rule.onNodeWithText("Playback").assertIsDisplayed()
+            rule.onNodeWithText(app.getString(R.string.about_provenance)).assertDoesNotExist()
+            assertEquals(AppUpdater.State.Idle, AppUpdater.state.value)
+            assertTrue(ProtectedSurface.UPDATE in SurfaceGuard.app.state.value)
+            assertFalse(ProtectedSurface.ABOUT in SurfaceGuard.app.state.value)
+
+            rule.onNodeWithText(Formatter.formatShortFileSize(app, release.apkBytes), substring = true)
+                .assertIsDisplayed().performClick()
+            rule.onNodeWithText(app.getString(R.string.update_allow)).assertIsDisplayed()
+            assertEquals(AppUpdater.State.NeedsPermission, AppUpdater.state.value)
+        } finally {
+            prefs.edit().clear().apply()
+        }
     }
 
     @Test fun noApkOpensTheReleasePageWithoutClaimingADownloadSize() {

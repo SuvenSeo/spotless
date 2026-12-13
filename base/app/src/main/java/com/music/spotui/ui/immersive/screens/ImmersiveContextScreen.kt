@@ -885,13 +885,15 @@ private fun ImmersiveContextContent(
         val collapse = rememberImmersiveArtworkCollapse(titleTop)
         if (apple) AppleFloatingBar(
             title = p.name,
-            collapse = collapse,
+            // A restored scroll or a jump can skip the hero's last layout pass entirely.
+            collapse = { if (listState.firstVisibleItemIndex > 0) 1f else collapse() },
             onBack = { navController.navigateUp() },
             onShare = { com.music.spotui.ui.components.SpotifyCode.show(com.music.spotui.ui.components.ShareTarget(p.uri, p.name, p.ownerName, p.coverUri)) },
             onMore = if (hasActions) ({
                 if (editorial) collectionTools = !collectionTools else showCollectionOptions()
             }) else null,
             buttonSize = if (editorial) 48.dp else 44.dp,
+            ground = if (editorial) editorialGround else applePagePage(tint),
             moreContent = if (editorial) ({
                 EditorialCollectionPopup(open = collectionTools, onDismiss = { collectionTools = false }) {
                     if (findable && all.isNotEmpty()) EditorialCollectionItem(
@@ -1153,8 +1155,8 @@ private fun AppleContextHeader(
                     color = LocalEditorialArtwork.current?.ink ?: Immersive.Text,
                 ),
                 textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                // The expanded heading can grow, so even with animations off the whole name
+                // remains readable without relying on the compact bar's marquee.
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = Immersive.Gutter)
                     .onGloballyPositioned { titleTop.floatValue = it.positionInRoot().y },

@@ -79,6 +79,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.DownloadQuality
+import com.music.spotui.data.preferences.HomeHeaderPref
+import com.music.spotui.data.preferences.HomeLayoutPref
 import com.music.spotui.data.preferences.StreamingQuality
 import com.music.spotui.data.preferences.getDownloadQuality
 import com.music.spotui.data.preferences.getStreamingQuality
@@ -97,7 +99,7 @@ import com.music.spotui.ui.theme.nameRes
 import kotlinx.coroutines.launch
 
 /** Where the Immersive Settings are: the list of categories, one category, or a choice inside it. */
-private enum class SettingsPage { Root, Playback, Sources, Lyrics, StreamingWifi, StreamingCell, Crossfade, Downloads, DownloadQuality, Storage, Data, Display, Look, Font, Rotation, Language, LyricsLanguage, App, Accounts }
+private enum class SettingsPage { Root, Playback, Sources, Lyrics, StreamingWifi, StreamingCell, Crossfade, Downloads, DownloadQuality, Storage, Data, Display, Look, Font, HomeLayout, HomeHeader, Rotation, Language, LyricsLanguage, App, Accounts }
 
 private val StreamingChoices = listOf(
     Triple(StreamingQuality.AUTO, R.string.quality_streaming_auto, R.string.quality_streaming_auto_detail),
@@ -172,6 +174,8 @@ fun ImmersiveSettingsScreen(navController: NavController) {
             SettingsPage.Display -> DisplayPage(open, back)
             SettingsPage.Look -> LookPage(back)
             SettingsPage.Font -> FontPage(back)
+            SettingsPage.HomeLayout -> HomeLayoutPage(back)
+            SettingsPage.HomeHeader -> HomeHeaderPage(back)
             SettingsPage.Rotation -> RotationPage(back)
             SettingsPage.Language -> LanguagePage(back)
             SettingsPage.LyricsLanguage -> LyricsLanguagePage(back)
@@ -1128,18 +1132,6 @@ private fun DataPage(back: () -> Unit) {
 
 
 @Composable
-internal fun PreviousHomeLayoutRow() {
-    val ctx = LocalContext.current
-    val setting = com.music.spotui.data.preferences.PreviousHomeLayoutPref
-    ImmersiveSwitchRow(
-        stringResource(R.string.settings_previous_home_layout_title),
-        checked = setting.on,
-        onChecked = { setting.set(ctx, it) },
-        detail = stringResource(R.string.settings_previous_home_layout_detail),
-    )
-}
-
-@Composable
 private fun ArtistLikedSongsRow() {
     val ctx = LocalContext.current
     val setting = com.music.spotui.data.preferences.ArtistLikedSongsPref
@@ -1188,13 +1180,37 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
         }
         if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
             immersiveGroup("home-screen", headerRes = R.string.settings_home_screen_section) {
-                row { PreviousHomeLayoutRow() }
+                row {
+                    ImmersiveGroupRow(
+                        title = stringResource(R.string.settings_home_layout_title),
+                        detail = stringResource(HomeLayoutPref.current.homeTitleRes),
+                        chevron = true,
+                        onClick = { open(SettingsPage.HomeLayout) },
+                    )
+                }
+                row {
+                    ImmersiveGroupRow(
+                        title = stringResource(R.string.home_header_title),
+                        detail = stringResource(HomeHeaderPref.current.headerTitleRes),
+                        chevron = true,
+                        onClick = { open(SettingsPage.HomeHeader) },
+                    )
+                }
             }
             immersiveGroup("artist-pages", headerRes = R.string.settings_artist_pages_section) {
                 row { ArtistLikedSongsRow() }
             }
         }
         immersiveGroup("display") {
+            row {
+                val fullScreen = com.music.spotui.data.preferences.FullScreenPref
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_full_screen_title),
+                    checked = fullScreen.on,
+                    onChecked = { fullScreen.set(ctx, it) },
+                    detail = stringResource(R.string.settings_full_screen_detail),
+                )
+            }
             // Radio in the bar: off, the tab bar is Home, Library and Search as it always was.
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
                 ImmersiveSwitchRow(

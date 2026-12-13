@@ -113,6 +113,7 @@ internal fun SpotlessUpdateSheet(
         containerColor = Color.Transparent, scrimColor = Color.Black.copy(alpha = .52f),
         dragHandle = null, contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
+        com.music.spotui.ui.components.FullScreenDialogEffect()
         val neutral = Immersive.Raised
         val edge = lerp(neutral, Immersive.Text, .09f)
         val foot = lerp(neutral, Immersive.Scrim, .38f)

@@ -63,8 +63,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.widthIn
@@ -393,7 +393,7 @@ private fun AppleMusicPlayer(
         label = "fullBleedPanelCollapse",
     )
     val sheetDrag = if (panel == Panel.NONE) Modifier.dragToClose() else Modifier
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBar = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     BoxWithConstraints(modifier.fillMaxSize().then(sheetDrag)) {
         val extendedArt = true
         // The artwork and title share an anchor; the compact screen/font-size limit below still
@@ -520,7 +520,7 @@ private fun AppleMusicPlayer(
                         if (panel == Panel.NONE) R.string.immersive_player_dismiss else R.string.immersive_player_return
                     )
                     Box(
-                        Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                        Modifier.align(Alignment.TopCenter).safeTopPadding()
                             .size(width = 72.dp, height = 48.dp)
                             .semantics { contentDescription = dismissLabel }
                             .clickable(
@@ -730,7 +730,7 @@ private fun FullBleedImmersivePlayer(
             ) else Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 // No handle and no bar over the sleeve: the artwork and the credits are what the
                 // finger pulls, and the chevron at the top is the way out.
-                Box(Modifier.fillMaxWidth().statusBarsPadding().height(CLOSE_STRIP_HEIGHT)) { PlayerCloseChevron { actions.close() } }
+                Box(Modifier.fillMaxWidth().safeTopPadding().height(CLOSE_STRIP_HEIGHT)) { PlayerCloseChevron { actions.close() } }
 
                 // Everything between the top and the controls: the credits sit over the
                 // sleeve's foot while the player is whole, and become the header of an open panel.
@@ -1085,7 +1085,7 @@ private fun LandscapePlayer(
     sidePane: Boolean = false,
     onDismissPanel: () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
         // The handle: always hands its drags to the sheet.
         Box(
             Modifier.fillMaxWidth().height(DISMISS_STRIP_HEIGHT).dragToClose()
@@ -1412,7 +1412,7 @@ fun OriginalImmersivePlayer(
                 onSourceLong = { showNerd = true },
                 sidePane = sidePane,
                 onDismissPanel = { panel = OriginalPanel.NONE },
-            ) else Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            ) else Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
                 // The handle: always hands its drags to the sheet.
                 Box(
                     Modifier.fillMaxWidth().height(ORIGINAL_DISMISS_STRIP).dragToClose()
@@ -1913,7 +1913,7 @@ private fun OriginalLandscapePlayer(
     sidePane: Boolean = false,
     onDismissPanel: () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
         // The handle: always hands its drags to the sheet.
         Box(
             Modifier.fillMaxWidth().height(ORIGINAL_DISMISS_STRIP).dragToClose()

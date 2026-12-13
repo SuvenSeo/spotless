@@ -10,6 +10,7 @@ import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import com.music.spotui.ui.components.installPhoneFullScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,10 +47,13 @@ class AccountBrowser : ComponentActivity() {
         // Android draws apps edge to edge: the page sits in a frame kept out from under the
         // status and navigation bars (a WebView's own padding does not move its content).
         val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK); addView(web) }
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(frame)
+        installPhoneFullScreen()
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(frame) { v, insets ->
             val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or
-                androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+                androidx.core.view.WindowInsetsCompat.Type.displayCutout() or
+                androidx.core.view.WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }

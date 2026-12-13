@@ -518,16 +518,63 @@ object ArtistLikedSongsPref {
     }
 }
 
-/** Opt in to the pre-14 Immersive Home; existing installs keep the current layout. */
-object PreviousHomeLayoutPref {
-    private const val KEY = "previous_home_layout"
-    var on by androidx.compose.runtime.mutableStateOf(read(com.music.spotui.di.Graph.app))
+/** Persist names, not positions: the picker can be reordered without changing anyone's Home. */
+enum class HomeLayout { CURRENT, APERTURE, RECORD_DESK, REWIND, PRISM, LISTENING_ROOM, PREVIOUS }
+
+/** One source of truth for both the visible choice and the Home behind Settings. */
+object HomeLayoutPref {
+    private const val KEY = "home_layout"
+    private const val PREVIOUS_KEY = "previous_home_layout"
+
+    var current by androidx.compose.runtime.mutableStateOf(read(com.music.spotui.di.Graph.app))
         private set
 
-    internal fun read(context: Context): Boolean = prefs(context).getBoolean(KEY, false)
+    internal fun read(context: Context): HomeLayout {
+        // A 14.1.6 install or backup only has the old switch. Don't rewrite it on launch.
+        // A damaged import (including a value of the wrong type) must not break startup.
+        val values = prefs(context).all
+        val saved = values[KEY]
+        if (saved == null && values[PREVIOUS_KEY] == true) return HomeLayout.PREVIOUS
+        return HomeLayout.entries.firstOrNull { it.name == saved } ?: HomeLayout.CURRENT
+    }
+
+    fun set(context: Context, layout: HomeLayout) {
+        prefs(context).edit()
+            .putString(KEY, layout.name)
+            .putBoolean(PREVIOUS_KEY, layout == HomeLayout.PREVIOUS)
+            .apply()
+        current = layout
+    }
+}
+
+/** Bridge for callers of the former two-way switch. No independent state to get out of sync. */
+object PreviousHomeLayoutPref {
+    val on: Boolean get() = HomeLayoutPref.current == HomeLayout.PREVIOUS
+
+    internal fun read(context: Context): Boolean = HomeLayoutPref.read(context) == HomeLayout.PREVIOUS
 
     fun set(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean(KEY, value).apply()
-        on = value
+        HomeLayoutPref.set(context, if (value) HomeLayout.PREVIOUS else HomeLayout.CURRENT)
+    }
+}
+
+/** Independent of Home layout: an upgrade keeps the original header, even on Previous. */
+enum class HomeHeader { CURRENT, GLASS_RAIL, UNDERLINE, SINGLE_ROW }
+
+object HomeHeaderPref {
+    private const val KEY = "home_header"
+
+    var current by androidx.compose.runtime.mutableStateOf(read(com.music.spotui.di.Graph.app))
+        private set
+
+    internal fun read(context: Context): HomeHeader {
+        // A missing, malformed or newer preference must not prevent Home from opening.
+        val saved = prefs(context).all[KEY]
+        return HomeHeader.entries.firstOrNull { it.name == saved } ?: HomeHeader.CURRENT
+    }
+
+    fun set(context: Context, header: HomeHeader) {
+        prefs(context).edit().putString(KEY, header.name).apply()
+        current = header
     }
 }

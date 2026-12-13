@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
@@ -44,6 +44,8 @@ import app.myspoti.host.android.MyspotiRuntime
 import app.myspoti.host.android.SessionWait
 import com.music.spotui.App
 import com.music.spotui.di.AutoBrowser
+import com.music.spotui.ui.components.installPhoneFullScreen
+import com.music.spotui.ui.components.phoneSidePadding
 import com.music.spotui.ui.screens.WelcomeScreen
 import com.music.spotui.ui.theme.SpotuiTheme
 import kotlinx.coroutines.flow.combine
@@ -159,7 +161,10 @@ class MainActivity : AppCompatActivity() {
                     androidx.compose.runtime.LaunchedEffect(orientation, config.smallestScreenWidthDp, config.screenLayout) {
                         requestedOrientation = orientationFor(config)
                     }
-                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    val frame = if (!tv && !inPip && com.music.spotui.ui.navigation.isImmersive()) {
+                        Modifier.phoneSidePadding()
+                    } else Modifier
+                    Box(frame.fillMaxSize()) {
                         when {
                             showLook -> com.music.spotui.ui.look.LookStep(onNext = {
                                 com.music.spotui.data.preferences.LookPref.setChosen(this@MainActivity); showLook = false
@@ -234,6 +239,7 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(compose, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        installPhoneFullScreen(tv)
         // Haptics (buttons, likes, the debug icon) go through this window.
         com.music.spotui.di.Haptics.attach(compose)
         // Debug builds: `am start ... --ez showPlayer true` shows the Web Player page full screen.
@@ -793,7 +799,7 @@ private fun ConnectingScreen() {
         var long by androidx.compose.runtime.remember { mutableStateOf(false) }
         androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(12_000); long = true }
         if (long) com.music.spotui.ui.components.LoginReportLink(
-            Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 24.dp))
+            Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 24.dp))
     }
 }
 
@@ -801,7 +807,7 @@ private fun ConnectingScreen() {
 @androidx.compose.runtime.Composable
 private fun LoginProblemScreen(onRetry: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(com.music.spotui.ui.theme.AppBackground).systemBarsPadding().padding(28.dp),
+        Modifier.fillMaxSize().background(com.music.spotui.ui.theme.AppBackground).safeDrawingPadding().padding(28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
@@ -143,7 +141,7 @@ private fun AuthPage(current: ExtensionAuth.Open) {
     // scripts run as on screen, but placed beside the screen and transparent: never seen, never touched.
     val frame = if (visible) Modifier.fillMaxSize().background(tone(0xFF121212))
         .clickable(remember { MutableInteractionSource() }, indication = null) {}
-        .statusBarsPadding().navigationBarsPadding().imePadding()
+        .safeDrawingPadding()
     else Modifier.fillMaxSize().offset { IntOffset(100_000, 0) }.alpha(0f)
     Column(frame) {
         if (visible) {

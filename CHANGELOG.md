@@ -4,6 +4,15 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 14.1.7
+
+- **Five new Home layouts:** In Settings → Display → Home screen → Home layout, choose Aperture, Record Desk, Rewind, Prism or Listening Room. Current is still the default. If you used the pre-14 Home, it stays selected as Previous.
+- **Home top bar:** Choose Glass Rail, Underline or Single Row under Settings → Display → Home screen → Top bar. It works independently of your layout. Current is the default. The mini-player and bottom navigation keep their existing design.
+- **Full screen:** Immersive now hides the phone’s status bar by default. Swipe down from the top to reveal it temporarily, or turn off Full screen in Settings → Display to keep it visible.
+- **Playlist and album titles:** Long names wrap in the full header and scroll between the controls in the compact header. With Reduce Motion, titles stay still.
+- **About → Open-source notices:** Read credits and licences offline or open the source code for this version.
+- **In-app update:** Update from 14.1.6 without reinstalling. No changes to mixing, audio sources or FLAC playback. The optional Lossless FLAC extension stays at 1.2.7.
+
 ## 14.1.6
 
 - **Extensions:** Update a recognized official Lossless FLAC file install from the app without downloading or selecting a ZIP. Unknown builds stay user-managed.

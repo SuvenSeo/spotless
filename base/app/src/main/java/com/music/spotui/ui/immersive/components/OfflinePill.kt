@@ -10,11 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
@@ -47,7 +45,7 @@ fun OfflinePill(modifier: Modifier = Modifier) {
     ) {
         Row(
             Modifier
-                .windowInsetsPadding(WindowInsets.statusBars)
+                .safeTopPadding()
                 .padding(top = ImmersiveHeaderContentHeight + 4.dp)
                 .background(Immersive.Raised, CircleShape)
                 .border(BorderStroke(0.5.dp, Immersive.GlassEdge), CircleShape)

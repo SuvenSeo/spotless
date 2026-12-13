@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -138,7 +138,7 @@ internal fun WelcomePhoneContent(animate: Boolean, reduced: Boolean, onLogin: ()
             animate = animate,
             modifier = Modifier.fillMaxSize(),
         )
-        Box(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 22.dp)) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp)) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.align(Alignment.BottomCenter)

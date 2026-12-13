@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_notices">ओपन सोर्स की सूचनाएँ</string>
+    <string name="about_rights">© Myspoti के योगदानकर्ता। बदलाव © 2026 Spotless के योगदानकर्ता। GNU GPL v3 के तहत आप Spotless को कॉपी कर सकते हैं, बदल सकते हैं और फिर से बाँट सकते हैं।</string>
+    <string name="about_licence">GNU GPL v3 लाइसेंस</string>
+    <string name="about_credits">तीसरे पक्ष की सूचनाएँ</string>
+    <string name="about_notice_failed">डिवाइस पर मौजूद कॉपी नहीं खुल सकी। आप इसे सोर्स कोड में भी पढ़ सकते हैं।</string>
+    <string name="about_provenance">Spotless, Myspoti (github.com/kota-zo/myspoti) पर आधारित है। यह GNU GPL-3.0 लाइसेंस के तहत उपलब्ध मुक्त सॉफ़्टवेयर है और इसकी कोई वारंटी नहीं है।</string>
+    <string name="about_source">सोर्स कोड</string>
+</resources>

@@ -5,6 +5,11 @@
     <string name="language_partial_header">部分翻译</string>
     <string name="language_partial_percent">已翻译 %1$d%%</string>
     <string name="language_partial_footer">Spotless 尚未翻译的部分以英文显示。</string>
+    <string name="about_notices">开源声明</string>
+    <string name="about_rights">© Myspoti 贡献者。修改部分 © 2026 Spotless 贡献者。你可以根据 GNU GPL v3 复制、修改和再分发 Spotless。</string>
+    <string name="about_licence">GNU GPL v3 许可证</string>
+    <string name="about_credits">第三方声明</string>
+    <string name="about_notice_failed">无法打开本地副本。你也可以在源代码中查看。</string>
     <string name="about_provenance">Spotless 基于 Myspoti（github.com/kota-zo/myspoti）。它是依据 GNU GPL-3.0 许可证发布的自由软件，不提供任何担保。</string>
     <string name="about_source">源代码</string>
     <string name="library_empty_find_music">发现音乐</string>

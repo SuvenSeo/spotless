@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
@@ -59,7 +61,10 @@ import com.music.spotui.ui.navigation.TabReselect
 internal val ImmersiveBarInsets: WindowInsets
     @Composable get() {
         val system = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        return WindowInsets(bottom = maxOf(system - BAR_LIFT, GESTURE_BAR_FLOOR))
+        // Only a gesture area can share its space. Never lower a target into Android's buttons.
+        val buttons = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
+        val cutout = WindowInsets.displayCutout.asPaddingValues().calculateBottomPadding()
+        return WindowInsets(bottom = maxOf(system - BAR_LIFT, GESTURE_BAR_FLOOR, buttons, cutout))
     }
 
 /**

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_notices">திறந்த மூல அறிவிப்புகள்</string>
+    <string name="about_rights">© Myspoti பங்களிப்பாளர்கள். மாற்றங்கள் © 2026 Spotless பங்களிப்பாளர்கள். GNU GPL v3 விதிகளின்படி Spotless ஐ நகலெடுக்கவும், மாற்றவும், மறுவிநியோகம் செய்யவும் உங்களுக்கு உரிமை உண்டு.</string>
+    <string name="about_licence">GNU GPL v3 உரிமம்</string>
+    <string name="about_credits">மூன்றாம் தரப்பு அறிவிப்புகள்</string>
+    <string name="about_notice_failed">சாதனத்தில் உள்ள நகலைத் திறக்க முடியவில்லை. மூலக் குறியீட்டிலும் இதைப் படிக்கலாம்.</string>
+    <string name="about_provenance">Spotless என்பது Myspoti ஐ (github.com/kota-zo/myspoti) அடிப்படையாகக் கொண்டது. இது GNU GPL-3.0 உரிமத்தின் கீழ் வழங்கப்படும் கட்டற்ற மென்பொருள். இதற்கு உத்தரவாதம் இல்லை.</string>
+    <string name="about_source">மூலக் குறியீடு</string>
+</resources>

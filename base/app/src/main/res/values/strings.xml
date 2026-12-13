@@ -1,5 +1,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Spotless</string>
+    <string name="about_notices" tools:ignore="MissingTranslation">Open-source notices</string>
+    <string name="about_rights" tools:ignore="MissingTranslation">© Myspoti contributors. Modifications © 2026 Spotless contributors. You may copy, modify and redistribute Spotless under the GNU GPL v3.</string>
+    <string name="about_licence" tools:ignore="MissingTranslation">GNU GPL v3 licence</string>
+    <string name="about_credits" tools:ignore="MissingTranslation">Third-party notices</string>
+    <string name="about_notice_failed" tools:ignore="MissingTranslation">Couldn’t open the local copy. You can also read it in the source code.</string>
     <string name="aa_playlists">Playlists</string>
     <string name="aa_albums">Albums</string>
     <string name="aa_artists">Artists</string>

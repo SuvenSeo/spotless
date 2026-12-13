@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_full_screen_title">फ़ुल स्क्रीन</string>
+    <string name="settings_full_screen_detail">स्टेटस बार देखने के लिए स्क्रीन के ऊपर से नीचे स्वाइप करें।</string>
+</resources>

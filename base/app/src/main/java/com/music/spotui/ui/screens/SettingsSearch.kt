@@ -3,7 +3,7 @@ package com.music.spotui.ui.screens
 import app.myspoti.engine.R
 
 /** One row Settings' search finds: its title, its description (0: none) and where it is ([place]). */
-internal class SettingsEntry(val title: Int, val detail: Int, val place: String)
+internal class SettingsEntry(val title: Int, val detail: Int, val place: String, val aliases: List<Int> = emptyList())
 
 /**
  * What the search button of Settings looks through, in both looks: the rows of every page, by
@@ -60,11 +60,23 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_dynamic_color_title, R.string.settings_dynamic_color_detail, "Display"),
         SettingsEntry(R.string.settings_system_font_title, R.string.settings_system_font_detail, "Display"),
         SettingsEntry(R.string.settings_transparency_title, R.string.settings_transparency_detail, "Display"),
-        SettingsEntry(R.string.settings_previous_home_layout_title, R.string.settings_previous_home_layout_detail, "Display"),
+        // A single result, whether the query names a style or the old switch.
+        SettingsEntry(R.string.settings_home_layout_title, 0, "HomeLayout", listOf(
+            R.string.settings_home_screen_section, R.string.settings_previous_home_layout_title,
+            R.string.settings_home_layout_current, R.string.settings_home_layout_aperture,
+            R.string.settings_home_layout_record_desk, R.string.settings_home_layout_rewind,
+            R.string.settings_home_layout_prism, R.string.settings_home_layout_listening_room,
+            R.string.settings_home_layout_previous,
+        )),
+        SettingsEntry(R.string.home_header_title, 0, "HomeHeader", listOf(
+            R.string.settings_home_screen_section, R.string.home_header_search, R.string.home_header_current,
+            R.string.home_header_glass_rail, R.string.home_header_underline, R.string.home_header_single_row,
+        )),
         SettingsEntry(R.string.settings_artist_liked_songs_title, R.string.settings_artist_liked_songs_detail, "Display"),
         SettingsEntry(R.string.settings_bubbly_motion_title, R.string.settings_bubbly_motion_detail, "Display"),
         SettingsEntry(R.string.settings_show_all_title, R.string.settings_show_all_detail, "Root"),
         SettingsEntry(R.string.settings_amoled_theme, R.string.settings_amoled_theme_subtitle, "Display"),
+        SettingsEntry(R.string.settings_full_screen_title, R.string.settings_full_screen_detail, "Display"),
         SettingsEntry(R.string.settings_item_canvas_title, 0, "Display"),
         SettingsEntry(R.string.canvas_wifi_only, R.string.canvas_wifi_only_detail, "Display"),
         SettingsEntry(R.string.settings_music_video_title, R.string.settings_music_video_detail, "Display"),
@@ -172,7 +184,12 @@ internal object SettingsSearch {
 
     /** The entries [query] finds, titles first, each title once; [text] reads a string resource. */
     fun search(entries: List<SettingsEntry>, query: String, text: (Int) -> String): List<SettingsEntry> {
-        val hits = entries.filter { matches(query, text(it.title), if (it.detail != 0) text(it.detail) else "") }
+        val hits = entries.filter { entry ->
+            val detail = if (entry.detail != 0) text(entry.detail) else ""
+            val searchable = if (entry.aliases.isEmpty()) detail else
+                entry.aliases.joinToString(separator = " ", prefix = "$detail ", transform = text)
+            matches(query, text(entry.title), searchable)
+        }
         val q = normalize(query.trim())
         return hits.sortedBy { if (normalize(text(it.title)).contains(q)) 0 else 1 }.distinctBy { text(it.title) }
     }

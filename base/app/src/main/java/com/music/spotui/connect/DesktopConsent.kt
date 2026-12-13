@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
@@ -102,14 +100,17 @@ fun DesktopConsentHost() {
         Dialog(
             onDismissRequest = { DesktopConsent.finish(current, null) },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) { ConsentPage(current) }
+        ) {
+            com.music.spotui.ui.components.FullScreenDialogEffect()
+            ConsentPage(current)
+        }
     }
 }
 
 @Composable
 private fun ConsentPage(o: DesktopConsent.Open) {
     var host by remember { mutableStateOf(runCatching { java.net.URI(o.url).host }.getOrNull().orEmpty()) }
-    Column(Modifier.fillMaxSize().background(tone(0xFF121212)).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(tone(0xFF121212)).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { DesktopConsent.finish(o, null) }) {
                 Icon(Icons.Rounded.Close, stringResource(R.string.ext_auth_close), tint = AppText)

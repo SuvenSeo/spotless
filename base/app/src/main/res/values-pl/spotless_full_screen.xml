@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_full_screen_title">Pełny ekran</string>
+    <string name="settings_full_screen_detail">Przesuń w dół od górnej krawędzi, aby wyświetlić pasek stanu.</string>
+</resources>

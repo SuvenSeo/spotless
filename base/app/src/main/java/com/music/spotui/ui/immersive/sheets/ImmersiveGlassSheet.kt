@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -112,8 +113,9 @@ internal fun ImmersiveSheetOnGlass(
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
         dragHandle = null,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        contentWindowInsets = { WindowInsets.displayCutout },
     ) {
+        com.music.spotui.ui.components.FullScreenDialogEffect()
         // A sheet whose content grows or shrinks while it is open (a section opened, a row added,
         // an option turning into a second line) travels to its new height on the look's spring:
         // the glass edge moves with it, and nothing below it snaps to its new place.

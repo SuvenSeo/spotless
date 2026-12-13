@@ -5,6 +5,11 @@
     <string name="language_partial_header">Переведены частично</string>
     <string name="language_partial_percent">Переведено на %1$d%%</string>
     <string name="language_partial_footer">Непереведённые части Spotless показываются на английском.</string>
+    <string name="about_notices">Сведения об открытом коде</string>
+    <string name="about_rights">© Участники проекта Myspoti. Изменения © 2026 участники проекта Spotless. Вы можете копировать, изменять и распространять Spotless на условиях GNU GPL v3.</string>
+    <string name="about_licence">Лицензия GNU GPL v3</string>
+    <string name="about_credits">Сведения о сторонних компонентах</string>
+    <string name="about_notice_failed">Не удалось открыть локальную копию. Она также есть в исходном коде.</string>
     <string name="about_provenance">Spotless основан на Myspoti (github.com/kota-zo/myspoti). Это свободное ПО под лицензией GNU GPL-3.0, поставляется без каких-либо гарантий.</string>
     <string name="about_source">Исходный код</string>
     <string name="library_empty_find_music">Найти музыку</string>

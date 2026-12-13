@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -106,12 +106,11 @@ private fun rememberBarControlSize(): Dp {
 }
 
 /**
- * How far down the window the bar actually ends: the status bar inset it is pinned under, plus
- * its own height. Read at composition because the inset is a property of the device, not the app.
+ * Keep the header and the content below it in step, even with a camera cutout and no clock.
  */
 @Composable
 fun immersiveTopBarHeight(): Dp =
-    WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + ImmersiveTopBarContentHeight
+    WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + ImmersiveTopBarContentHeight
 
 /**
  * Where page content should start: clear of the bar, plus [ImmersiveTopBarContentGap]. Use it as
@@ -216,7 +215,7 @@ fun ImmersiveTopBar(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .safeTopPadding()
                 .height(ImmersiveTopBarContentHeight),
         ) { (titles, backs, pills), constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
@@ -475,7 +474,7 @@ internal fun ImmersiveTopGlass(visible: () -> Float, modifier: Modifier, hazeSta
  */
 @Composable
 fun immersiveHeaderContentPadding(): Dp =
-    WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + ImmersiveHeaderContentHeight + 10.dp
+    WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + ImmersiveHeaderContentHeight + 10.dp
 
 /**
  * A tab's heading on floating glass, as Home in Apple Music: the title at the start and the
@@ -508,7 +507,7 @@ fun ImmersiveFloatingHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .safeTopPadding()
                 .height(ImmersiveHeaderContentHeight)
                 .padding(start = Immersive.Gutter, end = Immersive.Gutter - 4.dp),
             verticalAlignment = Alignment.CenterVertically,

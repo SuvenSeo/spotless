@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_layout_title">होम लेआउट</string>
+    <string name="settings_home_layout_current">मौजूदा</string>
+    <string name="settings_home_layout_previous">पुराना</string>
+    <string name="settings_home_layout_current_detail">डिफ़ॉल्ट</string>
+    <string name="settings_home_layout_aperture_detail">एक एल्बम पर खास नज़र</string>
+    <string name="settings_home_layout_record_desk_detail">पसंदीदा शॉर्टकट पास रखें</string>
+    <string name="settings_home_layout_rewind_detail">जहाँ छोड़ा था, वहीं से सुनें</string>
+    <string name="settings_home_layout_prism_detail">आपके लिए बने मिक्स</string>
+    <string name="settings_home_layout_listening_room_detail">अपनी रिकॉर्ड शेल्फ़ देखें</string>
+    <string name="settings_home_layout_previous_detail">वर्शन 14 से पहले का लेआउट</string>
+
+    <string name="home_header_title">ऊपरी बार</string>
+    <string name="home_header_glass_rail_detail">एक ग्लास बार में सभी फ़िल्टर</string>
+    <string name="home_header_underline_detail">चुने हुए फ़िल्टर के नीचे एक लकीर</string>
+    <string name="home_header_single_row_detail">मेन्यू से फ़िल्टर चुनें</string>
+    <string name="home_header_search">नेविगेशन हेडर फ़िल्टर</string>
+</resources>

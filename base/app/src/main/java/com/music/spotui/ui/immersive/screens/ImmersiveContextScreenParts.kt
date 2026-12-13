@@ -59,7 +59,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.statusBarsPadding
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,9 +68,11 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Text
 import androidx.compose.runtime.FloatState
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -368,7 +370,7 @@ internal fun ImmersiveArtworkBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .safeTopPadding()
                 .height(ImmersiveTopBarContentHeight)
                 .padding(start = Immersive.Gutter, end = Immersive.Gutter),
             verticalAlignment = Alignment.CenterVertically,
@@ -503,9 +505,8 @@ internal fun AppleGlassCircle(
 
 /**
  * The Apple Music page's top bar, which is no bar at all: the way back in a disc at the top left,
- * the share and the page's menu in two at the top right, all three over the wash. Once the large
- * title has gone under them ([collapse] reaches 1) a shadow deepens across the strip and the title
- * fades in between the discs, the way the app's own page names itself while scrolled.
+ * the share and the page's menu in two at the top right, all three over the wash. As the large
+ * title scrolls underneath, cover the moving content before fading the small title in.
  */
 @Composable
 internal fun AppleFloatingBar(
@@ -516,40 +517,28 @@ internal fun AppleFloatingBar(
     onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
     buttonSize: Dp = 44.dp,
+    ground: Color = LocalEditorialArtwork.current?.ground ?: Immersive.Page,
     moreContent: (@Composable () -> Unit)? = null,
 ) {
+    val ink = LocalEditorialArtwork.current?.ink ?: Immersive.Text
+    val scrim = if (ink.luminance() > 0.5f) Color.Black else Color.White
+    val titleShown by remember(collapse) { derivedStateOf { collapse() >= 0.99f } }
     Box(modifier.fillMaxWidth().holdsPageTouches()) {
-        // Dark only as the title arrives: over the sleeve the discs float on the art itself.
+        // At rest the discs still float on the art. Once collapsed, neither the larger title
+        // nor the artist/count and track rows can show through the smaller title.
         Box(
-            Modifier.matchParentSize().graphicsLayer { alpha = collapse() }.background(
-                Brush.verticalGradient(listOf(Immersive.Scrim.copy(alpha = 0.55f), Color.Transparent)),
-            ),
+            Modifier.matchParentSize()
+                .graphicsLayer { alpha = (collapse() * 2f).coerceIn(0f, 1f) }
+                .background(ground)
+                .background(Brush.verticalGradient(listOf(scrim.copy(alpha = 0.55f), Color.Transparent))),
         )
-        Box(
-            Modifier
-                .statusBarsPadding()
-                .height(ImmersiveTopBarContentHeight)
-                .fillMaxWidth()
-                .padding(horizontal = 96.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = title,
-                style = Immersive.Headline.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.graphicsLayer { alpha = collapse() },
-            )
-        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .safeTopPadding()
                 .height(ImmersiveTopBarContentHeight)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             AppleGlassCircle(
                 icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
@@ -557,6 +546,24 @@ internal fun AppleFloatingBar(
                 onClick = onBack,
                 size = buttonSize,
             )
+            // Row measures both button groups first. Centre in the remaining lane, not the
+            // window: Share and More together are wider than Back, in either layout direction.
+            Box(
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp).clipToBounds(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = title,
+                    style = Immersive.Headline.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .graphicsLayer { alpha = (collapse() * 2f - 1f).coerceIn(0f, 1f) }
+                        .titleMarquee(enabled = titleShown, iterations = 3),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onShare != null) AppleGlassCircle(
                     icon = Icons.Rounded.IosShare,

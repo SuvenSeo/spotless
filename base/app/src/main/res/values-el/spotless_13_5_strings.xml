@@ -5,6 +5,11 @@
     <string name="language_partial_header">Μερικώς μεταφρασμένες</string>
     <string name="language_partial_percent">%1$d%% μεταφρασμένο</string>
     <string name="language_partial_footer">Ό,τι δεν έχει μεταφραστεί ακόμη στο Spotless εμφανίζεται στα Αγγλικά.</string>
+    <string name="about_notices">Πληροφορίες ανοιχτού κώδικα</string>
+    <string name="about_rights">© Συντελεστές του Myspoti. Αλλαγές © 2026 συντελεστές του Spotless. Μπορείτε να αντιγράφετε, να τροποποιείτε και να αναδιανέμετε το Spotless σύμφωνα με την GNU GPL v3.</string>
+    <string name="about_licence">Άδεια GNU GPL v3</string>
+    <string name="about_credits">Αναφορές τρίτων</string>
+    <string name="about_notice_failed">Δεν ήταν δυνατό το άνοιγμα του τοπικού αντιγράφου. Θα το βρείτε και στον πηγαίο κώδικα.</string>
     <string name="about_provenance">Το Spotless βασίζεται στο Myspoti (github.com/kota-zo/myspoti). Είναι ελεύθερο λογισμικό με άδεια GNU GPL-3.0 και παρέχεται χωρίς καμία εγγύηση.</string>
     <string name="about_source">Πηγαίος κώδικας</string>
     <string name="library_empty_find_music">Βρες μουσική</string>

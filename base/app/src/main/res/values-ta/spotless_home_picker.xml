@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_layout_title">முகப்புத் திரை அமைப்பு</string>
+    <string name="settings_home_layout_current">தற்போதையது</string>
+    <string name="settings_home_layout_previous">முந்தையது</string>
+    <string name="settings_home_layout_current_detail">இயல்புநிலை</string>
+    <string name="settings_home_layout_aperture_detail">ஓர் ஆல்பத்துக்கு முன்னுரிமை</string>
+    <string name="settings_home_layout_record_desk_detail">குறுக்குவழிகளை எளிதாக அணுகலாம்</string>
+    <string name="settings_home_layout_rewind_detail">விட்ட இடத்திலிருந்து தொடரலாம்</string>
+    <string name="settings_home_layout_prism_detail">உங்களுக்கான இசைக் கலவைகள்</string>
+    <string name="settings_home_layout_listening_room_detail">உங்கள் இசைத்தட்டு வரிசை</string>
+    <string name="settings_home_layout_previous_detail">பதிப்பு 14க்கு முந்தைய அமைப்பு</string>
+
+    <string name="home_header_title">மேல் பட்டி</string>
+    <string name="home_header_glass_rail_detail">ஒரே கண்ணாடிப் பட்டியில் வடிகட்டிகள்</string>
+    <string name="home_header_underline_detail">தேர்ந்த வடிகட்டியின் கீழ் ஒரு கோடு</string>
+    <string name="home_header_single_row_detail">மெனுவில் வடிகட்டியைத் தேர்ந்தெடுக்கலாம்</string>
+    <string name="home_header_search">வழிசெலுத்தல் தலைப்பு வடிகட்டிகள்</string>
+</resources>

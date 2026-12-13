@@ -1673,6 +1673,9 @@ object SongPlayer {
 
     /** When the user last skipped, went back, paused, played or picked a song (elapsedRealtime). */
     private val userActionEpoch = java.util.concurrent.atomic.AtomicLong()
+    // Home may still be loading an album when Pause or Next arrives. A late result
+    // is never permission to undo that newer playback command.
+    internal val playbackIntentVersion: Long get() = userActionEpoch.get()
     private fun userActed() { userActionEpoch.incrementAndGet() }
 
     private var fallbackWatch: kotlinx.coroutines.Job? = null

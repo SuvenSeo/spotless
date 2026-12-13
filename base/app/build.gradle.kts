@@ -43,6 +43,30 @@ fun translationCoverage(res: File): String {
     }
 }
 
+// Keep the offline reader in sync with the licences distributed alongside this version.
+// Only these public notices, never the entire repository, belong in the APK.
+abstract class BundleOpenSourceNotices : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val documents: ConfigurableFileCollection
+    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
+    @get:javax.inject.Inject abstract val files: FileSystemOperations
+
+    @TaskAction fun copyDocuments() {
+        files.sync {
+            into(outputDirectory)
+            from(documents) { into("open-source") }
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val task = tasks.register<BundleOpenSourceNotices>("bundle${variant.name.replaceFirstChar { it.uppercase() }}Notices") {
+        documents.from(rootProject.file("../LICENSE"), rootProject.file("../THIRD_PARTY_NOTICES.md"),
+            rootProject.fileTree("licenses") { include("*.txt") })
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(task, BundleOpenSourceNotices::outputDirectory)
+}
+
 android {
     // Android Lint over the app, against the findings already known (lint-baseline.xml): a new
     // finding fails the build. CI runs it (android.yml, job lint).
@@ -78,7 +102,7 @@ android {
 
     // Spotless 14 starts a separate Android install. Keep protocol and source namespaces compatible.
     // Local builds (no version given) are on the beta side, like the phone test builds.
-    val version = (findProperty("appVersionName") as String?) ?: "14.1.6-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "14.1.7-beta.1"
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     val releasePackage = if (beta) "app.spotless.music.beta" else "app.spotless.music"
@@ -92,7 +116,7 @@ android {
         minSdk = 29
         targetSdk = 36
         // CI release builds pass the tag's version (-PappVersionName / -PappVersionCode).
-        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 14106
+        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 14107
         versionName = version
         // GitHub "owner/repo" whose releases the app checks for updates. CI sets it to the
         // repository it builds; -PupdateRepo / MYSPOTI_UPDATE_REPO still override it.
@@ -286,7 +310,7 @@ dependencies {
  */
 tasks.register("collectApks") {
     mustRunAfter("assembleRelease")
-    val version = (findProperty("appVersionName") as String?) ?: "14.1.6-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "14.1.7-beta.1"
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     val app = when { findProperty("overDev") != null -> "Spotless-dev"; beta -> "Spotless-Beta"; else -> "Spotless" }
     // Copies: the configuration cache cannot keep a reference to the script's own values.

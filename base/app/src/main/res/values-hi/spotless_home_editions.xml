@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_edition_repeat">बार-बार सुने गए</string>
+    <string name="home_edition_shelf">आपके ऐल्बम</string>
+    <string name="home_edition_album_pick">चुना हुआ ऐल्बम</string>
+    <string name="home_edition_quick">झटपट चुनें</string>
+    <string name="home_edition_replay">फिर चलाएँ</string>
+    <string name="home_edition_now">गाना</string>
+    <string name="home_edition_swap">जगह बदलने के लिए दो शॉर्टकट चुनें।</string>
+    <string name="home_edition_swap_next">दूसरा शॉर्टकट चुनें।</string>
+    <string name="home_edition_cancel">चलाने का अनुरोध रद्द करें</string>
+    <string name="home_edition_offline">यहाँ चलाने के लिए कोई डाउनलोड नहीं है।</string>
+    <string name="home_edition_unavailable">यह संग्रह शुरू नहीं हुआ। गाना चुनने के लिए इसे खोलें।</string>
+</resources>

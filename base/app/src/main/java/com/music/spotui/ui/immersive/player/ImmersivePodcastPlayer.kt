@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -338,7 +338,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
         val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
         PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
         CompositionLocalProvider(LocalPlayerTint provides tint) {
-            if (landscape) Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            if (landscape) Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
                 // No handle over the card: the sleeve and the credits take the pull, and the
                 // chevron is the way out.
                 Box(Modifier.fillMaxWidth().height(44.dp)) { PlayerCloseChevron { actions.close() } }
@@ -394,7 +394,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                         Box(
                             Modifier
                                 .align(Alignment.TopCenter)
-                                .statusBarsPadding()
+                                .safeTopPadding()
                                 .padding(top = 8.dp)
                                 .size(width = 36.dp, height = 5.dp)
                                 .clip(CircleShape)
@@ -768,7 +768,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
         if (coverPage) PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
         else MeshGradientBackground(palette = palette, trackKey = state.coverUrl)
         CompositionLocalProvider(LocalPlayerTint provides tint) {
-            if (landscape) Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            if (landscape) Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
                 // The handle: always hands its drags to the sheet.
                 Box(
                     Modifier.fillMaxWidth().height(ORIGINAL_DISMISS_STRIP).dragToClose()
@@ -814,7 +814,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                         }
                     }
                 }
-            } else Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            } else Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
                 // The handle: always hands its drags to the sheet.
                 Box(
                     Modifier.fillMaxWidth().height(ORIGINAL_DISMISS_STRIP).dragToClose()

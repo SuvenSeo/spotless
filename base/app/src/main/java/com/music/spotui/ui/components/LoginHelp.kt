@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -57,7 +57,7 @@ fun sendLoginReport(context: android.content.Context) {
 @Composable
 fun LoginHelpButton() {
     var open by remember { mutableStateOf(false) }
-    val top = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val top = WindowInsets.safeDrawing.getTop(LocalDensity.current)
     val gap = with(LocalDensity.current) { 12.dp.roundToPx() }
     Popup(alignment = Alignment.TopEnd, offset = IntOffset(-gap, top + gap)) {
         Text(

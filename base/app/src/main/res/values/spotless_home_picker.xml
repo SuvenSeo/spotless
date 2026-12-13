@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="settings_home_layout_title">Home layout</string>
+    <string name="settings_home_layout_current">Current</string>
+    <string name="settings_home_layout_aperture" translatable="false">Aperture</string>
+    <string name="settings_home_layout_record_desk" translatable="false">Record Desk</string>
+    <string name="settings_home_layout_rewind" translatable="false">Rewind</string>
+    <string name="settings_home_layout_prism" translatable="false">Prism</string>
+    <string name="settings_home_layout_listening_room" translatable="false">Listening Room</string>
+    <string name="settings_home_layout_previous">Previous</string>
+    <string name="settings_home_layout_current_detail">Default</string>
+    <string name="settings_home_layout_aperture_detail">An album in the spotlight</string>
+    <string name="settings_home_layout_record_desk_detail">Your shortcuts within reach</string>
+    <string name="settings_home_layout_rewind_detail">Pick up where you left off</string>
+    <string name="settings_home_layout_prism_detail">Mixes made for you</string>
+    <string name="settings_home_layout_listening_room_detail">Browse your record shelf</string>
+    <string name="settings_home_layout_previous_detail">Pre-14 layout</string>
+
+    <string name="home_header_title">Top bar</string>
+    <string name="home_header_current">@string/settings_home_layout_current</string>
+    <string name="home_header_glass_rail" translatable="false">Glass Rail</string>
+    <string name="home_header_underline" translatable="false">Underline</string>
+    <string name="home_header_single_row" translatable="false">Single Row</string>
+    <string name="home_header_current_detail">@string/settings_home_layout_current_detail</string>
+    <string name="home_header_glass_rail_detail">Filters share one glass bar</string>
+    <string name="home_header_underline_detail">A line marks the active filter</string>
+    <string name="home_header_single_row_detail">Choose a filter from a menu</string>
+    <string name="home_header_search">Navigation navbar header filters</string>
+</resources>

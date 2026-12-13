@@ -1,23 +1,38 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.layout
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Density
 import androidx.navigation.compose.rememberNavController
 import app.myspoti.engine.R
 import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
+import com.music.spotui.data.preferences.HomeLayout
+import com.music.spotui.data.preferences.HomeLayoutPref
 import com.music.spotui.data.preferences.PreviousHomeLayoutPref
+import com.music.spotui.ui.immersive.pages.HomeLayoutPage
 import com.music.spotui.ui.immersive.pages.ImmersiveSettingsScreen
 import com.music.spotui.ui.immersive.screens.FrontRowSession
 import com.music.spotui.ui.immersive.screens.ImmersiveHomeContent
+import com.music.spotui.ui.look.LocalReduceMotion
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,7 +49,15 @@ import org.robolectric.annotation.GraphicsMode
 class PreviousHomeLayoutTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun displaySwitchRestoresOldHomeAndCanSwitchBack() {
+    private fun option(layout: HomeLayout) = rule.onNodeWithTag("home-layout-${layout.name}")
+
+    private fun scrollTo(layout: HomeLayout) {
+        // The large page title precedes the choices. Bring even a partially visible row above
+        // floating controls rather than assuming its presence in the tree makes it reachable.
+        rule.onNodeWithTag("home-layout-picker").performScrollToIndex(layout.ordinal + 1)
+    }
+
+    @Test fun displayPickerRestoresOldHomeAndCanSwitchBack() {
         val context = RuntimeEnvironment.getApplication()
         assertFalse(PreviousHomeLayoutPref.read(context))
         val settings = mutableStateOf(false)
@@ -47,7 +70,7 @@ class PreviousHomeLayoutTest {
         )))
         val session = FrontRowSession("spotify:track:fixture", "One More Time", "Daft Punk", "", false)
         val opening = context.getString(R.string.settings_section_display)
-        val switch = context.getString(R.string.settings_previous_home_layout_title)
+        val picker = context.getString(R.string.settings_home_layout_title)
         val title = context.getString(R.string.app_name)
         val front = context.getString(R.string.spotless_home_front_row)
         rule.setContent {
@@ -61,6 +84,7 @@ class PreviousHomeLayoutTest {
         fun openDisplay() {
             rule.runOnIdle { settings.value = true }
             rule.onNodeWithText(opening).performClick()
+            rule.onNodeWithText(picker).performClick()
         }
         fun goHome() = rule.runOnIdle { settings.value = false }
 
@@ -70,8 +94,9 @@ class PreviousHomeLayoutTest {
             rule.onNodeWithText("Good evening").assertDoesNotExist()
 
             openDisplay()
-            rule.onNodeWithText(switch).assertIsOff().performClick()
-            rule.onNodeWithText(switch).assertIsOn()
+            option(HomeLayout.CURRENT).assertIsSelected()
+            scrollTo(HomeLayout.PREVIOUS)
+            option(HomeLayout.PREVIOUS).assertIsNotSelected().performClick().assertIsSelected()
             rule.runOnIdle { assertTrue(PreviousHomeLayoutPref.read(context)) }
 
             goHome()
@@ -81,8 +106,10 @@ class PreviousHomeLayoutTest {
             rule.onNodeWithText(front).assertDoesNotExist()
 
             openDisplay()
-            rule.onNodeWithText(switch).assertIsOn().performClick()
-            rule.onNodeWithText(switch).assertIsOff()
+            scrollTo(HomeLayout.PREVIOUS)
+            option(HomeLayout.PREVIOUS).assertIsSelected()
+            scrollTo(HomeLayout.CURRENT)
+            option(HomeLayout.CURRENT).assertIsNotSelected().performClick().assertIsSelected()
             rule.runOnIdle { assertFalse(PreviousHomeLayoutPref.read(context)) }
 
             goHome()
@@ -91,6 +118,35 @@ class PreviousHomeLayoutTest {
             rule.onNodeWithText("Good evening").assertDoesNotExist()
         } finally {
             rule.runOnIdle { PreviousHomeLayoutPref.set(context, false) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h700dp-xhdpi")
+    fun eachChoiceIsReachableAndAppliesImmediatelyWithLargeTextAndReducedMotion() {
+        val context = RuntimeEnvironment.getApplication()
+        HomeLayoutPref.set(context, HomeLayout.CURRENT)
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, 2f),
+                LocalReduceMotion provides true,
+            ) {
+                LayoutChecks.host { HomeLayoutPage(back = {}) }
+            }
+        }
+        try {
+            for (layout in HomeLayout.entries.drop(1) + HomeLayout.CURRENT) {
+                scrollTo(layout)
+                option(layout).assertIsDisplayed().assertHasClickAction()
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                    .assertIsNotSelected().performClick().assertIsSelected()
+                rule.runOnIdle {
+                    assertEquals(layout, HomeLayoutPref.current)
+                    assertEquals(layout, HomeLayoutPref.read(context))
+                }
+            }
+        } finally {
+            rule.runOnIdle { HomeLayoutPref.set(context, HomeLayout.CURRENT) }
         }
     }
 }

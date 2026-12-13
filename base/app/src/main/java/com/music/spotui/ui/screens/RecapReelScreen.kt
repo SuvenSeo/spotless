@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -144,7 +144,7 @@ internal fun RecapReel(stats: RecapStats, covers: ReelCovers, onClose: () -> Uni
             },
         ) {
             val card = cards.getOrElse(index) { RecapCard.CLOSING }
-            StoryCard(stats, card, covers.bitmaps, Modifier.fillMaxSize().statusBarsPadding())
+            StoryCard(stats, card, covers.bitmaps, Modifier.fillMaxSize().safeTopPadding())
             // Tap to move on, the way a story does: the right side next, the left back.
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(0.3f).fillMaxHeight().clickable { index = (index - 1).coerceAtLeast(0) })
@@ -158,7 +158,7 @@ internal fun RecapReel(stats: RecapStats, covers: ReelCovers, onClose: () -> Uni
         // The controls sit above the card, and out of the layer, so they are never in a shared image.
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().safeTopPadding().padding(12.dp),
         ) {
             Spacer(Modifier.weight(1f))
             Icon(
@@ -222,7 +222,7 @@ internal fun RecapReel(stats: RecapStats, covers: ReelCovers, onClose: () -> Uni
 /** The story's progress: one segment a card, the one on screen filling as its seconds run out. */
 @Composable
 private fun Segments(count: Int, index: Int, progress: Float) {
-    Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.safeTopPadding().fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         repeat(count) { i ->
             val fill = when {
                 i < index -> 1f

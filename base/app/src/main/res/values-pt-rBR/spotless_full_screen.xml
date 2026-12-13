@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_full_screen_title">Tela cheia</string>
+    <string name="settings_full_screen_detail">Deslize de cima para baixo para mostrar a barra de status.</string>
+</resources>

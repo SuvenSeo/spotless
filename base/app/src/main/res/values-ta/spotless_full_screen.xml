@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_full_screen_title">முழுத் திரை</string>
+    <string name="settings_full_screen_detail">நிலைப் பட்டியைக் காணத் திரையின் மேலிருந்து கீழே ஸ்வைப் செய்யவும்.</string>
+</resources>

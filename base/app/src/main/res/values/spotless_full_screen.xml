@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="settings_full_screen_title">Full screen</string>
+    <string name="settings_full_screen_detail">Swipe down from the top to reveal the status bar.</string>
+</resources>

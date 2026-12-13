@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_full_screen_title">Schermo intero</string>
+    <string name="settings_full_screen_detail">Scorri verso il basso dal bordo superiore per vedere la barra di stato.</string>
+</resources>

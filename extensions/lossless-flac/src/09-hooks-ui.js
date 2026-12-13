@@ -32,6 +32,18 @@
     return Object.prototype.hasOwnProperty.call(AUDIO_DISPATCH, code) &&
       code !== 'jiosaavn' && code !== 'youtube';
   }
+  // The app supplies a local counter, not a Spotify ID. Race children inherit it.
+  // A versioned fixed-shape event is separate from normal logs and is never a playback verdict.
+  function traceLane(input, code, start, status, signals) {
+    var id = String((input && input.diagnosticAttempt) || '');
+    if (!/^[1-9][0-9]{0,11}$/.test(id)) return;
+    var flags = (status ? [status] : []).concat(signals || []).filter(function (signal, index, all) {
+      return /^[a-z0-9-]{1,40}$/.test(signal) && all.indexOf(signal) === index;
+    }).slice(0, 16);
+    log('trace-v1 ' + id + ' ' + code + ' ' + Math.max(0, Math.min(99999, Date.now() - start)) +
+      ' ' + (flags.join('+') || 'unclassified'));
+  }
+
   function laneMiss(evidence) {
     if (evidence.errored) return 'provider-error';
     if (!evidence.signals.length) return 'no-request-or-unreported';
@@ -118,7 +130,7 @@
     return format === 'flac' || format === 'dash-flac' || format === 'm4a' || format === 'mp3' || format === 'webm';
   }
 
-  function resolveAudioCandidates(rawTrack, wantTier, forDownload, maxCount, skipCode, traceOut, evidence, requireFlac) {
+  function resolveAudioCandidates(rawTrack, wantTier, forDownload, maxCount, skipCode, traceOut, evidence, requireFlac, diagnosticInput) {
     var track = normalizeTrackInput(rawTrack);
     if (!track.title) return [];
 
@@ -164,6 +176,10 @@
         evidence.signals = (evidence.signals || []).concat(inspected.signals);
       }
       var dt = Date.now() - tStart;
+      traceLane(diagnosticInput, code, tStart, inspected.errored ? 'provider-error' :
+        !media ? '' : media.outcome === 'not-found' ? 'empty-catalog' :
+        media.format === 'flac' || media.format === 'dash-flac' ? 'descriptor' :
+        supportedAudioFormat(media.format) ? 'lossy-only' : 'unknown-format', inspected.signals);
       if (evidence && (!hasTime(1) || inspected.signals.indexOf('budget-exhausted') >= 0)) evidence.budget = true;
       if (media && media.outcome === 'not-found') {
         if (evidence) evidence.misses++;
@@ -220,6 +236,9 @@
       log('parallel FLAC ' + lane + ': ' + (stream ? 'verified descriptor' :
         (!media ? laneMiss(inspected) : media.outcome === 'not-found' ? 'no match' : 'no verified FLAC')) +
         ' (' + (Date.now() - t0) + 'ms)');
+      traceLane(input, lane, t0, stream ? 'descriptor' : inspected.errored ? 'provider-error' :
+        !media ? '' : media.outcome === 'not-found' ? 'empty-catalog' :
+        nativeFlac ? 'no-verified-stream' : 'lossy-only', inspected.signals);
       if (!stream) return null;
       stream._raceProvider = lane;
       stream._raceInfo = { provider: media.provider, matchedTrack: media.matchedTrack, format: media.format,
@@ -289,6 +308,8 @@
         }
         // A race that has no winner can include unavailable or cancelled lanes. It cannot
         // establish catalog absence and must not silently trigger lossy fallback.
+        traceLane(input, 'lookup', t0, !order.length ? 'no-eligible-source' :
+          asked.length < order.length ? 'budget-exhausted' : 'no-verified-stream', []);
         var detail = 'Unverified: parallel FLAC lookup did not find a playable stream. Tried: ' + (asked.join(', ') || 'none') + '.';
         appendDiag('audio-miss', track.title + ' [' + detail + ']');
         return hostHas('results') ? { outcome: 'network', detail: detail } : null;
@@ -306,7 +327,7 @@
 
       var trace = [];
       var evidence = { budget: false, errors: 0, skipped: false, misses: 0, attempted: 0 };
-      var candidates = resolveAudioCandidates(track, wantTier, false, 1, skipCode, trace, evidence, requireFlac);
+      var candidates = resolveAudioCandidates(track, wantTier, false, 1, skipCode, trace, evidence, requireFlac, input);
       var media = candidates[0];
       var elapsed = Date.now() - t0;
       var label = (track.artist ? (track.artist + ' - ') : '') + track.title;

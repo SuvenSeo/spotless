@@ -83,6 +83,8 @@ object Logbook {
     /** More header lines the app knows of (its extensions), asked when the report is written. */
     @Volatile var headerExtras: (() -> List<Pair<String, String>>)? = null
 
+    @Volatile var playbackExtras: (() -> List<Pair<String, String>>)? = null
+
     /** The buffered lines, oldest first. */
     fun recent(): String = synchronized(lines) { lines.joinToString("\n") }
 
@@ -222,7 +224,14 @@ object Logbook {
         // Masked and cut down (DiagnosticDigest): small enough to paste, nothing that opens an account.
         return buildString {
             appendLine("Spotless diagnostic report")
-            // The 402 questions answered in one screen (Refusal402), before anything else.
+            val playback = runCatching { playbackExtras?.invoke() }.getOrNull().orEmpty()
+            if (playback.isNotEmpty()) {
+                appendLine("--- playback diagnosis v2 • app $versionName ($versionCode) ---")
+                appendLine("Track titles identify the attempts. Provider lookup is not proof of decoded playback.")
+                playback.forEach { (k, v) -> appendLine("${k.padEnd(12)}: ${app.myspoti.spotify.report.DiagnosticDigest.mask(v)}") }
+                appendLine()
+            }
+            // Spotify relay/licence symptoms are separate from extension playback.
             appendLine("--- 402 summary ---")
             summary.forEach { (k, v) -> appendLine("${k.padEnd(12)}: ${app.myspoti.spotify.report.DiagnosticDigest.mask(v)}") }
             appendLine()

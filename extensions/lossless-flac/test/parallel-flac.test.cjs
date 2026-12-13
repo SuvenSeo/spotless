@@ -66,3 +66,15 @@ test('defaults, prefetch and a failed-open recovery do not launch a race',()=>{
     assert.deepEqual(calls,[]);
   }
 });
+
+test('each provider trace has its own attempt number and no provider payload', () => {
+  const {resolve,traces}=setup();
+  resolve({...ask,source:'tidal',diagnosticAttempt:51});
+  resolve({...ask,title:'வேறு பாடல்',isrc:'USXX10000002',source:'tidal',diagnosticAttempt:52});
+  assert(traces.some(s=>/trace-v1 51 tidal [0-9]+ descriptor/.test(s)));
+  assert(traces.some(s=>/trace-v1 52 tidal [0-9]+.*\bmatch-isrc\b/.test(s)));
+  assert(!traces.filter(s=>s.includes('trace-v1')).some(s=>/https:|USXX|வேறு/.test(s.replace(/ [0-9]+ /g,' '))));
+  const before=traces.length;
+  resolve({...ask,source:'tidal',diagnosticAttempt:'51\nurl=secret'});
+  assert(!traces.slice(before).some(s=>s.includes('trace-v1')));
+});

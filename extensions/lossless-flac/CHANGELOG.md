@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.7
+
+- Correlate foreground provider outcomes and match rejections with the initiating playback attempt. No recording checks or fallback rules changed.
+
 ## 1.2.6
 
 - Check versions, native title aliases and contradictory metadata before selecting a recording.

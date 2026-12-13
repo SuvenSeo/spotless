@@ -80,9 +80,17 @@ class MyspotiApplication : Application() {
         // The report's header: the extensions installed, with their versions.
         app.myspoti.host.android.Logbook.headerExtras = {
             val all = com.music.spotui.extensions.Extensions.registry.value.extensions
-            listOf("extensions" to (all.joinToString { "${it.id} ${it.version}${if (it.enabled) "" else " (off)"}" }.ifEmpty { "none" })) +
-                // The last plays through the extensions, newest first, masked (no query strings, headers or stored values).
-                com.music.spotui.extensions.Extensions.attempts.last().map { "play attempt" to it.summary() }
+            listOf("extensions" to (all.joinToString { "${it.id} ${it.version}${if (it.enabled) "" else " (off)"}" }.ifEmpty { "none" }))
+        }
+        app.myspoti.host.android.Logbook.playbackExtras = {
+            val pref = com.music.spotui.data.preferences.StrictLosslessPref
+            val output = com.music.spotui.data.preferences.EqualizerPref
+            listOf(
+                "lossless FLAC" to (com.music.spotui.extensions.Extensions.registry.value.find("audio.lossless.flac")
+                    ?.let { "${it.version}${if (it.enabled) "" else " (off)"}" } ?: "not installed"),
+                "preferences" to "FLAC only=${pref.onlyOn}; prefer=${pref.enabled}; parallel=${pref.parallelOn}; skip unavailable=${pref.skipUnavailableEnabled}",
+                "output setup" to "compatible PCM=${output.compatibleOutputForSession}; skip silences=${output.skipSilence} (settings, not measured hardware output)",
+            ) + app.myspoti.extensions.PlaybackTrace.report(com.music.spotui.extensions.Extensions.attempts.last())
         }
         prefetch()
         // New releases of the artists followed, said in a notification (a setting).

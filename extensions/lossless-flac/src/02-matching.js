@@ -484,7 +484,11 @@
   }
 
   function scoreCandidate(track, cand, forDownload) {
-    if (!cand) return -1;
+    function reject(reason) {
+      if (typeof noteLookupSignal === 'function') noteLookupSignal('match-' + reason);
+      return -1;
+    }
+    if (!cand) return reject('metadata');
     var strict = settingBool('strict_match', true);
     var candDurSec = Number(cand.durationSec || (cand.durationMs ? cand.durationMs / 1000 : 0) || 0);
     var expDurSec = track.durationSec;
@@ -503,44 +507,44 @@
     if (expDurSec > 0 && candDurSec > 0) {
       var diff = candDurSec - expDurSec;
       if (forDownload) {
-        if (diff < -4.8 || diff > 14.5) return -1;
+        if (diff < -4.8 || diff > 14.5) return reject('duration');
       } else {
         var maxTol = expEd.live ? (strict ? 22 : 30) : (strict ? 13 : 20);
-        if (Math.abs(diff) > maxTol) return -1;
+        if (Math.abs(diff) > maxTol) return reject('duration');
       }
     }
 
     // Exact ISRC match gets highest confidence (still verify edition compatibility against karaoke/live swaps)
-    if (strict && track.requestedIsrc && normalizedIsrc(cand.isrc) && !matchesRequestedIsrc(track, cand.isrc)) return -1;
+    if (strict && track.requestedIsrc && normalizedIsrc(cand.isrc) && !matchesRequestedIsrc(track, cand.isrc)) return reject('isrc');
     if (matchesRequestedIsrc(track, cand.isrc)) {
-      if (strict && !editionsCompatible(expEd, candEd)) return -1;
+      if (strict && !editionsCompatible(expEd, candEd)) return reject('edition');
       // An ID is strong evidence, not permission to overlook obvious contradictions.
       // An exact ISRC can still bridge different writing systems for the same recording.
       if (strict && expEd.coreNorm && candEd.coreNorm && !differentScripts(expEd.coreNorm, candEd.coreNorm) &&
-          coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm) < 0.72) return -1;
-      if (strict && TRIBUTE_ARTIST_RE.test(cand.artist || '') && !TRIBUTE_ARTIST_RE.test(track.artistsJoined || track.artist)) return -1;
+          coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm) < 0.72) return reject('title');
+      if (strict && TRIBUTE_ARTIST_RE.test(cand.artist || '') && !TRIBUTE_ARTIST_RE.test(track.artistsJoined || track.artist)) return reject('artist');
       if (strict && track.artist && cand.artist && !differentScripts(track.artist, cand.artist) &&
-          artistSimilarity(track, cand.artist) <= 0) return -1;
-      if (candEd.karaoke && !expEd.karaoke) return -1;
+          artistSimilarity(track, cand.artist) <= 0) return reject('artist');
+      if (candEd.karaoke && !expEd.karaoke) return reject('edition');
       return 1.5;
     }
 
-    if (!candEd.coreNorm || !expEd.coreNorm) return -1;
+    if (!candEd.coreNorm || !expEd.coreNorm) return reject('metadata');
 
     if (strict && !editionsCompatible(expEd, candEd)) {
-      return -1;
+      return reject('edition');
     }
 
     var aSim = artistSimilarity(track, cand.artist || '');
-    if (aSim <= 0) return -1;
+    if (aSim <= 0) return reject('artist');
 
-    if (aliasHit && (!track.artist || !expDurSec || !candDurSec || Math.abs(expDurSec - candDurSec) > 3)) return -1;
+    if (aliasHit && (!track.artist || !expDurSec || !candDurSec || Math.abs(expDurSec - candDurSec) > 3)) return reject('duration');
     // No corroborating identifier: don't let the same title and artist admit a much shorter edit.
     if (strict && !expEd.live && expDurSec > 0 && candDurSec > 0 &&
-        Math.abs(expDurSec - candDurSec) > Math.max(4, Math.min(8, expDurSec * 0.03))) return -1;
+        Math.abs(expDurSec - candDurSec) > Math.max(4, Math.min(8, expDurSec * 0.03))) return reject('duration');
     var tSim = aliasHit ? 1.0 : coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm);
     var minTitle = strict ? 0.82 : 0.72;
-    if (tSim < minTitle) return -1;
+    if (tSim < minTitle) return reject('title');
 
     var durBonus = 0;
     if (expDurSec > 0 && candDurSec > 0) {

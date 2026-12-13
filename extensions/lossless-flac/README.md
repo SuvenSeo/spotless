@@ -4,6 +4,10 @@ A source extension for [Spotless](https://github.com/SuvenSeo/spotless).
 Availability depends on the recording, region and your access to each source.
 Use only sources and recordings you are authorized to play or download.
 
+## 1.2.7 (code 10)
+
+Adds bounded playback evidence from each provider lane without including URLs, credential values or candidate metadata.
+
 ## 1.2.6 (code 9)
 
 - Check contradictory recording metadata and version labels even on a matching recording ID. Use exact native title aliases rather than guessing a transliteration.

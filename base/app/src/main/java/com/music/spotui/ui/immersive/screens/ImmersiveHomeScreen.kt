@@ -12,6 +12,7 @@ import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
 import com.music.spotui.ui.immersive.components.ImmersiveLargeAlbumCard
 import com.music.spotui.ui.immersive.components.ImmersiveCover
+import com.music.spotui.data.preferences.HideHomeBarPref
 import com.music.spotui.data.preferences.HomeLayout
 import com.music.spotui.data.preferences.HomeHeader
 import com.music.spotui.data.preferences.HomeHeaderPref
@@ -43,6 +44,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -51,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.snapshotFlow
@@ -69,6 +72,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -181,11 +185,28 @@ internal fun ImmersiveHomeContent(
     // Re-tapping the Home tab while on Home scrolls back to the top, as in the Classic screen.
     val listState = androidx.compose.runtime.key(layout) { rememberLazyListState() }
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
-    LaunchedEffect(listState, reduce) {
+    val scrollScope = rememberCoroutineScope()
+    val speedThreshold = with(LocalDensity.current) { 550.dp.toPx() }
+    val hideBar = HideHomeBarPref.on && !reduce
+    val barScroll = remember(listState, topBar, hideBar, speedThreshold) {
+        if (hideBar) HomeBarScroll(scrollScope, speedThreshold) else null
+    }
+    DisposableEffect(barScroll) {
+        onDispose { barScroll?.cancel() }
+    }
+    LaunchedEffect(listState, barScroll) {
+        if (barScroll != null) snapshotFlow { listState.isScrollInProgress to listState.canScrollBackward }.collect { (moving, canGoBack) ->
+            if (!moving) {
+                if (!canGoBack) barScroll.showAtTop() else barScroll.finishDrag()
+            }
+        }
+    }
+    LaunchedEffect(listState, reduce, barScroll) {
         TabReselect.home.collect {
             if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
                 if (reduce) listState.scrollToItem(0) else listState.animateScrollToItem(0)
             }
+            barScroll?.showAtTop()
         }
     }
 
@@ -317,6 +338,7 @@ internal fun ImmersiveHomeContent(
                     modifier = Modifier.fillMaxSize().then(if (homeGlass) Modifier else Modifier.immersiveHazeSource())
                         .drawBehind { if (edition == null && stageFrost == null) drawHomeWash(wash) }
                         .immersiveChromeScroll()
+                        .then(if (barScroll != null) Modifier.nestedScroll(barScroll) else Modifier)
                         .then(if (usableRows.isNotEmpty()) {
                             val tag = if (usableRows.any { it == "home:shortcuts" || it == "home:albums" || it.startsWith("home:section:") })
                                 "sonnet_home_scroll" else "sonnet_home_usable"
@@ -419,75 +441,76 @@ internal fun ImmersiveHomeContent(
                 }
             }
         }
-        if (topBar != HomeHeader.CURRENT) {
-            AlternateHomeHeader(
-                style = topBar, title = title, previous = previous, facet = facet, labels = facetLabels,
-                podcasts = Features.PODCASTS, select = selectFacet, collapse = collapse,
-                artwork = edition?.plan?.fullBleed == true, reduced = reduce,
-                friends = { navController.navigate(Routes.Friends.route) },
-                inbox = { navController.navigate(Routes.Messages.route) },
-                profile = { showProfile = true },
-                onMeasured = { topBarHeight = with(density) { it.toDp() } },
-            )
-        } else {
-            // The greeting, the bell and the profile disc on floating glass; the feed scrolls under it.
-            ImmersiveFloatingHeader(title, collapse = collapse, titleContent = if (previous) null else {
-                { HomeBrandTitle(title, Modifier.weight(1f)) }
-            }) {
-                // Friend activity, out of the tab bar: beside the profile, as Spotify has it.
-                com.music.spotui.ui.immersive.shell.ImmersiveBarAction(
-                    androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_friends_big),
-                    contentDescription = stringResource(R.string.friends_title),
-                    onClick = { navController.navigate(com.music.spotui.ui.navigation.Routes.Friends.route) },
+        Box(Modifier.fillMaxWidth().then(barScroll?.headerModifier() ?: Modifier)) {
+            if (topBar != HomeHeader.CURRENT) {
+                AlternateHomeHeader(
+                    style = topBar, title = title, previous = previous, facet = facet, labels = facetLabels,
+                    podcasts = Features.PODCASTS, select = selectFacet, collapse = collapse,
+                    artwork = edition?.plan?.fullBleed == true, reduced = reduce,
+                    friends = { navController.navigate(Routes.Friends.route) },
+                    inbox = { navController.navigate(Routes.Messages.route) },
+                    profile = { showProfile = true },
+                    onMeasured = { topBarHeight = with(density) { it.toDp() } },
                 )
-                val size = LocalBarControlSize.current
-                // The inbox, left of the profile disc: the unread count rides on the bell, and nothing
-                // does when there is nothing to read.
-                val unread = com.music.spotui.data.local.MessageStore.unreadCount()
-                Box(
-                    Modifier
-                        .height(ImmersiveHeaderContentHeight)
-                        .width(size)
-                        .immersiveClickable(onClick = { navController.navigate(Routes.Messages.route) }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    com.music.spotui.ui.immersive.shell.ImmersiveBell(
-                        unread,
-                        contentDescription = if (unread > 0)
-                            androidx.compose.ui.res.pluralStringResource(R.plurals.messages_bell_unread, unread, unread)
-                        else stringResource(R.string.messages_bell),
+            } else {
+                // The greeting, the bell and the profile disc on floating glass; the feed scrolls under it.
+                ImmersiveFloatingHeader(title, collapse = collapse, titleContent = if (previous) null else {
+                    { HomeBrandTitle(title, Modifier.weight(1f)) }
+                }) {
+                    // Friend activity, out of the tab bar: beside the profile, as Spotify has it.
+                    com.music.spotui.ui.immersive.shell.ImmersiveBarAction(
+                        androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_friends_big),
+                        contentDescription = stringResource(R.string.friends_title),
+                        onClick = { navController.navigate(com.music.spotui.ui.navigation.Routes.Friends.route) },
                     )
-                }
-                // The tap area is the header's full height and reaches past the disc toward the
-                // title, so the small disc of the minimized bar is still easy to hit.
-                Box(
-                    Modifier
-                        .height(ImmersiveHeaderContentHeight)
-                        .width(size + 20.dp)
-                        .immersiveClickable(onClick = { showProfile = true }),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
+                    val size = LocalBarControlSize.current
+                    // The inbox, left of the profile disc: the unread count rides on the bell, and nothing
+                    // does when there is nothing to read.
+                    val unread = com.music.spotui.data.local.MessageStore.unreadCount()
                     Box(
-                        Modifier.size(size).graphicsLayer { scaleX = size / 44.dp; scaleY = scaleX },
+                        Modifier
+                            .height(ImmersiveHeaderContentHeight)
+                            .width(size)
+                            .immersiveClickable(onClick = { navController.navigate(Routes.Messages.route) }),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ProfileDisc(onClick = null)
+                        com.music.spotui.ui.immersive.shell.ImmersiveBell(
+                            unread,
+                            contentDescription = if (unread > 0)
+                                androidx.compose.ui.res.pluralStringResource(R.plurals.messages_bell_unread, unread, unread)
+                            else stringResource(R.string.messages_bell),
+                        )
+                    }
+                    // The tap area is the header's full height and reaches past the disc toward the
+                    // title, so the small disc of the minimized bar is still easy to hit.
+                    Box(
+                        Modifier
+                            .height(ImmersiveHeaderContentHeight)
+                            .width(size + 20.dp)
+                            .immersiveClickable(onClick = { showProfile = true }),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Box(
+                            Modifier.size(size).graphicsLayer { scaleX = size / 44.dp; scaleY = scaleX },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ProfileDisc(onClick = null)
+                        }
                     }
                 }
+                // The facets keep their own glass but move with the title as one surface.
+                HomeFacetsBar(
+                    facet = facet,
+                    labels = facetLabels,
+                    podcasts = Features.PODCASTS,
+                    select = selectFacet,
+                    visible = collapse,
+                    homeGlass = homeGlass,
+                    spotlight = !previous,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    onBarHeightChanged = { px -> facetsHeight = with(density) { px.toDp() } },
+                )
             }
-            // The facets on their own bar under the header: pinned, so filtering stays reachable while
-            // the feed scrolls under it, with the header's own glass fading in behind them.
-            HomeFacetsBar(
-                facet = facet,
-                labels = facetLabels,
-                podcasts = Features.PODCASTS,
-                select = selectFacet,
-                visible = collapse,
-                homeGlass = homeGlass,
-                spotlight = !previous,
-                modifier = Modifier.align(Alignment.TopCenter),
-                onBarHeightChanged = { px -> facetsHeight = with(density) { px.toDp() } },
-            )
         }
     }
 }

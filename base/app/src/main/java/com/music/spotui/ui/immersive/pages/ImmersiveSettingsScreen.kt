@@ -79,6 +79,7 @@ import androidx.navigation.NavController
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.DownloadQuality
 import com.music.spotui.data.preferences.EqualizerPref
+import com.music.spotui.data.preferences.HideHomeBarPref
 import com.music.spotui.data.preferences.HomeHeaderPref
 import com.music.spotui.data.preferences.HomeLayoutPref
 import com.music.spotui.data.preferences.StreamingQuality
@@ -1039,6 +1040,14 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                         detail = stringResource(HomeHeaderPref.current.headerTitleRes),
                         chevron = true,
                         onClick = { open(SettingsPage.HomeHeader) },
+                    )
+                }
+                row {
+                    ImmersiveSwitchRow(
+                        stringResource(R.string.settings_hide_home_bar_title),
+                        checked = HideHomeBarPref.on,
+                        onChecked = { HideHomeBarPref.set(ctx, it) },
+                        detail = stringResource(R.string.settings_hide_home_bar_detail),
                     )
                 }
             }

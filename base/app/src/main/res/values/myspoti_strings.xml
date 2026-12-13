@@ -989,4 +989,6 @@
     <string name="settings_artist_pages_section" tools:ignore="MissingTranslation">Artist pages</string>
     <string name="settings_artist_liked_songs_title" tools:ignore="MissingTranslation">Show Liked Songs on artist pages</string>
     <string name="settings_artist_liked_songs_detail" tools:ignore="MissingTranslation">Shows your liked tracks by that artist. Your library is unchanged.</string>
+    <string name="settings_hide_home_bar_title">Hide top bar on scroll</string>
+    <string name="settings_hide_home_bar_detail">Scroll down to hide it. Pull down to bring it back.</string>
 </resources>

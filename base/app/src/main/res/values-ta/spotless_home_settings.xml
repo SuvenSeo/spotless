@@ -3,4 +3,6 @@
     <string name="settings_home_screen_section">முகப்புத் திரை</string>
     <string name="settings_previous_home_layout_title">முந்தைய முகப்புத் திரை அமைப்பைப் பயன்படுத்து</string>
     <string name="settings_previous_home_layout_detail">14.0க்கு முந்தைய அமைப்பை மீட்டெடுக்கும்.</string>
+    <string name="settings_hide_home_bar_title">உருட்டும்போது மேல் பட்டியை மறை</string>
+    <string name="settings_hide_home_bar_detail">கீழே உருட்டினால் பட்டி மறையும். மீண்டும் காட்டக் கீழே இழுக்கவும்.</string>
 </resources>

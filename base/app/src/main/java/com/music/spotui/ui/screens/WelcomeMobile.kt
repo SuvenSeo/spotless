@@ -297,8 +297,10 @@ internal fun welcomeMotionActive(visible: Boolean, reduced: Boolean, aboutOpen: 
 private fun WelcomeArtwork(animate: Boolean, modifier: Modifier) {
     val atlas = com.music.spotui.ui.components.rememberArrivalArtwork(R.drawable.welcome_artwork_atlas).value
     val elapsed = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(animate, atlas) {
-        if (!animate || atlas == null) return@LaunchedEffect
+    // Anchor motion to showing the screen, never the variable time of IO completion.
+    // The first decoded frame lands at the same phase as an already cached atlas.
+    LaunchedEffect(animate) {
+        if (!animate) return@LaunchedEffect
         val alreadyVisibleFor = elapsed.longValue
         val start = withFrameNanos { it }
         while (true) {

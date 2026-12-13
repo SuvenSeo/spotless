@@ -40,12 +40,27 @@ class BackdropRefreshTest {
         }
     }
 
+    @Test fun aFrozenUptimeCannotSpinTheFrameClock() {
+        val r = BackdropRefresh()
+        r.attach(0L, false)
+        repeat(32) {
+            assertTrue(r.takePoll(0L))
+            assertTrue(r.delayMillis(0L) > 0L)
+        }
+        assertFalse(r.takePoll(0L))
+        r.touch(1L)
+        assertTrue(r.takePoll(1L))
+        assertFalse(r.takePoll(4_001L))
+        r.attach(5_000L, true)
+        assertFalse(r.takePoll(5_000L))
+    }
+
     @Test fun arrivalPollingStaysBoundedEvenAtHighRefresh() {
         val r = BackdropRefresh()
         r.attach(0L, false)
         var t = 0L
         var samples = 0
-        while (r.active(t)) {
+        while (r.takePoll(t)) {
             t += r.delayMillis(t) + 7L
             if (r.poll(t, false)) samples++
         }

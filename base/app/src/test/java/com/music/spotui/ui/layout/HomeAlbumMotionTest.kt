@@ -89,7 +89,7 @@ class HomeAlbumMotionTest {
                 rule.onNodeWithText(album.name).assertIsDisplayed()
             }
         } finally {
-            rule.runOnIdle {
+            rule.runOnUiThread {
                 HomeLayoutPref.set(app, original)
                 DataSaver.setOfflineMode(offline)
             }

@@ -80,7 +80,7 @@ class HomeEditionInteractionTest {
                 assertEquals("$style right", pager.right, art.right, 1f)
             }
         } finally {
-            rule.runOnIdle {
+            rule.runOnUiThread {
                 HomeHeaderPref.set(app, originalHeader)
                 HomeLayoutPref.set(app, original)
                 DataSaver.setOfflineMode(offline)
@@ -113,7 +113,7 @@ class HomeEditionInteractionTest {
                 .assertIsDisplayed().assertHasClickAction()
             assertTrue(title.fetchSemanticsNode().boundsInRoot.bottom <= play.fetchSemanticsNode().boundsInRoot.top)
         } finally {
-            rule.runOnIdle {
+            rule.runOnUiThread {
                 HomeLayoutPref.set(app, original)
                 DataSaver.setOfflineMode(offline)
             }
@@ -152,7 +152,7 @@ class HomeEditionInteractionTest {
             rule.onNodeWithTag("sonnet_home_scroll").performScrollToKey("home:edition:play:" + listens.last().atMs + ":" + id)
             row.assertIsDisplayed().assertHasClickAction()
         } finally {
-            rule.runOnIdle {
+            rule.runOnUiThread {
                 HomeLayoutPref.set(app, original)
                 DataSaver.setOfflineMode(offline)
             }
@@ -222,7 +222,7 @@ class HomeEditionInteractionTest {
                 }
             }
         } finally {
-            rule.runOnIdle {
+            rule.runOnUiThread {
                 HomeLayoutPref.set(app, original)
                 DataSaver.setOfflineMode(offline)
             }

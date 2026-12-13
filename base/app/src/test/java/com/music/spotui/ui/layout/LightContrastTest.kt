@@ -43,6 +43,10 @@ import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.preferences.HomeHeader
+import com.music.spotui.data.preferences.HomeHeaderPref
+import com.music.spotui.data.preferences.HomeLayout
+import com.music.spotui.data.preferences.HomeLayoutPref
 import com.music.spotui.data.preferences.ThemeMode
 import com.music.spotui.data.preferences.ThemeModePref
 import com.music.spotui.di.Graph
@@ -277,8 +281,21 @@ class LightContrastTest {
     }
 
     @Test fun home() {
-        audit("home") { ImmersiveHomeScreen(nav) }
-        assertPasses()
+        // light-home.png is the default shortcuts rail and Front Row, never a picker selection.
+        val app = RuntimeEnvironment.getApplication()
+        val layout = HomeLayoutPref.current
+        val header = HomeHeaderPref.current
+        try {
+            HomeLayoutPref.set(app, HomeLayout.CURRENT)
+            HomeHeaderPref.set(app, HomeHeader.CURRENT)
+            audit("home") { ImmersiveHomeScreen(nav) }
+            assertPasses()
+        } finally {
+            rule.runOnUiThread {
+                HomeLayoutPref.set(app, layout)
+                HomeHeaderPref.set(app, header)
+            }
+        }
     }
 
     @Test fun search() {

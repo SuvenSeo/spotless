@@ -52,12 +52,13 @@ class HomeHeaderPickerTest {
         val display = app.getString(R.string.settings_section_display)
         val title = app.getString(R.string.home_header_title)
         val original = HomeLayoutPref.current
-        HomeLayoutPref.set(app, HomeLayout.RECORD_DESK)
-        rule.setContent {
-            val nav = rememberNavController()
-            LayoutChecks.host { if (open.value) ImmersiveSettingsScreen(nav) }
-        }
+        // setContent itself waits for idle and can fail. Never leak Record Desk into a later test.
         try {
+            HomeLayoutPref.set(app, HomeLayout.RECORD_DESK)
+            rule.setContent {
+                val nav = rememberNavController()
+                LayoutChecks.host { if (open.value) ImmersiveSettingsScreen(nav) }
+            }
             rule.onNodeWithText(display).performClick()
             rule.onNodeWithText(title).performScrollTo().assert(hasText(app.getString(R.string.home_header_current))).performClick()
             option(HomeHeader.CURRENT).assertIsSelected()
@@ -71,7 +72,7 @@ class HomeHeaderPickerTest {
             option(HomeHeader.CURRENT).performClick().assertIsSelected()
             rule.runOnIdle { assertEquals(HomeLayout.RECORD_DESK, HomeLayoutPref.read(app)) }
         } finally {
-            rule.runOnIdle {
+            rule.runOnUiThread {
                 HomeLayoutPref.set(app, original)
                 HomeHeaderPref.set(app, HomeHeader.CURRENT)
             }
@@ -102,7 +103,7 @@ class HomeHeaderPickerTest {
                 }
             }
         } finally {
-            rule.runOnIdle { HomeHeaderPref.set(app, HomeHeader.CURRENT) }
+            rule.runOnUiThread { HomeHeaderPref.set(app, HomeHeader.CURRENT) }
         }
     }
 }

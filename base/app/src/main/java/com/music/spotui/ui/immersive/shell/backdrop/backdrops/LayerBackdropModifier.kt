@@ -185,9 +185,9 @@ private class LayerBackdropNode(
     private fun wake() {
         if (GlassHold.held || ticker?.isActive == true || staticSource) return
         ticker = coroutineScope.launch {
-            while (refresh.active(SystemClock.uptimeMillis()) && !GlassHold.held) {
-                val delay = refresh.delayMillis(SystemClock.uptimeMillis())
-                if (delay > 0) kotlinx.coroutines.delay(delay)
+            while (!GlassHold.held && refresh.takePoll(SystemClock.uptimeMillis())) {
+                // Always suspend before requesting another frame, including during arrival.
+                kotlinx.coroutines.delay(refresh.delayMillis(SystemClock.uptimeMillis()))
                 androidx.compose.runtime.withFrameNanos { }
                 val now = SystemClock.uptimeMillis()
                 if (refresh.poll(now, GlassHold.held)) registeredIn?.signalChange()

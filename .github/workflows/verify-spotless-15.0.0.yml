@@ -3,7 +3,7 @@ on:
   push:
     branches: [verify/spotless-15.0.0]
 concurrency:
-  group: verify-spotless-15-final
+  group: verify-spotless-15-clock-fix
   cancel-in-progress: false
 permissions:
   contents: read

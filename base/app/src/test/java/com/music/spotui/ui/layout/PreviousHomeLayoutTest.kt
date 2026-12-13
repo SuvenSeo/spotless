@@ -117,7 +117,7 @@ class PreviousHomeLayoutTest {
             rule.onNodeWithText(front).assertIsDisplayed()
             rule.onNodeWithText("Good evening").assertDoesNotExist()
         } finally {
-            rule.runOnIdle { PreviousHomeLayoutPref.set(context, false) }
+            rule.runOnUiThread { PreviousHomeLayoutPref.set(context, false) }
         }
     }
 
@@ -125,16 +125,16 @@ class PreviousHomeLayoutTest {
     @Config(qualifiers = "w320dp-h700dp-xhdpi")
     fun eachChoiceIsReachableAndAppliesImmediatelyWithLargeTextAndReducedMotion() {
         val context = RuntimeEnvironment.getApplication()
-        HomeLayoutPref.set(context, HomeLayout.CURRENT)
-        rule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(LocalDensity.current.density, 2f),
-                LocalReduceMotion provides true,
-            ) {
-                LayoutChecks.host { HomeLayoutPage(back = {}) }
-            }
-        }
         try {
+            HomeLayoutPref.set(context, HomeLayout.CURRENT)
+            rule.setContent {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(LocalDensity.current.density, 2f),
+                    LocalReduceMotion provides true,
+                ) {
+                    LayoutChecks.host { HomeLayoutPage(back = {}) }
+                }
+            }
             for (layout in HomeLayout.entries.drop(1) + HomeLayout.CURRENT) {
                 scrollTo(layout)
                 option(layout).assertIsDisplayed().assertHasClickAction()
@@ -146,7 +146,7 @@ class PreviousHomeLayoutTest {
                 }
             }
         } finally {
-            rule.runOnIdle { HomeLayoutPref.set(context, HomeLayout.CURRENT) }
+            rule.runOnUiThread { HomeLayoutPref.set(context, HomeLayout.CURRENT) }
         }
     }
 }

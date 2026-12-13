@@ -43,6 +43,17 @@ fun translationCoverage(res: File): String {
     }
 }
 
+// Bundle just the exact installed version, not the latest/upcoming release. A development
+// build without its own section has no What's new row. Gradle tracks the changelog as input.
+fun installedReleaseNotes(changelog: String, version: String): String = changelog.lineSequence()
+    .dropWhile { it.trimEnd() != "## $version" }.drop(1)
+    .takeWhile { !it.startsWith("## ") }
+    .joinToString("\n").trim()
+
+// BuildConfig fields are Java source literals, not arbitrary Markdown.
+fun String.asJavaLiteral() = "\"" + replace("\\", "\\\\").replace("\"", "\\\"")
+    .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
+
 // Keep the offline reader in sync with the licences distributed alongside this version.
 // Only these public notices, never the entire repository, belong in the APK.
 abstract class BundleOpenSourceNotices : DefaultTask() {
@@ -102,7 +113,7 @@ android {
 
     // Spotless 14 starts a separate Android install. Keep protocol and source namespaces compatible.
     // Local builds (no version given) are on the beta side, like the phone test builds.
-    val version = (findProperty("appVersionName") as String?) ?: "14.1.8-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "14.1.9-beta.1"
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     val releasePackage = if (beta) "app.spotless.music.beta" else "app.spotless.music"
@@ -116,11 +127,13 @@ android {
         minSdk = 29
         targetSdk = 36
         // CI release builds pass the tag's version (-PappVersionName / -PappVersionCode).
-        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 14108
+        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 14109
         versionName = version
         // GitHub "owner/repo" whose releases the app checks for updates. CI sets it to the
         // repository it builds; -PupdateRepo / MYSPOTI_UPDATE_REPO still override it.
         buildConfigField("String", "UPDATE_REPO", "\"${(findProperty("updateRepo") as String?) ?: System.getenv("MYSPOTI_UPDATE_REPO") ?: "SuvenSeo/spotless"}\"")
+        val changelog = providers.fileContents(rootProject.layout.projectDirectory.file("../CHANGELOG.md")).asText.get()
+        buildConfigField("String", "INSTALLED_RELEASE_NOTES", installedReleaseNotes(changelog, version).asJavaLiteral())
         buildConfigField("String", "TRANSLATION_COVERAGE", "\"${translationCoverage(file("src/main/res"))}\"")
         // -Pabis=arm64-v8a: one APK for one phone (the test builds). Without it, the ABI splits below.
         (findProperty("abis") as String?)?.let { ndk { abiFilters += it.split(",") } }
@@ -310,7 +323,7 @@ dependencies {
  */
 tasks.register("collectApks") {
     mustRunAfter("assembleRelease")
-    val version = (findProperty("appVersionName") as String?) ?: "14.1.8-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "14.1.9-beta.1"
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     val app = when { findProperty("overDev") != null -> "Spotless-dev"; beta -> "Spotless-Beta"; else -> "Spotless" }
     // Copies: the configuration cache cannot keep a reference to the script's own values.

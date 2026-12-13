@@ -89,6 +89,7 @@
     <string name="lossless_sheet_effects" tools:ignore="MissingTranslation">An effect you turned on, like the equalizer, changes the sound on purpose.</string>
     <string name="feedback_dismiss" tools:ignore="MissingTranslation">Dismiss</string>
     <string name="spotless_update_title" tools:ignore="MissingTranslation">What’s new</string>
+    <string name="spotless_update_installed" tools:ignore="MissingTranslation">Installed</string>
     <string name="spotless_update_now" tools:ignore="MissingTranslation">Update now</string>
     <string name="spotless_update_failed" tools:ignore="MissingTranslation">Spotless couldn’t finish the update.</string>
     <string name="equalizer_compatible_output" tools:ignore="MissingTranslation">Compatible audio output</string>

@@ -32,7 +32,9 @@ import com.music.spotui.data.api.AppUpdater
 import com.music.spotui.data.api.UpdateChecker
 import com.music.spotui.data.preferences.AutoUpdateCheckPref
 import com.music.spotui.data.preferences.Look
+import com.music.spotui.ui.immersive.sheets.InstalledReleaseSheet
 import com.music.spotui.ui.immersive.sheets.SpotlessUpdateSheet
+import com.music.spotui.ui.immersive.sheets.updateNotes
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.look.LocalLook
 import com.music.spotui.updateRelease
@@ -104,6 +106,59 @@ class SpotlessUpdateSheetTest {
         assertFalse(ProtectedSurface.UPDATE in SurfaceGuard.app.state.value)
     }
 
+    @Test fun installedNotesNeverBorrowOrDismissAnAvailableUpdate() {
+        AutoUpdateCheckPref.set(app, false)
+        val prefs = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
+        prefs.edit().putString("version", release.version).putString("url", release.pageUrl)
+            .putString("notes", "Unrelated pending release").putString("apk", release.apkUrl)
+            .putLong("checked_at", System.currentTimeMillis() - 300_000).apply()
+        val before = prefs.all
+        try {
+            rule.setContent {
+                CompositionLocalProvider(LocalLook provides Look.IMMERSIVE) {
+                    LayoutChecks.host {
+                        Box(Modifier.fillMaxSize().immersiveHazeSource())
+                        AboutSheet(onDismiss = { error("Reading notes must return to About") })
+                    }
+                }
+            }
+            val row = rule.onNodeWithText(app.getString(R.string.spotless_update_title))
+            val available = rule.onNodeWithText(app.getString(R.string.updates_available, release.version))
+            available.assertIsDisplayed()
+            val notes = updateNotes(UpdateChecker.cleanNotes(BuildConfig.INSTALLED_RELEASE_NOTES))
+            if (BuildConfig.VERSION_NAME == "14.1.9") {
+                assertEquals(listOf("Home top bar", "About"), notes.map { it.title })
+            }
+            if (notes.isEmpty()) {
+                // Local builds need not have a changelog section. Never substitute the cached offer.
+                row.assertDoesNotExist()
+            } else {
+                row.assertIsDisplayed().assertHasClickAction().performClick()
+                available.assertDoesNotExist()
+                rule.onNodeWithText(app.getString(R.string.about_notices)).assertDoesNotExist()
+                rule.onNodeWithText(BuildConfig.VERSION_NAME, substring = true).assertIsDisplayed()
+                rule.onNodeWithText(app.getString(R.string.spotless_update_installed), substring = true).assertIsDisplayed()
+                rule.onNodeWithText(notes.first().let { it.title.ifBlank { it.detail } }).assertIsDisplayed()
+                if (BuildConfig.VERSION_NAME == "14.1.9") {
+                    rule.onNodeWithText("Home top bar").assertIsDisplayed()
+                    rule.onNodeWithText("About").assertIsDisplayed()
+                }
+                rule.onNodeWithText("Unrelated pending release").assertDoesNotExist()
+                rule.onNodeWithText(app.getString(R.string.spotless_update_now), substring = true).assertDoesNotExist()
+                assertTrue(ProtectedSurface.ABOUT in SurfaceGuard.app.state.value)
+                assertFalse(ProtectedSurface.UPDATE in SurfaceGuard.app.state.value)
+                rule.onNodeWithText(app.getString(R.string.done)).assertIsDisplayed().assertHasClickAction().performClick()
+                available.assertIsDisplayed().assertHasClickAction()
+                rule.onNodeWithText(app.getString(R.string.updates_check)).assertIsDisplayed()
+            }
+            assertEquals(before, prefs.all)
+            assertNull(updateRelease.value)
+            assertEquals(AppUpdater.State.Idle, AppUpdater.state.value)
+        } finally {
+            prefs.edit().clear().apply()
+        }
+    }
+
     @Test fun aboutHandsOffToTheSameGlassPromptWithoutStartingAnInstall() {
         AutoUpdateCheckPref.set(app, false)
         shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
@@ -125,7 +180,8 @@ class SpotlessUpdateSheetTest {
             }
 
             val title = app.getString(R.string.spotless_update_title)
-            rule.onNodeWithText(title).assertDoesNotExist()
+            // The installed notes row may use the same title; the update action is not yet open.
+            rule.onNodeWithText(app.getString(R.string.spotless_update_now), substring = true).assertDoesNotExist()
             rule.onNodeWithText(app.getString(R.string.updates_changes)).assertDoesNotExist()
             val notices = rule.onNodeWithText(app.getString(R.string.about_notices))
             notices.assertIsDisplayed().performClick()
@@ -217,6 +273,20 @@ class LargeFontUpdateSheetTest {
         override fun after() = RuntimeEnvironment.setFontScale(1f)
     }
     @get:Rule(order = 1) val rule = createComposeRule()
+
+    @Test fun installedNotesKeepDoneReachableAtDoubleFontScale() {
+        val app = RuntimeEnvironment.getApplication()
+        val notes = (1..24).joinToString("\n") { "• Item $it: A change in the installed version." }
+        var done = 0
+        rule.setContent { InstalledReleaseSheet(notes) { done++ } }
+        val scroll = rule.onNode(hasScrollAction())
+        scroll.performScrollToNode(hasText("Item 24"))
+        rule.onNodeWithText("Item 24").assertIsDisplayed()
+        val label = app.getString(R.string.done)
+        scroll.performScrollToNode(hasText(label))
+        rule.onNodeWithText(label).assertIsDisplayed().assertHasClickAction().performClick()
+        rule.runOnIdle { assertEquals(1, done) }
+    }
 
     @Test fun longNotesAndLargeTextStillReachBothActions() {
         val app = RuntimeEnvironment.getApplication()

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="spotless_update_title">नया क्या है</string>
+    <string name="spotless_update_installed">इंस्टॉल किया गया</string>
     <string name="spotless_update_now">अभी अपडेट करें</string>
     <string name="spotless_update_failed">Spotless का अपडेट पूरा नहीं हो सका।</string>
 </resources>

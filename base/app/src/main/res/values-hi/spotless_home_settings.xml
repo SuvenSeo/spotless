@@ -3,4 +3,6 @@
     <string name="settings_home_screen_section">होम स्क्रीन</string>
     <string name="settings_previous_home_layout_title">पुराना होम लेआउट इस्तेमाल करें</string>
     <string name="settings_previous_home_layout_detail">14.0 से पहले वाला लेआउट वापस लाता है.</string>
+    <string name="settings_hide_home_bar_title">स्क्रॉल करते समय ऊपर की बार छिपाएँ</string>
+    <string name="settings_hide_home_bar_detail">नीचे स्क्रॉल करने पर बार छिपती है। वापस दिखाने के लिए नीचे खींचें।</string>
 </resources>

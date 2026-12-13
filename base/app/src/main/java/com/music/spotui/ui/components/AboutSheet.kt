@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +31,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +44,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +65,11 @@ import com.music.spotui.ui.theme.AppAccent
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.heightIn
 import com.music.spotui.data.api.UpdateChecker
+import com.music.spotui.data.api.UpdateCheckState
+import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetDivider
+import com.music.spotui.ui.immersive.sheets.InstalledReleaseSheet
+import kotlinx.coroutines.CoroutineScope
 import com.music.spotui.ui.immersive.sheets.OpenSourceNotices
 import com.music.spotui.ui.navigation.isImmersive
 import com.music.spotui.updateRelease
@@ -69,22 +85,44 @@ private fun openUrl(context: Context, url: String) {
 @Composable
 fun AboutSheet(onDismiss: () -> Unit) {
     com.music.spotui.extensions.ProtectedSurfaceEffect(app.myspoti.extensions.ProtectedSurface.ABOUT)
+    // Swap the two modal windows rather than stacking them. Keep an in-progress check
+    // alive, along with its timestamp, the scroll position and any expanded notices.
+    val scope = rememberCoroutineScope()
+    val check = rememberUpdateCheckState(LocalContext.current, openCard = false)
+    val stateHolder = rememberSaveableStateHolder()
+    val notes = remember { UpdateChecker.cleanNotes(BuildConfig.INSTALLED_RELEASE_NOTES) }
+    val hasNotes = isImmersive() && notes.isNotBlank()
+    var reading by rememberSaveable { mutableStateOf(false) }
+    if (reading && hasNotes) {
+        InstalledReleaseSheet(notes) { reading = false }
+        return
+    }
     LookSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = tone(0xFF282828),
     ) {
-        AboutContent(onReviewUpdate = { release ->
-            // About and the update prompt are separate modal windows. Hand off to
-            // the root prompt rather than stacking two sheets or their install observers.
-            onDismiss()
-            updateRelease.value = release
-        })
+        stateHolder.SaveableStateProvider("about") {
+            AboutContent(
+                check = check, scope = scope,
+                onWhatsNew = if (hasNotes) ({ reading = true }) else null,
+                onReviewUpdate = { release ->
+                    // Only an available update goes to the root prompt and its installer.
+                    onDismiss()
+                    updateRelease.value = release
+                },
+            )
+        }
     }
 }
 
 @Composable
-internal fun AboutContent(onReviewUpdate: (UpdateChecker.Release) -> Unit) {
+internal fun AboutContent(
+    onReviewUpdate: (UpdateChecker.Release) -> Unit,
+    onWhatsNew: (() -> Unit)? = null,
+    check: UpdateCheckState = rememberUpdateCheckState(LocalContext.current, openCard = false),
+    scope: CoroutineScope = rememberCoroutineScope(),
+) {
     Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp)) {
             Image(
@@ -101,6 +139,7 @@ internal fun AboutContent(onReviewUpdate: (UpdateChecker.Release) -> Unit) {
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp))
         if (isImmersive()) {
             OpenSourceNotices()
+            if (onWhatsNew != null) InstalledReleaseRow(onWhatsNew)
         } else {
             // GPL-3.0: the origin, the licence and where the source is, in the app itself.
             Text(stringResource(R.string.about_provenance), color = LookMuted, fontSize = 12.sp,
@@ -113,7 +152,35 @@ internal fun AboutContent(onReviewUpdate: (UpdateChecker.Release) -> Unit) {
                     }
                     .padding(horizontal = 8.dp, vertical = 12.dp))
         }
-        UpdateSection(onReviewUpdate = if (isImmersive()) onReviewUpdate else null)
+        UpdateSection(check, scope, onReviewUpdate = if (isImmersive()) onReviewUpdate else null)
+    }
+}
+
+@Composable
+private fun InstalledReleaseRow(open: () -> Unit) {
+    val installed = stringResource(R.string.spotless_update_installed)
+    val title = stringResource(R.string.spotless_update_title)
+    val version = BuildConfig.VERSION_NAME
+    Column(Modifier.padding(horizontal = 20.dp)) {
+        ImmersiveSheetDivider()
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable(0.98f, onClick = open)
+                .semantics { stateDescription = installed }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (LocalDensity.current.fontScale > 1.4f) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = Immersive.BodyStrong, color = Immersive.Text)
+                    Text(version, style = Immersive.Caption, color = Immersive.TextSecondary)
+                }
+            } else {
+                Text(title, style = Immersive.BodyStrong, color = Immersive.Text, modifier = Modifier.weight(1f))
+                Text(version, style = Immersive.Caption, color = Immersive.TextSecondary,
+                    modifier = Modifier.padding(horizontal = 8.dp))
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Immersive.TextSecondary)
+        }
+        ImmersiveSheetDivider()
     }
 }
 
@@ -123,10 +190,8 @@ internal fun AboutContent(onReviewUpdate: (UpdateChecker.Release) -> Unit) {
  * and its own permission handoff.
  */
 @Composable
-private fun UpdateSection(onReviewUpdate: ((UpdateChecker.Release) -> Unit)?) {
+private fun UpdateSection(check: UpdateCheckState, scope: CoroutineScope, onReviewUpdate: ((UpdateChecker.Release) -> Unit)?) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val check = rememberUpdateCheckState(context, openCard = false)
     val updater = AppUpdater
     val state by updater.state.collectAsState()
     val release = check.release

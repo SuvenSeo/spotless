@@ -45,7 +45,8 @@ class AboutContentTest {
     @Test
     fun classicKeepsIdentityAndUpdaterWithoutCommunityOrDonationLinks() {
         val app = RuntimeEnvironment.getApplication()
-        rule.setContent { AboutContent(onReviewUpdate = {}) }
+        rule.setContent { AboutContent(onReviewUpdate = {}, onWhatsNew = {}) }
+        rule.onNodeWithText(app.getString(R.string.spotless_update_title)).assertDoesNotExist()
 
         rule.onNodeWithText(app.getString(R.string.app_name)).assertIsDisplayed()
         rule.onNodeWithText(BuildConfig.VERSION_NAME, substring = true).assertIsDisplayed()
@@ -66,6 +67,18 @@ class AboutContentTest {
         assertEquals("$page/tree/v14.1.6", installedSourceUrl(repo, "14.1.6", published = true))
         assertEquals("$page/tree/v14.1.7", installedSourceUrl(repo, "14.1.7", published = true))
         assertEquals(page, installedSourceUrl(repo, "14.1.6-beta.1", published = false))
+    }
+
+    @Test fun installedNotesMatchOnlyThisBuildsChangelogSection() {
+        val log = listOf(File("../../CHANGELOG.md"), File("../CHANGELOG.md")).first { it.isFile }.readLines()
+        val version = BuildConfig.VERSION_NAME
+        val start = log.indexOf("## $version")
+        val expected = if (start < 0) "" else log.drop(start + 1).takeWhile { !it.startsWith("## ") }
+            .joinToString("\n").trim()
+        if (version.matches(Regex("""\d+\.\d+\.\d+"""))) {
+            assertTrue("Published versions must have release notes", expected.isNotBlank())
+        }
+        assertEquals(expected, BuildConfig.INSTALLED_RELEASE_NOTES)
     }
 
     @Test fun installedNoticesAreExactLocalCopies() {
@@ -92,13 +105,14 @@ class AboutContentTest {
                 LocalLook provides Look.IMMERSIVE,
                 LocalUriHandler provides browser,
                 LocalDensity provides Density(LocalDensity.current.density, 2f),
-            ) { AboutContent(onReviewUpdate = {}) }
+            ) { AboutContent(onReviewUpdate = {}, onWhatsNew = {}) }
         }
         fun label(id: Int) = rule.onNodeWithText(app.getString(id))
         label(R.string.about_provenance).assertDoesNotExist()
         label(R.string.about_source).assertDoesNotExist()
-        label(R.string.updates_check).assertIsDisplayed()
-        label(R.string.about_notices).assertIsDisplayed().assertHasClickAction().performClick()
+        label(R.string.spotless_update_title).performScrollTo().assertIsDisplayed().assertHasClickAction()
+        label(R.string.updates_check).performScrollTo().assertIsDisplayed()
+        label(R.string.about_notices).performScrollTo().assertIsDisplayed().assertHasClickAction().performClick()
         label(R.string.about_provenance).performScrollTo().assertIsDisplayed()
         label(R.string.about_rights).performScrollTo().assertIsDisplayed()
 

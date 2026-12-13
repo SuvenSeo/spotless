@@ -90,13 +90,37 @@ internal fun updateNotes(notes: String): List<UpdateNote> = notes.lineSequence()
     else UpdateNote("", line)
 }.toList()
 
-/** Same page recording and press behaviour as the Immersive chrome, but anchored flush to the bottom. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SpotlessUpdateSheet(
     release: UpdateChecker.Release, state: AppUpdater.State, onUpdate: () -> Unit, onLater: () -> Unit,
 ) {
-    val locked by rememberUpdatedState(state.busy && !state.canHide)
+    ReleaseNotesSheet(release.version, release.notes, state.busy && !state.canHide, onLater) {
+        UpdateActions(release, state, onUpdate, onLater)
+    }
+}
+
+/** Read-only. No updater observer, install action, or dismissal of a pending update. */
+@Composable
+internal fun InstalledReleaseSheet(notes: String, onDone: () -> Unit) {
+    ReleaseNotesSheet(availableVersion = null, notes = notes, blockDismiss = false, onDismiss = onDone) {
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text(stringResource(R.string.done),
+                Modifier.fillMaxWidth().immersiveClickable(onClick = onDone).background(SpotlessHomeGreen, CircleShape)
+                    .heightIn(min = 55.dp).padding(horizontal = 14.dp, vertical = 16.dp),
+                textAlign = TextAlign.Center, fontFamily = updateFont.text, fontSize = 16.sp,
+                fontWeight = FontWeight.Bold, lineHeight = 23.sp, color = Color.Black)
+        }
+    }
+}
+
+/** Shared glass, typography, scroll and large-text behavior for installed and offered releases. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReleaseNotesSheet(
+    availableVersion: String?, notes: String, blockDismiss: Boolean, onDismiss: () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    val locked by rememberUpdatedState(blockDismiss)
     val sheet = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !locked },
@@ -105,11 +129,11 @@ internal fun SpotlessUpdateSheet(
         GlassHold.enter()
         onDispose { GlassHold.exit() }
     }
-    val rows = remember(release.notes) { updateNotes(release.notes) }
+    val rows = remember(notes) { updateNotes(notes) }
     ModalBottomSheet(
         sheetState = sheet, sheetMaxWidth = 490.dp, shape = sheetCorners,
-        sheetGesturesEnabled = !locked, onDismissRequest = onLater,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !locked, shouldDismissOnClickOutside = false),
+        sheetGesturesEnabled = !locked, onDismissRequest = onDismiss,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !locked, shouldDismissOnClickOutside = availableVersion == null),
         containerColor = Color.Transparent, scrimColor = Color.Black.copy(alpha = .52f),
         dragHandle = null, contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
@@ -134,18 +158,18 @@ internal fun SpotlessUpdateSheet(
                 Box(Modifier.align(Alignment.CenterHorizontally).size(38.dp, 4.dp)
                     .background(Immersive.Text.copy(alpha = .26f), CircleShape))
                 LazyColumn(Modifier.weight(1f, fill = false)) {
-                    item { UpdateHeading(release.version, narrow) }
+                    item { UpdateHeading(availableVersion, narrow) }
                     itemsIndexed(rows) { index, note -> UpdateRow(note, index > 0, narrow) }
-                    if (scrollActions) item { UpdateActions(release, state, onUpdate, onLater) }
+                    if (scrollActions) item { actions() }
                 }
-                if (!scrollActions) UpdateActions(release, state, onUpdate, onLater)
+                if (!scrollActions) actions()
             }
         }
     }
 }
 
 @Composable
-private fun UpdateHeading(version: String, narrow: Boolean) {
+private fun UpdateHeading(availableVersion: String?, narrow: Boolean) {
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.myspoti_brand_tile), contentDescription = null, modifier = Modifier.size(56.dp))
         Column(Modifier.padding(start = 16.dp)) {
@@ -154,9 +178,16 @@ private fun UpdateHeading(version: String, narrow: Boolean) {
                 lineHeight = 37.sp, letterSpacing = (-.3).sp, color = Immersive.Text,
                 modifier = Modifier.semantics { heading() })
             Text(buildAnnotatedString {
-                append(stringResource(R.string.app_name))
-                append(" ${BuildConfig.VERSION_NAME}  →  ")
-                withStyle(SpanStyle(color = Immersive.Text, fontWeight = FontWeight.Bold)) { append(version) }
+                val current = "${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}"
+                val strong = SpanStyle(color = Immersive.Text, fontWeight = FontWeight.Bold)
+                if (availableVersion == null) {
+                    withStyle(strong) { append(current) }
+                    append("  ·  ")
+                    append(stringResource(R.string.spotless_update_installed))
+                } else {
+                    append("$current  →  ")
+                    withStyle(strong) { append(availableVersion) }
+                }
             }, Modifier.padding(top = 4.dp), color = Immersive.Text.copy(alpha = .72f),
                 fontFamily = updateFont.text, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp)
         }

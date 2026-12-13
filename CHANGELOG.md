@@ -4,6 +4,11 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 14.1.9
+
+- **Home top bar:** Scroll down to tuck the top bar away, then pull down to bring it back. On by default for all top-bar styles. To pin it, turn off **Hide top bar on scroll** under Settings → Display and language → Home screen. Reduce Motion keeps it pinned.
+- **About:** Open **What’s new** to read release notes for your installed version, even offline. **Check for updates** stays separate.
+
 ## 14.1.8
 
 - **Smooth transitions:** In Settings → Playback, one switch replaces the separate AutoMix and crossfade controls. Compatible songs blend without skipping the first note or changing tempo. Spotify streams stay unmixed.

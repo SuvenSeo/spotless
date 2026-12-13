@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="spotless_update_title">புதியவை</string>
+    <string name="spotless_update_installed">நிறுவப்பட்டுள்ளது</string>
     <string name="spotless_update_now">இப்போது புதுப்பிக்கவும்</string>
     <string name="spotless_update_failed">Spotless புதுப்பிப்பை நிறைவு செய்ய முடியவில்லை.</string>
 </resources>

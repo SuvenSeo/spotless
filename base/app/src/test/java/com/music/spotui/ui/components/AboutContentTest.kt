@@ -10,7 +10,8 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -37,6 +38,8 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = Application::class)
 class AboutContentTest {
+    // v2 queues the real asset reader's return from Dispatchers.IO on the Compose test
+    // scheduler. The old unconfined rule can resume it on the worker during a dialog frame.
     @get:Rule val rule = createComposeRule()
 
     @Test
@@ -101,12 +104,14 @@ class AboutContentTest {
 
         fun read(id: Int, heading: String) {
             label(id).performScrollTo().assertIsDisplayed().assertHasClickAction().performClick()
+            rule.onNode(isDialog()).assertIsDisplayed()
             rule.waitUntil(10_000) {
                 rule.onAllNodes(hasText(heading, substring = true)).fetchSemanticsNodes().isNotEmpty()
             }
             rule.onNodeWithText(heading, substring = true).assertIsDisplayed()
             rule.onNode(hasScrollToIndexAction()).performScrollToIndex(8)
             label(R.string.done).assertIsDisplayed().performClick()
+            rule.onNode(isDialog()).assertDoesNotExist()
         }
         read(R.string.about_licence, "GNU GENERAL PUBLIC LICENSE")
         read(R.string.about_credits, "Myspoti is free software")

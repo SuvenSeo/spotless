@@ -976,6 +976,7 @@ object LocalPlayer {
     /** Ownership is by the two *occurrences*, not by song id. Two copies in the queue can share an id. */
     private class SmoothPair(val owner: Any, val from: LocalTrack, val to: LocalTrack)
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun smoothPairValid(p: ExoPlayer, pair: SmoothPair): Boolean {
         val a = pair.from
         val b = pair.to
@@ -997,6 +998,7 @@ object LocalPlayer {
      * muted, beat-lock, filter, trim, stretch, or arm a segue lane. A cache miss on a stream
      * uses the plain fade rather than downloading that stream a second time for analysis.
      */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun smoothStep(p: ExoPlayer): Boolean {
         val run = mix
         if (run != null && run.state == MixState.MIXING) return smoothLevels(run)

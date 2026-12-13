@@ -323,7 +323,9 @@ private fun ExpandedTabs(
                 .then(tabBarContentModifier())
                 .padding(contentPadding),
         ) {
-            if (showPill && pill.isFlat) {
+            // In the non-refracting style the raised overlay is translucent. Keep the
+            // selection tint under it while travelling, as well as when it settles.
+            if (showPill && (!glassPill || pill.isFlat)) {
                 FlatSelectionPill(
                     color = colors.indicatorColor,
                     modifier = Modifier

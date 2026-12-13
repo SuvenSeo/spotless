@@ -163,6 +163,30 @@ class SmoothTransitionPlaybackTest {
         }
     }
 
+    @Test fun queueTapWinsWhileDownloadsAreStillPreparing() = fixture { a, _, rows ->
+        // Leave the downloads preparation unfinished, select a real local occurrence, then
+        // resume at the same gate the IO result must pass before replacing the current queue.
+        val next = rows[1]
+        @Suppress("UNCHECKED_CAST")
+        val ids = SongPlayer::class.java.getDeclaredField("queueIds").apply { isAccessible = true }
+            .get(SongPlayer) as MutableMap<LocalTrack, String>
+        ids[next] = "test-next"
+        val song = com.music.spotui.data.entity.SongsModel(
+            next.id.toInt(), next.title, next.album, next.artist, "", "local:${next.id}",
+        )
+        val token = SongPlayer.beginDownloadStart()
+        try {
+            assertTrue(SongPlayer.downloadStartCurrent(token))
+            val before = a.seeks
+            SongPlayer.skipTo(SongPlayer.QueueItem(song, song.url, "test-next", SongPlayer.LOCAL))
+            assertTrue("The selected occurrence must actually seek", a.seeks > before)
+            assertFalse("An older download must not take over", SongPlayer.downloadStartCurrent(token))
+        } finally {
+            SongPlayer.finishDownloadStart(token)
+            ids.remove(next)
+        }
+    }
+
     @Test fun noPrerollOrTempoChangeAndOnlyOneQueueOwnerAfterHandoff() = fixture { a, b, rows ->
         for (lead in listOf(490L, 190L, 1L)) {
             a.pos = 118_800L - lead

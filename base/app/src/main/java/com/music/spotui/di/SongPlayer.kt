@@ -1537,6 +1537,7 @@ object SongPlayer {
     }
 
     private fun cancelPendingSourceRoute() {
+        preparingDownloads = null
         // A tap can wait behind a WebView command (or change devices without a new play).
         // Retire Spotify's delayed refusal retry now, not when the next command gets through.
         if (MyspotiRuntime.isStarted) MyspotiRuntime.spotify.player.cancelPendingPlayRecovery()

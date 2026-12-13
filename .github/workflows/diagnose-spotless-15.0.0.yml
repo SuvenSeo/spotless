@@ -1,0 +1,113 @@
+name: Diagnose Spotless 15 Android test timing
+on:
+  push:
+    branches: [diagnose/spotless-15.0.0]
+concurrency:
+  group: diagnose-spotless-15
+  cancel-in-progress: false
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: base
+jobs:
+  verify:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/diagnose/spotless-15.0.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release ancestry
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse 'v14.1.9^{commit}')" = bf8000f87caa8f4a2379cbd6302fddbab6b149f2
+          git merge-base --is-ancestor bf8000f87caa8f4a2379cbd6302fddbab6b149f2 HEAD
+          python3 tools/check_tag.py v15.0.0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Fetch and verify Robolectric runtime
+        run: |
+          set -euo pipefail
+          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
+          dest="$HOME/.m2/repository/$coord"
+          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          mkdir -p "$dest"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
+               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
+              mv "$dest/$jar.part" "$dest/$jar"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified Android unit test runtime"
+          exit 1
+      - name: Unit tests and screenshot comparison
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/spotless-trace"
+          cat > "$RUNNER_TEMP/spotless-trace/events.gradle" <<'GRADLE'
+          allprojects {
+            tasks.withType(Test).configureEach {
+              beforeTest { descriptor ->
+                println("SPOTLESS_TEST_BEGIN " + descriptor.className + "." + descriptor.name)
+              }
+              afterTest { descriptor, result ->
+                println("SPOTLESS_TEST_END " + descriptor.className + "." + descriptor.name + ": " + result.resultType)
+              }
+            }
+          }
+          GRADLE
+          (
+            while sleep 90; do
+              {
+                date -u
+                jcmd -l | grep -E 'GradleDaemon|GradleWorkerMain' | while read -r pid name; do
+                  printf '\n--- Gradle PID %s ---\n' "$pid"
+                  timeout 15s jcmd "$pid" Thread.print -l || true
+                done
+              } >> "$RUNNER_TEMP/spotless-trace/threads.log" 2>&1
+            done
+          ) &
+          watchdog="$!"
+          trap 'kill "$watchdog" 2>/dev/null || true' EXIT
+          timeout --kill-after=20s 18m ./gradlew -I "$RUNNER_TEMP/spotless-trace/events.gradle" unitTests --continue --console=plain 2>&1 | tee "$RUNNER_TEMP/spotless-trace/build.log"
+      - name: Lint non-baselined errors
+        run: ./gradlew :app:lintDebug
+      - name: Verify installed notes with stable version
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          ./gradlew :app:testDebugUnitTest -PappVersionName=15.0.0 -PappVersionCode=15000 \
+            --tests '*SpotlessUpdateSheetTest' --tests '*LargeFontUpdateSheetTest' --tests '*AboutContentTest'
+      - name: Build opt-in benchmark and profile test APKs
+        run: ./gradlew -PsonnetMacrobenchmark -Pbaselineprofile :macrobenchmark:assembleDebugAndroidTest :baselineprofile:assembleBenchmark
+      - name: Verify measurement tooling
+        working-directory: .
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s tools -p 'sonnet*_test.py'
+          python3 -B -m unittest discover -s tools -p 'spotless_profile_test.py'
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: spotless-15-candidate-verification
+          path: |
+            ${{ runner.temp }}/spotless-trace/
+            base/**/build/test-results/
+            base/app/build/outputs/roborazzi/
+            base/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore

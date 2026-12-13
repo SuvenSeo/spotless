@@ -28,7 +28,6 @@ import com.music.spotui.data.preferences.PlayerSourceLinePref
 import com.music.spotui.data.preferences.PlayerStyle
 import com.music.spotui.data.preferences.PlayerStylePref
 import com.music.spotui.data.preferences.PreviousHomeLayoutPref
-import com.music.spotui.data.preferences.cacheLibraryEntries
 import com.music.spotui.data.preferences.setLibraryGridView
 import com.music.spotui.ui.immersive.player.ImmersivePlayer
 import com.music.spotui.ui.immersive.player.ImmersivePlayerActions
@@ -73,7 +72,7 @@ class ImmersiveEntryPointsTest {
 
     private fun search(grid: Boolean) {
         setLibraryGridView(app, grid)
-        cacheLibraryEntries(app, List(48) {
+        seedLibraryFixture(app, List(48) {
             LibraryEntry("album$it", "Album $it", "Artist", "", isPlaylist = false)
         })
         show { ImmersiveLibraryScreen(rememberNavController()) }

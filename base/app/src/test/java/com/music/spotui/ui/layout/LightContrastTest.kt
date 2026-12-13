@@ -42,11 +42,9 @@ import com.music.spotui.data.entity.ContextPageModel
 import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
-import com.music.spotui.data.entity.LibraryEntry
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.preferences.ThemeMode
 import com.music.spotui.data.preferences.ThemeModePref
-import com.music.spotui.data.preferences.cacheLibraryEntries
 import com.music.spotui.di.Graph
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.lyrics.ImmersiveLyricsPanel
@@ -115,15 +113,6 @@ class LightContrastTest {
                 HomeSection("", mixes("Daily Mix", 6)),
                 HomeSection("Made for you", mixes("Discover", 8)),
                 HomeSection("Recently played", mixes("Radio", 8)),
-            ),
-        )
-        cacheLibraryEntries(
-            context,
-            listOf(
-                LibraryEntry(playlistId, playlistName, "Myspoti", "", isPlaylist = true, uri = "spotify:playlist:$playlistId"),
-                LibraryEntry("album1", "Currents", "Tame Impala", "", isPlaylist = false, uri = "spotify:album:album1"),
-                LibraryEntry("album2", "AM", "Arctic Monkeys", "", isPlaylist = false, uri = "spotify:album:album2"),
-                LibraryEntry("pl2", "Late Night", "Myspoti", "", isPlaylist = true, uri = "spotify:playlist:pl2"),
             ),
         )
 
@@ -298,6 +287,7 @@ class LightContrastTest {
     }
 
     @Test fun library() {
+        seedPlaylistFixture(RuntimeEnvironment.getApplication(), playlistId, playlistName)
         audit("library") { ImmersiveLibraryScreen(nav) }
         assertPasses()
     }

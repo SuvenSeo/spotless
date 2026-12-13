@@ -12,8 +12,6 @@ import com.music.spotui.data.api.Api
 import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
-import com.music.spotui.data.entity.LibraryEntry
-import com.music.spotui.data.preferences.cacheLibraryEntries
 import com.music.spotui.ui.immersive.lyrics.ImmersiveLyricsPanel
 import com.music.spotui.ui.immersive.lyrics.ImmersiveQueuePanel
 import com.music.spotui.ui.immersive.pages.ImmersiveSettingsScreen
@@ -65,16 +63,6 @@ class ScreenLayoutCheckTest {
             ),
         )
 
-        cacheLibraryEntries(
-            context,
-            listOf(
-                LibraryEntry(playlistId, playlistName, "Myspoti", "", isPlaylist = true, uri = "spotify:playlist:$playlistId"),
-                LibraryEntry("album1", "Currents", "Tame Impala", "", isPlaylist = false, uri = "spotify:album:album1"),
-                LibraryEntry("album2", "AM", "Arctic Monkeys", "", isPlaylist = false, uri = "spotify:album:album2"),
-                LibraryEntry("pl2", "Late Night", "Myspoti", "", isPlaylist = true, uri = "spotify:playlist:pl2"),
-            ),
-        )
-
         nav = NavHostController(context).apply { navigatorProvider.addNavigator(ComposeNavigator()) }
     }
 
@@ -119,6 +107,7 @@ class ScreenLayoutCheckTest {
     // ── Library ─────────────────────────────────────────────────────────────
 
     @Test fun library() {
+        seedPlaylistFixture(RuntimeEnvironment.getApplication(), playlistId, playlistName)
         render("library/411x891") { ImmersiveLibraryScreen(nav) }
         LayoutChecks.assertShowsText(rule, RuntimeEnvironment.getApplication().getString(R.string.navigationbar_musicappitems_yourlibrary_title))
         LayoutChecks.assertShowsText(rule, playlistName)
@@ -126,6 +115,7 @@ class ScreenLayoutCheckTest {
 
     @Config(qualifiers = "w320dp-h700dp-xhdpi")
     @Test fun libraryNarrow() {
+        seedPlaylistFixture(RuntimeEnvironment.getApplication(), playlistId, playlistName)
         render("library/320x700") { ImmersiveLibraryScreen(nav) }
         LayoutChecks.assertShowsText(rule, playlistName)
     }

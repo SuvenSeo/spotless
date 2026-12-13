@@ -202,6 +202,24 @@ class OfflineFurnitureTest {
         assertEquals(setOf("a", "b"), OfflineStore.present(listOf("a", "b", "c")))
     }
 
+    @Test fun batchRemovalKeepsOneWholePreEditBackupAndIgnoresDuplicates() {
+        val root = root()
+        OfflineStore.load(root)
+        for (id in listOf("a", "b", "c")) {
+            file(root, "$id.flac")
+            OfflineStore.add(track(id))
+        }
+        val before = File(root, "index.json").readText()
+        OfflineStore.removeBatch(listOf("b", "a", "b", "missing"))
+        assertEquals(before, File(root, "index.json.bak").readText())
+        assertEquals(setOf("c"), OfflineStore.tracks.keys.toSet())
+        assertTrue(File(root, "audio/c.flac").exists())
+        assertFalse(File(root, "audio/a.flac").exists())
+        assertFalse(File(root, "audio/b.flac").exists())
+        OfflineStore.load(root)
+        assertEquals(setOf("c"), OfflineStore.tracks.keys.toSet())
+    }
+
     // ── Integrity and repair ──
 
     @Test fun aMissingFileIsMissing() {

@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
@@ -96,7 +98,7 @@ fun ImmersiveSkeletonSweep(active: Boolean = true, content: @Composable () -> Un
  *
  * The sweep is read inside the draw block rather than the composable body: a screenful of these
  * would otherwise recompose on every animation frame, and all any of them needs per frame is a
- * fresh gradient.
+ * translated gradient. The shader and stops stay cached until size or palette changes.
  */
 @Composable
 fun ImmersiveShimmerBox(modifier: Modifier = Modifier, shape: Shape = BlockShape) {
@@ -110,14 +112,19 @@ fun ImmersiveShimmerBox(modifier: Modifier = Modifier, shape: Shape = BlockShape
             .drawWithCache {
                 // The band travels from fully off one edge to fully off the other, which leaves a
                 // beat of flat grey between passes rather than a highlight parked on the block.
-                val band = size.width * 0.5f
-                val startX = -band + (sweep?.value ?: 0f) * (size.width + band * 2)
+                val band = (size.width * 0.5f).coerceAtLeast(1f)
                 val brush = Brush.horizontalGradient(
                     colors = listOf(base, highlight, base),
-                    startX = startX,
-                    endX = startX + band,
+                    startX = 0f, endX = band,
                 )
-                onDrawBehind { drawRect(brush) }
+                onDrawBehind {
+                    val startX = -band + (sweep?.value ?: 0f) * (size.width + band * 2)
+                    if (startX + band <= 0f || startX >= size.width) drawRect(base)
+                    else translate(left = startX) {
+                        // Move the brush, not the bounds, so translucent bases never stack.
+                        drawRect(brush, topLeft = Offset(-startX, 0f), size = size)
+                    }
+                }
             },
     )
 }

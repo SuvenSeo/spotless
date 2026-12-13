@@ -57,7 +57,10 @@ internal const val FRONT_ROW_HERO_KEY = "home:front-row-continue"
 internal const val FRONT_ROW_RECENTS_KEY = "home:front-row-recents"
 
 @Immutable
-internal data class FrontRowSession(val uri: String, val title: String, val artist: String, val cover: String, val playing: Boolean)
+internal data class FrontRowSession(
+    val uri: String, val title: String, val artist: String, val cover: String, val playing: Boolean,
+    val pending: Boolean = false,
+)
 
 /**
  * Only offer the exact session already held by playback. An optimistic UI row whose identity
@@ -79,19 +82,27 @@ internal fun frontRowSession(
     return FrontRowSession(uri, title, artist, cover, playing)
 }
 
-internal fun currentFrontRowSession(): FrontRowSession? {
+/** Retain layout through buffering only for a previously confirmed, still identical URI.
+ * New destinations, ad breaks, blocked streams and identity mismatches all clear it. */
+internal fun displayedFrontSession(confirmed: FrontRowSession?, candidate: FrontRowSession?): FrontRowSession? =
+    if (candidate?.pending != true) candidate else confirmed?.takeIf { it.uri == candidate.uri }
+        ?.copy(playing = false, pending = true)
+
+internal fun currentFrontRowSession(includePending: Boolean = false): FrontRowSession? {
     val state = Graph.currentSongState
     val uri = SongPlayer.nowPlaying.value.uri
     val scheme = if (LocalPlayer.active.value) LocalPlayer.current()?.uri?.scheme else null
-    return frontRowSession(uri, state.songId.value, state.title.value, state.singer.value, state.coverUri.value,
-        state.playingState.value, SongPlayer.routing || SongPlayer.isBuffering, SongPlayer.adPlaying, DataSaver.active,
+    val busy = SongPlayer.routing || SongPlayer.isBuffering
+    val current = frontRowSession(uri, state.songId.value, state.title.value, state.singer.value, state.coverUri.value,
+        state.playingState.value, busy && !includePending, SongPlayer.adPlaying, DataSaver.active,
         scheme == "file" || scheme == "content")
+    return if (busy) current?.copy(playing = false, pending = true) else current
 }
 
 internal enum class FrontRowAction { Resume, OpenPlayer, None }
 
 internal fun frontRowAction(displayedUri: String, current: FrontRowSession?): FrontRowAction = when {
-    current == null || current.uri != displayedUri -> FrontRowAction.None
+    current == null || current.pending || current.uri != displayedUri -> FrontRowAction.None
     current.playing -> FrontRowAction.OpenPlayer
     else -> FrontRowAction.Resume
 }
@@ -125,7 +136,7 @@ internal fun FrontRowContinueCard(session: FrontRowSession, onOpen: () -> Unit, 
     Box(
         Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(bottom = 16.dp)
             .heightIn(min = 228.dp).clip(shape).background(Immersive.Raised)
-            .clickable(role = Role.Button, onClick = onOpen).testTag("sonnet_front_row_continue"),
+            .clickable(enabled = !session.pending, role = Role.Button, onClick = onOpen).testTag("sonnet_front_row_continue"),
     ) {
         ImmersiveCover(session.cover, Modifier.matchParentSize(), shape = shape, border = false)
         Box(
@@ -154,7 +165,7 @@ internal fun FrontRowContinueCard(session: FrontRowSession, onOpen: () -> Unit, 
             }
             Box(
                 Modifier.size(50.dp).clip(CircleShape).background(Color.White)
-                    .clickable(role = Role.Button, onClick = onToggle).testTag("sonnet_front_row_toggle"),
+                    .clickable(enabled = !session.pending, role = Role.Button, onClick = onToggle).testTag("sonnet_front_row_toggle"),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -185,7 +196,7 @@ internal fun FrontRowGlassContinueCard(
             .clip(shape).background(Color(0xFF17161C))
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.32f),
                 Color.White.copy(alpha = 0.04f), Color.White.copy(alpha = 0.22f))), shape)
-            .clickable(role = Role.Button, onClick = onOpen).testTag("sonnet_front_row_continue"),
+            .clickable(enabled = !session.pending, role = Role.Button, onClick = onOpen).testTag("sonnet_front_row_continue"),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.73f).padding(1.dp).clip(
             RoundedCornerShape(topStart = 29.dp, topEnd = 29.dp, bottomStart = 2.dp, bottomEnd = 2.dp))) {
@@ -228,7 +239,7 @@ internal fun FrontRowGlassContinueCard(
                 }
                 Box(
                     Modifier.size(54.dp).frontRowGlass(CircleShape, selected = true, onArtwork = true)
-                        .clickable(role = Role.Button, onClick = onToggle).testTag("sonnet_front_row_toggle"),
+                        .clickable(enabled = !session.pending, role = Role.Button, onClick = onToggle).testTag("sonnet_front_row_toggle"),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

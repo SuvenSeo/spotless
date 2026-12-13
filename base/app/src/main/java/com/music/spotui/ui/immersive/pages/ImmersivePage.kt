@@ -159,6 +159,73 @@ internal fun LazyListScope.immersiveGroup(
     }
 }
 
+/**
+ * A visually continuous inset card, but with independent lazy rows. Language
+ * and search results can be long; composing a whole column here would undo
+ * LazyColumn's viewport bound. Keys are stable across reordering/filtering.
+ */
+internal fun <T> LazyListScope.immersiveLazyGroup(
+    key: String,
+    rows: List<T>,
+    rowKey: (T) -> String,
+    @androidx.annotation.StringRes headerRes: Int? = null,
+    @androidx.annotation.StringRes footerRes: Int? = null,
+    content: @Composable (T) -> Unit,
+) {
+    if (rows.isEmpty()) return
+    val type = "group-row:$key"
+    items(count = rows.size, key = { i -> "$type:${rowKey(rows[i])}" }, contentType = { type }) { i ->
+        val first = i == 0
+        val last = i == rows.lastIndex
+        val edges = when {
+            first && last -> Immersive.Card
+            first -> FirstRowShape
+            last -> LastRowShape
+            else -> null
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(top = if (first) 14.dp else 0.dp)) {
+            if (first && headerRes != null) {
+                Text(
+                    androidx.compose.ui.res.stringResource(headerRes).uppercase(),
+                    style = Immersive.Caption,
+                    modifier = Modifier.padding(start = GroupSeparatorInset, bottom = 6.dp),
+                )
+            }
+            val box = Modifier.fillMaxWidth()
+            Column((if (edges != null) box.clip(edges) else box).background(Immersive.Raised)) {
+                content(rows[i])
+                if (!last) {
+                    Box(
+                        Modifier.padding(start = GroupSeparatorInset).fillMaxWidth()
+                            .heightIn(min = 0.5.dp, max = 0.5.dp).background(Immersive.Separator),
+                    )
+                }
+            }
+            if (last && footerRes != null) {
+                Text(
+                    androidx.compose.ui.res.stringResource(footerRes),
+                    style = Immersive.Caption.copy(color = Immersive.TextTertiary),
+                    modifier = Modifier.padding(start = GroupSeparatorInset, end = GroupSeparatorInset, top = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+private val FirstRowShape by lazy(LazyThreadSafetyMode.NONE) {
+    (Immersive.Card as? androidx.compose.foundation.shape.CornerBasedShape)?.copy(
+        bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp),
+        bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp),
+    ) ?: Immersive.Card
+}
+
+private val LastRowShape by lazy(LazyThreadSafetyMode.NONE) {
+    (Immersive.Card as? androidx.compose.foundation.shape.CornerBasedShape)?.copy(
+        topStart = androidx.compose.foundation.shape.CornerSize(0.dp),
+        topEnd = androidx.compose.foundation.shape.CornerSize(0.dp),
+    ) ?: Immersive.Card
+}
+
 /** A free-standing block on the page (a message, a chart) with the page's gutters. */
 internal fun LazyListScope.immersiveBlock(key: String, content: @Composable () -> Unit) {
     item(key = "block:$key", contentType = "block") {

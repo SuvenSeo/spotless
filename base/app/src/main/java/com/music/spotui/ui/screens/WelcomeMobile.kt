@@ -44,14 +44,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -85,7 +83,7 @@ private val WelcomeSecondaryInk = Color(0xFFE5D3CC)
 private val WelcomeTypeface get() = families(AppFont.CAL_SANS)
 
 @Composable
-fun WelcomeScreen(onLogin: () -> Unit) {
+fun WelcomeScreen(visible: Boolean = true, onLogin: () -> Unit) {
     val context = LocalContext.current
     if (remember(context) { Tv.isTv(context) }) {
         WelcomeScreenTv(onLogin)
@@ -96,7 +94,7 @@ fun WelcomeScreen(onLogin: () -> Unit) {
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
 
     WelcomePhoneContent(
-        animate = !reduced && !aboutOpen && lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+        animate = welcomeMotionActive(visible, reduced, aboutOpen, lifecycleState.isAtLeast(Lifecycle.State.RESUMED)),
         reduced = reduced,
         onLogin = onLogin,
         onAbout = { aboutOpen = true },
@@ -292,12 +290,15 @@ internal fun welcomeMarqueePhase(phase: Float, initial: Float, reversing: Boolea
     return progress - kotlin.math.floor(progress)
 }
 
+internal fun welcomeMotionActive(visible: Boolean, reduced: Boolean, aboutOpen: Boolean, resumed: Boolean) =
+    visible && !reduced && !aboutOpen && resumed
+
 @Composable
 private fun WelcomeArtwork(animate: Boolean, modifier: Modifier) {
-    val atlas = ImageBitmap.imageResource(R.drawable.welcome_artwork_atlas)
+    val atlas = com.music.spotui.ui.components.rememberArrivalArtwork(R.drawable.welcome_artwork_atlas).value
     val elapsed = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(animate) {
-        if (!animate) return@LaunchedEffect
+    LaunchedEffect(animate, atlas) {
+        if (!animate || atlas == null) return@LaunchedEffect
         val alreadyVisibleFor = elapsed.longValue
         val start = withFrameNanos { it }
         while (true) {
@@ -333,7 +334,7 @@ private fun WelcomeArtwork(animate: Boolean, modifier: Modifier) {
         onDrawBehind {
             if (colWidth <= 0f || coverHeight <= 0f) return@onDrawBehind
             val elapsedNanos = elapsed.longValue
-            rotate(-6f, pivot = Offset(size.width / 2f, size.height * 0.18f)) {
+            if (atlas != null) rotate(-6f, pivot = Offset(size.width / 2f, size.height * 0.18f)) {
                 CoverColumns.forEachIndexed { column, covers ->
                     val x = -leftGutter + column * (colWidth + gap)
                     val period = TravelNanos[column]

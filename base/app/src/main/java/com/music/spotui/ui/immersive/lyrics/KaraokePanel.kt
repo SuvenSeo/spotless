@@ -90,9 +90,10 @@ internal fun KaraokePanel(
     val shown = authored ?: lyrics
     val lines = remember(shown) { karaokeLines(shown) }
     val playing = Graph.currentSongState.playingState.value
-    val head = rememberLyricsPlayhead(trackKey + saved, playing, readPosition)
+    val head = rememberLyricsPlayhead(trackKey + saved, playing, readPosition, enabled = lines.isNotEmpty())
     val clock = head.clock
-    val active by remember(lines, clock) { derivedStateOf { karaokeIndexAt(lines, clock.longValue) } }
+    val timeline = remember(lines) { LyricTimeline(LongArray(lines.size) { lines[it].startMs }) }
+    val active by remember(timeline, clock) { derivedStateOf { timeline.indexAt(clock.longValue) } }
     val highlight = shown.colors?.highlight?.let { Color(it) } ?: Immersive.AccentInk
     // The take listens only while this stage is composed and the song is playing; the scorer sees
     // the same lines the stage draws, so a verdict lands under the line it belongs to.

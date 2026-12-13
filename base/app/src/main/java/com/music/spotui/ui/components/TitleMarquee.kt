@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,22 +43,27 @@ fun Modifier.titleMarquee(enabled: Boolean = true, iterations: Int = 2): Modifie
         .graphicsLayer {
             compositingStrategy = if (contentWidth.intValue > size.width) CompositingStrategy.Offscreen else CompositingStrategy.Auto
         }
-        .drawWithContent {
-            drawContent()
-            if (contentWidth.intValue <= size.width) return@drawWithContent
+        .drawWithCache {
+            if (size.width <= 0f || contentWidth.intValue <= size.width) {
+                return@drawWithCache onDrawWithContent { drawContent() }
+            }
             val fade = 14.dp.toPx().coerceAtMost(size.width / 4f)
             val rtl = layoutDirection == LayoutDirection.Rtl
             val edge = if (rtl) 0f else size.width - fade
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = if (rtl) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent),
-                    startX = edge,
-                    endX = edge + fade,
-                ),
-                topLeft = androidx.compose.ui.geometry.Offset(edge, 0f),
-                size = androidx.compose.ui.geometry.Size(fade, size.height),
-                blendMode = BlendMode.DstIn,
+            val brush = Brush.horizontalGradient(
+                colors = if (rtl) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent),
+                startX = edge,
+                endX = edge + fade,
             )
+            onDrawWithContent {
+                drawContent()
+                drawRect(
+                    brush = brush,
+                    topLeft = androidx.compose.ui.geometry.Offset(edge, 0f),
+                    size = androidx.compose.ui.geometry.Size(fade, size.height),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
         }
         .basicMarquee(iterations = iterations, repeatDelayMillis = 2_500, initialDelayMillis = 1_800, velocity = 28.dp)
         .layout { measurable, constraints ->

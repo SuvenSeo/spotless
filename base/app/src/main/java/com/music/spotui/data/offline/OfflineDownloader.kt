@@ -92,6 +92,8 @@ object OfflineDownloader {
     private val queue = Channel<Request>(Channel.UNLIMITED)
     /** Requests not finished yet, in order (persisted: a restart resumes them). */
     private val pending = LinkedHashMap<String, Request>()
+    private val pendingWrites = OfflineWrites("offline-pending")
+    internal fun flushWrites() = pendingWrites.drain()
     private val running = ConcurrentHashMap<String, Job>()
     @Volatile private var started = false
 
@@ -139,12 +141,14 @@ object OfflineDownloader {
     /** Re-queues what was waiting when the app last stopped. */
     fun resumePending() {
         // Read off the main thread (the app is already drawing): the queue fills a moment later.
+        val folder = OfflineStore.folderGeneration
         scope.launch {
+            pendingWrites.awaitSaved()
             val saved = runCatching {
                 val a = JSONArray(OfflineStore.pendingFile.readText())
                 (0 until a.length()).map { Request.fromJson(a.getJSONObject(it)) }
             }.getOrDefault(emptyList())
-            if (saved.isNotEmpty()) enqueueAll(saved)
+            if (saved.isNotEmpty() && folder == OfflineStore.folderGeneration) enqueueAll(saved)
         }
         // The smart download rules read the library index, which fills in behind the launch.
         SmartDownloads.start()
@@ -212,23 +216,26 @@ object OfflineDownloader {
         // One look at the downloads for the whole batch: the folder is the last word, so a song
         // already on the phone (even before the index was read) is never fetched again.
         val here = OfflineStore.present(list.map { it.trackId })
-        val added = synchronized(pending) {
-            list.filter { r ->
+        if (list.isEmpty() || list.all { it.trackId in here }) return
+        val free = DownloadSpace.free(OfflineStore.audioDir)
+        val defaultQuality = defaultDownloadQuality()
+        val (fitting, refused) = synchronized(pending) {
+            val added = list.filter { r ->
                 // Last guard before the track download path, whatever the caller (resume, retry, list).
                 !isEpisodeKey(r.trackId) && r.trackId !in here && pending.putIfAbsent(r.trackId, r) == null
-            }.also { if (it.isNotEmpty()) savePending() }
-        }
-        if (added.isEmpty()) return
-        // Room on the phone, for the queue as a whole: a download with no room to write failed
-        // halfway and read as a source that is not answering. What does not fit fetches nothing.
-        val (fitting, refused) = splitByRoom(added)
-        if (refused.isNotEmpty()) synchronized(pending) {
-            refused.forEach { pending.remove(it.trackId) }
+            }
+            if (added.isEmpty()) return
+            // Never persist an intermediate over-budget queue or hold this lock for JSON/fsync.
+            val split = splitByRoom(added, free, defaultQuality)
+            split.second.forEach { pending.remove(it.trackId) }
             savePending()
+            split
         }
         if (fitting.isNotEmpty()) {
             scope.launch(Dispatchers.Main) {
-                fitting.forEach { requests[it.trackId] = it; OfflineStore.status[it.trackId] = OfflineStatus.Queued }
+                val active = synchronized(pending) { fitting.filter { pending[it.trackId] === it } }
+                requests.putAll(active.associateBy { it.trackId })
+                OfflineStore.status.putAll(active.associate { it.trackId to OfflineStatus.Queued })
             }
             start()
             fitting.forEach { queue.trySend(it) }
@@ -239,7 +246,8 @@ object OfflineDownloader {
                 requests[it.trackId] = it
                 OfflineStore.notAnswering.remove(it.trackId)
                 OfflineStore.status[it.trackId] = OfflineStatus.Failed
-                OfflineStore.needsSpace[it.trackId] = DownloadSpace.needed(it.durationMs, qualityOf(it))
+                val quality = com.music.spotui.data.preferences.DownloadQuality.saved(it.quality) ?: defaultQuality
+                OfflineStore.needsSpace[it.trackId] = DownloadSpace.needed(it.durationMs, quality)
             }
         }
     }
@@ -248,16 +256,18 @@ object OfflineDownloader {
      * [added] split by what the phone has room for: the queue's own files count against the free
      * space, and the cover and the index behind each song are kept in reserve.
      */
-    private fun splitByRoom(added: List<Request>): Pair<List<Request>, List<Request>> {
+    private fun splitByRoom(
+        added: List<Request>, free: Long, defaultQuality: com.music.spotui.data.preferences.DownloadQuality,
+    ): Pair<List<Request>, List<Request>> {
+        fun cost(r: Request) = DownloadSpace.needed(r.durationMs,
+            com.music.spotui.data.preferences.DownloadQuality.saved(r.quality) ?: defaultQuality)
         val mine = added.mapTo(HashSet()) { it.trackId }
-        var room = DownloadSpace.free(OfflineStore.audioDir) - DownloadSpace.HEADROOM
-        synchronized(pending) {
-            pending.values.filter { it.trackId !in mine }.forEach { room -= DownloadSpace.needed(it.durationMs, qualityOf(it)) }
-        }
+        var room = free - DownloadSpace.HEADROOM
+        for (request in pending.values) if (request.trackId !in mine) room -= cost(request)
         val fitting = mutableListOf<Request>()
         val refused = mutableListOf<Request>()
         added.forEach { r ->
-            val needed = DownloadSpace.needed(r.durationMs, qualityOf(r))
+            val needed = cost(r)
             if (room >= needed) { room -= needed; fitting += r } else refused += r
         }
         return fitting to refused
@@ -286,13 +296,26 @@ object OfflineDownloader {
     }
 
     /** Stops a queued or running download (and forgets a failed one). */
-    fun cancel(trackId: String) {
-        synchronized(pending) { if (pending.remove(trackId) != null) savePending() }
-        running.remove(trackId)?.cancel()
-        OfflineStore.status.remove(trackId)
-        OfflineStore.needsSpace.remove(trackId)
-        requests.remove(trackId)
+    fun cancel(trackId: String) { cancelBatch(listOf(trackId)) }
+
+    private fun cancelBatch(ids: Collection<String>): List<Job> {
+        val stopped = synchronized(pending) {
+            var dirty = false
+            val jobs = ids.mapNotNull { id ->
+                if (pending.remove(id) != null) dirty = true
+                running.remove(id)
+            }
+            if (dirty) savePending()
+            jobs
+        }
+        stopped.forEach { it.cancel() }
+        for (id in ids) {
+            OfflineStore.status.remove(id)
+            OfflineStore.needsSpace.remove(id)
+            requests.remove(id)
+        }
         drained()
+        return stopped
     }
 
     /**
@@ -321,10 +344,22 @@ object OfflineDownloader {
     }
 
     /** Removes the song: the file if downloaded, else its download. */
-    fun remove(trackId: String) {
-        cancel(trackId)
-        // File deletion on the IO scope, not the (UI) caller's thread.
-        scope.launch { OfflineStore.remove(trackId) }
+    fun remove(trackId: String) = removeBatch(listOf(trackId))
+
+    /** Cancel once, await any non-cancellable final file move, then prune once on IO. */
+    internal fun removeBatch(trackIds: Collection<String>, ifUnkept: Boolean = false) {
+        if (trackIds.isEmpty()) return
+        val folder = OfflineStore.folderGeneration
+        val ids = trackIds.toSet()
+        val stopped = cancelBatch(ids)
+        scope.launch {
+            stopped.forEach { it.join() }
+            OfflineStore.inFolder(folder) {
+                // A collection re-added while its files were closing must keep the songs.
+                val gone = if (ifUnkept) ids.filterNot(OfflineCollections::isKept) else ids
+                OfflineStore.removeBatch(gone)
+            }
+        }
     }
 
     fun removeAll() {
@@ -335,14 +370,22 @@ object OfflineDownloader {
         OfflineStore.needsSpace.clear()
         drained()
         // Deleting a large library can take a while: IO scope, not the caller.
-        scope.launch { OfflineCollections.removeAll(); OfflineStore.removeAll() }
+        val folder = OfflineStore.folderGeneration
+        scope.launch {
+            OfflineStore.inFolder(folder) { OfflineCollections.removeAll(); OfflineStore.removeAll() }
+        }
     }
 
+    /** Called under [pending]. Requests are immutable; only snapshot ownership, not IO, needs this lock. */
     private fun savePending() {
-        runCatching {
-            val a = JSONArray()
-            pending.values.forEach { a.put(it.toJson()) }
-            com.music.spotui.data.writeTextSafely(OfflineStore.pendingFile, a.toString())
+        val snapshot = pending.values.toList()
+        val file = OfflineStore.pendingFile
+        pendingWrites.save {
+            runCatching {
+                val a = JSONArray()
+                snapshot.forEach { a.put(it.toJson()) }
+                com.music.spotui.data.writeTextSafely(file, a.toString())
+            }.onFailure { Log.w(TAG, "Could not save the download queue", it) }
         }
     }
 
@@ -356,20 +399,22 @@ object OfflineDownloader {
     }
 
     private suspend fun work(r: Request) {
-        // Cancelled while it waited in the queue.
-        if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
+        // Admission is written before a worker starts, without blocking the tap. Request
+        // identity also rejects an old queue entry after a cancel-and-retry of the same song.
+        pendingWrites.awaitSaved()
+        if (synchronized(pending) { pending[r.trackId] !== r }) return
         // Android's time for background work ran out: wait for the app to be opened again.
         if (paused.value) {
             paused.first { !it }
-            if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
+            if (synchronized(pending) { pending[r.trackId] !== r }) return
         }
         // Data saver on mobile data: downloads wait for Wi-Fi, woken by the network change itself
         // (each queued song used to poll every 5 s).
         if (com.music.spotui.data.DataSaver.active) {
             com.music.spotui.data.DataSaver.awaitAvailable()
-            if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
+            if (synchronized(pending) { pending[r.trackId] !== r }) return
         }
-        val job = scope.launch {
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var by = emptyList<String>()
             val outcome: OfflineStatus? = try {
                 setStatus(r.trackId, OfflineStatus.Downloading(-1f))
@@ -396,15 +441,22 @@ object OfflineDownloader {
                 Log.w(TAG, "${r.title} failed", t)
                 OfflineStatus.Failed
             }
-            synchronized(pending) { pending.remove(r.trackId); savePending() }
+            synchronized(pending) {
+                if (pending[r.trackId] !== r) return@launch
+                pending.remove(r.trackId)
+                savePending()
+            }
             if (outcome != null) setStatus(r.trackId, outcome, by)
             DownloadNotice.ended(r.trackId, ok = outcome == null)
         }
-        running[r.trackId] = job
+        synchronized(pending) {
+            if (pending[r.trackId] !== r) { job.cancel(); return }
+            running[r.trackId] = job
+        }
         job.join()
         running.remove(r.trackId, job)
         // Stopped by the pause, not by the user: still queued, so it goes again after the pause.
-        if (paused.value && synchronized(pending) { pending.containsKey(r.trackId) }) {
+        if (paused.value && synchronized(pending) { pending[r.trackId] === r }) {
             interrupted += r
             return
         }
@@ -484,8 +536,10 @@ object OfflineDownloader {
 
     /** This download's quality: the one chosen when it started, else Settings (CD when Settings says "ask"). */
     private fun qualityOf(r: Request): com.music.spotui.data.preferences.DownloadQuality =
-        com.music.spotui.data.preferences.DownloadQuality.saved(r.quality)
-            ?: com.music.spotui.data.preferences.DownloadQuality.saved(com.music.spotui.data.preferences.getDownloadQuality(Graph.app).name)
+        com.music.spotui.data.preferences.DownloadQuality.saved(r.quality) ?: defaultDownloadQuality()
+
+    private fun defaultDownloadQuality() =
+        com.music.spotui.data.preferences.DownloadQuality.saved(com.music.spotui.data.preferences.getDownloadQuality(Graph.app).name)
             ?: com.music.spotui.data.preferences.DownloadQuality.CD
 
     /** What downloading [r] will take, before it starts: the quality chosen for it decides the size. */

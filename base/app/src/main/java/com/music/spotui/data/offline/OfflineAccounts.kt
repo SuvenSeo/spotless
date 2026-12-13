@@ -119,15 +119,22 @@ object OfflineAccounts {
     /** Running downloads stop; the queues on disk are kept as they were, so they resume with their account. */
     private suspend fun stopDownloads(dir: File) {
         // A lists write still on its way is this account's, and the folder below is about to move.
-        OfflineCollections.flushWrites()
         val queues = listOf(File(dir, "pending.json"), File(dir, "podcasts-pending.json"))
-        val saved = withContext(Dispatchers.IO) { queues.map { f -> f to f.takeIf { it.isFile }?.readText() } }
+        val saved = withContext(Dispatchers.IO) {
+            OfflineCollections.flushWrites()
+            OfflineDownloader.flushWrites()
+            queues.map { f -> f to f.takeIf { it.isFile }?.readText() }
+        }
         OfflineDownloader.forgetSession()
         PodcastDownloader.forgetSession()
-        withContext(Dispatchers.IO) { saved.forEach { (f, text) -> if (text != null) runCatching { f.writeText(text) } } }
+        withContext(Dispatchers.IO) {
+            OfflineDownloader.flushWrites()
+            OfflineCollections.flushWrites()
+            saved.forEach { (f, text) -> if (text != null) runCatching { com.music.spotui.data.writeTextSafely(f, text) } }
+        }
     }
 
-    private suspend fun reopen(context: Context) = withContext(Dispatchers.Main) {
+    private suspend fun reopen(context: Context) = withContext(Dispatchers.IO) {
         OfflineStore.reopen(context)
         OfflineCollections.reopen()
     }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.unit.Density
 import androidx.navigation.compose.rememberNavController
 import com.music.spotui.data.DataSaver
@@ -19,6 +20,7 @@ import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
+import com.music.spotui.data.local.ListenHistory
 import com.music.spotui.data.preferences.HomeHeader
 import com.music.spotui.data.preferences.HomeHeaderPref
 import com.music.spotui.data.preferences.HomeLayout
@@ -110,6 +112,45 @@ class HomeEditionInteractionTest {
             val play = rule.onNodeWithTag("home_edition_play_spotify:album:fixture")
                 .assertIsDisplayed().assertHasClickAction()
             assertTrue(title.fetchSemanticsNode().boundsInRoot.bottom <= play.fetchSemanticsNode().boundsInRoot.top)
+        } finally {
+            rule.runOnIdle {
+                HomeLayoutPref.set(app, original)
+                DataSaver.setOfflineMode(offline)
+            }
+        }
+    }
+
+    @Config(qualifiers = "w320dp-h620dp-xhdpi")
+    @Test fun rewindDefersTheLastDayAndStillFindsAnExactListenByKey() {
+        val app = RuntimeEnvironment.getApplication()
+        val original = HomeLayoutPref.current
+        val offline = DataSaver.offline
+        val noon = java.time.LocalDate.of(2025, 5, 15).atTime(12, 0).atZone(java.time.ZoneId.systemDefault())
+        val listens = List(9) { index ->
+            val time = noon.minusDays((index / 3).toLong()).minusMinutes(index.toLong()).toInstant().toEpochMilli()
+            ListenHistory.Listen(time, "spotify:track:" + index.toString().repeat(22), "Record $index",
+                "Artist", "Album", "", 55_000, ListenHistory.Source.SPOTIFY)
+        }
+        val feed = Response.Success(HomeFeedModel(sections = listOf(
+            HomeSection("Artists", listOf(HomeItem.Artist("Artist", "", "artist"))),
+        )))
+        val library = HomeEditionLibrary(listens = listens)
+        try {
+            DataSaver.setOfflineMode(true)
+            HomeLayoutPref.set(app, HomeLayout.REWIND)
+            rule.setContent {
+                val nav = rememberNavController()
+                CompositionLocalProvider(LocalReduceMotion provides true) {
+                    LayoutChecks.host {
+                        ImmersiveHomeContent(nav, feed, "", null, emptyList(), {}, {}, editionLibrary = library)
+                    }
+                }
+            }
+            val id = "8".repeat(22)
+            val row = rule.onNodeWithTag("home_song_$id", useUnmergedTree = true)
+            row.assertDoesNotExist()
+            rule.onNodeWithTag("sonnet_home_scroll").performScrollToKey("home:edition:play:" + listens.last().atMs + ":" + id)
+            row.assertIsDisplayed().assertHasClickAction()
         } finally {
             rule.runOnIdle {
                 HomeLayoutPref.set(app, original)

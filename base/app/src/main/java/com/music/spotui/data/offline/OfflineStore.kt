@@ -184,9 +184,17 @@ object OfflineStore {
     @Volatile private var moves = 0
 
     /** Runs [block], which moves the downloads folder (OfflineAccounts), never during a file's encryption. */
-    internal fun <T> moving(block: () -> T): T = synchronized(folderLock) { moves++; block() }
+    internal fun <T> moving(block: () -> T): T = synchronized(folderLock) {
+        synchronized(loadLock) { moves++; block() }
+    }
 
-    /** Reads the downloads folder again (main thread): another account's downloads were put in its place. */
+    /** Keep asynchronous removal scoped to the downloads folder where the tap happened. */
+    internal val folderGeneration: Int get() = moves
+    internal fun inFolder(generation: Int, block: () -> Unit) {
+        synchronized(folderLock) { if (moves == generation) block() }
+    }
+
+    /** Reads the downloads folder again on IO: another account's downloads were put in its place. */
     fun reopen(context: Context) {
         status.clear()
         needsSpace.clear()
@@ -205,6 +213,9 @@ object OfflineStore {
     internal fun load(dir: File): List<File> {
         root = dir
         tracks.clear()
+        reverseIndex.clear()
+        namesAt = 0L
+        names = emptySet()
         audioDir.mkdirs(); coverDir.mkdirs()
         val read = readIndex(indexFile) ?: run {
             if (indexFile.exists()) {
@@ -221,7 +232,7 @@ object OfflineStore {
         indexWhole = trusted
         val files = audioDir.listFiles()?.filter { it.isFile }?.associate { it.name to it.length() } ?: emptyMap()
         val result = OfflineRestore.reconcile(read?.tracks.orEmpty(), files)
-        result.tracks.forEach { tracks[it.trackId] = it }
+        tracks.putAll(result.tracks.associateBy { it.trackId })
         // The index is read in full from here on: a change ([ensureLoaded]) never reads it again.
         loaded = true
         val names = result.tracks.map { it.file }.toSet()
@@ -291,7 +302,7 @@ object OfflineStore {
         awaitIndexOffMain()
         // One lookup, no list or set made for it: rows of a list ask this one by one.
         if (loaded) return tracks.containsKey(trackId)
-        return presentIn(listOf(trackId), audioNames()).isNotEmpty()
+        return trackId in audioIds()
     }
 
     /** A lossy saved song must not intercept a FLAC-only lookup. Media3 still verifies the codec. */
@@ -309,10 +320,10 @@ object OfflineStore {
      * The audio files in the downloads folder, read at most once a second: a screen asks for its
      * rows one by one, and a folder listing each time would be a disk read per row.
      */
-    private fun audioNames(): Set<String> {
+    private fun audioIds(): Set<String> {
         val now = System.currentTimeMillis()
         if (now - namesAt < NAMES_TTL_MS) return names
-        val fresh = audioDir.listFiles()?.mapTo(HashSet()) { it.name } ?: emptySet()
+        val fresh = downloadedFileIds(audioDir.list()?.asList().orEmpty())
         names = fresh
         namesAt = now
         return fresh
@@ -326,15 +337,15 @@ object OfflineStore {
     fun present(ids: Collection<String>): Set<String> {
         awaitIndexOffMain()
         if (loaded) return ids.filterTo(HashSet()) { tracks.containsKey(it) }
-        return presentIn(ids, audioNames())
+        val available = audioIds()
+        return ids.filterTo(HashSet()) { it in available }
     }
 
     /** The ids among [ids] with a file of their own among the downloads' [names] (`<id>.<ext>`). */
     internal fun presentIn(ids: Collection<String>, names: Set<String>): Set<String> {
         if (names.isEmpty()) return emptySet()
-        val out = HashSet<String>(ids.size)
-        for (id in ids) if (names.any { it.startsWith("$id.") }) out += id
-        return out
+        val available = downloadedFileIds(names)
+        return ids.filterTo(HashSet()) { it in available }
     }
 
     /** What the UI shows for a track: downloaded, in the queue, failed… or nothing. */
@@ -351,15 +362,22 @@ object OfflineStore {
         }
     }
 
-    fun remove(trackId: String) {
+    fun remove(trackId: String) = removeBatch(listOf(trackId))
+
+    /** A single ordered index replacement and one local queue reconciliation per collection. */
+    internal fun removeBatch(trackIds: Collection<String>) {
+        if (trackIds.isEmpty()) return
         ensureLoaded()
         synchronized(lock) {
-            val t = tracks.remove(trackId) ?: return
-            File(audioDir, t.file).delete()
-            if (t.cover.isNotBlank()) File(coverDir, t.cover).delete()
-            lyricsFile(trackId)?.delete()
+            val gone = trackIds.mapNotNull { tracks.remove(it) }
+            if (gone.isEmpty()) return
+            for (t in gone) {
+                File(audioDir, t.file).delete()
+                if (t.cover.isNotBlank()) File(coverDir, t.cover).delete()
+                lyricsFile(t.trackId)?.delete()
+            }
             writeIndex()
-            deleted(listOf(t))
+            deleted(gone)
         }
     }
 
@@ -584,10 +602,13 @@ object OfflineStore {
     /** Negative, so it never collides with a MediaStore id (Local Files). */
     fun localIdOf(trackId: String): Long = -1L - (trackId.hashCode().toLong() and 0x7fffffffL)
 
+    private val reverseIndex = LocalDownloadIndex<OfflineTrack>(::localIdOf)
+
     /** The downloaded track a local id plays, or null for files outside the downloads. */
     fun byLocalId(id: Long): OfflineTrack? {
         awaitIndexOffMain()
-        return tracks.values.firstOrNull { localIdOf(it.trackId) == id }
+        if (id >= 0) return null
+        return reverseIndex.find(tracks.toMap(), id)
     }
 
     /** An index read from [file]; [complete] is false when some entries could not be read. */

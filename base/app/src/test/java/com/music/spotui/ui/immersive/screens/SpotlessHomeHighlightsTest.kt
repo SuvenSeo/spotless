@@ -55,6 +55,15 @@ class SpotlessHomeHighlightsTest {
         })
         val result = homeHighlights(listOf(HomeSection("Lead", listOf(show)), albumShelf))
         assertEquals(12, result.albums.size)
-        assertEquals(listOf(albumShelf), result.remaining)
+        assertEquals(albumShelf.items.drop(12), result.remaining.single().items)
+        assertEquals(albumShelf.items, result.albums + result.remaining.single().items)
+    }
+
+    @Test fun promotedAlbumDoesNotRepeatWithDifferentArtworkInMixedTail() {
+        val mixed = HomeSection("Mixed", listOf(artist, second, first.copy(imageUrl = "alternate.jpg")))
+        val result = homeHighlights(listOf(HomeSection("Lead", listOf(first)), mixed))
+        assertEquals(listOf(first), result.front)
+        assertEquals(listOf(second), result.albums)
+        assertEquals(listOf(artist), result.remaining.single().items)
     }
 }

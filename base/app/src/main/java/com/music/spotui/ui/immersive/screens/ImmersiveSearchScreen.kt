@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -203,7 +205,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
         delay(300)
         if (DataSaver.active) return@produceState
         try {
-            value = term to MyspotiRuntime.api.search.suggestions(term, 6).filter { !it.equals(term, ignoreCase = true) }.distinct()
+            value = term to MyspotiRuntime.api.search.suggestions(term, 6)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) { /* generic results still work */ }
@@ -212,7 +214,17 @@ fun ImmersiveSearchScreen(navController: NavController) {
     val profileTab = filter == SearchFilter.Profiles
     val answer: Response<*> = if (profileTab) profileAnswer else results
     val emptyReason = emptySearchReason(offline, blocked, answer is Response.Loading<*>, answer is Response.Error<*>)
-    val suggestions = if (suggestionsOn) suggestionAnswer?.takeIf { it.first == term }?.second.orEmpty() else emptyList()
+    val suggestions = remember(suggestionsOn, term, suggestionAnswer) {
+        if (suggestionsOn) searchCompletions(term, suggestionAnswer) else emptyList()
+    }
+    // Hold a static placeholder during the existing debounce rather than starting and
+    // tearing down the animation at every keypress. Fast/cached results need no clock.
+    val sweep = if (term.isNotBlank() && emptyReason == EmptySearchReason.LOADING) key(term, profileTab) {
+        produceState(false) {
+            delay(if (profileTab) 250L else 300L)
+            value = true
+        }.value
+    } else false
     val tiles = rememberBrowseTiles()
 
     val title = stringResource(R.string.navigationbar_musicappitems_search_title)
@@ -227,137 +239,141 @@ fun ImmersiveSearchScreen(navController: NavController) {
         vm.updateSongState(song.coverUri, song.title, song.singer, true, song.id, 0, song.album)
     }
 
-    // Large windows: more browse tiles per row (two on phones).
-    val browseCols = com.music.spotui.ui.components.windowSize().columns(2, 220.dp)
-    // The tiles in rows, laid out once per window width rather than at each recomposition of the list.
-    val tileRows = remember(tiles, browseCols) { tiles.chunked(browseCols) }
-    Box(Modifier.fillMaxSize().background(Immersive.Page)) {
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
-        ) {
-            immersiveLargeTitle(title)
-            stickyHeader(key = "search:field") {
-                Column(Modifier.fillMaxWidth().background(Immersive.Page).padding(top = 4.dp, bottom = 6.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter),
-                    ) {
-                        ImmersiveSearchField(
-                            query = text,
-                            onQueryChange = { search(it) },
-                            onSubmit = {
-                                search(text)
-                                recordQuery(text)
-                            },
-                            focusRequester = fieldFocus,
-                            placeholder = stringResource(R.string.search_header_field_hint),
-                            modifier = Modifier
-                                .weight(1f)
-                                .onFocusChanged { searchFocused = it.hasFocus },
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        // Voice search: the Google app's own "Search with your voice" for music.
-                        ImmersiveVoiceSearchButton(onClick = { launchVoiceSearch(context) })
-                    }
-                    if (text.isNotBlank()) {
-                        ImmersiveChipRow {
-                            val filters = SearchFilter.entries.filter { it != SearchFilter.Podcasts || Features.PODCASTS }
-                            filters.forEach { f ->
-                                val on = f == filter
-                                ImmersiveChip(stringResource(f.label), selected = on) {
-                                    vm.filter = if (on && f != SearchFilter.Top) SearchFilter.Top else f
+    ImmersiveSkeletonSweep(active = sweep) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page)) {
+            val browseCols = browseColumns(maxWidth.value, com.music.spotui.ui.components.windowSize().large)
+            val tileRows = remember(tiles, browseCols) { tiles.chunked(browseCols) }
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
+                modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
+            ) {
+                immersiveLargeTitle(title)
+                stickyHeader(key = "search:field") {
+                    Column(Modifier.fillMaxWidth().background(Immersive.Page).padding(top = 4.dp, bottom = 6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter),
+                        ) {
+                            ImmersiveSearchField(
+                                query = text,
+                                onQueryChange = { search(it) },
+                                onSubmit = {
                                     search(text)
+                                    recordQuery(text)
+                                },
+                                focusRequester = fieldFocus,
+                                placeholder = stringResource(R.string.search_header_field_hint),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .onFocusChanged { searchFocused = it.hasFocus },
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            // Voice search: the Google app's own "Search with your voice" for music.
+                            ImmersiveVoiceSearchButton(onClick = { launchVoiceSearch(context) })
+                        }
+                        if (text.isNotBlank()) {
+                            ImmersiveChipRow {
+                                val filters = SearchFilter.entries.filter { it != SearchFilter.Podcasts || Features.PODCASTS }
+                                filters.forEach { f ->
+                                    val on = f == filter
+                                    ImmersiveChip(stringResource(f.label), selected = on) {
+                                        vm.filter = if (on && f != SearchFilter.Top) SearchFilter.Top else f
+                                        search(text)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            if (text.isBlank()) {
-                if (searchFocused && queries.isNotEmpty()) {
-                    recentQueries(
-                        queries = queries,
-                        onRun = { query -> search(query) },
-                        onRemove = { query -> queries = removeRecentQuery(context, query) },
-                        onClear = { queries = clearRecentQueries(context) },
-                    )
-                }
-                if (searchFocused && recents.isNotEmpty()) {
-                    recentSearches(
-                        recents = recents,
-                        onOpen = { item -> openRecent(item, navController, vm, context) },
-                        onRemove = {
-                            removeRecentItem(context, it)
-                            recents = loadRecents(context)
-                        },
-                        onClear = {
-                            clearRecentItems(context)
-                            recents = emptyList()
-                            // The account's own list too, so other devices forget them as well.
-                            val runtime = MyspotiRuntime
-                            runtime.scope.launch { runCatching { runtime.api.search.clearRecent() } }
-                        },
-                    )
-                }
-                // The tiles stay under the recents rather than being replaced by them: the page
-                // browses nothing else, and the reason a search is opened is usually to leave it.
-                item(key = "search:browse-header", contentType = "section-header") { SectionHeader(stringResource(R.string.browse_all)) }
-                items(tileRows, key = { row -> "browse:" + row.first().key }, contentType = { "browse" }) { row ->
-                    BrowseTileRow(row = row, columns = browseCols) { tile ->
-                        // A genre opens a catalogue (a page of curated playlists), not a keyword search.
-                        if (tile.key == ImmersiveNewReleasesGenre) navController.navigate(Routes.NewReleases.route)
-                        else navController.navigate(categoryRoute(tile.key, tile.title))
+                if (text.isBlank()) {
+                    if (searchFocused && queries.isNotEmpty()) {
+                        recentQueries(
+                            queries = queries,
+                            onRun = { query -> search(query) },
+                            onRemove = { query -> queries = removeRecentQuery(context, query) },
+                            onClear = { queries = clearRecentQueries(context) },
+                        )
                     }
-                }
-            } else {
-                // The completions for what is typed: one tap searches it.
-                if (suggestions.isNotEmpty()) {
-                    items(suggestions, key = { "suggest:$it" }, contentType = { "suggestion" }) { term ->
-                        SuggestionRow(term) {
-                            search(term)
-                            recordQuery(term)
+                    if (searchFocused && recents.isNotEmpty()) {
+                        recentSearches(
+                            recents = recents,
+                            onOpen = { item -> openRecent(item, navController, vm, context) },
+                            onRemove = {
+                                removeRecentItem(context, it)
+                                recents = loadRecents(context)
+                            },
+                            onClear = {
+                                clearRecentItems(context)
+                                recents = emptyList()
+                                // The account's own list too, so other devices forget them as well.
+                                val runtime = MyspotiRuntime
+                                runtime.scope.launch { runCatching { runtime.api.search.clearRecent() } }
+                            },
+                        )
+                    }
+                    // The tiles stay under the recents rather than being replaced by them: the page
+                    // browses nothing else, and the reason a search is opened is usually to leave it.
+                    item(key = "search:browse-header", contentType = "section-header") { SectionHeader(stringResource(R.string.browse_all)) }
+                    items(tileRows, key = { row -> "browse:" + row.first().key }, contentType = { "browse" }) { row ->
+                        BrowseTileRow(row = row, columns = browseCols) { tile ->
+                            // A genre opens a catalogue (a page of curated playlists), not a keyword search.
+                            if (tile.key == ImmersiveNewReleasesGenre) navController.navigate(Routes.NewReleases.route)
+                            else navController.navigate(categoryRoute(tile.key, tile.title))
                         }
                     }
+                } else {
+                    if (suggestions.isNotEmpty()) item(key = "search:suggestions", contentType = "suggestions") {
+                        key(term) {
+                            ImmersiveChipRow {
+                                suggestions.forEach { completion ->
+                                    ImmersiveChip(completion, selected = false) {
+                                        search(completion)
+                                        recordQuery(completion)
+                                        if (completion == term) dismissKeyboard()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    searchResults(
+                        data = data,
+                        filter = filter,
+                        profiles = profiles,
+                        text = text,
+                        emptyReason = emptyReason,
+                        onRetry = { if (profileTab) profileRetry++ else vm.retry() },
+                        onClearQuery = { search("") },
+                        currentSongId = currentSongId,
+                        playing = playingNow,
+                        onSong = { song -> recordRecent(song.toRecentItem()); playSong(song) },
+                        onSongMore = { menuSong = it },
+                        onArtist = { artist ->
+                            recordRecent(RecentItem(type = "artist", key = artist.id.ifBlank { artist.name }, name = artist.name, image = artist.coverUri))
+                            navController.navigate(artistRoute(artist.name, artist.id))
+                        },
+                        onAlbum = { album ->
+                            recordRecent(RecentItem(type = "album", key = album.spotifyId.ifBlank { album.name }, name = album.name, singer = album.artists, image = album.coverUri))
+                            navController.navigate(albumRoute(album.name, album.artists, album.spotifyId))
+                        },
+                        onPlaylist = { playlist ->
+                            recordRecent(RecentItem(type = "playlist", key = playlist.spotifyId, name = playlist.name, singer = playlist.subtitle, image = playlist.coverUri))
+                            navController.navigate(playlistRoute(playlist.spotifyId, playlist.name))
+                        },
+                        onShow = { show ->
+                            recordRecent(RecentItem(type = "show", key = show.id, name = show.name, singer = show.publisher, image = show.coverUri))
+                            navController.navigate(showRoute(show.id, show.name))
+                        },
+                        onProfile = { card ->
+                            dismissKeyboard()
+                            navController.navigate(profileRoute(card.uri.substringAfterLast(':'), card.title))
+                        },
+                    )
                 }
-                searchResults(
-                    data = data,
-                    filter = filter,
-                    profiles = profiles,
-                    text = text,
-                    emptyReason = emptyReason,
-                    onRetry = { if (profileTab) profileRetry++ else vm.retry() },
-                    onClearQuery = { search("") },
-                    currentSongId = currentSongId,
-                    playing = playingNow,
-                    onSong = { song -> recordRecent(song.toRecentItem()); playSong(song) },
-                    onSongMore = { menuSong = it },
-                    onArtist = { artist ->
-                        recordRecent(RecentItem(type = "artist", key = artist.id.ifBlank { artist.name }, name = artist.name, image = artist.coverUri))
-                        navController.navigate(artistRoute(artist.name, artist.id))
-                    },
-                    onAlbum = { album ->
-                        recordRecent(RecentItem(type = "album", key = album.spotifyId.ifBlank { album.name }, name = album.name, singer = album.artists, image = album.coverUri))
-                        navController.navigate(albumRoute(album.name, album.artists, album.spotifyId))
-                    },
-                    onPlaylist = { playlist ->
-                        recordRecent(RecentItem(type = "playlist", key = playlist.spotifyId, name = playlist.name, singer = playlist.subtitle, image = playlist.coverUri))
-                        navController.navigate(playlistRoute(playlist.spotifyId, playlist.name))
-                    },
-                    onShow = { show ->
-                        recordRecent(RecentItem(type = "show", key = show.id, name = show.name, singer = show.publisher, image = show.coverUri))
-                        navController.navigate(showRoute(show.id, show.name))
-                    },
-                    onProfile = { card ->
-                        dismissKeyboard()
-                        navController.navigate(profileRoute(card.uri.substringAfterLast(':'), card.title))
-                    },
-                )
             }
+            ImmersiveTopBar(title, listState)
         }
-        ImmersiveTopBar(title, listState)
     }
 }
 
@@ -586,22 +602,6 @@ private fun ImmersiveVoiceSearchButton(onClick: () -> Unit) {
             tint = Immersive.Text,
             modifier = Modifier.size(22.dp),
         )
-    }
-}
-
-/** What the engine would complete the half-typed query to: tap to search it. */
-@Composable
-private fun SuggestionRow(term: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = Immersive.Gutter, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.Search, contentDescription = null, tint = Immersive.TextSecondary, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(16.dp))
-        Text(text = term, style = Immersive.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

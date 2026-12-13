@@ -1,5 +1,6 @@
 package com.music.spotui.di
 
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
@@ -789,8 +790,21 @@ object LocalPlayer {
         startMs: Long = 0L, continues: Boolean = false, paused: Boolean = false) =
         play(list, index, shuffle, context, contextUri, startMs, continues, paused, savedOrder = null)
 
+    /** Immutable item descriptors can be built off the player looper. Identity, not a track id,
+     * keeps repeated occurrences safe through queue adoption, shuffle and restore. */
+    internal suspend fun prepareItems(list: List<LocalTrack>): Map<LocalTrack, MediaItem> {
+        val context = kotlinx.coroutines.currentCoroutineContext()
+        val prepared = java.util.IdentityHashMap<LocalTrack, MediaItem>(list.size)
+        for (track in list) {
+            context.ensureActive()
+            prepared[track] = item(track)
+        }
+        return prepared
+    }
+
     internal fun play(list: List<LocalTrack>, index: Int, shuffle: Boolean = false, context: String? = null,
-        contextUri: String = "", startMs: Long = 0L, continues: Boolean = false, paused: Boolean = false, savedOrder: SavedOrder?) {
+        contextUri: String = "", startMs: Long = 0L, continues: Boolean = false, paused: Boolean = false, savedOrder: SavedOrder?,
+        preparedItems: Map<LocalTrack, MediaItem>? = null) {
         if (list.isEmpty()) return
         resetStreamErrors()
         // Another song picked: repeat once was for the song left.
@@ -848,7 +862,8 @@ object LocalPlayer {
         // A stream address can make ExoPlayer fail while building the MediaSource (a playlist format
         // the build has no module for): that throw is on this thread and used to reach the process.
         runCatching {
-            p.setMediaItems(order.map(::item), if (whole) 0 else start, startMs.coerceAtLeast(0L))
+            val media = order.map { track -> preparedItems?.get(track) ?: item(track) }
+            p.setMediaItems(media, if (whole) 0 else start, startMs.coerceAtLeast(0L))
         }.onFailure {
             log("setMediaItems failed: ${it::class.simpleName}: ${it.message}")
             app.myspoti.host.android.Logbook.log("player: setMediaItems failed for ${order.getOrNull(start)?.uri}: ${it::class.simpleName}: ${it.message}")

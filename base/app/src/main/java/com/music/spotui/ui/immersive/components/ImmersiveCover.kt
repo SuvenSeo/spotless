@@ -134,11 +134,13 @@ fun ImmersiveCoverPlaceholder(
  */
 @Composable
 fun ImmersivePlayingBars(modifier: Modifier = Modifier) {
-    val reduceMotion = rememberReduceMotion()
+    val stationary = rememberReduceMotion() || com.music.spotui.ui.navigation.PlayerSheet.covering.value
+    // One clock per playing marker, not one per bar. A fully covering player
+    // or reduced motion removes the transition rather than just hiding it.
+    val transition = if (stationary) null else rememberInfiniteTransition(label = "immersive playing bars")
     val barHeights = listOf(0.38f, 0.78f, 0.52f).mapIndexed { index, minimum ->
         // Under "reduce motion" the bars rest at their low mark instead of dancing.
-        if (reduceMotion) return@mapIndexed ({ minimum })
-        val transition = rememberInfiniteTransition(label = "immersive playing bar $index")
+        if (transition == null) return@mapIndexed ({ minimum })
         val height = transition.animateFloat(
             initialValue = minimum,
             targetValue = 1f - (index * 0.12f),

@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class CoverSchedulingTest {
     @Test fun unbeatableCoverReleasesSlowerSocketsImmediately() = runTest {
         val winner = CoverCandidate("match", 2048, 0)

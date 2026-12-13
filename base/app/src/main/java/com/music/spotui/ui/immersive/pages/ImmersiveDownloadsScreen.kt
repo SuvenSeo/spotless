@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +48,16 @@ import com.music.spotui.data.offline.OfflineCollections
 import com.music.spotui.data.offline.OfflineDownloader
 import com.music.spotui.data.offline.OfflineStatus
 import com.music.spotui.data.offline.OfflineStore
+import com.music.spotui.data.offline.OfflineTrack
+import com.music.spotui.data.offline.selectDownloadQueue
+import com.music.spotui.data.preferences.StrictLosslessPref
+import com.music.spotui.data.index.LibraryIndex
+import com.music.spotui.ui.components.FindQuery
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.music.spotui.di.Haptics
 import com.music.spotui.di.LocalPlayer
 import com.music.spotui.di.SongPlayer
@@ -65,6 +77,12 @@ import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.navigation.Routes
 
+private class DownloadRows(
+    val rows: List<OfflineTrack> = emptyList(),
+    val songs: Map<OfflineTrack, SongsModel> = emptyMap(),
+    val bytes: Long = 0L,
+)
+
 /**
  * "Downloaded" of the Immersive look, replacing the Classic `DownloadsScreen`: a large title with
  * the count and size, Play / Shuffle pills, the notice cards (SpotiFLAC verification, stop all),
@@ -75,18 +93,33 @@ import com.music.spotui.ui.navigation.Routes
 fun ImmersiveDownloadsScreen(navController: NavController) {
     val context = LocalContext.current
     val title = stringResource(R.string.collection_downloaded)
-    // Snapshot reads: the list follows downloads as they finish. Derived, not recomputed: the sort
-    // ran again at every state the screen saw — a progress tick included — over every download.
-    val tracks by remember { derivedStateOf { OfflineStore.tracks.values.sortedByDescending { it.addedAt } } }
+    // The persistent snapshot changes only with the library, never on progress. Sort and
+    // resolve local artwork on IO, reusing the results for unchanged songs on the next insert.
+    val snapshot = OfflineStore.tracks.toMap()
+    val folder = OfflineStore.folderGeneration
+    var content by remember(folder) { mutableStateOf(DownloadRows()) }
+    LaunchedEffect(folder, snapshot) {
+        val previous = content
+        val next = withContext(Dispatchers.IO) {
+            val rows = snapshot.values.sortedByDescending { it.addedAt }
+            val songs = rows.associateWith { t ->
+                ensureActive()
+                previous.songs[t] ?: OfflineStore.toSong(t)
+            }
+            DownloadRows(rows, songs, rows.sumOf { it.bytes })
+        }
+        if (folder == OfflineStore.folderGeneration) content = next
+    }
+    val tracks = content.rows
     // The queue as shown, recomputed when it or a download's state moves rather than at each
     // progress write of a running one, of which there are several a second.
     val waiting by remember {
-        derivedStateOf { OfflineDownloader.requests.values.filter { !OfflineStore.isDownloaded(it.trackId) } }
+        derivedStateOf { OfflineDownloader.requests.values.filter { !OfflineStore.tracks.containsKey(it.trackId) } }
     }
     // Only queued or running songs can be stopped; a failed one has nothing left to cancel.
     val stoppable by remember {
         derivedStateOf {
-            waiting.count {
+            waiting.any {
                 val s = OfflineStore.status[it.trackId]
                 s == OfflineStatus.Queued || s is OfflineStatus.Downloading
             }
@@ -96,22 +129,65 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
     // Reported: the search of the Immersive look found songs in the whole catalogue, not here.
     // The page's own find field, as Local Files has.
     var find by remember { mutableStateOf("") }
-    // The find filter runs when it or the list changes, not at every recomposition of the page.
-    val shown = remember(tracks, find) {
-        if (find.isBlank()) tracks
-        else tracks.filter { com.music.spotui.ui.components.matchesFind(find, it.title, it.artist, it.album) }
+    var results by remember(folder) { mutableStateOf(Triple("", content, emptyList<OfflineTrack>())) }
+    LaunchedEffect(content, find) {
+        val source = content
+        val query = find
+        val filtered = withContext(Dispatchers.Default) {
+            val match = FindQuery.compile(query)
+            if (match.isEmpty) source.rows else source.rows.filter {
+                ensureActive()
+                match.matches(it.title, it.artist, it.album)
+            }
+        }
+        results = Triple(query, source, filtered)
     }
+    val shown = if (find.isBlank()) tracks else results.third
+    val visibleContent = if (find.isBlank()) content else results.second
+    val scope = rememberCoroutineScope()
+    var preparation by remember { mutableStateOf<Job?>(null) }
+    var playingFilter by remember(folder) { mutableStateOf("") }
     menuSong?.let { sel ->
         ImmersiveSongOptionsSheet(song = sel, navController = navController, context = context, onDismiss = { menuSong = null })
     }
-    fun play(index: Int, shuffle: Boolean = false) {
-        if (tracks.isEmpty()) return
-        LocalPlayer.play(tracks.map(OfflineStore::toLocalTrack), index, shuffle = shuffle, context = title)
+    fun play(picked: OfflineTrack? = null, shuffle: Boolean = false) {
+        if (shown.isEmpty() || (find.isNotBlank() && results.first != find)) return
+        preparation?.cancel()
+        val owner = LibraryIndex.generation
+        val query = find
+        val only = StrictLosslessPref.onlyOn
+        preparation = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            val token = SongPlayer.beginDownloadStart()
+            try {
+                val prepared = withContext(Dispatchers.IO) {
+                    val selected = selectDownloadQueue(shown, picked, shuffle) { t ->
+                        ensureActive()
+                        OfflineStore.tracks[t.trackId] == t && OfflineStore.isPlayableDownload(t.trackId, only)
+                    } ?: return@withContext null
+                    val local = selected.rows.map { ensureActive(); OfflineStore.toLocalTrack(it) }
+                    Triple(selected, local, LocalPlayer.prepareItems(local))
+                }
+                if (!SongPlayer.downloadStartCurrent(token) || owner != LibraryIndex.generation ||
+                    folder != OfflineStore.folderGeneration || query != find || only != StrictLosslessPref.onlyOn) return@launch
+                if (prepared == null) {
+                    if (only) com.music.spotui.ui.feedback.Feedback.show(context, R.string.strict_lossless_unavailable, long = true)
+                    return@launch
+                }
+                val (selected, local, media) = prepared
+                val latest = OfflineStore.tracks.toMap()
+                if (latest !== snapshot && selected.rows.any { latest[it.trackId] != it }) return@launch
+                playingFilter = query
+                LocalPlayer.play(local, selected.index, shuffle = shuffle, context = title,
+                    savedOrder = null, preparedItems = media)
+            } finally {
+                SongPlayer.finishDownloadStart(token)
+            }
+        }
     }
 
     val listState = rememberLazyListState()
     ImmersivePageFrame {
-        if (tracks.isEmpty() && waiting.isEmpty()) {
+        if (snapshot.isEmpty() && tracks.isEmpty() && waiting.isEmpty()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -151,7 +227,7 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
             ) {
                 item(key = "downloads:title") {
                     val n = tracks.size
-                    val size = Formatter.formatShortFileSize(context, OfflineStore.totalBytes())
+                    val size = Formatter.formatShortFileSize(context, content.bytes)
                     ImmersiveLargeTitle(
                         title = title,
                         subtitle = pluralStringResource(R.plurals.local_files_count, n, n) + " · " +
@@ -165,16 +241,16 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                 }
                 if (tracks.isNotEmpty()) item(key = "downloads:buttons") {
                     // The player, read in the item that shows it: a track change redraws these buttons.
-                    val playingHere = LocalPlayer.active.value && LocalPlayer.contextName == title
+                    val playingHere = LocalPlayer.active.value && LocalPlayer.contextName == title && playingFilter == find
                     ImmersivePlayShuffleButtons(
                         onPlay = {
                             when {
                                 playingHere && SongPlayer.isPlaying() -> SongPlayer.pause()
                                 playingHere -> SongPlayer.play()
-                                else -> play(0)
+                                else -> play()
                             }
                         },
-                        onShuffle = { play(tracks.indices.random(), shuffle = true) },
+                        onShuffle = { play(shuffle = true) },
                         modifier = Modifier.padding(bottom = 14.dp),
                     )
                 }
@@ -194,7 +270,7 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                     )
                 }
                 // One tap empties the queue; the songs already downloaded stay untouched.
-                if (stoppable > 0) item(key = "stop_all") {
+                if (stoppable) item(key = "stop_all") {
                     NoticeCard(
                         title = stringResource(R.string.downloads_stop_all_title),
                         detail = stringResource(R.string.downloads_stop_all_detail),
@@ -244,7 +320,7 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                     // The player, read in the row that shows it: a track change redraws one row.
                     val current = LocalPlayer.active.value &&
                         SongPlayer.nowPlaying.value.uri == "local:${OfflineStore.localIdOf(t.trackId)}"
-                    val song = OfflineStore.toSong(t)
+                    val song = visibleContent.songs[t] ?: return@itemsIndexed
                     Column(Modifier.animateItem()) {
                         ImmersiveSwipeToRemove(t.trackId, onRemove = {
                             val gone = OfflineCollections.removeSong(t.trackId)
@@ -257,8 +333,7 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                                 song = song,
                                 playing = current && SongPlayer.isPlaying(),
                                 current = current,
-                                // The whole list plays from this song, even when it is filtered.
-                                onClick = { play(tracks.indexOf(t).coerceAtLeast(0)) },
+                                onClick = { play(t) },
                                 onMore = { menuSong = song },
                             )
                         }

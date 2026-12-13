@@ -43,6 +43,19 @@ class WelcomeMobileTest {
     }
 
     @Test
+    fun marqueeRunsOnlyWhenControlsAreVisibleAndMotionIsAllowed() {
+        for (flags in 0..15) {
+            val active = welcomeMotionActive(
+                visible = flags and 1 != 0,
+                reduced = flags and 2 != 0,
+                aboutOpen = flags and 4 != 0,
+                resumed = flags and 8 != 0,
+            )
+            assertEquals(flags == 9, active)
+        }
+    }
+
+    @Test
     fun coverPhaseWrapsAfterCompleteCycleAndAlternatesDirection() {
         val start = 0.47f
         assertEquals(start, welcomeMarqueePhase(0f, start, reversing = false), 0.0001f)

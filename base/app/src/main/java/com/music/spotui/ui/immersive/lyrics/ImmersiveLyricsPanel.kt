@@ -4,7 +4,7 @@
  * Modified for Myspoti, 2026-10.
  *
  * Changes: LyricsPanel's list, PanelVoice, the gap dots, the loading skeleton and the
- * scroll lead / stagger, fed by Myspoti's LyricsViewModel. Myspoti's lyrics are mostly
+ * scroll lead, fed by Myspoti's LyricsViewModel. Myspoti's lyrics are mostly
  * line-synced, so a line lights whole (BitChord's line-level path) and the word sweep runs
  * only where a line has words. Particles and the player-controls hand-off are left out for now.
  * A line's backing vocals, romanization and translation (the Classic look's, from the same
@@ -19,7 +19,6 @@ import com.music.spotui.ui.components.secondaryClick
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,6 +35,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -56,7 +56,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.State
@@ -64,10 +63,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
@@ -123,7 +120,6 @@ import com.music.spotui.ui.look.lastPress
 import com.music.spotui.ui.look.tapTime
 import com.music.spotui.ui.look.toSourceTimedSweep
 import com.music.spotui.ui.viewmodel.LyricsViewModel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import androidx.compose.foundation.shape.CircleShape
@@ -150,7 +146,7 @@ import com.music.spotui.ui.components.shareLyricLines
  * alpha carries the same hierarchy on older devices.
  *
  * Scrolling by hand clears the blur and suspends the auto-follow, so you can read ahead; a
- * moment after you stop it snaps back to the song. Tapping a line seeks to it; holding one that Genius explains opens the note,
+ * tap on the return control resumes following. Tapping a line seeks to it; holding one that Genius explains opens the note,
  * holding any other (or "Share lyrics" in the song options) picks lines to share as text: taps then
  * select instead of seeking, and the follow waits.
  *
@@ -158,14 +154,18 @@ import com.music.spotui.ui.components.shareLyricLines
  * list keeps clear of whatever the player draws over it.
  */
 @Composable
-fun ImmersiveLyricsPanel(modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues()) {
+fun ImmersiveLyricsPanel(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    // The player, title and lyrics use one frame source. A standalone TV panel owns its clock.
+    blend: com.music.spotui.ui.components.SongBlend? = com.music.spotui.ui.components.rememberSongBlend(),
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val vm: LyricsViewModel = viewModel()
     val song = Graph.currentSongState
     // An AutoMix mix or a crossfade: the words of the song going out until half way, at its own
     // position, as the title and the cover (SongBlend). Switched at the start, the new song's words
     // ran over the old song still heard for the whole mix (reported, worst with long mixes).
-    val blend = com.music.spotui.ui.components.rememberSongBlend()
     val hold = blend?.outgoingWords == true
     val title = song.title.value
     val artist = song.singer.value
@@ -390,39 +390,21 @@ private const val SCROLL_LEAD_MIN_MS = 350L
 private const val SCROLL_LEAD_MAX_MS = 500L
 
 /**
- * How the rows fan out as the panel moves between lines: each row after the one being
- * scrolled to sets off slightly later than the row before it, up to a few rows back.
- */
-private const val STAGGER_STEPS = 3
-private const val STAGGER_FRACTION = 0.06f
-
-/** One handover: how far the panel is going, and how long it is taking. */
-private class ScrollRun(val id: Int, val delta: Float, val durationMs: Int) {
-    /** The last row to arrive does so this long after the panel sets off. */
-    val spanMs: Float get() = durationMs * (1f + STAGGER_FRACTION * STAGGER_STEPS)
-}
-
-/**
  * How long before a line lands the panel starts moving to it — and how long the move then
  * takes, which is the same number: the silence between the last word of the line being sung
  * and the first of the next, bounded either side.
  */
-private fun scrollLead(rows: List<PanelLine>, positionMs: Long): Long {
-    val current = rows.indexOfLast { it.timeMs <= positionMs }
+private fun scrollLead(rows: List<PanelLine>, current: Int): Long {
     if (current < 0) return SCROLL_LEAD_MIN_MS
     val next = rows.getOrNull(current + 1) ?: return SCROLL_LEAD_MIN_MS
     val gap = next.timeMs - rows[current].endMs
     return gap.coerceIn(SCROLL_LEAD_MIN_MS, SCROLL_LEAD_MAX_MS)
 }
 
-/** The row being sung at [positionMs], or -1 before the first one. */
-private fun activeRow(rows: List<PanelLine>, positionMs: Long): Int =
-    rows.indexOfLast { it.timeMs <= positionMs }
-
 // ─── The list ────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun LyricsList(
+private fun BoxScope.LyricsList(
     lyrics: Lyrics,
     trackKey: String,
     modifier: Modifier,
@@ -445,7 +427,23 @@ private fun LyricsList(
     val rows = remember(lyrics, isSynced, wordSync) { panelLines(lyrics, isSynced, wordSync) }
     val duet = remember(lyrics) { lyrics.hasDuet }
     val playing = Graph.currentSongState.playingState.value
-    val clock = rememberLyricsPlayhead(trackKey, playing && isSynced, readPosition).clock
+    val reduceMotion = rememberReduceMotion()
+    val timeline = remember(rows) { LyricTimeline(LongArray(rows.size) { rows[it].timeMs }) }
+    val schedule: (Long) -> Long = remember(rows, timeline, reduceMotion) {
+        // Timed backing vocals can straddle rows. Do not throttle a source with word timing.
+        val hasWords = rows.any { it.isWordSynced || it.backgroundSwept != null }
+        return@remember { now: Long ->
+            if (hasWords) 0L else {
+                val index = timeline.indexAt(now)
+                val row = rows.getOrNull(index)
+                if (row != null && row.isGap && now < row.untilMs) 0L
+                else timeline.nextSampleMs(index, now, if (reduceMotion) 0L else scrollLead(rows, index))
+            }
+        }
+    }
+    val clock = rememberLyricsPlayhead(
+        trackKey, playing, readPosition, enabled = isSynced, nextSampleMs = schedule,
+    ).clock
 
     // Genius's notes on the lines, read in the background when the song started (App.kt) and kept
     // by track id. A line it explains sits on a soft pill with a small quote mark after its last
@@ -474,25 +472,24 @@ private fun LyricsList(
     val noteMeasurer = rememberTextMeasurer(cacheSize = 16)
 
     val activeRow by remember(rows, isSynced, clock) {
-        derivedStateOf { if (!isSynced) -1 else activeRow(rows, clock.longValue) }
+        derivedStateOf { if (!isSynced) -1 else timeline.indexAt(clock.longValue) }
     }
     // Where the panel is heading, which is a beat ahead of where the singing is. Movement that
     // starts on the downbeat arrives after it; started during the run-up, the words are under
     // your eye when they land. Kept apart from [activeRow] on purpose: this leads, and the
     // brightness and the sweep must not.
-    val leadLine by remember(rows, isSynced, clock) {
+    val leadLine by remember(rows, isSynced, clock, reduceMotion) {
         derivedStateOf {
             if (!isSynced) {
                 -1
             } else {
                 val now = clock.longValue
-                activeRow(rows, now + scrollLead(rows, now))
+                if (reduceMotion) activeRow else timeline.indexAt(now + scrollLead(rows, activeRow))
             }
         }
     }
     // A lead is for the travel time of animated scrolling. A reduced-motion snap has no
     // travel time and must wait for the line's actual onset.
-    val reduceMotion = rememberReduceMotion()
     val focusLine = LyricsListeningFocus.scrollTarget(activeRow, leadLine, reduceMotion)
 
     // Each sung line's place in the song, for TalkBack ("line 4 of 38"): breaks are not lines of
@@ -526,39 +523,8 @@ private fun LyricsList(
         }
     }
 
-    val currentLine by rememberUpdatedState(focusLine)
-    val activeOnScreen by remember(listState) {
-        derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.index == currentLine } }
-    }
-    // Paused, there is no song to follow back to, so a hand scroll should sit wherever it was
-    // left rather than snapping back on these timers.
-    LaunchedEffect(browsing, activeOnScreen, listState.isScrollInProgress, playing) {
-        if (playing && browsing && activeOnScreen && !listState.isScrollInProgress) {
-            delay(600)
-            browsing = false
-        }
-    }
-    LaunchedEffect(browsing, listState.isScrollInProgress, playing) {
-        if (playing && browsing && !listState.isScrollInProgress) {
-            delay(5_000)
-            browsing = false
-        }
-    }
-
-    // The panel's own journey, published so each row can work out how far behind it should be
-    // running. Held as a plain value plus a frame clock rather than an animation per row:
-    // sixty rows each with their own Animatable is sixty animations to start and stop on every
-    // handover.
-    var run by remember { mutableStateOf(ScrollRun(0, 0f, LYRIC_SETTLE_MS)) }
-    val since = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(run.id) {
-        if (run.id == 0) return@LaunchedEffect
-        animate(
-            initialValue = 0f,
-            targetValue = run.spanMs,
-            animationSpec = tween(run.spanMs.toInt(), easing = LinearEasing),
-        ) { value, _ -> since.floatValue = value }
-    }
+    // Manual browsing lasts until the reader explicitly returns or seeks to a line.
+    // The regular listening treatment never used stagger; the list owns the only animation.
     var placed by remember { mutableStateOf(false) }
     // A newer line replaces an unfinished automatic scroll. Only a user's browsing gesture
     // should suspend following, not our own animation.
@@ -570,14 +536,12 @@ private fun LyricsList(
                 !placed || reduceMotion -> {
                     listState.scrollToItem(focusLine, scrollOffset = 0)
                     placed = true
-                    if (reduceMotion && run.id != 0) run = ScrollRun(0, 0f, LYRIC_SETTLE_MS)
                 }
                 // Already on screen, which is the ordinary case of handing over to the next
                 // line: its distance is known, so the move can be given the run-up's own
                 // duration and curve instead of the list's default spring.
                 visible != null -> {
-                    val span = scrollLead(rows, clock.longValue).toInt()
-                    run = ScrollRun(run.id + 1, visible.offset.toFloat(), span)
+                    val span = scrollLead(rows, activeRow).toInt()
                     listState.animateScrollBy(
                         value = visible.offset.toFloat(),
                         animationSpec = tween(durationMillis = span, easing = LYRIC_EASING),
@@ -617,8 +581,6 @@ private fun LyricsList(
                 synced = isSynced,
                 activeRow = activeRow,
                 focusLine = focusLine,
-                run = run,
-                since = since,
                 // Reading to pick lines flattens the stack the way reading by hand does.
                 browsing = browsing || selecting,
                 reduceMotion = reduceMotion,
@@ -651,12 +613,22 @@ private fun LyricsList(
                 }) else null,
                 onSeek = { timeMs ->
                     if (selecting) return@PanelRow
+                    browsing = false
                     SongPlayer.logLyricJump(timeMs)
                     SongPlayer.seekTo(timeMs)
                     SongPlayer.play()
                 },
             )
         }
+    }
+    if (isSynced && browsing && !selecting) {
+        ImmersiveButton(
+            text = stringResource(R.string.accounts_back_to, stringResource(R.string.immersive_queue_now_playing)),
+            onClick = { browsing = false },
+            shape = CircleShape,
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .padding(contentPadding).padding(horizontal = Immersive.Gutter, vertical = 8.dp),
+        )
     }
 }
 
@@ -670,8 +642,6 @@ private fun PanelRow(
     synced: Boolean,
     activeRow: Int,
     focusLine: Int,
-    run: ScrollRun,
-    since: FloatState,
     browsing: Boolean,
     reduceMotion: Boolean,
     listeningFocus: Boolean,
@@ -737,7 +707,7 @@ private fun PanelRow(
     )
 
     if (row.isGap) {
-        GapRow(row, clock, isActive, blur, lineAlpha, onSeek)
+        GapRow(row, clock, isActive, blur, lineAlpha, reduceMotion, onSeek)
         return
     }
 
@@ -758,12 +728,7 @@ private fun PanelRow(
     val lineLabel = stringResource(R.string.immersive_lyrics_line_a11y, shownLine.text.trim(), lineNumber, lineCount)
     val lane = endLane(row, duet)
     val lineStyle = remember(style, shownLine.text, lane) { voiceStyle(style, shownLine.text, lane) }
-    // The stack sits fractionally back and the playing line comes forward to meet you. Rows
-    // behind the one being scrolled to are the ones that fan out; the ones it is moving away
-    // from arrive together.
     val sung = offset < 0
-    val behind = if (run.delta >= 0f) index - focusLine else focusLine - index
-    val staggerDelay = if (reduceMotion || listeningFocus) 0f else behind.coerceIn(0, STAGGER_STEPS) * STAGGER_FRACTION * run.durationMs
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     // Where the finger went down and how wide the row was: a tap plays from the word it hit.
@@ -803,18 +768,6 @@ private fun PanelRow(
             // slide sideways under the highlight.
             transformOrigin = TransformOrigin(if (lane == true) 1f else 0f, 0.5f)
             alpha = lineAlpha.value
-            // Held back against the list's own movement: the list has already taken this row
-            // part of the way, so giving back what it has not earned yet is what leaves it
-            // trailing. Rows with nothing to catch up on never read the clock at all.
-            translationY = if (staggerDelay <= 0f) {
-                0f
-            } else {
-                val elapsed = since.floatValue
-                run.delta * (
-                    LYRIC_EASING.transform((elapsed / run.durationMs).coerceIn(0f, 1f)) -
-                        LYRIC_EASING.transform(((elapsed - staggerDelay) / run.durationMs).coerceIn(0f, 1f))
-                    )
-            }
             // What Modifier.blur does, with its radius read here instead of at composition.
             val radius = blur.value.toPx()
             renderEffect = if (radius > 0f) BlurEffect(radius, radius, TileMode.Decal) else null
@@ -1195,6 +1148,7 @@ private fun GapRow(
     isActive: Boolean,
     blur: State<Dp>,
     lineAlpha: State<Float>,
+    reduceMotion: Boolean,
     onSeek: (Long) -> Unit,
 ) {
     val until = row.untilMs
@@ -1212,7 +1166,8 @@ private fun GapRow(
     }
     val swell by animateFloatAsState(
         targetValue = if (isActive) 1f else 0f,
-        animationSpec = tween(durationMillis = if (isActive) 400 else 350, easing = LYRIC_EASING),
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap()
+            else tween(durationMillis = if (isActive) 400 else 350, easing = LYRIC_EASING),
         label = "gapSwell",
     )
     val instrumental = stringResource(R.string.immersive_lyrics_instrumental)

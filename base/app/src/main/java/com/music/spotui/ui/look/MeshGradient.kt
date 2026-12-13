@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
@@ -123,20 +124,27 @@ fun MeshGradientBackground(
      * that one fade runs into the next and the colour never sits still.
      */
     colorFadeMillis: Int = 1400,
+    /** During an audio overlap use the real deck position, not a new tween on every frame. */
+    blendFrom: MeshPalette? = null,
+    blendProgress: (() -> Float)? = null,
 ) {
     val reduceAnimation = rememberReduceMotion()
 
-    val tuned = (palette.colors.ifEmpty { FallbackColors } + FallbackColors)
-        .take(4)
-        .map { it.tuned() }
-
-    // Each colour slot crossfades independently when the track (palette) changes,
-    // unless animations are off, in which case colours snap straight to target.
-    val colorSpec: AnimationSpec<Color> = if (reduceAnimation || !animated) snap() else tween(colorFadeMillis)
-    val animatedColors = tuned.mapIndexed { index, color ->
-        animateColorAsState(color, colorSpec, label = "meshColor$index").value
+    val tuned = remember(palette) { palette.tunedColors() }
+    val outgoing = remember(blendFrom, reduceAnimation, animated, blendProgress) {
+        if (animated && !reduceAnimation && blendProgress != null) blendFrom?.tunedColors() else null
     }
-    val baseColor by animateColorAsState(tuned.first().dimmed(), colorSpec, label = "meshBase")
+    val sourceBase = remember(outgoing) { outgoing?.first()?.dimmed() }
+    val targetBase = remember(tuned) { tuned.first().dimmed() }
+
+    // Keep the state objects, not their values: palette animation invalidates the brushes
+    // and background at draw time, without rebuilding the composable four times a beat.
+    val colorSpec: AnimationSpec<Color> =
+        if (reduceAnimation || !animated || outgoing != null) snap() else tween(colorFadeMillis)
+    val animatedColors = tuned.mapIndexed { index, color ->
+        animateColorAsState(color, colorSpec, label = "meshColor$index")
+    }
+    val baseColor = animateColorAsState(targetBase, colorSpec, label = "meshBase")
 
     // Read in the draw lambda, not here: an Animatable read during draw
     // invalidates only the drawing, leaving composition out of the loop.
@@ -179,7 +187,12 @@ fun MeshGradientBackground(
                 // Over the artwork ground the field is a tint on a picture, not a page of its own.
                 this.alpha = alpha
             }
-            .background(baseColor)
+            .drawBehind {
+                val color = if (sourceBase != null && blendProgress != null) {
+                    androidx.compose.ui.graphics.lerp(sourceBase, targetBase, blendProgress().coerceIn(0f, 1f))
+                } else baseColor.value
+                drawRect(color)
+            }
             .blur(blurRadius)
             // The washes are built once per palette and size, not once per frame: this drifts for
             // eight seconds after every song change, and each frame used to allocate four gradients,
@@ -187,7 +200,10 @@ fun MeshGradientBackground(
             // it invalidates the drawing and nothing else.
             .drawWithCache {
                 val radius = size.maxDimension * 0.62f
-                val washes = animatedColors.map { color ->
+                val fraction = if (outgoing == null) 1f else blendProgress?.invoke()?.coerceIn(0f, 1f) ?: 1f
+                val washes = animatedColors.mapIndexed { index, state ->
+                    val color = if (outgoing == null) state.value
+                        else androidx.compose.ui.graphics.lerp(outgoing[index], tuned[index], fraction)
                     Brush.radialGradient(
                         colors = listOf(color.copy(alpha = 0.85f), color.copy(alpha = 0f)),
                         // Centred on the origin, and drawn at each anchor through a translate: a
@@ -423,6 +439,9 @@ private fun Color.shifted(hue: Float, lightness: Float): Color {
 private fun Color.hsl(): FloatArray =
     FloatArray(3).also { ColorUtils.colorToHSL(toArgb(), it) }
 
+private fun MeshPalette.tunedColors() = (colors.ifEmpty { FallbackColors } + FallbackColors)
+    .take(4).map { it.tuned() }
+
 /** Boost saturation and clamp lightness so any artwork yields a rich, non-muddy mesh. */
 private fun Color.tuned(): Color {
     val hsl = FloatArray(3)
@@ -573,18 +592,23 @@ object PlayerContextWash {
             runCatching { com.music.spotui.data.api.ScreenCache.page(id).read()?.coverUri }.getOrNull()
         } ?: return null
         if (cover.isBlank()) return null
-        val bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                com.bumptech.glide.Glide.with(com.music.spotui.di.Graph.app)
-                    .asBitmap()
-                    .load(cover)
-                    .override(COVER_DECODE_PX, COVER_DECODE_PX)
-                    .disallowHardwareConfig()
-                    .submit()
-                    .get()
-            }.getOrNull()
+        // The old path returned a bitmap to Main for quantisation and never released its
+        // Glide target. Keep the target alive only for the worker's pixel reads.
+        val mesh = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val manager = Glide.with(com.music.spotui.di.Graph.app)
+            val target = manager.asBitmap().load(cover).override(COVER_DECODE_PX, COVER_DECODE_PX)
+                .disallowHardwareConfig().submit()
+            try {
+                val bitmap = kotlinx.coroutines.runInterruptible { target.get() }
+                MeshPalette(artworkMeshColors(bitmap))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            } finally {
+                manager.clear(target)
+            }
         } ?: return null
-        val mesh = MeshPalette(artworkMeshColors(bitmap))
         synchronized(palettes) { palettes[id] = mesh }
         return mesh
     }

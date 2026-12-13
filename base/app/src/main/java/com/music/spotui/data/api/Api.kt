@@ -114,6 +114,12 @@ class Api constructor(
         /** A playlist's songs were changed from the app: the next page of it reads them again. */
         fun invalidatePlaylist(playlistId: String) = PlaylistFresh.drop("spotify:playlist:$playlistId")
 
+        /** Read-only token for an immediately preceding complete playlist fetch.
+         * An edit, eviction or account change retires it. This never fetches or extends the TTL. */
+        internal fun recentPlaylistTracks(uri: String, generation: Long): List<SongsModel>? =
+            if (LibraryIndex.session == generation && LibraryIndex.ready.value == generation)
+                PlaylistFresh.justRead(uri) else null
+
         /** Drop all cached feeds (e.g. on logout / account switch). */
         fun clear() {
             PlaylistFresh.drop(null)
@@ -784,6 +790,9 @@ class Api constructor(
 
         @Synchronized fun get(uri: String): List<SongsModel>? =
             map[uri]?.takeIf { System.currentTimeMillis() - it.first < FRESH_MS }?.second
+
+        @Synchronized fun justRead(uri: String): List<SongsModel>? =
+            map[uri]?.takeIf { System.currentTimeMillis() - it.first in 0L until 30_000L }?.second
 
         @Synchronized fun put(uri: String, songs: List<SongsModel>) {
             if (songs.isEmpty() || songs.size > MAX_TRACKS) map.remove(uri) else map[uri] = System.currentTimeMillis() to songs

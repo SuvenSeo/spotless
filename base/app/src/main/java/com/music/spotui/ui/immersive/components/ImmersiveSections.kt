@@ -9,6 +9,7 @@ package com.music.spotui.ui.immersive.components
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -138,7 +139,7 @@ fun ImmersiveShelfRow(
         state = state,
         contentPadding = contentPadding,
         horizontalArrangement = horizontalArrangement,
-        flingBehavior = rememberSnapFlingBehavior(lazyListState = state),
+        flingBehavior = rememberSnapFlingBehavior(lazyListState = state, snapPosition = SnapPosition.Start),
         content = content,
     )
 }

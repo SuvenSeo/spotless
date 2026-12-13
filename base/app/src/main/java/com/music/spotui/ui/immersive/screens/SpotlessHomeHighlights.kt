@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -100,21 +101,26 @@ internal fun homeHighlights(sections: List<HomeSection>): HomeHighlights {
     val albumSection = sections.indices.firstOrNull { i ->
         i != lead && sections[i].items.isNotEmpty() && sections[i].items.all { it is HomeItem.Album }
     } ?: -1
-    val frontAlbumIds = front.filterIsInstance<HomeItem.Album>().map { it.contextUri().ifEmpty { it.name + it.imageUrl } }.toSet()
+    fun HomeItem.Album.identity() = contextUri().ifEmpty { name + imageUrl }
+    val frontAlbumIds = front.filterIsInstance<HomeItem.Album>().mapTo(hashSetOf()) { it.identity() }
     val albums = (sections.getOrNull(albumSection)?.items?.asSequence()
         ?: sections.asSequence().flatMap { it.items.asSequence() })
         .filterIsInstance<HomeItem.Album>()
-        .distinctBy { it.contextUri().ifEmpty { it.name + it.imageUrl } }
-        .filterNot { it.contextUri().ifEmpty { it.name + it.imageUrl } in frontAlbumIds }
+        .distinctBy { it.identity() }
+        .filterNot { it.identity() in frontAlbumIds }
         .take(12)
         .toList()
+    val promoted = frontAlbumIds + albums.map { it.identity() }
     val remaining = sections.mapIndexedNotNull { index, section ->
-        when {
-            index == lead -> section.copy(items = section.items.filterIsInstance<HomeItem.Artist>()).takeIf { it.items.isNotEmpty() }
-            // Only remove a shelf when every one of its distinct entries was promoted.
-            index == albumSection && section.items.all { it in albums || it in front } -> null
-            else -> section
+        // Keep an oversized shelf's tail, not another copy of all twelve promoted
+        // albums. Match by identity even when two feeds use different cover URLs.
+        val rest = when {
+            index == lead -> section.items.filterIsInstance<HomeItem.Artist>()
+            index == albumSection || albumSection < 0 ->
+                section.items.filterNot { it is HomeItem.Album && it.identity() in promoted }
+            else -> section.items
         }
+        if (rest.isEmpty()) null else if (rest.size == section.items.size) section else section.copy(items = rest)
     }
     return HomeHighlights(front, albums, remaining)
 }
@@ -254,7 +260,9 @@ internal fun HomeFrontRow(
     playingContext: State<String>,
 ) {
     BoxWithConstraints {
-        val width = (maxWidth * 0.53f).coerceIn(155.dp, 236.dp)
+        val largeText = LocalDensity.current.fontScale > 1.25f
+        val width = (maxWidth * .53f).coerceIn(if (largeText) 248.dp else 180.dp, 260.dp)
+            .coerceAtMost((maxWidth - Immersive.Gutter * 2).coerceAtLeast(150.dp))
         val keys = remember(picks) { homeItemKeys(picks) }
         HomeShelf(stringResource(R.string.spotless_home_front_row)) {
             if (session != null) {
@@ -268,6 +276,7 @@ internal fun HomeFrontRow(
                         onOpen = openSession,
                         onToggle = toggleSession,
                         sessionPlaying = session.playing,
+                        pending = session.pending,
                         onArtworkReady = onSessionArtworkReady,
                     )
                 }
@@ -309,6 +318,7 @@ internal fun HomePortraitCard(
     artworkModifier: Modifier = Modifier,
     onToggle: (() -> Unit)? = null,
     sessionPlaying: Boolean = false,
+    pending: Boolean = false,
     contextPlaying: Boolean = false,
     onArtworkReady: (() -> Unit)? = null,
 ) {
@@ -318,7 +328,7 @@ internal fun HomePortraitCard(
     Box(
         modifier.width(width).aspectRatio(.77f).clip(shape)
             .background(Immersive.Raised).border(1.dp, Immersive.GlassEdge, shape)
-            .immersiveClickable(onClick = onOpen)
+            .immersiveClickable(onClick = onOpen, enabled = !pending)
             .then(if (onToggle != null) Modifier.testTag("sonnet_front_row_continue") else Modifier),
     ) {
         if (onArtworkReady != null) FrontRowSharpArtwork(cover, onArtworkReady, Modifier.matchParentSize())
@@ -337,12 +347,16 @@ internal fun HomePortraitCard(
             )
         }
         if (contextPlaying) ImmersivePlayingBars(Modifier.align(Alignment.Center))
+        val stacked = onToggle != null && (width < 210.dp || LocalDensity.current.fontScale > 1.25f)
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (stacked && onToggle != null) Box(Modifier.align(Alignment.End)) {
+                    HomeResumeButton(sessionPlaying, pending, onToggle)
+                }
                 Text(title, style = Immersive.Title.homeDisplay().copy(
                     color = artworkInk, fontWeight = FontWeight.Bold, fontSize = 27.sp, lineHeight = 29.sp,
                 ), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -351,23 +365,29 @@ internal fun HomePortraitCard(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (onToggle != null) Box(
-                Modifier.size(48.dp).testTag("sonnet_front_row_toggle")
-                    .immersiveClickable(role = Role.Button, onClick = onToggle),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(37.dp).frontRowGlass(CircleShape, selected = true)
-                    .background(SpotlessHomeGreen.copy(alpha = .96f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (sessionPlaying) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(if (sessionPlaying) R.string.immersive_front_row_open
-                            else R.string.immersive_front_row_resume),
-                        tint = SpotlessHomeInk, modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
+            if (!stacked && onToggle != null) HomeResumeButton(sessionPlaying, pending, onToggle)
+        }
+    }
+}
+
+@Composable
+private fun HomeResumeButton(sessionPlaying: Boolean, pending: Boolean, onToggle: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).testTag("sonnet_front_row_toggle")
+            .immersiveClickable(role = Role.Button, enabled = !pending, onClick = onToggle)
+            .graphicsLayer { alpha = if (pending) .55f else 1f },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(37.dp).frontRowGlass(CircleShape, selected = true)
+            .background(SpotlessHomeGreen.copy(alpha = .96f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (sessionPlaying) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(if (sessionPlaying) R.string.immersive_front_row_open
+                    else R.string.immersive_front_row_resume),
+                tint = SpotlessHomeInk, modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

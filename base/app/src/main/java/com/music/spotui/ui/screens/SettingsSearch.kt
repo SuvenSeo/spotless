@@ -164,27 +164,53 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_automix_cache, 0, "transitions"),
     )
 
+    private val accents = Regex("\\p{Mn}+")
+    private val spaces = Regex("\\s+")
+
     /** Lower case, without accents, so "lecture" finds "Lecture" and "ecran" finds "écran". */
     fun normalize(text: String): String =
-        java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+        java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(accents, "")
 
     /** Every word of [query] is in the title or the description. */
     fun matches(query: String, title: String, detail: String): Boolean {
-        val words = normalize(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return false
+        val normalized = normalize(query.trim())
+        if (normalized.isBlank()) return false
         val text = normalize("$title $detail")
-        return words.all { it in text }
+        return normalized.split(spaces).all { it in text }
     }
 
-    /** The entries [query] finds, titles first, each title once; [text] reads a string resource. */
-    fun search(entries: List<SettingsEntry>, query: String, text: (Int) -> String): List<SettingsEntry> {
-        val hits = entries.filter { entry ->
-            val detail = if (entry.detail != 0) text(entry.detail) else ""
-            val searchable = if (entry.aliases.isEmpty()) detail else
-                entry.aliases.joinToString(separator = " ", prefix = "$detail ", transform = text)
-            matches(query, text(entry.title), searchable)
+    /** Built once per language when search opens, not once per keystroke or row. */
+    internal class Index(entries: List<SettingsEntry>, text: (Int) -> String) {
+        private class Row(val entry: SettingsEntry, val title: String, val searchable: String) {
+            val foldedTitle = normalize(title)
         }
-        val q = normalize(query.trim())
-        return hits.sortedBy { if (normalize(text(it.title)).contains(q)) 0 else 1 }.distinctBy { text(it.title) }
+
+        private val rows = entries.map { entry ->
+            val title = text(entry.title)
+            val full = buildString {
+                append(title)
+                if (entry.detail != 0) append(' ').append(text(entry.detail))
+                entry.aliases.forEach { append(' ').append(text(it)) }
+            }
+            Row(entry, title, normalize(full))
+        }
+
+        fun find(query: String): List<SettingsEntry> {
+            val q = normalize(query.trim())
+            if (q.isBlank()) return emptyList()
+            val words = q.split(spaces)
+            // Stable title-first ordering and original localized-title deduplication.
+            val titleHits = linkedMapOf<String, SettingsEntry>()
+            val otherHits = linkedMapOf<String, SettingsEntry>()
+            for (row in rows) {
+                if (!words.all { it in row.searchable }) continue
+                val target = if (q in row.foldedTitle) titleHits else otherHits
+                target.putIfAbsent(row.title, row.entry)
+            }
+            return titleHits.values + otherHits.values
+        }
     }
+
+    fun search(entries: List<SettingsEntry>, query: String, text: (Int) -> String): List<SettingsEntry> =
+        Index(entries, text).find(query)
 }

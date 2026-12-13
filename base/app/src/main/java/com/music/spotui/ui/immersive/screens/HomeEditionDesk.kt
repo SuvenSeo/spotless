@@ -261,11 +261,16 @@ internal fun EditionPicks(edition: HomeEdition, portrait: Boolean) {
                 else (available / count).coerceIn(159.dp, 235.dp)
             val height = if (portrait) (width * 2f).coerceAtMost(315.dp) else width
             val modifier = if (portrait) Modifier.testTag("home_prism") else Modifier.testTag("home_desk_picks")
+            // Focus follows a settled leading edge rather than every cover a fling crosses.
+            val focusedIndex by remember(scroll) { derivedStateOf {
+                if (scroll.isScrollInProgress) -1 else scroll.layoutInfo.visibleItemsInfo
+                    .minByOrNull { kotlin.math.abs(it.offset) }?.index ?: 0
+            } }
             ImmersiveShelfRow(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Immersive.Gutter),
                 horizontalArrangement = Arrangement.spacedBy(9.dp), state = scroll) {
                 items(feed.size, key = { feed[it].playUri }) { index ->
                     val item = feed[index]
-                    val focused by remember(scroll, index) { derivedStateOf { scroll.firstVisibleItemIndex == index } }
+                    val focused = focusedIndex == index
                     val title = if (portrait) 22 else 18
                     Box(Modifier.width(width).heightIn(min = height)
                         .editionArrival(edition, index + if (portrait) 1 else 4)

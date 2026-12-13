@@ -91,13 +91,16 @@ import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.screens.installedRoute
-import com.music.spotui.ui.screens.shareDiagnosticReport
+import com.music.spotui.ui.components.exportAndShareReport
 import com.music.spotui.ui.screens.SourcesSetupBlock
 import com.music.spotui.ui.theme.families
 import com.music.spotui.ui.theme.previewTitleFamily
 import com.music.spotui.ui.theme.sampleRes
 import com.music.spotui.ui.theme.nameRes
+import com.music.spotui.ui.screens.SettingsSearch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Where the Immersive Settings are: the list of categories, one category, or a choice inside it. */
 private enum class SettingsPage { Root, Playback, Sources, Lyrics, StreamingWifi, StreamingCell, Downloads, DownloadQuality, Storage, Data, Display, Look, Font, HomeLayout, HomeHeader, Rotation, Language, LyricsLanguage, App, Accounts }
@@ -136,6 +139,7 @@ fun ImmersiveSettingsScreen(navController: NavController) {
         ),
     ) { mutableStateListOf<SettingsPage>() }
     val page = stack.lastOrNull() ?: SettingsPage.Root
+    val manifestRows = rememberSettingsMetadata()
     // A page opened from a search hit shows every row, so the row searched for is there; back
     // on the first page, Settings goes back to the essential rows.
     androidx.compose.runtime.LaunchedEffect(page) { if (page == SettingsPage.Root) revealAll = false }
@@ -160,10 +164,24 @@ fun ImmersiveSettingsScreen(navController: NavController) {
         },
         label = "settings pages",
     ) { p ->
+        val pendingTitle = if (manifestRows == null) when (p) {
+            SettingsPage.Playback -> R.string.settings_section_playback
+            SettingsPage.Sources -> R.string.settings_sources_tab
+            SettingsPage.Downloads -> R.string.settings_section_downloads
+            else -> null
+        } else null
+        if (pendingTitle != null) {
+            ImmersivePage(title = stringResource(pendingTitle), onBack = back) {
+                immersiveBlock("settings:loading") {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Immersive.Accent)
+                }
+            }
+            return@AnimatedContent
+        }
         when (p) {
-            SettingsPage.Root -> SettingsRoot(navController, open, back)
+            SettingsPage.Root -> SettingsRoot(navController, open, back, manifestRows != null)
             SettingsPage.Playback -> PlaybackPage(navController, open, back)
-            SettingsPage.Sources -> SourcesPage(navController, back)
+            SettingsPage.Sources -> SourcesPage(navController, back, manifestRows.orEmpty())
             SettingsPage.Lyrics -> LyricsPage(open, back)
             SettingsPage.StreamingWifi -> StreamingPage(cellular = false, back)
             SettingsPage.StreamingCell -> StreamingPage(cellular = true, back)
@@ -188,16 +206,22 @@ fun ImmersiveSettingsScreen(navController: NavController) {
 }
 
 @Composable
-private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> Unit, back: () -> Unit) {
-    val registry by com.music.spotui.extensions.Extensions.registry.collectAsStateWithLifecycle()
-    val withSettings = registry.extensions.mapNotNull { e ->
-        com.music.spotui.extensions.Extensions.manifest(e.id)?.settings?.takeIf { it.isNotEmpty() }?.let { e to it }
-    }
-    val audioLine = com.music.spotui.ui.screens.sourceLineSummary(app.myspoti.extensions.Action.AUDIO_SOURCE)
+private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> Unit, back: () -> Unit, ready: Boolean) {
+    val audioLine = if (ready) com.music.spotui.ui.screens.sourceLineSummary(app.myspoti.extensions.Action.AUDIO_SOURCE) else null
     // The search button: a field over the page, the rows of every page it finds, a tap opens one.
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = query != null) { query = null }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val resources = ctx.resources
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales.toLanguageTags()
+    val index = if (query != null) androidx.compose.runtime.key(resources, locale) {
+        androidx.compose.runtime.produceState<SettingsSearch.Index?>(null) {
+            value = withContext(Dispatchers.Default) {
+                SettingsSearch.Index(SettingsSearch.immersive) { resources.getString(it) }
+            }
+        }.value
+    } else null
+    val hits = remember(index, query) { index?.find(query.orEmpty()).orEmpty() }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     ImmersivePage(
         title = stringResource(R.string.settings_title), onBack = back,
@@ -216,17 +240,16 @@ private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> U
                 androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             }
             if (q.isNotBlank()) {
-                val hits = com.music.spotui.ui.screens.SettingsSearch.search(com.music.spotui.ui.screens.SettingsSearch.immersive, q) { ctx.getString(it) }
-                if (hits.isEmpty()) immersiveBlock("search:none") { Text(stringResource(R.string.settings_search_empty), style = com.music.spotui.ui.immersive.Immersive.Subhead) }
-                immersiveGroup("search:hits") {
-                    hits.forEach { h ->
-                        row {
-                            ImmersiveGroupRow(
-                                stringResource(h.title), detail = if (h.detail != 0) stringResource(h.detail) else null, chevron = true,
-                                onClick = { query = null; revealAll = true; open(SettingsPage.valueOf(h.place)) },
-                            )
-                        }
-                    }
+                if (index == null) immersiveBlock("search:loading") {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Immersive.Accent)
+                } else if (hits.isEmpty()) immersiveBlock("search:none") {
+                    Text(stringResource(R.string.settings_search_empty), style = Immersive.Subhead)
+                }
+                immersiveLazyGroup("search:hits", hits, rowKey = { it.title.toString() }) { h ->
+                    ImmersiveGroupRow(
+                        stringResource(h.title), detail = if (h.detail != 0) stringResource(h.detail) else null, chevron = true,
+                        onClick = { query = null; revealAll = true; open(SettingsPage.valueOf(h.place)) },
+                    )
                 }
                 return@ImmersivePage
             }
@@ -282,17 +305,39 @@ private var revealAll by mutableStateOf(false)
 /** Essentials view: the rows few people change stay out of the pages until "Show every setting". */
 private val essentials: Boolean get() = com.music.spotui.data.preferences.SettingsEssentialsPref.on && !revealAll
 
+private typealias ExtensionRows = List<Pair<com.music.spotui.extensions.InstalledExtension, String>>
+
+/**
+ * Source-line and placement helpers also resolve manifests. Prime once for
+ * Settings, not separately in every helper. Reordering, toggling a setting
+ * or typing must not restart this work; a replacement or language change must.
+ */
+@Composable
+private fun rememberSettingsMetadata(): ExtensionRows? {
+    val registry by com.music.spotui.extensions.Extensions.registry.collectAsStateWithLifecycle()
+    val installed = registry.extensions
+    if (installed.isEmpty()) return emptyList()
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales.toLanguageTags()
+    val versions = remember(installed) { installed.map { it.id to it.sha256 } }
+    return androidx.compose.runtime.key(versions, locale) {
+        androidx.compose.runtime.produceState<ExtensionRows?>(null) {
+            value = withContext(Dispatchers.IO) {
+                installed.mapNotNull { e ->
+                    com.music.spotui.extensions.Extensions.manifest(e.id)?.settings?.takeIf { it.isNotEmpty() }
+                        ?.let { settings -> e to settings.joinToString { it.label } }
+                }
+            }
+        }.value
+    }
+}
+
 /**
  * The sources, on a page of their own (they were at the bottom of Playback and of Downloads):
  * which extension plays first and which downloads first, the extensions' own settings, and
  * the list of extensions.
  */
 @Composable
-private fun SourcesPage(navController: NavController, back: () -> Unit) {
-    val registry by com.music.spotui.extensions.Extensions.registry.collectAsStateWithLifecycle()
-    val withSettings = registry.extensions.mapNotNull { e ->
-        com.music.spotui.extensions.Extensions.manifest(e.id)?.settings?.takeIf { it.isNotEmpty() }?.let { e to it }
-    }
+private fun SourcesPage(navController: NavController, back: () -> Unit, withSettings: ExtensionRows) {
     val none = com.music.spotui.extensions.Extensions.sources(app.myspoti.extensions.Action.AUDIO_SOURCE).isEmpty() &&
         com.music.spotui.extensions.Extensions.sources(app.myspoti.extensions.Action.DOWNLOAD_SOURCE).isEmpty()
     ImmersivePage(title = stringResource(R.string.settings_sources_tab), onBack = back) {
@@ -303,7 +348,7 @@ private fun SourcesPage(navController: NavController, back: () -> Unit) {
             withSettings.forEach { (e, settings) ->
                 row {
                     ImmersiveGroupRow(
-                        e.name, detail = settings.joinToString { it.label }, chevron = true,
+                        e.name, detail = settings, chevron = true,
                         onClick = { navController.navigate(installedRoute(e.id)) },
                     )
                 }
@@ -1437,7 +1482,7 @@ private fun LanguagePage(back: () -> Unit) {
     val (full, partial) = remember { lang.AVAILABLE.partition { lang.coverage(it) >= lang.TRANSLATED } }
     @Composable
     fun choice(tag: String, detail: String?) = ImmersiveChoiceRow(
-        label(tag), selected = tag == current, detail = detail,
+        remember(tag, auto) { label(tag) }, selected = tag == current, detail = detail,
         onClick = {
             if (tag != current) {
                 lang.apply(ctx, tag)
@@ -1448,15 +1493,12 @@ private fun LanguagePage(back: () -> Unit) {
         },
     )
     ImmersivePage(title = stringResource(R.string.settings_item_app_language_title), onBack = back) {
-        immersiveGroup("choices") {
-            full.forEach { tag ->
-                row { choice(tag, if (tag == lang.SYSTEM) stringResource(R.string.language_auto_detail) else null) }
-            }
+        immersiveLazyGroup("choices", full, rowKey = { it }) { tag ->
+            choice(tag, if (tag == lang.SYSTEM) stringResource(R.string.language_auto_detail) else null)
         }
-        if (partial.isNotEmpty()) immersiveGroup("partial", headerRes = R.string.language_partial_header, footerRes = R.string.language_partial_footer) {
-            partial.forEach { tag ->
-                row { choice(tag, stringResource(R.string.language_partial_percent, lang.coverage(tag))) }
-            }
+        immersiveLazyGroup("partial", partial, rowKey = { it },
+            headerRes = R.string.language_partial_header, footerRes = R.string.language_partial_footer) { tag ->
+            choice(tag, stringResource(R.string.language_partial_percent, lang.coverage(tag)))
         }
     }
 }
@@ -1469,13 +1511,10 @@ private fun LyricsLanguagePage(back: () -> Unit) {
     val auto = stringResource(R.string.language_auto)
     fun label(tag: String) = if (tag == com.music.spotui.data.AppLanguage.SYSTEM) auto else com.music.spotui.data.AppLanguage.nativeName(tag)
     ImmersivePage(title = stringResource(R.string.lyrics_translation_title), onBack = back) {
-        immersiveGroup("choices", footerRes = R.string.lyrics_translation_detail) {
-            com.music.spotui.data.AppLanguage.AVAILABLE.forEach { tag ->
-                row {
-                    ImmersiveChoiceRow(label(tag), selected = tag == current,
-                        onClick = { current = tag; com.music.spotui.data.preferences.setLyricTranslateLang(ctx, tag) })
-                }
-            }
+        immersiveLazyGroup("choices", com.music.spotui.data.AppLanguage.AVAILABLE, rowKey = { it },
+            footerRes = R.string.lyrics_translation_detail) { tag ->
+            ImmersiveChoiceRow(remember(tag, auto) { label(tag) }, selected = tag == current,
+                onClick = { current = tag; com.music.spotui.data.preferences.setLyricTranslateLang(ctx, tag) })
         }
     }
 }
@@ -1486,6 +1525,8 @@ private fun LyricsLanguagePage(back: () -> Unit) {
 private fun AppPage(navController: NavController, open: (SettingsPage) -> Unit, back: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var exporting by remember { mutableStateOf(false) }
     val check = com.music.spotui.data.api.rememberUpdateCheckState(ctx)
     ImmersivePage(title = stringResource(R.string.settings_section_app), onBack = back) {
         immersiveGroup("updates") {
@@ -1528,10 +1569,21 @@ private fun AppPage(navController: NavController, open: (SettingsPage) -> Unit, 
             row {
                 ImmersiveGroupRow(
                     stringResource(R.string.diagnostic_export_title), detail = stringResource(R.string.diagnostic_export_detail),
+                    enabled = !exporting,
+                    trailing = if (!exporting) null else {
+                        { androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Immersive.Accent) }
+                    },
                     onClick = {
-                        val file = runCatching { app.myspoti.host.android.Logbook.export(ctx) }.getOrNull()
-                        if (file != null) shareDiagnosticReport(ctx, file)
-                        else com.music.spotui.ui.feedback.Feedback.show(ctx, ctx.getString(R.string.diagnostic_export_failed))
+                        if (!exporting) {
+                            exporting = true
+                            scope.launch {
+                                try {
+                                    exportAndShareReport(ctx, owner)
+                                } finally {
+                                    exporting = false
+                                }
+                            }
+                        }
                     },
                 )
             }

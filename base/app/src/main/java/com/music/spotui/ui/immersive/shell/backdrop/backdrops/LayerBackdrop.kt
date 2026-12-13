@@ -72,7 +72,11 @@ class LayerBackdrop internal constructor(
         /** Its opacity on screen now ([LocalBackdropSourceAlpha]); read while drawing, so a fade redraws the glass. */
         var alpha: () -> Float = { 1f }
     }
-    internal val sources = ArrayList<Source>()
+    // Snapshot when membership changes, not in every surface's draw pass.
+    private var sources: List<Source> = emptyList()
+    internal fun register(source: Source) { sources = sources + source }
+
+    private val fadePaint by lazy(LazyThreadSafetyMode.NONE) { androidx.compose.ui.graphics.Paint() }
 
     /**
      * Bumped whenever a page records in, leaves or moves. The glass reads it while drawing: a page
@@ -82,25 +86,37 @@ class LayerBackdrop internal constructor(
      */
     internal var moves by androidx.compose.runtime.mutableIntStateOf(0)
 
+    // A producer can run inside a draw observer. Do not subscribe that draw to
+    // the counter it is about to increment; only consumers should observe it.
+    internal fun signalChange() {
+        androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { moves++ }
+    }
+
     internal fun publish(source: Source) {
         // Only the newest page owns the coordinates; one not laid out yet leaves them as they are (#172).
         if (sources.lastOrNull() === source) source.coordinates?.let { layerCoordinates = it }
-        moves++
+        signalChange()
     }
 
     internal fun retire(source: Source) {
-        sources.remove(source)
+        sources = sources - source
         // Keep the latest valid coordinates when an outgoing source detaches during a tab transition (#172).
         val remaining = sources.lastOrNull { it.coordinates != null }?.coordinates
-        if (remaining != null) layerCoordinates = remaining
-        moves++
+        layerCoordinates = remaining
+        signalChange()
     }
 
     private var inverseLayerScope: InverseLayerScope? = null
 
     /** Size of the largest recording (0x0 when no page has recorded yet). */
-    internal fun recordedSize(): androidx.compose.ui.unit.IntSize =
-        sources.mapNotNull { it.layer?.size }.maxByOrNull { it.width.toLong() * it.height } ?: androidx.compose.ui.unit.IntSize.Zero
+    internal fun recordedSize(): androidx.compose.ui.unit.IntSize {
+        var largest = androidx.compose.ui.unit.IntSize.Zero
+        for (s in sources) {
+            val size = s.layer?.size ?: continue
+            if (size.width.toLong() * size.height > largest.width.toLong() * largest.height) largest = size
+        }
+        return largest
+    }
 
     /** Whether [c] sits inside one of the recorded pages (it would then draw itself into itself). */
     internal fun isInsideSource(c: LayoutCoordinates): Boolean = sources.any { s ->
@@ -118,7 +134,7 @@ class LayerBackdrop internal constructor(
     internal fun DrawScope.drawSources(offsetOf: (LayoutCoordinates) -> Offset) {
         var drew = false
         var holdover: Pair<LayoutCoordinates, GraphicsLayer>? = null
-        for (s in sources.toList()) {
+        for (s in sources) {
             val c = s.coordinates ?: continue
             val layer = s.layer ?: continue
             if (layer.isReleased) {
@@ -138,7 +154,7 @@ class LayerBackdrop internal constructor(
                 else drawContext.canvas.let { canvas ->
                     // The page's fade, as on screen (the recording itself is always opaque).
                     canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, layer.size.let { androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }),
-                        androidx.compose.ui.graphics.Paint().apply { alpha = a })
+                        fadePaint.apply { alpha = a })
                     drawLayer(layer)
                     canvas.restore()
                 }

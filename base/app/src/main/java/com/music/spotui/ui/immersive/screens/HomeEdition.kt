@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -28,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -60,9 +62,13 @@ import com.music.spotui.data.local.ListenHistory
 import com.music.spotui.data.preferences.HomeLayout
 import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.ui.components.GlyphSwap
+import com.music.spotui.ui.components.arrivingRow
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.look.rememberReduceMotion
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 internal const val EDITION_KEY = "home:edition"
 
@@ -72,6 +78,7 @@ internal class HomeEdition(
     val library: HomeEditionLibrary,
     val session: FrontRowSession?,
     val plays: List<ListenHistory.Listen>,
+    val days: List<Pair<LocalDate, List<ListenHistory.Listen>>>,
     val actions: HomeEditionActions,
     val reduced: Boolean,
     val light: MutableState<String?>,
@@ -88,8 +95,15 @@ internal fun rememberHomeEdition(
     return key(layout, parent) {
         val local = library ?: rememberHomeEditionLibrary(layout, session)
         val plays = remember(local.listens, layout) { editionPlays(local.listens, layout) }
-        val plan = remember(layout, shortcuts, shelves, session != null, plays.isNotEmpty()) {
-            homeEditionPlan(layout, shortcuts, shelves, hasResume = session != null || plays.isNotEmpty())
+        val hasResume = layout == HomeLayout.REWIND && (session != null || plays.isNotEmpty())
+        val plan = remember(layout, shortcuts, shelves, hasResume) {
+            homeEditionPlan(layout, shortcuts, shelves, hasResume)
+        }
+        val zone = if (layout == HomeLayout.REWIND) ZoneId.systemDefault() else null
+        val days = remember(plays, zone) {
+            if (zone == null) emptyList() else plays.groupBy {
+                Instant.ofEpochMilli(it.startedAtMs).atZone(zone).toLocalDate()
+            }.entries.take(3).map { it.key to it.value.take(3) }
         }
         if (plan.feature.isEmpty() && plan.shortcuts.isEmpty() && plays.isEmpty() &&
             !(layout == HomeLayout.REWIND && session != null)) {
@@ -103,7 +117,7 @@ internal fun rememberHomeEdition(
                 if (!reduced) arrival.animateTo(1f, tween(620, easing = LinearEasing))
             }
             HomeEdition(
-                plan, local, session, plays, rememberHomeEditionActions(nav, playing),
+                plan, local, session, plays, days, rememberHomeEditionActions(nav, playing),
                 reduced, remember { mutableStateOf(null) }, arrival.asState(),
             )
         }
@@ -133,10 +147,15 @@ internal fun EditionArtwork(edition: HomeEdition, cover: String, modifier: Modif
 internal fun HomeEditionLight(edition: HomeEdition, sample: Bitmap?, modifier: Modifier = Modifier) {
     if (SolidSurfacesPref.on || edition.plan.fullBleed) return
     val page = Immersive.Page
-    val color = remember(sample, page) {
+    // A settled page change briefly has no sample. Retain the two previous swatches
+    // (never the bitmap) rather than animate via the fallback green on every swipe.
+    var last by remember(edition.light, page) { mutableStateOf<Pair<Color, Color>?>(null) }
+    val loaded = remember(sample, page) {
         if (sample == null || sample.isRecycled) null else
             Color(sample.getPixel(2, 4)) to Color(sample.getPixel(9, 7))
     }
+    if (loaded != null) SideEffect { last = loaded }
+    val color = loaded ?: last
     val strength = if (Immersive.light) .17f else .36f
     val left = animateColorAsState(lerp(page, color?.first ?: SpotlessHomeGreen, if (color == null) .07f else strength),
         if (edition.reduced) snap() else tween(440), label = "sleeve edge")
@@ -148,46 +167,77 @@ internal fun HomeEditionLight(edition: HomeEdition, sample: Bitmap?, modifier: M
     })
 }
 
-@Composable
-internal fun HomeEditionLead(edition: HomeEdition, nav: NavController, header: Dp) {
+/**
+ * One entry per actual shelf, header or song. A tall editorial layout must not
+ * compose, fetch covers or keep a progress clock for everything below the fold.
+ * All entries still share the edition's bounded arrival timeline.
+ */
+internal fun LazyListScope.homeEditionRows(edition: HomeEdition, nav: NavController, header: Dp) {
     val plan = edition.plan
     val played = edition.actions.playing
-    @Composable fun shortcuts() {
-        if (plan.shortcuts.isNotEmpty()) Box(Modifier.editionArrival(edition, 3)) {
-            HomeShortcutRail(nav, plan.shortcuts, played)
+    fun cell(id: String, kind: String = id, content: @Composable () -> Unit) {
+        item(key = "$EDITION_KEY:$id", contentType = "$EDITION_KEY:$kind") {
+            Box(arrivingRow()) { content() }
         }
     }
-    Column(Modifier.fillMaxWidth()) {
-        when (plan.layout) {
-            HomeLayout.APERTURE -> {
-                if (plan.fullBleed) Aperture(edition, header)
-                shortcuts()
-                EditionSongList(edition, R.string.home_edition_repeat)
-            }
-            HomeLayout.RECORD_DESK -> {
-                if (plan.shortcuts.isNotEmpty()) RecordDesk(edition)
-                if (plan.feature.isNotEmpty()) EditionPicks(edition, portrait = false)
-                EditionSongList(edition, R.string.aa_recent)
-            }
-            HomeLayout.REWIND -> {
-                Rewind(edition)
-                shortcuts()
-            }
-            HomeLayout.PRISM -> {
-                if (plan.feature.isNotEmpty()) EditionPicks(edition, portrait = true)
-                plan.remaining.firstOrNull()?.let {
-                    Box(Modifier.editionArrival(edition, 4)) { ShelfSection(nav, it, played, compact = true) }
-                }
-                EditionSongList(edition, R.string.aa_recent)
-                shortcuts()
-            }
-            HomeLayout.LISTENING_ROOM -> {
-                if (plan.feature.isNotEmpty()) ListeningRoom(edition)
-                EditionSongList(edition, R.string.home_edition_quick)
-                shortcuts()
-            }
-            else -> Unit
+    fun shortcuts() {
+        if (plan.shortcuts.isNotEmpty()) cell("shortcuts") {
+            Box(Modifier.editionArrival(edition, 3)) { HomeShortcutRail(nav, plan.shortcuts, played) }
         }
+    }
+    fun tracks(plays: List<ListenHistory.Listen>, timeline: Boolean) {
+        plays.forEachIndexed { index, listen ->
+            cell("play:" + listen.atMs + ":" + listen.trackIdOrNull(), "play") {
+                Box(Modifier.padding(bottom = when {
+                    index != plays.lastIndex -> 0.dp
+                    timeline -> 11.dp
+                    else -> 14.dp
+                })) { HomePlayRow(edition, listen, index, plays.lastIndex, timeline) }
+            }
+        }
+    }
+    fun songs(title: Int) {
+        if (edition.plays.isEmpty()) return
+        cell("songs") { EditionHeading(stringResource(title), Modifier.editionArrival(edition, 4)) }
+        tracks(edition.plays, timeline = false)
+    }
+    when (plan.layout) {
+        HomeLayout.APERTURE -> {
+            if (plan.fullBleed) cell("aperture") { Aperture(edition, header) }
+            shortcuts()
+            songs(R.string.home_edition_repeat)
+        }
+        HomeLayout.RECORD_DESK -> {
+            if (plan.shortcuts.isNotEmpty()) cell("desk") { RecordDesk(edition) }
+            if (plan.feature.isNotEmpty()) cell("picks") { EditionPicks(edition, portrait = false) }
+            songs(R.string.aa_recent)
+        }
+        HomeLayout.REWIND -> {
+            if (edition.session != null || edition.plays.isNotEmpty() || plan.feature.isNotEmpty()) {
+                cell("rewind") { Column(Modifier.fillMaxWidth()) { Rewind(edition) } }
+            }
+            edition.days.forEachIndexed { index, (day, plays) ->
+                cell("day:" + day.toEpochDay(), "day") { RewindDay(edition, index, day) }
+                tracks(plays, timeline = true)
+            }
+            shortcuts()
+        }
+        HomeLayout.PRISM -> {
+            if (plan.feature.isNotEmpty()) cell("prism") { EditionPicks(edition, portrait = true) }
+            plan.remaining.firstOrNull()?.let { shelf ->
+                cell("prism:shelf") {
+                    Box(Modifier.editionArrival(edition, 4)) { ShelfSection(nav, shelf, played, compact = true) }
+                }
+            }
+            songs(R.string.aa_recent)
+            shortcuts()
+        }
+        HomeLayout.LISTENING_ROOM -> {
+            if (plan.feature.isNotEmpty()) cell("listening") { ListeningRoom(edition) }
+            songs(R.string.home_edition_quick)
+            shortcuts()
+        }
+        else -> Unit
     }
 }
 

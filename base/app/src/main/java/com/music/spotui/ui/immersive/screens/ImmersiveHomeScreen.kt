@@ -152,8 +152,16 @@ fun ImmersiveHomeScreen(navController: NavController) {
         homeViewModel.refreshIfStale()
         if (frontRow) recentsRefresh++
     }
-    val frontSession by remember(frontRow) {
-        derivedStateOf(structuralEqualityPolicy()) { if (frontRow) currentFrontRowSession() else null }
+    val account by com.music.spotui.data.index.LibraryIndex.ready.collectAsState()
+    val candidate by remember(frontRow, account) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            if (frontRow) currentFrontRowSession(includePending = true) else null
+        }
+    }
+    var confirmed by remember(frontRow, account) { mutableStateOf<FrontRowSession?>(null) }
+    val frontSession = if (candidate?.pending == true) displayedFrontSession(confirmed, candidate) else candidate
+    androidx.compose.runtime.SideEffect {
+        if (frontSession?.pending != true) confirmed = frontSession?.takeIf { account != null }
     }
     val recents by produceState(emptyList<HomeItem>(), context, frontRow, recentsRefresh) {
         // Do not read preferences or populate a collection when the feature is off.
@@ -308,18 +316,21 @@ internal fun ImmersiveHomeContent(
     // What the cards' glass refracts (see HomeCardGlass): one recording for the whole page, drawn
     // in the place and the light of the page's own wash below, and never moving, so scrolling the
     // feed does not redraw a card's blur.
-    val atmosphere = rememberImmersiveBackdrop()
+    val usesRecording = LocalImmersiveBackdrop.current != null || LocalImmersiveFrostPage.current != null
+    val atmosphere = if (usesRecording) rememberImmersiveBackdrop() else null
     val accent = if (previous) Immersive.Accent else SpotlessHomeGreen
-    val wash = remember(accent) { homeWash(accent) }
+    val wash = remember(accent, Immersive.Page) { homeWash(accent) }
     // A theme change re-records the wash rather than keeping old ink behind shelf glass.
-    LaunchedEffect(wash) { atmosphere.moves++ }
+    if (atmosphere != null) LaunchedEffect(wash, atmosphere) { atmosphere.moves++ }
 
     Box(Modifier.fillMaxSize().background(Immersive.Page)) {
         if (!homeGlass && edition == null) FrontRowAtmosphere(stageFrost, Modifier.fillMaxWidth().height(545.dp).align(Alignment.TopCenter))
         // The cards' recording, behind the feed: it draws the page's own wash, which the page
         // draws again below, so nothing extra shows; it is there to be sampled, and not blitted
         // back over the page that already draws it (one full-screen pass per frame, saved).
-        Box(Modifier.fillMaxSize().layerBackdrop(atmosphere, drawToScreen = false).drawBehind { drawHomeWash(wash) })
+        if (atmosphere != null) Box(Modifier.fillMaxSize()
+            .layerBackdrop(atmosphere, drawToScreen = false, staticSource = true)
+            .drawBehind { drawHomeWash(wash) })
         // Keep artwork and feed in the same shared recording, with the pinned controls outside it.
         // When Home Glass is off the list still records itself just as before.
         val offline = com.music.spotui.data.Connection.offline
@@ -376,9 +387,7 @@ internal fun ImmersiveHomeContent(
                         }
                     }
                     if (edition != null) {
-                        item(key = EDITION_KEY, contentType = edition.plan.layout) {
-                            Box(arrivingRow()) { HomeEditionLead(edition, navController, artworkTop) }
-                        }
+                        homeEditionRows(edition, navController, artworkTop)
                     } else if (!renderedShortcuts.isNullOrEmpty()) {
                         item(key = "home:shortcuts", contentType = "home:shortcuts") {
                             if (!previous) HomeShortcutRail(navController, renderedShortcuts, playingContext)
@@ -618,7 +627,11 @@ private fun Modifier.holdsTouches(): Modifier = pointerInput(Unit) {
  * place of the app's page only in the looks where the app's glass is on.
  */
 @Composable
-private fun HomeCardGlass(atmosphere: LayerBackdrop, content: @Composable () -> Unit) {
+private fun HomeCardGlass(atmosphere: LayerBackdrop?, content: @Composable () -> Unit) {
+    if (atmosphere == null) {
+        content()
+        return
+    }
     val page = LocalImmersiveBackdrop.current
     val frost = LocalImmersiveFrostPage.current
     CompositionLocalProvider(
@@ -897,7 +910,10 @@ private fun ReportUsableImmersiveHome(
     LaunchedEffect(activity, listState, usableRows) {
         if (usableRows.isEmpty() || activity != null && activity in reportedHomeActivities) return@LaunchedEffect
         snapshotFlow {
-            listState.layoutInfo.visibleItemsInfo.any { it.size > 0 && (it.key as? String) in usableRows }
+            listState.layoutInfo.visibleItemsInfo.any {
+                val key = it.key as? String ?: return@any false
+                it.size > 0 && (key in usableRows || EDITION_KEY in usableRows && key.startsWith("$EDITION_KEY:"))
+            }
         }.first { it }
         // Placement has happened; wait for a frame before reporting the usable Home content.
         withFrameNanos { }

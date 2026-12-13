@@ -25,6 +25,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.music.spotui.ui.navigation.PlayerSheet
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -137,7 +138,6 @@ import com.music.spotui.ui.immersive.lyrics.ImmersiveLyricsPanel
 import com.music.spotui.ui.immersive.lyrics.ImmersiveQueuePanel
 import com.music.spotui.ui.look.MeshGradientBackground
 import com.music.spotui.ui.look.MeshPalette
-import com.music.spotui.ui.look.lerp
 import com.music.spotui.ui.components.SongBlend
 import com.music.spotui.ui.components.SongBlendCover
 import com.music.spotui.ui.components.mixSqueeze
@@ -213,6 +213,7 @@ private object Panel {
 internal interface PlayerSheetDrag {
     fun drag(delta: Float)
     fun release(velocity: Float)
+    fun cancel()
 }
 
 internal val LocalPlayerSheetDrag = staticCompositionLocalOf<PlayerSheetDrag?> { null }
@@ -239,13 +240,20 @@ internal fun Modifier.dragToClose(): Modifier {
             if (drag == null || pulled <= 0f) return@awaitEachGesture
             val velocity = VelocityTracker()
             velocity.addPointerInputChange(drag)
-            current.drag(pulled)
-            val finished = verticalDrag(drag.id) { change ->
-                velocity.addPointerInputChange(change)
-                current.drag(change.positionChange().y)
-                change.consume()
+            val owner = current
+            var finished = false
+            owner.drag(pulled)
+            try {
+                finished = verticalDrag(drag.id) { change ->
+                    velocity.addPointerInputChange(change)
+                    owner.drag(change.positionChange().y)
+                    change.consume()
+                }
+                if (finished) owner.release(velocity.calculateVelocity().y)
+            } finally {
+                // Pointer interception or removal of the dragged artwork is not a dismissal.
+                if (!finished) owner.cancel()
             }
-            current.release(if (finished) velocity.calculateVelocity().y else 0f)
         }
     }
 }
@@ -366,18 +374,8 @@ private fun AppleMusicPlayer(
 
     // The song's Canvas, in the top cover area only, never behind the credits.
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
-    val canvasUrl = if (reduce) null else rememberImmersiveCanvas(state)
-    var canvasShown by remember(canvasUrl) {
-        mutableStateOf(canvasUrl != null && com.music.spotui.ui.components.CanvasPlayer.isReady(canvasUrl))
-    }
-    val canvasOn = canvasUrl != null && canvasShown && !state.adPlaying && panel == Panel.NONE
-    val canvasOpen = remember { androidx.compose.animation.core.Animatable(if (canvasOn) 1f else 0f) }
-    LaunchedEffect(canvasOn) {
-        val target = if (canvasOn) 1f else 0f
-        if (kotlin.math.abs(target - canvasOpen.value) > 0f) {
-            canvasOpen.animateTo(target, tween((CANVAS_OPEN_MS * kotlin.math.abs(target - canvasOpen.value)).toInt(), easing = FastOutSlowInEasing))
-        }
-    }
+    val canvas = rememberPlayerCanvas(state, panel == Panel.NONE)
+    val canvasOpen = canvas.open
     LaunchedEffect(Unit) { com.music.spotui.di.SongPlayer.refreshLikedIfStale() }
     // Back leaves the panel first; the sheet closes on the next one.
     BackHandler(enabled = panel != Panel.NONE) { panel = Panel.NONE }
@@ -431,7 +429,7 @@ private fun AppleMusicPlayer(
                     ) { shown ->
                         val inset = PaddingValues(start = left, end = left, top = 12.dp, bottom = 12.dp)
                         when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize().testTag("fullBleedInlineLyrics"), inset)
+                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize().testTag("fullBleedInlineLyrics"), inset, blend = state.blend)
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize().testTag("fullBleedInlineQueue"), inset, state, actions)
                             else -> Box(Modifier.fillMaxSize())
                         }
@@ -471,9 +469,8 @@ private fun AppleMusicPlayer(
                                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvasOpen.value },
                                 requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
                             )
-                            if (canvasUrl != null) com.music.spotui.ui.screens.CanvasVideo(
-                                url = canvasUrl,
-                                onFirstFrame = { canvasShown = true },
+                            PlayerCanvasFrame(
+                                canvas = canvas,
                                 playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
                                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value },
                             )
@@ -628,22 +625,10 @@ private fun FullBleedImmersivePlayer(
     // the queue close it the same way back: the clip (paused under them) fades out to the cover's
     // backdrop and the sleeve returns as the header's thumbnail, rather than a still clip showing
     // around the panel; closing the panel opens the cover into the clip again.
-    val canvasUrl = rememberImmersiveCanvas(state)
-    var canvasShown by remember(canvasUrl) {
-        mutableStateOf(canvasUrl != null && com.music.spotui.ui.components.CanvasPlayer.isReady(canvasUrl))
-    }
-    val canvasOn = canvasUrl != null && canvasShown && !state.adPlaying && panel == Panel.NONE
-    // Opening on a clip already showing starts at the end; every later change animates from where it is.
-    val canvasOpen = remember { androidx.compose.animation.core.Animatable(if (canvasOn) 1f else 0f) }
-    // Opening the player: the heart of the song shown is checked again if its state is old.
+    val canvas = rememberPlayerCanvas(state, panel == Panel.NONE)
+    val canvasOpen = canvas.open
+    val canvasOn = canvas.url != null && canvas.shown && panel == Panel.NONE
     LaunchedEffect(Unit) { com.music.spotui.di.SongPlayer.refreshLikedIfStale() }
-    LaunchedEffect(canvasOn) {
-        val target = if (canvasOn) 1f else 0f
-        val left = kotlin.math.abs(target - canvasOpen.value)
-        // A panel opening: the clip leaves with the cover's travel to the header, not after it.
-        val ms = if (!canvasOn && panel != Panel.NONE) PANEL_TRAVEL_MS else CANVAS_OPEN_MS
-        if (left > 0f) canvasOpen.animateTo(target, tween((ms * left).toInt(), easing = FastOutSlowInEasing))
-    }
 
     // Back leaves the panel first; the sheet (outside) closes on the next one.
     BackHandler(enabled = panel != Panel.NONE) { panel = Panel.NONE }
@@ -663,10 +648,9 @@ private fun FullBleedImmersivePlayer(
         val sidePane = window.large && maxWidth >= SIDE_PANE_MIN_WIDTH
         Box(Modifier.fillMaxSize().then(if (glassSampled) Modifier.layerBackdrop(sleevePage) else Modifier)) {
         PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
-        if (canvasUrl != null) {
-            com.music.spotui.ui.screens.CanvasVideo(
-                url = canvasUrl,
-                onFirstFrame = { canvasShown = true },
+        if (canvas.url != null) {
+            PlayerCanvasFrame(
+                canvas = canvas,
                 // Still while the sheet is closed, the song paused or a panel covers it.
                 playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -762,7 +746,7 @@ private fun FullBleedImmersivePlayer(
                     ) { shown ->
                         val inset = PaddingValues(start = left, end = left, top = 12.dp, bottom = 12.dp)
                         when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset)
+                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset, blend = state.blend)
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), inset, state, actions)
                             else -> Box(Modifier.fillMaxSize())
                         }
@@ -896,30 +880,70 @@ private val CanvasShade: Brush get() = Brush.verticalGradient(
     listOf(Immersive.Scrim.copy(alpha = 0.45f), Immersive.Scrim.copy(alpha = 0.05f), Immersive.Scrim.copy(alpha = 0.35f), Immersive.Scrim.copy(alpha = 0.8f)),
 )
 
+/** A new track, decoder, or surface starts on the poster, not STATE_READY from a prior view. */
+private class PlayerCanvas(val url: String?) {
+    var shown by mutableStateOf(false)
+    val open = androidx.compose.animation.core.Animatable(0f)
+}
+
+@Composable
+private fun PlayerCanvasFrame(canvas: PlayerCanvas, playing: Boolean, modifier: Modifier) {
+    val url = canvas.url ?: return
+    androidx.compose.runtime.key(canvas) {
+        com.music.spotui.ui.screens.CanvasVideo(
+            url = url,
+            onFirstFrame = { canvas.shown = true },
+            playing = playing,
+            modifier = modifier,
+        )
+    }
+}
+
 /**
- * The Canvas of the song shown, as the Classic player finds it (same view model, cache and
- * settings: Canvases off, data saver, Wi-Fi only, energy saving); null when there is none.
+ * Keep the paused surface only through its exit fade. A skip behind lyrics or queue must
+ * neither resolve a new clip nor prepare its decoder. A lifecycle stop invalidates the old
+ * surface immediately, before the shared player's release can cause a background rebind.
  */
 @Composable
-private fun rememberImmersiveCanvas(state: ImmersivePlayerState): String? {
+private fun rememberPlayerCanvas(state: ImmersivePlayerState, unobscured: Boolean): PlayerCanvas {
     val context = LocalContext.current
-    val vm: com.music.spotui.ui.viewmodel.PlayerViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val energy by app.myspoti.power.EnergySettings.state.collectAsStateWithLifecycle()
-    val allowed = energy.policy.allowCanvas && !com.music.spotui.data.DataSaver.active &&
-        !(com.music.spotui.data.DataSaver.metered && com.music.spotui.data.preferences.isCanvasWifiOnly(context))
+    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     val trackId = state.trackId
-    LaunchedEffect(trackId, allowed, state.buffering) {
-        vm.loadCanvas(if (allowed) trackId else "", allowFetch = !state.buffering)
+    val allowed = !reduce && !state.adPlaying && trackId.isNotBlank() &&
+        lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) &&
+        energy.policy.allowCanvas && !com.music.spotui.data.DataSaver.active &&
+        !(com.music.spotui.data.DataSaver.metered && com.music.spotui.data.preferences.isCanvasWifiOnly(context))
+    if (!allowed) return remember { PlayerCanvas(null) }
+    val generation = com.music.spotui.ui.components.CanvasPlayer.generation
+    val visible = unobscured && PlayerSheet.open.value
+    var retained by remember(trackId, generation) { mutableStateOf<String?>(null) }
+    val url = if (visible) {
+        val vm: com.music.spotui.ui.viewmodel.PlayerViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+        androidx.compose.runtime.DisposableEffect(vm) {
+            onDispose { vm.loadCanvas("", allowFetch = false) }
+        }
+        LaunchedEffect(vm, trackId, state.buffering) { vm.loadCanvas(trackId, allowFetch = !state.buffering) }
+        val current = vm.canvasState.value
+        val known = remember(trackId) { com.music.spotui.di.Graph.api.knownCanvas(trackId)?.getOrNull() }
+        if (current.trackId == trackId) current.url else known
+    } else retained
+    val canvas = remember(trackId, generation, url) { PlayerCanvas(url) }
+    LaunchedEffect(canvas, visible, canvas.shown) {
+        if (visible) retained = url
+        val target = if (visible && canvas.shown) 1f else 0f
+        val left = kotlin.math.abs(target - canvas.open.value)
+        val ms = if (visible) CANVAS_OPEN_MS else PANEL_TRAVEL_MS
+        if (left > 0f) canvas.open.animateTo(target, tween((ms * left).toInt(), easing = FastOutSlowInEasing))
+        if (!visible) retained = null
     }
-    val canvas = vm.canvasState.value
-    // Known already (looked up when the song started): this very frame, not one later.
-    val known = remember(trackId) { com.music.spotui.di.Graph.api.knownCanvas(trackId)?.getOrNull() }
-    return (if (canvas.trackId == trackId) canvas.url else known).takeIf { allowed && trackId.isNotBlank() && !state.adPlaying }
+    return canvas
 }
 
 /**
  * The mesh behind the player. During a crossfade its colours go from [outgoing] to [palette] with
- * the fade's progress, read here so only the backdrop follows it frame by frame, not the player.
+ * the fade's progress, read at draw time rather than recomposing the player or its backdrop.
  */
 @Composable
 internal fun PlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, blend: SongBlend?, trackKey: String) {
@@ -1112,7 +1136,7 @@ private fun LandscapePlayer(
                     // With a side pane, or a panel beside it, the cover stays.
                     Crossfade(targetState = if (sidePane || beside) Panel.NONE else panel, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
                         when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), state, actions)
                             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Box(
@@ -1153,7 +1177,7 @@ private fun LandscapePlayer(
                     val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT
                     Crossfade(targetState = if (beside) panel else Panel.NONE, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
                         when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), state, actions)
                             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
@@ -1174,7 +1198,7 @@ private fun LandscapePlayer(
                 if (sidePane && panel != Panel.NONE) Box(Modifier.weight(1.1f).fillMaxHeight()) {
                     Crossfade(targetState = panel, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
                         when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), state, actions)
                             else -> Box(Modifier.fillMaxSize())
                         }
@@ -1214,9 +1238,6 @@ private val ORIGINAL_DISMISS_STRIP = 32.dp
 
 /** The player's side margin. Scrollable panels reach back across it. */
 internal val ORIGINAL_PLAYER_GUTTER = 30.dp
-
-/** How long the sleeve takes to travel between the full player and the header. */
-private const val ORIGINAL_PANEL_TRAVEL_MS = com.music.spotui.ui.immersive.motion.ImmersiveMotion.LONG_MS
 
 /** How much of the player's page the Cover ground's artwork takes: a crop across its top. */
 private const val ORIGINAL_COVER_ART_SHARE = 0.56f
@@ -1334,22 +1355,10 @@ fun OriginalImmersivePlayer(
     // the queue close it the same way back: the clip (paused under them) fades out to the cover's
     // backdrop and the sleeve returns as the header's thumbnail, rather than a still clip showing
     // around the panel; closing the panel opens the cover into the clip again.
-    val canvasUrl = originalRememberImmersiveCanvas(state)
-    var canvasShown by remember(canvasUrl) {
-        mutableStateOf(canvasUrl != null && com.music.spotui.ui.components.CanvasPlayer.isReady(canvasUrl))
-    }
-    val canvasOn = canvasUrl != null && canvasShown && !state.adPlaying && panel == OriginalPanel.NONE
-    // Opening on a clip already showing starts at the end; every later change animates from where it is.
-    val canvasOpen = remember { androidx.compose.animation.core.Animatable(if (canvasOn) 1f else 0f) }
-    // Opening the player: the heart of the song shown is checked again if its state is old.
+    val canvas = rememberPlayerCanvas(state, panel == OriginalPanel.NONE)
+    val canvasOpen = canvas.open
+    val canvasOn = canvas.url != null && canvas.shown && panel == OriginalPanel.NONE
     LaunchedEffect(Unit) { com.music.spotui.di.SongPlayer.refreshLikedIfStale() }
-    LaunchedEffect(canvasOn) {
-        val target = if (canvasOn) 1f else 0f
-        val left = kotlin.math.abs(target - canvasOpen.value)
-        // A panel opening: the clip leaves with the cover's travel to the header, not after it.
-        val ms = if (!canvasOn && panel != OriginalPanel.NONE) ORIGINAL_PANEL_TRAVEL_MS else ORIGINAL_CANVAS_OPEN_MS
-        if (left > 0f) canvasOpen.animateTo(target, tween((ms * left).toInt(), easing = FastOutSlowInEasing))
-    }
 
     // Back leaves the panel first; the sheet (outside) closes on the next one.
     BackHandler(enabled = panel != OriginalPanel.NONE) { panel = OriginalPanel.NONE }
@@ -1375,10 +1384,9 @@ fun OriginalImmersivePlayer(
         if (Immersive.light && !coverPage) {
             Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.72f)))
         }
-        if (canvasUrl != null) {
-            com.music.spotui.ui.screens.CanvasVideo(
-                url = canvasUrl,
-                onFirstFrame = { canvasShown = true },
+        if (canvas.url != null) {
+            PlayerCanvasFrame(
+                canvas = canvas,
                 // Still while the sheet is closed, the song paused or a panel covers it.
                 playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == OriginalPanel.NONE,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -1467,7 +1475,7 @@ fun OriginalImmersivePlayer(
                     ) { shown ->
                         val inset = PaddingValues(start = left, end = left, top = 12.dp, bottom = 12.dp)
                         when (shown) {
-                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset)
+                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset, blend = state.blend)
                             OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), inset)
                             else -> Box(Modifier.fillMaxSize())
                         }
@@ -1607,8 +1615,6 @@ fun OriginalImmersivePlayer(
     }
 }
 
-/** The cover opening into the Canvas, and the clip's fade in. */
-private const val ORIGINAL_CANVAS_OPEN_MS = 720
 /** How much closer the clip starts as it opens. */
 private const val ORIGINAL_CANVAS_OPEN_ZOOM = 0.08f
 
@@ -1620,29 +1626,8 @@ private val OriginalCanvasShade: Brush get() = Brush.verticalGradient(
 )
 
 /**
- * The Canvas of the song shown, as the Classic player finds it (same view model, cache and
- * settings: Canvases off, data saver, Wi-Fi only, energy saving); null when there is none.
- */
-@Composable
-private fun originalRememberImmersiveCanvas(state: ImmersivePlayerState): String? {
-    val context = LocalContext.current
-    val vm: com.music.spotui.ui.viewmodel.PlayerViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-    val energy by app.myspoti.power.EnergySettings.state.collectAsStateWithLifecycle()
-    val allowed = energy.policy.allowCanvas && !com.music.spotui.data.DataSaver.active &&
-        !(com.music.spotui.data.DataSaver.metered && com.music.spotui.data.preferences.isCanvasWifiOnly(context))
-    val trackId = state.trackId
-    LaunchedEffect(trackId, allowed, state.buffering) {
-        vm.loadCanvas(if (allowed) trackId else "", allowFetch = !state.buffering)
-    }
-    val canvas = vm.canvasState.value
-    // Known already (looked up when the song started): this very frame, not one later.
-    val known = remember(trackId) { com.music.spotui.di.Graph.api.knownCanvas(trackId)?.getOrNull() }
-    return (if (canvas.trackId == trackId) canvas.url else known).takeIf { allowed && trackId.isNotBlank() && !state.adPlaying }
-}
-
-/**
  * The mesh behind the player. During a crossfade its colours go from [outgoing] to [palette] with
- * the fade's progress, read here so only the backdrop follows it frame by frame, not the player.
+ * the fade's progress, read at draw time rather than recomposing the player or its backdrop.
  */
 @Composable
 private fun OriginalPlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, blend: SongBlend?, trackKey: String) {
@@ -1663,7 +1648,7 @@ private fun OriginalPlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, 
 private fun BackdropGround(palette: MeshPalette, outgoing: MeshPalette, blend: SongBlend?, trackKey: String) {
     val style = com.music.spotui.data.preferences.PlayerBackdropPref.style
     val washOn = com.music.spotui.data.preferences.PlayerBackdropPref.contextWash
-    val shown = if (blend == null) palette else lerp(outgoing, palette, blend.progress())
+    val progress: (() -> Float)? = remember(blend) { blend?.let { it::progress } }
 
     // The context's colours: one read per context, and none at all while the wash is off.
     val contextUri = com.music.spotui.di.SongPlayer.nowPlaying.value.contextUri
@@ -1671,9 +1656,11 @@ private fun BackdropGround(palette: MeshPalette, outgoing: MeshPalette, blend: S
     LaunchedEffect(contextUri, washOn) {
         contextPalette = if (washOn) com.music.spotui.ui.look.PlayerContextWash.palette(contextUri) else null
     }
-    val colors = if (washOn) com.music.spotui.ui.look.PlayerContextWash.blended(shown, contextPalette) else shown
-
-    val fadeMillis = if (blend == null) 1400 else 250
+    val wash = contextPalette.takeIf { washOn }
+    val colors = remember(palette, wash) { com.music.spotui.ui.look.PlayerContextWash.blended(palette, wash) }
+    val source = remember(outgoing, wash, blend) {
+        if (blend == null) null else com.music.spotui.ui.look.PlayerContextWash.blended(outgoing, wash)
+    }
     when (style) {
         com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK ->
             com.music.spotui.ui.look.PlayerArtworkGround(trackKey.takeIf { it.isNotBlank() })
@@ -1685,18 +1672,20 @@ private fun BackdropGround(palette: MeshPalette, outgoing: MeshPalette, blend: S
                 palette = colors,
                 trackKey = trackKey,
                 alpha = 0.72f,
-                colorFadeMillis = fadeMillis,
+                blendFrom = source,
+                blendProgress = progress,
             )
         }
         // The Cover page draws the artwork itself, as a crop across its top that fades into this
         // wash (see the two player arrangements); the ground under it is the cover's colours, so
         // the fade lands on the sleeve's own light instead of on the page's grey.
         com.music.spotui.data.preferences.PlayerBackdrop.COVER ->
-            MeshGradientBackground(palette = colors, trackKey = trackKey, colorFadeMillis = fadeMillis)
+            MeshGradientBackground(palette = colors, trackKey = trackKey, blendFrom = source, blendProgress = progress)
         com.music.spotui.data.preferences.PlayerBackdrop.MESH -> MeshGradientBackground(
             palette = colors,
             trackKey = trackKey,
-            colorFadeMillis = fadeMillis,
+            blendFrom = source,
+            blendProgress = progress,
         )
     }
 }
@@ -1941,7 +1930,7 @@ private fun OriginalLandscapePlayer(
                     // With a side pane, or a panel beside it, the cover stays.
                     Crossfade(targetState = if (sidePane || beside) OriginalPanel.NONE else panel, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
                         when (shown) {
-                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
                             OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
                             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Box(
@@ -1984,7 +1973,7 @@ private fun OriginalLandscapePlayer(
                     val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= ORIGINAL_LANDSCAPE_VOLUME_MIN_HEIGHT
                     Crossfade(targetState = if (beside) panel else OriginalPanel.NONE, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
                         when (shown) {
-                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
                             OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
                             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
@@ -2005,7 +1994,7 @@ private fun OriginalLandscapePlayer(
                 if (sidePane && panel != OriginalPanel.NONE) Box(Modifier.weight(1.1f).fillMaxHeight()) {
                     Crossfade(targetState = panel, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
                         when (shown) {
-                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
                             OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
                             else -> Box(Modifier.fillMaxSize())
                         }

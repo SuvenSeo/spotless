@@ -30,7 +30,6 @@ object Logbook {
     /** Guarded by its own monitor: [log] is called from the main thread, OkHttp threads and coroutines. */
     private val lines = ArrayDeque<String>(MAX_LINES)
     private val stamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
-    private val fileStamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
 
     /**
      * Records [line] and mirrors it to Logcat with the same message, so the exported report
@@ -94,12 +93,10 @@ object Logbook {
      * Returns the file for the caller to share.
      */
     fun export(context: Context): File {
-        // The external dir is what a FileProvider can expose; the internal one is the
-        // fallback for a device with no external storage.
-        val dir = context.getExternalFilesDir(null) ?: context.filesDir
-        val file = File(dir, "diagnostic-${fileStamp.format(Date())}.txt")
-        file.writeText(report(context))
-        return file
+        // Both locations are covered by file_paths.xml; never share a
+        // path to an inaccessible internal file if external storage is absent.
+        val dir = context.getExternalFilesDir(null) ?: File(context.cacheDir, "shared")
+        return DiagnosticFiles.write(dir, report(context))
     }
 
     /**
@@ -203,7 +200,7 @@ object Logbook {
             add("device" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
             add("webview" to (webView?.let { "${it.packageName} ${it.versionName}" } ?: "?"))
             add("locale" to Locale.getDefault().toLanguageTag())
-            if (!pageUrl.isNullOrEmpty()) add("page" to pageUrl)
+            if (!pageUrl.isNullOrEmpty()) add("page" to noQuery(pageUrl))
             for (key in FACT_ORDER) facts[key]?.let { add(key to it) }
             facts.keys.filter { it !in FACT_ORDER }.sorted().forEach { add(it to facts.getValue(it)) }
             add("widevine" to (widevine ?: facts["widevine"] ?: "not reported missing"))

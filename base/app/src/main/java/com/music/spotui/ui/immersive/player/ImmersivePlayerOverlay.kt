@@ -159,6 +159,10 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                 held = (held + delta).coerceIn(0f, restPx())
             }
 
+            override fun cancel() {
+                if (!held.isNaN()) releaseSheet(0f, close = false)
+            }
+
             override fun release(velocity: Float) {
                 if (held.isNaN()) return
                 val from = held

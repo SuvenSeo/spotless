@@ -410,6 +410,7 @@ internal class PageBackdrop(private val page: LayerBackdrop) : Backdrop {
         sameWindow: Boolean,
         page: LayerBackdrop,
     ) {
+        if (reports >= 14) return
         val recorded = page.recordedSize()
         val line = buildString {
             append("glass: ")
@@ -426,7 +427,7 @@ internal class PageBackdrop(private val page: LayerBackdrop) : Backdrop {
                 append("]")
             }
         }
-        if (line == lastReport || reports >= 14) return
+        if (line == lastReport) return
         lastReport = line
         reports++
         app.myspoti.host.android.Logbook.log(line)

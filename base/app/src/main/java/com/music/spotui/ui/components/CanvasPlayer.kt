@@ -60,8 +60,10 @@ object CanvasPlayer {
                     repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
                     volume = 0f
                     playWhenReady = false
+                    val owner = this
                     addListener(object : androidx.media3.common.Player.Listener {
                         override fun onRenderedFirstFrame() {
+                            if (exo !== owner) return
                             framed = this@CanvasPlayer.url
                             firstFrame.toList().forEach { it() }
                         }

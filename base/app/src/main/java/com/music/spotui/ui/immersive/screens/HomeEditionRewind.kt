@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.screens
 
-import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -77,9 +76,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.formatDuration
 import com.music.spotui.ui.immersive.components.immersiveClickable
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -120,7 +117,7 @@ internal fun Rewind(edition: HomeEdition) {
                     replay != null -> edition.actions.song(replay)
                     pick != null -> edition.actions.open(pick)
                 }
-            }, pressedScale = if (edition.reduced) 1f else .987f)) {
+            }, enabled = session?.pending != true, pressedScale = if (edition.reduced) 1f else .987f)) {
             val vertical = (maxWidth * .72f).coerceIn(238.dp, 345.dp)
             val point = if (maxWidth < 340.dp || dense) 34 else 44
             val overlay = listOf(scrim.copy(alpha = .87f), scrim.copy(alpha = .61f), scrim.copy(alpha = .07f))
@@ -174,44 +171,35 @@ internal fun Rewind(edition: HomeEdition) {
             }
         }
     }
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
+}
+
+@Composable
+internal fun RewindDay(edition: HomeEdition, index: Int, day: LocalDate) {
+    val today = LocalDate.now()
     val locale = LocalConfiguration.current.locales[0]
-    val days = remember(edition.plays, zone) {
-        edition.plays.groupBy { Instant.ofEpochMilli(it.startedAtMs).atZone(zone).toLocalDate() }
-            .entries.take(3)
+    val heading = when (day) {
+        today -> stringResource(R.string.recents_today)
+        today.minusDays(1) -> stringResource(R.string.recents_yesterday)
+        else -> remember(locale, day) { DateTimeFormatter.ofPattern("EEE, d MMM", locale).format(day) }
     }
-    val format = remember(locale) { DateTimeFormatter.ofPattern("EEE, d MMM", locale) }
-    days.forEachIndexed { index, (day, plays) ->
-        val heading = when (day) {
-            today -> stringResource(R.string.recents_today)
-            today.minusDays(1) -> stringResource(R.string.recents_yesterday)
-            else -> format.format(day)
-        }
-        EditionHeading(heading, Modifier.editionArrival(edition, 3 + index)) {
-            if (index == 0) EditionTextButton(stringResource(R.string.settings_section_history),
-                Modifier.testTag("home_history"), edition.actions.history)
-        }
-        val visible = plays.take(3)
-        Column(Modifier.padding(bottom = 11.dp)) {
-            visible.forEachIndexed { i, listen ->
-                key(listen.atMs, listen.key) { HomePlayRow(edition, listen, i, visible.lastIndex, timeline = true) }
-            }
-        }
+    EditionHeading(heading, Modifier.editionArrival(edition, 3 + index)) {
+        if (index == 0) EditionTextButton(stringResource(R.string.settings_section_history),
+            Modifier.testTag("home_history"), edition.actions.history)
     }
 }
 
 @Composable
 private fun ResumeBar(edition: HomeEdition, session: FrontRowSession) {
     val owner = LocalLifecycleOwner.current
+    val visible = !com.music.spotui.ui.navigation.PlayerSheet.covering.value
     val ink = Immersive.OnArtwork
     val seed = edition.library
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // Isolate the play clock in this capsule, not the whole Home. No idle timer while paused
     // or while the app is in the background. Reset before a different recording is exposed.
     val timing by key(session.uri, seed.elapsedMs, seed.durationMs) {
-        produceState(seed.elapsedMs to seed.durationMs, session.playing, owner) {
-            if (seed.elapsedMs != null) return@produceState
+        produceState(seed.elapsedMs to seed.durationMs, session.playing, owner, visible, session.pending) {
+            if (!visible || session.pending || seed.elapsedMs != null) return@produceState
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (SongPlayer.nowPlaying.value.uri == session.uri) {
                     val duration = SongPlayer.getDuration().takeIf { it > 0 }
@@ -227,12 +215,13 @@ private fun ResumeBar(edition: HomeEdition, session: FrontRowSession) {
     val elapsed = timing.first
     val progress = animateFloatAsState(
         if (duration == null || duration <= 0 || elapsed == null) 0f else (elapsed.toFloat() / duration).coerceIn(0f, 1f),
-        animationSpec = if (edition.reduced || !session.playing) snap() else tween(850),
+        animationSpec = if (edition.reduced || !visible || !session.playing) snap() else tween(850),
         label = "listening position",
     )
     Row(Modifier.fillMaxWidth().frontRowGlass(CircleShape, selected = true)
         .testTag("home_rewind_resume")
-        .immersiveClickable({ edition.actions.resume(session) }, pressedScale = if (edition.reduced) 1f else .97f)
+        .immersiveClickable({ edition.actions.resume(session) }, enabled = !session.pending,
+            pressedScale = if (edition.reduced) 1f else .97f)
         .heightIn(min = 58.dp).padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(38.dp).clip(CircleShape).background(ink), contentAlignment = Alignment.Center) {
@@ -242,7 +231,7 @@ private fun ResumeBar(edition: HomeEdition, session: FrontRowSession) {
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(session.title, Modifier.titleMarquee(), style = Immersive.Body.homeDisplay().copy(color = ink, fontSize = 14.sp),
+            Text(session.title, Modifier.titleMarquee(enabled = visible), style = Immersive.Body.homeDisplay().copy(color = ink, fontSize = 14.sp),
                 maxLines = if (edition.reduced) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (duration != null && elapsed != null && duration > 0) Box(
                 Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(ink.copy(alpha = .28f))) {
@@ -258,29 +247,26 @@ private fun ResumeBar(edition: HomeEdition, session: FrontRowSession) {
 }
 
 @Composable
-internal fun EditionSongList(edition: HomeEdition, @StringRes title: Int) {
-    val plays = edition.plays
-    if (plays.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
-        EditionHeading(stringResource(title), Modifier.editionArrival(edition, 4))
-        plays.forEachIndexed { i, listen ->
-            key(listen.atMs, listen.key) { HomePlayRow(edition, listen, i, plays.lastIndex, timeline = false) }
-        }
-    }
-}
-
-@Composable
-private fun HomePlayRow(edition: HomeEdition, listen: ListenHistory.Listen, index: Int, last: Int, timeline: Boolean) {
+internal fun HomePlayRow(edition: HomeEdition, listen: ListenHistory.Listen, index: Int, last: Int, timeline: Boolean) {
     val song = remember(listen) { listen.toHomeSong() } ?: return
     val current by remember(song.spotifyTrackId) { derivedStateOf {
         Graph.currentSongState.playingState.value && SongPlayer.nowPlaying.value.uri == "spotify:track:" + song.spotifyTrackId
     } }
+    // Availability here is a hint only. Observe the in-memory index; never walk
+    // the downloads directory from composition while the index is initialising.
     val unavailable = HiddenSongs.isHidden(song.spotifyTrackId) ||
-        (Connection.offline && !OfflineStore.isPlayableDownload(song.spotifyTrackId, StrictLosslessPref.onlyOn))
+        (Connection.offline && OfflineStore.tracks[song.spotifyTrackId]?.let {
+            !StrictLosslessPref.onlyOn || com.music.spotui.data.offline.allowsDownloadedTrackInFlacOnly(it.file, it.isEpisode)
+        } != true)
     val ink = Immersive.Text
     val narrow = LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenWidthDp < 355
-    val clock = if (timeline) android.text.format.DateFormat.getTimeFormat(LocalContext.current)
-        .format(Date(listen.startedAtMs)) else null
+    val clock = if (timeline) {
+        val context = LocalContext.current
+        val config = LocalConfiguration.current
+        remember(context, config, listen.startedAtMs) {
+            android.text.format.DateFormat.getTimeFormat(context).format(Date(listen.startedAtMs))
+        }
+    } else null
     SwipeToQueue(song, modifier = Modifier.editionArrival(edition, 4 + index),
         enabled = !edition.reduced && !Connection.offline, style = immersiveSwipeStyle().copy(row = Color.Transparent)) {
         Row(Modifier.fillMaxWidth().padding(start = Immersive.Gutter, end = 6.dp)

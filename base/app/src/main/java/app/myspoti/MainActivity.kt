@@ -189,7 +189,7 @@ class MainActivity : AppCompatActivity() {
                                 onLaunchIntroFinished = { launchIntro = false },
                             )
                             connecting -> ConnectingScreen()
-                            else -> WelcomeScreen(onLogin = { showLogin() })
+                            else -> WelcomeScreen(visible = !showingLogin, onLogin = { showLogin() })
                         }
                         // The sign-in page opening (the app's own screen, never a white page) or not coming (an
                         // error with Try again, never a page that stays blank): over whatever is under it.

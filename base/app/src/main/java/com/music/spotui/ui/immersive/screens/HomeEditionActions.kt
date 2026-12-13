@@ -98,16 +98,37 @@ internal fun ListenHistory.Listen.toHomeSong(): SongsModel? {
     )
 }
 
-private suspend fun collectionForHome(item: HomeItem): ContextPageModel? {
-    if (Connection.offline) return OfflineCollections.offlinePage(item.playUri)
-    val api = Graph.api
-    val result = when {
-        item.isLikedTile -> api.getLikedPage()
-        item is HomeItem.Playlist -> api.getPlaylistPage(item.id)
-        item is HomeItem.Album -> api.getAlbumPage(item.id)
-        else -> return null
-    }.firstOrNull { it is Response.Error || it is Response.Success && it.data.complete }
-    return (result as? Response.Success)?.data?.takeIf { it.uri == item.playUri }
+private data class HomeQueue(
+    val page: ContextPageModel,
+    val playable: List<SongsModel>,
+    val warmRows: List<SongsModel>?,
+)
+
+private suspend fun collectionForHome(tap: PlayRequest, offline: Boolean, strict: Boolean): HomeQueue? {
+    if (offline != Connection.offline || tap.generation != LibraryIndex.generation) return null
+    val item = tap.item
+    val fresh = if (!offline && item is HomeItem.Playlist && !item.isLikedTile)
+        Api.recentPlaylistTracks(item.playUri, tap.generation) else null
+    val warm = if (fresh != null && item is HomeItem.Playlist) warmHomePlaylist(
+        item.playUri, tap.generation, ContextViewModel.playlistForHome(item.id, tap.generation), fresh,
+    ) else null
+    val page = when {
+        offline -> OfflineCollections.offlinePage(item.playUri)
+        warm != null -> warm
+        else -> {
+            val api = Graph.api
+            val result = when {
+                item.isLikedTile -> api.getLikedPage()
+                item is HomeItem.Playlist -> api.getPlaylistPage(item.id)
+                item is HomeItem.Album -> api.getAlbumPage(item.id)
+                else -> return null
+            }.firstOrNull { it is Response.Error || it is Response.Success && it.data.complete }
+            (result as? Response.Success)?.data
+        }
+    } ?: return null
+    if (page.uri != item.playUri || !offline && !page.complete) return null
+    val playable = homeStartCandidates(page, offline) { OfflineStore.isPlayableDownload(it, strict) }
+    return HomeQueue(page, playable, fresh.takeIf { warm != null })
 }
 
 internal class HomeEditionActions(
@@ -135,29 +156,29 @@ internal fun rememberHomeEditionActions(nav: NavController, playing: State<Strin
     var albumMenu by remember(token) { mutableStateOf<HomeItem.Album?>(null) }
     var songMenu by remember(token) { mutableStateOf<SongsModel?>(null) }
     val offline = Connection.offline
+    val strict = StrictLosslessPref.onlyOn
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { request = null }
-    LaunchedEffect(request, offline) {
+    LaunchedEffect(request, offline, strict) {
         val tap = request ?: return@LaunchedEffect
         try {
-            val page = try {
-                withTimeoutOrNull(15_000L) { withContext(Dispatchers.IO) { collectionForHome(tap.item) } }
+            val queue = try {
+                withTimeoutOrNull(15_000L) { withContext(Dispatchers.IO) { collectionForHome(tap, offline, strict) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
             if (tap !== request || tap.generation != LibraryIndex.generation ||
-                tap.version != SongPlayer.playbackIntentVersion || offline != Connection.offline) return@LaunchedEffect
-            val playable = page?.tracks.orEmpty().filter { song ->
-                song.playable && song.spotifyTrackId.isNotBlank() &&
-                    (!offline || OfflineStore.isPlayableDownload(song.spotifyTrackId, StrictLosslessPref.onlyOn))
-            }
-            if (page == null || playable.isEmpty()) {
+                tap.version != SongPlayer.playbackIntentVersion || offline != Connection.offline ||
+                strict != StrictLosslessPref.onlyOn) return@LaunchedEffect
+            // If the cache changed during the scan, do not start an edited or retired queue.
+            if (queue == null || queue.playable.isEmpty() ||
+                queue.warmRows != null && queue.warmRows !== Api.recentPlaylistTracks(tap.item.playUri, tap.generation)) {
                 Feedback.error(context, if (offline) R.string.home_edition_offline else R.string.home_edition_unavailable)
                 return@LaunchedEffect
             }
-            // Use the same strict FLAC routing, download policy and queue path as the album page.
-            vm.play(page, if (Graph.currentSongState.shuffle.value) playable.random() else playable.first())
+            // Use the same strict FLAC routing, download policy and *complete* queue as the album page.
+            vm.play(queue.page, if (Graph.currentSongState.shuffle.value) queue.playable.random() else queue.playable.first())
         } finally {
             if (request === tap) request = null
         }

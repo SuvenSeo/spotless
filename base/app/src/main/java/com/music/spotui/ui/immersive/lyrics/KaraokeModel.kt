@@ -90,7 +90,10 @@ fun karaokeLines(lyrics: Lyrics, songEndMs: Long = 0L): List<KaraokeLine> {
     source.forEachIndexed { index, line ->
         val text = line.text.trim()
         if (text.isEmpty()) return@forEachIndexed
-        val nextStart = source.drop(index + 1).firstOrNull { it.timeMs > line.timeMs }?.timeMs
+        // Do not copy an entire suffix just to inspect the next distinct onset.
+        var nextIndex = index + 1
+        while (nextIndex < source.size && source[nextIndex].timeMs <= line.timeMs) nextIndex++
+        val nextStart = source.getOrNull(nextIndex)?.timeMs
         val end = when {
             nextStart != null -> nextStart
             songEndMs > line.timeMs -> songEndMs
@@ -141,12 +144,13 @@ private fun timedOf(words: List<com.music.spotui.data.entity.LyricWord>, lineEnd
 internal fun interpolateWords(text: String, startMs: Long, endMs: Long): List<KaraokeWord> {
     val tokens = text.trim().split(WHITESPACE).filter { it.isNotBlank() }
     if (tokens.isEmpty()) return emptyList()
-    val weights = tokens.map { it.length + 1 }
-    val total = weights.sum().toFloat()
+    val total = tokens.sumOf { it.length + 1 }.toFloat()
+    var weight = 0
     val span = (endMs - startMs).coerceAtLeast(tokens.size.toLong())
     var cursor = startMs
     return tokens.mapIndexed { index, token ->
-        val end = if (index == tokens.lastIndex) endMs else startMs + (span * weights.take(index + 1).sum() / total).toLong()
+        weight += token.length + 1
+        val end = if (index == tokens.lastIndex) endMs else startMs + (span * weight / total).toLong()
         val word = KaraokeWord(cursor, maxOf(end, cursor + 1), token)
         cursor = word.endMs
         word

@@ -3,7 +3,7 @@ on:
   push:
     branches: [verify/spotless-15.0.0]
 concurrency:
-  group: verify-spotless-15
+  group: verify-spotless-15-composite
   cancel-in-progress: false
 permissions:
   contents: read
@@ -59,6 +59,12 @@ jobs:
         run: ./gradlew unitTests --continue
       - name: Lint non-baselined errors
         run: ./gradlew :app:lintDebug
+      - name: Verify installed notes with stable version
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          ./gradlew :app:testDebugUnitTest -PappVersionName=15.0.0 -PappVersionCode=15000 \
+            --tests '*SpotlessUpdateSheetTest' --tests '*LargeFontUpdateSheetTest' --tests '*AboutContentTest'
       - name: Build opt-in benchmark and profile test APKs
         run: ./gradlew -PsonnetMacrobenchmark -Pbaselineprofile :macrobenchmark:assembleDebugAndroidTest :baselineprofile:assembleBenchmark
       - name: Verify measurement tooling

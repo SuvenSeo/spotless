@@ -106,6 +106,10 @@ import com.music.spotui.ui.components.Loader
 import com.music.spotui.ui.navigation.artistRoute
 import app.myspoti.engine.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -130,6 +134,15 @@ class ContextViewModel(
         private val recent = object : java.util.LinkedHashMap<String, Response<ContextPageModel>>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Response<ContextPageModel>>?) = size > 12
         }.let { java.util.Collections.synchronizedMap(it) }
+
+        /** A second tap in Home may reuse an already loaded page, never an in-flight prefix.
+         * The caller must also match it to the API's still-fresh, unedited ordered rows. */
+        internal fun playlistForHome(id: String, generation: Long): ContextPageModel? {
+            if (id.isBlank() || generation != com.music.spotui.data.index.LibraryIndex.session) return null
+            return (recent["playlist:$id"] as? Response.Success)?.data?.takeIf {
+                it.syncSession == generation && it.uri == "spotify:playlist:$id" && it.complete && it.freshForSync
+            }
+        }
 
         /** Signed out: the pages shown belong to the old account. */
         fun clearCache() { recent.clear(); inflight.values.forEach { it.cancel() }; inflight.clear() }
@@ -207,7 +220,8 @@ class ContextViewModel(
     /** Someone else's collaborative playlist this account was never invited to: it can't add to it. */
     val collabLocked = mutableStateOf(false)
     private var key: String? = null
-    private var savedChecked = 0
+    private val likes = PageObservation()
+    private var pageLoad: Job? = null
 
     private var lastType = ""
     private var lastId = ""
@@ -260,7 +274,6 @@ class ContextViewModel(
         fresh = true
         // The likes, the members and who added each song are read again with the new list (a
         // song just added showed no face on a collaborative playlist).
-        savedChecked = 0
         load(lastType, lastId)
     }
 
@@ -268,26 +281,62 @@ class ContextViewModel(
 
     fun load(type: String, id: String) {
         lastType = type; lastId = id
-        if (key == "$type:$id") return
-        key = "$type:$id"
+        val pageKey = "$type:$id"
+        if (key == pageKey) return
+        pageLoad?.cancel()
+        key = pageKey
+        val force = fresh.also { fresh = false }
+        // Subscribe once, independently of how often the same view model is refreshed.
+        likes.watch(viewModelScope, pageKey.takeIf { type == "liked" }) {
+            fun show(songs: List<SongsModel>) {
+                if (!isActive) return
+                val current = (_page.value as? Response.Success)?.data ?: return
+                val updated = Response.Success(current.copy(
+                    tracks = songs,
+                    freshForSync = false,
+                    metaLine = Graph.app.resources.getQuantityString(R.plurals.liked_songs_header_metadata_text, songs.size, songs.size),
+                ))
+                _page.value = updated
+                recent[pageKey] = updated
+            }
+            // An unlike leaves the list on the tap, before Spotify has answered (reported: slow).
+            launch {
+                SongPlayer.likedTaps.collect { (id, liked) ->
+                    if (liked) return@collect
+                    val current = (_page.value as? Response.Success)?.data ?: return@collect
+                    if (current.tracks.any { it.spotifyTrackId == id }) show(current.tracks.filterNot { it.spotifyTrackId == id })
+                }
+            }
+            // Once Spotify took it, the newest songs are read again: at once, then once more
+            // in case the first read still had the old list.
+            launch {
+                SongPlayer.likedChanges.drop(1).collectLatest {
+                    api.mergeLikedHead()?.let { kotlinx.coroutines.currentCoroutineContext().ensureActive(); show(it) }
+                    kotlinx.coroutines.delay(2_500)
+                    api.mergeLikedHead()?.let { kotlinx.coroutines.currentCoroutineContext().ensureActive(); show(it) }
+                }
+            }
+        }
         // A page seen recently is on screen from the first frame (no blank, then pop,
         // in the middle of the slide); the network still refreshes it behind.
-        recent[key]?.let { _page.value = if (it is Response.Success) Response.Success(it.data.copy(freshForSync = false)) else it }
-        val pending = inflight[key]
-        viewModelScope.launch(Dispatchers.IO) {
+        recent[pageKey]?.let { _page.value = if (it is Response.Success) Response.Success(it.data.copy(freshForSync = false)) else it }
+        val pending = inflight[pageKey]
+        pageLoad = viewModelScope.launch(Dispatchers.IO) {
+            var savedChecked = 0
+            var savedCheck: Job? = null
             // Touched a moment ago: join that look-up instead of sending a second one.
             if (pending != null && _page.value !is Response.Success) {
                 runCatching { pending.await() }
-                recent[key]?.let { _page.value = if (it is Response.Success) Response.Success(it.data.copy(freshForSync = false)) else it }
+                ensureActive()
+                recent[pageKey]?.let { _page.value = if (it is Response.Success) Response.Success(it.data.copy(freshForSync = false)) else it }
             }
             // Fetched ahead (PagePrefetch) or opened before, on storage: shown whole at once.
             // A list downloaded as a whole opens offline: its kept page, the network refreshing it behind.
             val offlineUri = when (type) { "album", "playlist" -> "spotify:$type:$id"; "liked" -> "spotify:collection:tracks"; else -> null }
             if (_page.value !is Response.Success && offlineUri != null)
-                com.music.spotui.data.offline.OfflineCollections.offlinePage(offlineUri)?.let { _page.value = Response.Success(it) }
+                com.music.spotui.data.offline.OfflineCollections.offlinePage(offlineUri)?.let { ensureActive(); _page.value = Response.Success(it) }
             if (_page.value !is Response.Success && type == "playlist")
-                com.music.spotui.data.api.ScreenCache.page(id).read()?.let { _page.value = Response.Success(it) }
-            val force = fresh.also { fresh = false }
+                com.music.spotui.data.api.ScreenCache.page(id).read()?.let { ensureActive(); _page.value = Response.Success(it) }
             val flow = when (type) {
                 "album" -> api.getAlbumPage(id)
                 "liked" -> api.getLikedPage(full = force)
@@ -295,37 +344,8 @@ class ContextViewModel(
                 "liked-artist" -> api.getLikedByArtistPage(id.substringBefore('|'), id.substringAfter('|', ""))
                 else -> api.getPlaylistPage(id, force = force)
             }
-            // Liked Songs: a like or unlike anywhere puts the list right at once.
-            if (type == "liked") {
-                fun show(songs: List<SongsModel>) {
-                    val current = (_page.value as? Response.Success)?.data ?: return
-                    val updated = Response.Success(current.copy(
-                        tracks = songs,
-                        freshForSync = false,
-                        metaLine = Graph.app.resources.getQuantityString(R.plurals.liked_songs_header_metadata_text, songs.size, songs.size),
-                    ))
-                    _page.value = updated
-                    recent[key!!] = updated
-                }
-                // An unlike leaves the list on the tap, before Spotify has answered (reported: slow).
-                viewModelScope.launch(Dispatchers.IO) {
-                    SongPlayer.likedTaps.collect { (id, liked) ->
-                        if (liked) return@collect
-                        val current = (_page.value as? Response.Success)?.data ?: return@collect
-                        if (current.tracks.any { it.spotifyTrackId == id }) show(current.tracks.filterNot { it.spotifyTrackId == id })
-                    }
-                }
-                // Once Spotify took it, the newest songs are read again: at once, then once more
-                // in case the first read still had the old list.
-                viewModelScope.launch(Dispatchers.IO) {
-                    SongPlayer.likedChanges.drop(1).collectLatest {
-                        api.mergeLikedHead()?.let(::show)
-                        kotlinx.coroutines.delay(2_500)
-                        api.mergeLikedHead()?.let(::show)
-                    }
-                }
-            }
             try { flow.collect { r ->
+                ensureActive()
                 if (r is Response.Loading && _page.value is Response.Success) return@collect
                 // Offline or refused: the page already on screen stays rather than an error.
                 if (r is Response.Error && (_page.value as? Response.Success)?.data?.complete == true) return@collect
@@ -335,7 +355,7 @@ class ContextViewModel(
                     (_page.value as? Response.Success)?.data?.let { it.uri == r.data.uri && it.tracks.size > r.data.tracks.size } == true) return@collect
                 _page.value = r
                 if (r is Response.Success) {
-                    recent[key!!] = r
+                    recent[pageKey] = r
                     val p = r.data
                     // Its first songs are made ready, so a tap plays at once (an audio-source extension).
                     if (warmedFor != p.uri) { warmedFor = p.uri; viewModelScope.launch { runCatching { com.music.spotui.extensions.ExtensionAudio.warm(p.tracks) } } }
@@ -343,25 +363,31 @@ class ContextViewModel(
                     // Check saved state on the first page and again once complete.
                     if ((savedChecked == 0 && p.tracks.isNotEmpty()) || (p.complete && savedChecked < 2)) {
                         savedChecked = if (p.complete) 2 else 1
-                        refreshSaved(p)
+                        savedCheck?.cancel()
+                        savedCheck = refreshSaved(p)
                     }
                 }
-            } } finally { refreshing.value = false }
+            } } finally { if (isActive) refreshing.value = false }
         }
     }
 
-    private fun refreshSaved(p: ContextPageModel) = viewModelScope.launch {
+    private fun CoroutineScope.refreshSaved(p: ContextPageModel) = launch(Dispatchers.Main.immediate) {
         if (p.type == "liked" || p.type == "liked-artist") {
             // Everything here is liked by definition.
-            savedUris.value = p.tracks.map { "spotify:track:${it.spotifyTrackId}" }.toSet()
+            savedUris.value = withContext(Dispatchers.Default) {
+                p.tracks.mapTo(HashSet()) { "spotify:track:${it.spotifyTrackId}" }
+            }
             return@launch
         }
-        val uris = p.tracks.mapNotNull { s -> s.spotifyTrackId.takeIf { it.isNotBlank() }?.let { "spotify:track:$it" } } + p.uri
+        val uris = withContext(Dispatchers.Default) {
+            p.tracks.mapNotNull { s -> s.spotifyTrackId.takeIf { it.isNotBlank() }?.let { "spotify:track:$it" } } + p.uri
+        }
         // Apart from what follows: the hearts of a 6000-song list are 120 requests one after the
         // other, and the page's own controls (add songs, members, who added what) waited behind
         // all of them.
         launch {
             val saved = SongPlayer.libraryContains(uris)
+            ensureActive()
             savedUris.value = saved
             contextSaved.value = p.uri in saved
             // Reported: a playlist in the Library with an empty heart, nothing to take it out with,
@@ -503,16 +529,22 @@ class ContextViewModel(
         viewModelScope.launch { SmartShuffle.start(p, first) }
     }
 
-    fun play(p: ContextPageModel, song: SongsModel, sort: TrackOrder = TrackOrder()) {
+    // Keep one full (never search-filtered) order through local, extension and Spotify routing.
+    // A fallback must not sort thousands of rows again or pick up a different plays index.
+    fun play(
+        p: ContextPageModel,
+        song: SongsModel,
+        sort: TrackOrder = TrackOrder(),
+        sorted: List<SongsModel> = sort.apply(p.tracks),
+    ) {
         // Local files of the playlist (Spotify holds their tags only): one found on this device
         // plays from there, with the other such files of the list; one not found cannot play,
         // the next song that can does.
         with(com.music.spotui.data.local.LocalFileMatch) {
-            val sorted = sort.apply(p.tracks)
             if (song.isUnmatchedLocal) {
                 val after = sorted.drop(sorted.indexOfFirst { it.id == song.id && it.rowUid == song.rowUid } + 1)
                 val next = (after + sorted).firstOrNull { !it.isUnmatchedLocal } ?: return
-                return play(p, next, sort)
+                return play(p, next, sort, sorted)
             }
             if (song.isDeviceFile) {
                 viewModelScope.launch {
@@ -532,7 +564,11 @@ class ContextViewModel(
         val limited = com.music.spotui.data.DataSaver.active || !store.isOnline(app)
         val flacOnly = com.music.spotui.data.preferences.StrictLosslessPref.onlyOn
         val ids = com.music.spotui.data.offline.LocalPlayPlan.localIds(
-            sort.apply(p.tracks).map { it.spotifyTrackId }, song.spotifyTrackId, p.complete,
+            // LocalPlayPlan rejects a non-downloaded track before reading the list.
+            object : AbstractList<String>() {
+                override val size: Int get() = sorted.size
+                override fun get(index: Int) = sorted[index].spotifyTrackId
+            }, song.spotifyTrackId, p.complete,
             offline = !store.isOnline(app), dataSaver = com.music.spotui.data.DataSaver.active, isDownloaded = { store.isPlayableDownload(it, flacOnly) },
         )
         if (ids != null) {
@@ -548,8 +584,8 @@ class ContextViewModel(
         if (!limited && song.spotifyTrackId.isNotBlank() &&
             (flacOnly || com.music.spotui.extensions.Extensions.hasAudioSource())) {
             val shuffle = state.shuffle.value
-            SongPlayer.playThroughExtensions(song.spotifyTrackId, song, p.name, { playOnSpotify(p, song, sort) }) { isLatest, _ ->
-                com.music.spotui.extensions.ExtensionAudio.playList(sort.apply(p.tracks), song, p.name, shuffle, p.uri, isLatest)
+            SongPlayer.playThroughExtensions(song.spotifyTrackId, song, p.name, { playOnSpotify(p, song, sort, sorted) }) { isLatest, _ ->
+                com.music.spotui.extensions.ExtensionAudio.playList(sorted, song, p.name, shuffle, p.uri, isLatest)
             }
             return
         }
@@ -559,10 +595,10 @@ class ContextViewModel(
                 else R.string.flac_only_offline, android.widget.Toast.LENGTH_LONG).show()
             return
         }
-        playOnSpotify(p, song, sort)
+        playOnSpotify(p, song, sort, sorted)
     }
 
-    private fun playOnSpotify(p: ContextPageModel, song: SongsModel, sort: TrackOrder) {
+    private fun playOnSpotify(p: ContextPageModel, song: SongsModel, sort: TrackOrder, sorted: List<SongsModel>) {
         state.updateQueue(p.tracks)
         // B26: keep the list's own name — the player header falls back to it when Spotify's
         // context label comes back blank (it then showed the album's name).
@@ -570,13 +606,13 @@ class ContextViewModel(
         if (p.type == "liked" || p.type == "liked-artist") SongPlayer.registerLikedSongs(p.tracks.map { it.url })
         // Sorted by the user: Spotify plays the list in that order, not the playlist's. An
         // artist's liked songs are a part of Liked Songs: always given, so only they play.
-        val order = if (sort.isCustom && p.type != "liked-artist") null else sort.apply(p.tracks).filter { it.spotifyTrackId.isNotBlank() }.map { "spotify:track:${it.spotifyTrackId}" }
+        val order = if (sort.isCustom && p.type != "liked-artist") null else sorted.filter { it.spotifyTrackId.isNotBlank() }.map { "spotify:track:${it.spotifyTrackId}" }
         // Myspoti's shuffle (an option): with shuffle on, every song of the list once, in an order of its own.
         if (com.music.spotui.di.AppShuffle.play(p, song, order)) {
             state.updateSongState(song.coverUri, song.title, song.singer, true, song.id, 0, song.album)
             return
         }
-        if (order != null) state.updateQueue(sort.apply(p.tracks))
+        if (order != null) state.updateQueue(sorted)
         // The audio-source extensions were asked already (or the phone is offline): Spotify plays.
         SongPlayer.playSong(song.url, contextUri = p.uri, order = order, askExtensions = false)
         state.updateSongState(song.coverUri, song.title, song.singer, true, song.id, 0, song.album)
@@ -1139,7 +1175,7 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
                                     isThisContext && playing -> SongPlayer.pause()
                                     isThisContext -> SongPlayer.play()
                                     p.tracks.isNotEmpty() && SmartShuffle.on.value == p.uri -> vm.playSmart(p, null)
-                                    p.tracks.isNotEmpty() -> vm.play(p, if (shuffle) p.tracks.random() else sort.apply(p.tracks).first(), sort)
+                                    p.tracks.isNotEmpty() -> sort.apply(p.tracks).let { vm.play(p, if (shuffle) p.tracks.random() else it.first(), sort, it) }
                                 }
                             }
                             .clip(CircleShape)

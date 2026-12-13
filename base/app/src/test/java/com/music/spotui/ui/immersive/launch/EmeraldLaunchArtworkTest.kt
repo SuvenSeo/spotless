@@ -71,20 +71,25 @@ class EmeraldLaunchArtworkTest {
 
     @Test fun touchRemovesTheIntroWithoutEatingTheHomeTap() {
         val show = mutableStateOf(true)
+        val pressed = mutableStateOf(false)
         var homeTaps = 0
         var skips = 0
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            val observer = if (show.value) Modifier.dismissLaunchOnTouch { skips++; show.value = false } else Modifier
+            val observer = if (show.value) Modifier.dismissLaunchOnTouch(
+                onPress = { pressed.value = true },
+                onDismiss = { skips++; show.value = false },
+            ) else Modifier
             Box(Modifier.fillMaxSize().then(observer)) {
                 Box(Modifier.fillMaxSize().clickable { homeTaps++ })
-                if (show.value) EmeraldLaunch(onFinished = { show.value = false })
+                if (show.value && !pressed.value) EmeraldLaunch(onFinished = { show.value = false })
             }
         }
         rule.mainClock.advanceTimeBy(300)
         rule.onRoot().performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(48)
-        assertTrue("The intro stays attached until Home receives pointer up", show.value)
+        assertTrue("The art is already hidden while the pointer is down", pressed.value)
+        assertTrue("The observer stays attached until Home receives pointer up", show.value)
         rule.onRoot().performTouchInput { up() }
         rule.mainClock.advanceTimeBy(96)
         rule.runOnIdle {

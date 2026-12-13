@@ -566,6 +566,7 @@ object SongPlayer {
         // A play, pause or skip still waiting (a slow page, a page still loading) belongs to the
         // session that ends: it is dropped, not sent once the next account's page is ready.
         sessionGen.incrementAndGet()
+        preparingDownloads = null
         cancelPendingSourceRoute()
         invalidateQueueSave()
         transportGen.incrementAndGet()
@@ -2215,7 +2216,25 @@ object SongPlayer {
     }
 
     /** A held validation or lookup may still start sound, even with no active audio focus. */
-    internal fun pendingLocalStart(): Boolean = routingState.value != null || LocalPlayer.awaitingExtensionRecovery()
+    internal fun pendingLocalStart(): Boolean = routingState.value != null ||
+        LocalPlayer.awaitingExtensionRecovery() || preparingDownloads == playbackIntentVersion
+
+    // File checks and media descriptors can take time on a large library. Treat this interval
+    // like a pending local lookup, including the unplug and phone-call guards above.
+    private var preparingDownloads: Long? = null
+
+    internal fun beginDownloadStart(): Long {
+        userActed()
+        cancelPendingSourceRoute()
+        return playbackIntentVersion.also { preparingDownloads = it }
+    }
+
+    internal fun downloadStartCurrent(token: Long) =
+        preparingDownloads == token && playbackIntentVersion == token
+
+    internal fun finishDownloadStart(token: Long) {
+        if (preparingDownloads == token) preparingDownloads = null
+    }
 
     fun pause(by: String = "user") {
         if (strictLossless() && com.music.spotui.extensions.LosslessRoutePolicy.ignoresRapidLookupToggle(
@@ -3693,6 +3712,7 @@ object SongPlayer {
 
     /** A local file starts: Spotify pauses (wherever it plays). */
     fun pauseEngineForLocal() {
+        preparingDownloads = null
         // A song the extensions were asked for has its answer, or other files play: older answers play nothing.
         routeAsk.incrementAndGet(); routingState.value = null
         localStartedAt = SystemClock.elapsedRealtime()

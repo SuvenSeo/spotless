@@ -3,11 +3,13 @@ package com.music.spotui.ui.immersive.screens
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.preferences.RecentItem
 import com.music.spotui.ui.look.LocalReduceMotion
@@ -57,6 +59,35 @@ class ImmersiveFrontRowTest {
         assertEquals(FrontRowAction.OpenPlayer, frontRowAction(uri, paused.copy(playing = true)))
         assertEquals(FrontRowAction.None, frontRowAction(uri, null))
         assertEquals(FrontRowAction.None, frontRowAction(uri, paused.copy(uri = "spotify:track:AReplacement")))
+    }
+
+    @Test fun bufferingHoldsOnlyTheVerifiedIdentityAndDisablesItsAction() {
+        val old = checkNotNull(select(playing = true))
+        val pending = old.copy(pending = true, title = "Unconfirmed")
+        assertNull(displayedFrontSession(null, pending))
+        assertNull(displayedFrontSession(old, pending.copy(uri = "spotify:track:Other")))
+        assertNull(displayedFrontSession(old, select(ad = true)))
+        assertNull(displayedFrontSession(old, select(dataSaver = true)))
+        val held = checkNotNull(displayedFrontSession(old, pending))
+        assertEquals(old.copy(playing = false, pending = true), held)
+        assertEquals(FrontRowAction.None, frontRowAction(uri, held))
+        assertEquals(old, displayedFrontSession(held, old))
+        compose.setContent {
+            FrontRowContinueCard(held, onOpen = {}, onToggle = {})
+        }
+        compose.onNodeWithTag("sonnet_front_row_continue").assertIsNotEnabled()
+        compose.onNodeWithTag("sonnet_front_row_toggle", useUnmergedTree = true).assertIsNotEnabled()
+    }
+
+    @Test fun compactContinueCardGivesTitleItsOwnLineAndKeepsTheControl() {
+        compose.setContent {
+            HomePortraitCard("Olive Horizon", "Studio", "Continue", "", 180.dp, onOpen = {}, onToggle = {})
+        }
+        val title = compose.onNodeWithText("Olive Horizon", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithTag("sonnet_front_row_toggle", useUnmergedTree = true).assertHasClickAction()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(button.bottom <= title.top)
+        assertTrue(title.width > button.width)
     }
 
     @Test fun recentsAreLocalTargetsWithStableIdentityAndAreBounded() {

@@ -78,6 +78,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveShelf
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCard
 import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveDetailSkeleton
+import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
 import com.music.spotui.ui.immersive.shell.ImmersiveBarAction
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
@@ -165,7 +166,7 @@ fun ImmersiveArtistScreen(navController: NavController, artistName: String, arti
         // a landscape window still shows the track list under the photo.
         val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.6f)
         when (val state = overview) {
-            is Response.Loading -> ArtistLoading(navController, artistName, artHeight)
+            is Response.Loading -> ImmersiveSkeletonSweep { ArtistLoading(navController, artistName, artHeight) }
             is Response.Error -> Box(Modifier.fillMaxSize()) {
                 ImmersiveMessageState(
                     message = stringResource(R.string.page_load_failed),
@@ -272,15 +273,17 @@ private fun ArtistOverviewContent(
     }
     // The user's liked songs by this artist: from the session cache, else loaded once in the background.
     val showLikedSongs = ArtistLikedSongsPref.on
-    var likedByArtist by remember(overview.id, showLikedSongs) { mutableStateOf<List<SongsModel>>(emptyList()) }
+    var likedCount by remember(overview.id, showLikedSongs) { androidx.compose.runtime.mutableIntStateOf(0) }
     if (showLikedSongs) LaunchedEffect(overview.id, displayName) {
         // Loaded only when requested, once per session across artist pages.
         val all = com.music.spotui.data.api.Api.LikedCache.tracks
             ?: run { kotlinx.coroutines.delay(800); com.music.spotui.data.api.Api.LikedCache.loadOnce().await() }
             ?: return@LaunchedEffect
-        likedByArtist = all.filter { s ->
-            if (s.artistIds.isNotEmpty()) overview.id in s.artistIds
-            else displayName.isNotBlank() && s.singer.split(", ").any { it.equals(displayName, ignoreCase = true) }
+        likedCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            all.count { song ->
+                if (song.artistIds.isNotEmpty()) overview.id in song.artistIds
+                else displayName.isNotBlank() && song.singer.split(", ").any { it.equals(displayName, ignoreCase = true) }
+            }
         }
     }
     // The player's state is read where it is drawn (the actions row and the top songs), so a track
@@ -408,7 +411,7 @@ private fun ArtistOverviewContent(
                 }
             }
 
-            artistLikedSongsItem(showLikedSongs, likedByArtist.size, displayName) {
+            artistLikedSongsItem(showLikedSongs, likedCount, displayName) {
                 navController.navigate(likedByArtistRoute(overview.id, displayName))
             }
 

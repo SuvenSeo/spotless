@@ -259,6 +259,8 @@ private class DrawBackdropNode(
         }
 
     private var graphicsLayer: GraphicsLayer? = null
+    private var exportClip: androidx.compose.ui.graphics.Path? = null
+    private var lastExportOutline: androidx.compose.ui.graphics.Outline? = null
 
     private val layoutLayerBlock: GraphicsLayerScope.() -> Unit = {
         clip = true
@@ -385,8 +387,12 @@ private class DrawBackdropNode(
             recordLayer(this@DrawBackdropNode, layer) {
                 // Inside the surface's own shape, as on screen: a lens lifted past the bar's edge
                 // would otherwise show the blur's padding as a square of glass around it.
-                val clip = androidx.compose.ui.graphics.Path().apply {
-                    addOutline(shapeProvider.shape.createOutline(size, layoutDirection, this@recordLayer))
+                val outline = shapeProvider.shape.createOutline(size, layoutDirection, this@recordLayer)
+                val clip = exportClip ?: androidx.compose.ui.graphics.Path().also { exportClip = it }
+                if (lastExportOutline !== outline) {
+                    clip.reset()
+                    clip.addOutline(outline)
+                    lastExportOutline = outline
                 }
                 clipPath(clip) {
                     onDrawBehind?.invoke(this)
@@ -396,7 +402,7 @@ private class DrawBackdropNode(
                 }
             }
             // Signal readers (e.g. the lifted selection pill) to redraw over the newly recorded bar glass (#172).
-            exportedBackdrop?.moves = (exportedBackdrop?.moves ?: 0) + 1
+            exportedBackdrop?.signalChange()
         }
     }
 
@@ -411,7 +417,7 @@ private class DrawBackdropNode(
             }
             exportedBackdrop?.layerCoordinates = coordinates
             // Invalidate readers when the exported surface moves or repositions (#172).
-            exportedBackdrop?.moves = (exportedBackdrop?.moves ?: 0) + 1
+            exportedBackdrop?.signalChange()
         }
     }
 

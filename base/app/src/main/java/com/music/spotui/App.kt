@@ -135,7 +135,9 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     // transitions frame by frame where Haze lagged behind.
     val solid = immersive && com.music.spotui.data.preferences.SolidSurfacesPref.on
     val frostPage = immersive && !solid && !liquidGlass && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-    ObserveFrameSurface(navController, drawIntro, when {
+    val introPressed = androidx.compose.runtime.remember(drawIntro) { androidx.compose.runtime.mutableStateOf(false) }
+    val introVisible = drawIntro && !introPressed.value
+    ObserveFrameSurface(navController, introVisible, when {
         !immersive -> FrameMaterial.DEFAULT
         solid -> FrameMaterial.SOLID
         !liquidGlass -> FrameMaterial.FROST
@@ -156,7 +158,10 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     // Large windows (tablets, foldables, DeX): each look's tabs in a rail at the side (Classic's
     // MainNavigationRail, Immersive's ImmersiveNavRail); phones keep the bottom bars.
     val large = com.music.spotui.ui.components.windowSize().large
-    val introInput = if (drawIntro) Modifier.dismissLaunchOnTouch { introFinished.value() } else Modifier
+    val introInput = if (drawIntro) Modifier.dismissLaunchOnTouch(
+        onPress = { introPressed.value = true },
+        onDismiss = { introFinished.value() },
+    ) else Modifier
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(introInput)) {
       // While the Immersive player is up and at rest, TalkBack reads only the player: the pages and
       // the tabs under it are hidden from accessibility until the close starts.
@@ -198,7 +203,7 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
         // The app's messages ("Added to queue", "Couldn't load" and their Undo or Retry) as one
         // glass card in the Immersive look; elsewhere they stay the system's toasts (see Feedback).
         if (immersive) com.music.spotui.ui.feedback.ImmersiveFeedbackHost()
-        if (drawIntro) com.music.spotui.ui.immersive.launch.EmeraldLaunch(onFinished = { introFinished.value() })
+        if (introVisible) com.music.spotui.ui.immersive.launch.EmeraldLaunch(onFinished = { introFinished.value() })
     }
     }
 }

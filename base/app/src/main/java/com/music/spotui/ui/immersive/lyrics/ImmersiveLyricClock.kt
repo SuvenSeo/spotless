@@ -49,16 +49,25 @@ internal fun rememberLyricsPlayhead(
     trackKey: Any,
     playing: Boolean,
     readPosition: () -> Long = currentLyricsPosition,
+    enabled: Boolean = true,
+    nextSampleMs: ((Long) -> Long)? = null,
 ): LyricsPlayhead {
-    val head = remember(trackKey, readPosition) { LyricsPlayhead(readPosition().coerceAtLeast(0L)) }
+    val head = remember(trackKey, readPosition, enabled) {
+        LyricsPlayhead(if (enabled) readPosition().coerceAtLeast(0L) else 0L)
+    }
     val clock = head.clock
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(clock, playing, lifecycle, readPosition) {
+    LaunchedEffect(clock, playing, lifecycle, readPosition, enabled, nextSampleMs) {
+        if (!enabled) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             head.sample(readPosition())
             while (isActive) {
-                if (playing) withFrameNanos {
-                    head.sample(readPosition())
+                if (playing) {
+                    // Never interpolate the media position. Wait between discrete line cues,
+                    // leaving one frame of headroom. Word sweeps and singing get every frame.
+                    val waitMs = nextSampleMs?.invoke(head.sampledMs) ?: 0L
+                    if (waitMs > 16L) delay(waitMs - 16L)
+                    withFrameNanos { head.sample(readPosition()) }
                 } else {
                     delay(PAUSED_POLL_MS)
                     head.sample(readPosition())

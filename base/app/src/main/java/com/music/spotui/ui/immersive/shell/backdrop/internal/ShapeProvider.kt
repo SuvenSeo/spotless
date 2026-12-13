@@ -22,6 +22,11 @@ import androidx.compose.ui.unit.LayoutDirection
 @Immutable
 internal class ShapeProvider(val shapeBlock: () -> Shape) {
 
+    // Only the shape function participates in modifier identity, never the
+    // mutable outline cache. Equal inputs can keep their existing draw nodes.
+    override fun equals(other: Any?): Boolean = other is ShapeProvider && shapeBlock == other.shapeBlock
+    override fun hashCode(): Int = shapeBlock.hashCode()
+
     private var _shape: Shape? = null
     private var _outline: Outline? = null
     private var _size: Size = Size.Unspecified

@@ -21,6 +21,24 @@ class SettingsSearchTest {
         assertEquals(listOf(1, 3), hits.map { it.title })
     }
 
+    @Test fun indexResolvesAliasesAndLocalizationsOnce() {
+        val entries = listOf(SettingsEntry(1, 2, "Playback", listOf(3)), SettingsEntry(4, 0, "Look"))
+        val text = mapOf(1 to "Transitions", 2 to "Mix songs", 3 to "Crossfáde", 4 to "Écran")
+        var calls = 0
+        val index = SettingsSearch.Index(entries) { calls++; text.getValue(it) }
+        assertEquals(4, calls)
+        assertEquals(listOf("Look", "Playback"), index.find("cr").map { it.place })
+        for (q in listOf("cross", "crossfade", "mix  crossfade")) {
+            assertEquals(listOf("Playback"), index.find(q).map { it.place })
+        }
+        assertEquals(listOf("Look"), index.find("ecran").map { it.place })
+        assertTrue(index.find("   ").isEmpty())
+        assertEquals(4, calls)
+        val updated = SettingsSearch.Index(entries) { if (it == 4) "Screen" else text.getValue(it) }
+        assertTrue(updated.find("ecran").isEmpty())
+        assertEquals(listOf("Look"), updated.find("screen").map { it.place })
+    }
+
     @Test fun everyPlaceIsReachable() {
         val pages = setOf("Root", "Playback", "Sources", "Lyrics", "StreamingWifi", "StreamingCell", "Downloads", "DownloadQuality",
             "Storage", "Data", "Display", "Look", "HomeLayout", "HomeHeader", "Rotation", "Language", "LyricsLanguage", "App", "Accounts")

@@ -24,6 +24,9 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import com.music.spotui.ui.immersive.shell.backdrop.internal.recordLayer
+import android.os.SystemClock
+import androidx.compose.ui.layout.positionInWindow
+import com.music.spotui.ui.immersive.shell.GlassHold
 import kotlinx.coroutines.launch
 
 /**
@@ -32,24 +35,27 @@ import kotlinx.coroutines.launch
  * @param drawToScreen false when the content is recorded only to be sampled — a wash that the page
  * draws again over it. The recording is otherwise unchanged and the pixels on screen are identical
  * (the copy is behind something opaque); it saves the full-screen blit of the recording every frame.
+ * @param staticSource true for unchanging washes. Callers invalidate when their colour changes.
+ * No timer or touch tracking is needed; first draw, size, position and sheet dismissal still refresh.
  */
-fun Modifier.layerBackdrop(backdrop: LayerBackdrop, drawToScreen: Boolean = true): Modifier =
-    this then LayerBackdropElement(backdrop, drawToScreen)
+fun Modifier.layerBackdrop(
+    backdrop: LayerBackdrop,
+    drawToScreen: Boolean = true,
+    staticSource: Boolean = false,
+): Modifier = this then LayerBackdropElement(backdrop, drawToScreen, staticSource)
 
 private class LayerBackdropElement(
     val backdrop: LayerBackdrop,
-    val drawToScreen: Boolean
+    val drawToScreen: Boolean,
+    val staticSource: Boolean,
 ) : ModifierNodeElement<LayerBackdropNode>() {
 
     override fun create(): LayerBackdropNode {
-        return LayerBackdropNode(backdrop, drawToScreen)
+        return LayerBackdropNode(backdrop, drawToScreen, staticSource)
     }
 
     override fun update(node: LayerBackdropNode) {
-        if (node.backdrop != backdrop) {
-            node.backdrop.layerCoordinates = null
-            node.backdrop = backdrop
-        }
+        node.configure(backdrop, staticSource)
         node.drawToScreen = drawToScreen
         node.invalidateDraw()
     }
@@ -58,6 +64,7 @@ private class LayerBackdropElement(
         name = "layerBackdrop"
         properties["backdrop"] = backdrop
         properties["drawToScreen"] = drawToScreen
+        properties["staticSource"] = staticSource
     }
 
     override fun equals(other: Any?): Boolean {
@@ -65,45 +72,57 @@ private class LayerBackdropElement(
         if (other !is LayerBackdropElement) return false
 
         if (backdrop != other.backdrop) return false
-        if (drawToScreen != other.drawToScreen) return false
+        if (drawToScreen != other.drawToScreen || staticSource != other.staticSource) return false
 
         return true
     }
 
     override fun hashCode(): Int {
-        return backdrop.hashCode() * 31 + drawToScreen.hashCode()
+        return (backdrop.hashCode() * 31 + drawToScreen.hashCode()) * 31 + staticSource.hashCode()
     }
 }
 
 private class LayerBackdropNode(
     var backdrop: LayerBackdrop,
     /** Whether the recording is also drawn to the screen (see [layerBackdrop]). */
-    var drawToScreen: Boolean
+    var drawToScreen: Boolean,
+    private var staticSource: Boolean,
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, androidx.compose.ui.node.CompositionLocalConsumerModifierNode,
     androidx.compose.ui.node.PointerInputModifierNode, Modifier.Node() {
 
-    /** Until when the page counts as being used (a touch on it, see [onPointerEvent]): the glass follows it closely. */
-    private var activeUntil = 0L
-
-    /** The redraw loop, running while the page arrives and is used; null at rest, when nothing runs. */
+    private val refresh = BackdropRefresh()
+    private var previousSize = androidx.compose.ui.unit.IntSize.Zero
+    private var previousPosition = androidx.compose.ui.geometry.Offset.Unspecified
     private var ticker: kotlinx.coroutines.Job? = null
 
-    // Seen first and never consumed: a scroll, a swipe of a row of cards or a tap is what changes the
-    // page without it redrawing itself, so the glass is refreshed quickly for a while after one, and
-    // the loop that was stopped at rest is started again.
+    fun configure(next: LayerBackdrop, static: Boolean) {
+        if (backdrop === next && staticSource == static) return
+        ticker?.cancel()
+        ticker = null
+        staticSource = static
+        if (backdrop !== next) {
+            registeredIn?.retire(source)
+            backdrop = next
+            if (registeredIn != null) {
+                registeredIn = next
+                next.register(source)
+                next.publish(source)
+            }
+        }
+        if (registeredIn != null) start()
+    }
+
+    // Observe a touch without consuming it. Static washes never start a ticker.
     override fun onPointerEvent(
         pointerEvent: androidx.compose.ui.input.pointer.PointerEvent,
         pass: androidx.compose.ui.input.pointer.PointerEventPass,
         bounds: androidx.compose.ui.unit.IntSize,
     ) {
-        if (pass == androidx.compose.ui.input.pointer.PointerEventPass.Initial) {
-            // A sheet over the page: nothing it does is visible under the scrim, so nothing of it
-            // is followed (see GlassHold).
-            if (com.music.spotui.ui.immersive.shell.GlassHold.held) return
-            activeUntil = android.os.SystemClock.uptimeMillis() + ACTIVE_MS
-            // A finger down is what starts the page moving: moves and ups arrive dozens of times a
-            // second and each woke the loop again for another four seconds.
-            if (pointerEvent.changes.any { it.pressed && it.previousPressed.not() }) wake(settle = false)
+        if (staticSource || pass != androidx.compose.ui.input.pointer.PointerEventPass.Initial || GlassHold.held) return
+        val now = SystemClock.uptimeMillis()
+        if (pointerEvent.changes.any { it.pressed || it.previousPressed }) {
+            refresh.touch(now)
+            if (ticker?.isActive != true) wake()
         }
     }
 
@@ -138,15 +157,9 @@ private class LayerBackdropNode(
         }
         recordLayer(this@LayerBackdropNode, layer) { backdrop.onDraw(this@draw) }
         if (drawToScreen) drawLayer(layer)
-        // A scroll, a fling or a page still filling in: the recording changed this frame, so the
-        // glass over it redraws on the next one. Without this the readers followed the page at the
-        // ticker's 5 Hz, and a blur that jumped every 200 ms under a bar read as a stutter of the
-        // bar itself. Bounded to the same window as the ticker (a touch, or a page arriving), so an
-        // idle page that redraws for its own reasons wakes nothing.
-        // Held: the sheet's glass keeps the layer it recorded (see GlassHold).
-        if (!com.music.spotui.ui.immersive.shell.GlassHold.held &&
-            android.os.SystemClock.uptimeMillis() < activeUntil
-        ) backdrop.moves++
+        // Actual recordings stay frame-driven. A held sheet freezes the
+        // reader, with one fresh sample on dismissal even after a long hold.
+        if (refresh.record(SystemClock.uptimeMillis(), GlassHold.held)) backdrop.signalChange()
     }
 
     private val source = LayerBackdrop.Source()
@@ -156,63 +169,44 @@ private class LayerBackdropNode(
         registeredIn = backdrop
         source.layer = requireGraphicsContext().createGraphicsLayer()
         source.alpha = currentValueOf(LocalBackdropSourceAlpha)
-        backdrop.sources.add(source)
-        backdrop.moves++
-        activeUntil = android.os.SystemClock.uptimeMillis() + ACTIVE_MS
-        wake(settle = true)
+        backdrop.register(source)
+        backdrop.signalChange()
+        start()
     }
 
-    /**
-     * Redraws the glass while the page arrives and is used, then stops.
-     *
-     * Reported: after a tab change the glass kept what it showed until the page was scrolled.
-     * The glass draws this page's recording inside its own blurred layer, which the renderer
-     * does not redraw when only the page (or a row of it) changes: the recording is drawn in
-     * two places and its damage counts in one. A page that just arrived fills in over its first
-     * moments (its data, its covers), so the glass is redrawn on every frame while it settles.
-     * Only then: a page animating on its own (a playing row) does not keep the blur running.
-     * Past that, the same holds for anything that changes without the page itself redrawing (a
-     * cover that loads late, a row of cards scrolled sideways, an animated header): the glass
-     * is redrawn a few times a second for [ACTIVE_MS] after the page arrives or is touched, and
-     * then not at all — a page at rest draws nothing new, and the old once-a-second tick kept
-     * every glass surface on screen invalidating for as long as the page stayed open. Any touch
-     * starts it again, and so does a page arriving. Driven by frames, so nothing runs while the
-     * app is in the background.
-     */
-    private fun wake(settle: Boolean) {
-        if (com.music.spotui.ui.immersive.shell.GlassHold.held) return
-        if (ticker?.isActive == true) return
+    private fun start() {
+        refresh.attach(SystemClock.uptimeMillis(), staticSource)
+        if (!staticSource) wake()
+    }
+
+    // A child can update its own layer (late artwork, a nested row) without
+    // forcing a parent draw. Poll for this case only, not on *every* frame
+    // of the first 600 ms, or right after a real source change.
+    private fun wake() {
+        if (GlassHold.held || ticker?.isActive == true || staticSource) return
         ticker = coroutineScope.launch {
-            val target = { (registeredIn ?: backdrop).moves++ }
-            if (settle) {
-                val end = android.os.SystemClock.uptimeMillis() + SETTLE_MS
-                while (android.os.SystemClock.uptimeMillis() < end) {
-                    androidx.compose.runtime.withFrameNanos { }
-                    target()
-                }
-            }
-            while (android.os.SystemClock.uptimeMillis() < activeUntil) {
-                if (com.music.spotui.ui.immersive.shell.GlassHold.held) break
-                kotlinx.coroutines.delay(REFRESH_MS)
+            while (refresh.active(SystemClock.uptimeMillis()) && !GlassHold.held) {
+                val delay = refresh.delayMillis(SystemClock.uptimeMillis())
+                if (delay > 0) kotlinx.coroutines.delay(delay)
                 androidx.compose.runtime.withFrameNanos { }
-                target()
+                val now = SystemClock.uptimeMillis()
+                if (refresh.poll(now, GlassHold.held)) registeredIn?.signalChange()
             }
-            // At rest: nothing is moving, so nothing is redrawn until the page is touched again.
-            ticker = null
         }
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        if (coordinates.isAttached) {
-            source.coordinates = coordinates
-            // The backdrop may have been swapped by update(): follow it.
-            if (registeredIn !== backdrop) {
-                registeredIn?.retire(source)
-                registeredIn = backdrop
-                backdrop.sources.add(source)
-            }
-            backdrop.publish(source)
+        if (!coordinates.isAttached) return
+        if (staticSource) {
+            val position = coordinates.positionInWindow()
+            val unchanged = source.coordinates === coordinates &&
+                previousPosition == position && previousSize == coordinates.size
+            previousPosition = position
+            previousSize = coordinates.size
+            if (unchanged) return
         }
+        source.coordinates = coordinates
+        backdrop.publish(source)
     }
 
     override fun onDetach() {
@@ -225,16 +219,3 @@ private class LayerBackdropNode(
         source.layer = null
     }
 }
-
-/**
- * How long a page that just arrived keeps redrawing the glass as it fills in. Three seconds of full
- * rate recording after every page change was most of what a scroll through the Immersive look cost:
- * the glass has settled well before that, and what is left of the fade is imperceptible behind it.
- */
-private const val SETTLE_MS = 600L
-
-/** How often, once settled, the glass is redrawn over what the page shows now while it is used. */
-private const val REFRESH_MS = 200L
-
-/** How long after arriving, or after a touch, the page counts as being used. */
-private const val ACTIVE_MS = 4_000L

@@ -117,7 +117,9 @@ import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.ClearSystemBars
 import com.music.spotui.ui.components.DownloadAsk
 import com.music.spotui.ui.components.FastScrollbar
-import com.music.spotui.ui.components.FindQuery
+import com.music.spotui.ui.components.findInRows
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.music.spotui.ui.components.withRowKeys
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveButton
@@ -140,6 +142,8 @@ import com.music.spotui.ui.immersive.components.formatDuration
 import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveDetailSkeleton
+import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
+import com.music.spotui.ui.immersive.components.immersiveSongListSkeleton
 import com.music.spotui.ui.immersive.shell.ImmersiveBarAction
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
@@ -193,7 +197,7 @@ fun ImmersiveContextScreen(navController: NavController, type: String, id: Strin
     remember(type, id) { vm.load(type, id) }
     val resp by vm.page.collectAsState()
     val sharedCover = if (type == "album") rememberImmersiveAlbumDestinationCover(id) else null
-    ImmersiveContextPage(navController, vm, resp, sharedCover)
+    ImmersiveContextPage(navController, vm, resp, sharedCover, pageType = type)
 }
 
 /** The real Immersive page for the view model’s current response, independent of how it was loaded. */
@@ -204,17 +208,26 @@ internal fun ImmersiveContextPage(
     resp: Response<ContextPageModel>,
     sharedCover: ImmersiveAlbumDestinationCover? = null,
     apple: Boolean = true,
+    pageType: String = "",
 ) {
     // The artwork runs to the screen's edges: the bars are cleared while the page is up.
     ClearSystemBars()
     BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page)) {
         // Portrait editorial covers run behind the title. Light or wide layouts keep a square
         // sleeve so bright art remains intact and controls stay comfortably within the viewport.
-        val coverHero = minOf(maxWidth * 1.10f, maxHeight * 0.48f).coerceAtLeast(0.dp)
-        val canBleed = !Immersive.light && maxWidth < maxHeight && maxWidth < 600.dp
+        val light = Immersive.light
+        val width = maxWidth.value
+        val height = maxHeight.value
         val artSize = if (apple) appleSleeve(maxWidth, maxHeight) else albumSleeve(maxWidth, maxHeight)
         when (val r = resp) {
-            is Response.Loading -> ContextLoading(navController, artSize, apple, sharedCover)
+            is Response.Loading -> ImmersiveSkeletonSweep {
+                val editorial = usesEditorialCollection(pageType, apple)
+                ContextLoading(
+                    navController, artSize, apple, sharedCover,
+                    editorial = editorial, likedStack = editorial && pageType == "liked",
+                    hero = editorialHeroDp(width, height, light, editorial, pageType == "liked")?.dp,
+                )
+            }
             is Response.Error -> {
                 Box(Modifier.fillMaxSize()) {
                     ImmersiveMessageState(
@@ -237,8 +250,8 @@ internal fun ImmersiveContextPage(
                 ImmersiveContextContent(
                     navController, vm, r.data, artSize, apple, sharedCover,
                     editorial = editorial,
-                    hero = coverHero.takeIf { editorial && r.data.type != "liked" && canBleed &&
-                        (r.data.coverUri.isNotBlank() || sharedCover?.coverUrl?.isNotBlank() == true) },
+                    hero = editorialHeroDp(width, height, light, editorial, r.data.type == "liked")
+                        ?.takeIf { r.data.coverUri.isNotBlank() || sharedCover?.coverUrl?.isNotBlank() == true }?.dp,
                 )
             }
         }
@@ -254,6 +267,8 @@ internal fun albumSleeve(maxWidth: Dp, maxHeight: Dp): Dp = maxWidth.coerceAtMos
  */
 internal fun appleSleeve(maxWidth: Dp, maxHeight: Dp): Dp = (maxWidth * 0.86f).coerceAtMost(maxHeight * 0.5f)
 
+private fun likedStackHeight(art: Dp): Dp = likedStackHeightDp(art.value).dp
+
 /**
  * Nothing is known of the page yet: the artwork's own place and the track list stand as shimmer.
  * [sleeve] is the size that place takes (the page's [albumSleeve], or [appleSleeve] when the
@@ -265,6 +280,9 @@ internal fun ContextLoading(
     sleeve: Dp,
     apple: Boolean = false,
     sharedCover: ImmersiveAlbumDestinationCover? = null,
+    editorial: Boolean = false,
+    likedStack: Boolean = false,
+    hero: Dp? = null,
 ) {
     val listState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
@@ -288,20 +306,39 @@ internal fun ContextLoading(
                     // The shimmer takes the shape the artwork will: full bleed, or the Apple page's
                     // inset square with its rounded corners.
                     if (apple) {
-                        Spacer(Modifier.height(immersiveTopContentPadding()))
-                        if (sharedCover == null) ImmersiveShimmerBox(Modifier.size(sleeve), AppleSleeveShape)
-                        else ImmersiveCover(
-                            sharedCover.coverUrl,
-                            Modifier.size(sleeve).then(sharedCover.artworkModifier()),
-                            AppleSleeveShape,
-                            border = false,
-                        )
-                        Spacer(Modifier.height(20.dp))
-                        ImmersiveShimmerBox(Modifier.fillMaxWidth(0.55f).height(26.dp), RoundedCornerShape(6.dp))
-                        Spacer(Modifier.height(10.dp))
-                        ImmersiveShimmerBox(Modifier.fillMaxWidth(0.35f).height(16.dp), RoundedCornerShape(6.dp))
-                        Spacer(Modifier.height(18.dp))
-                        ImmersiveShimmerBox(Modifier.size(width = 132.dp, height = 46.dp), RoundedCornerShape(23.dp))
+                        // The full-bleed title lives inside the cover, not below it. Use
+                        // the content's bounds so loading doesn't push actions down twice.
+                        val identity: @Composable () -> Unit = {
+                            ImmersiveShimmerBox(Modifier.fillMaxWidth(0.55f).height(26.dp), RoundedCornerShape(6.dp))
+                            Spacer(Modifier.height(10.dp))
+                            ImmersiveShimmerBox(Modifier.fillMaxWidth(0.35f).height(16.dp), RoundedCornerShape(6.dp))
+                        }
+                        if (hero != null) {
+                            Box(Modifier.fillMaxWidth().height(hero)) {
+                                if (sharedCover == null) ImmersiveShimmerBox(Modifier.matchParentSize(), RectangleShape)
+                                else ImmersiveCover(sharedCover.coverUrl, Modifier.matchParentSize().then(sharedCover.artworkModifier()), RectangleShape, border = false)
+                                Column(
+                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) { identity() }
+                            }
+                        } else {
+                            Spacer(Modifier.height(immersiveTopContentPadding()))
+                            val inset = if (editorial) sleeve * .87f else sleeve
+                            if (likedStack) Box(
+                                Modifier.fillMaxWidth().height(likedStackHeight(sleeve)), contentAlignment = Alignment.Center,
+                            ) {
+                                ImmersiveShimmerBox(Modifier.size(likedStackHeight(sleeve) * .68f), AppleSleeveShape)
+                            } else if (sharedCover == null) ImmersiveShimmerBox(Modifier.size(inset), AppleSleeveShape)
+                            else ImmersiveCover(
+                                sharedCover.coverUrl, Modifier.size(inset).then(sharedCover.artworkModifier()),
+                                AppleSleeveShape, border = false,
+                            )
+                            Spacer(Modifier.height(if (editorial) 14.dp else 18.dp))
+                            identity()
+                        }
+                        Spacer(Modifier.height(if (editorial) 14.dp else 20.dp))
+                        ImmersiveShimmerBox(Modifier.size(width = 132.dp, height = if (editorial) 52.dp else 46.dp), RoundedCornerShape(26.dp))
                     } else {
                         if (sharedCover == null) {
                             ImmersiveShimmerBox(Modifier.fillMaxWidth().height(sleeve), androidx.compose.ui.graphics.RectangleShape)
@@ -315,7 +352,8 @@ internal fun ContextLoading(
                     }
                 }
             }
-            immersiveDetailSkeleton(isArtist = false)
+            if (apple) immersiveSongListSkeleton(keyPrefix = "skeleton:detail:song", alpha = .4f)
+            else immersiveDetailSkeleton(isArtist = false)
         }
         if (apple) AppleFloatingBar(
             title = "",
@@ -493,35 +531,52 @@ private fun ImmersiveContextContent(
         )
     }
 
-    // Liked Songs: a track unliked anywhere leaves the list right away. Derived state:
-    // recomputed when the page, the search, the sort or a like changes, while a recomposition
-    // with nothing new in them re-sorts nothing (a 900-track list is real work).
     val findable = p.type == "liked" || p.type == "playlist"
-    val all by remember(p) {
-        derivedStateOf {
-            if (isLiked) p.tracks.filter { SongPlayer.library["spotify:track:${it.spotifyTrackId}"] != false } else p.tracks
+    val requested = if (findable) sort else TrackOrder()
+    // Only these two sorts depend on the local history index. A play-count change should
+    // not wake up title/artist sorts or re-scan the playlist on every playback event.
+    val index = if (requested.sort == TrackSort.YEAR || requested.sort == TrackSort.PLAYS)
+        com.music.spotui.data.index.LibraryIndex.items.collectAsState().value else emptyMap()
+    val original = remember(p.tracks) { TrackOrder() to p.tracks }
+    var prepared by remember(original) { mutableStateOf(original) }
+    LaunchedEffect(original, requested, index) {
+        prepared = if (requested.isCustom) original else withContext(Dispatchers.Default) {
+            requested to requested.apply(original.second, index)
         }
     }
-    // An own playlist in its own order: its songs can be moved by hand, a handle on each while
-    // "Move" is on, as on the Classic page.
-    var moving by remember(p.uri) { mutableStateOf(false) }
-    val canMove = remember(p, vm.editableContext.value, sort, find) {
-        PlaylistReorder.allowed(p.type, vm.editableContext.value, p.isBlend, sort.isCustom, p.complete, find, p.tracks.map { it.rowUid })
-    }
-    val reordering = moving && canMove
-    // The rows and their keys in one derived state: the list re-reads its rows outside composition
-    // (a search letter, the "×" of the search), and keys remembered apart from them were one list
-    // behind (a list that grows on the "×" ran out of keys: a crash). Rows that move are keyed by
-    // their own id, which goes with them wherever they are put.
-    val shown by remember(p, find, sort, reordering) {
+    // Keep a coherent old frame while a new sort is computed. Tapping a song always
+    // plays the full order actually on screen, not a search subset or an unfinished sort.
+    val (activeOrder, ordered) = if (requested.isCustom) original else prepared
+    val full = remember(ordered, isLiked) {
         derivedStateOf {
-            val query = if (findable) FindQuery.compile(find) else null
-            val found = if (query == null || query.isEmpty) all
-                else all.filter { query.matches(it.title, it.singer, it.album) }
-            withRowKeys(if (findable) sort.apply(found) else found) { if (reordering) PlaylistReorder.key(it) else it.id.toString() }
+            val present = if (!isLiked) ordered else ordered.filter {
+                SongPlayer.library["spotify:track:" + it.spotifyTrackId] != false
+            }
+            withRowKeys(present) { if (it.rowUid.isNotBlank()) PlaylistReorder.key(it) else it.id.toString() }
+        }
+    }.value
+    val all = full.first
+    val term = if (findable) find else ""
+    var filtered by remember(full) { mutableStateOf<Pair<List<SongsModel>, List<String>>?>(null) }
+    LaunchedEffect(full, term) {
+        val source = full
+        filtered = if (term.isBlank()) null else withContext(Dispatchers.Default) {
+            source.findInRows(term) { query, song -> query.matches(song.title, song.singer, song.album) }
         }
     }
+    // Clearing restores the rows and keys together in this frame, without a stale result
+    // ever supplying keys for a different list or being eligible for manual reordering.
+    val shown = if (term.isBlank()) full else filtered ?: full
     val rows = shown.first
+
+    var moving by remember(p.uri) { mutableStateOf(false) }
+    val editable = vm.editableContext.value
+    val movableList = remember(p.type, p.tracks, p.complete, p.isBlend, editable) {
+        editable && p.type == "playlist" && p.complete && !p.isBlend &&
+            PlaylistReorder.allowed(p.type, editable, p.isBlend, true, p.complete, "", p.tracks.map { it.rowUid })
+    }
+    val canMove = movableList && requested.isCustom && term.isBlank()
+    val reordering = moving && canMove
 
     // What the Play pill does: pause / resume this list, else start it (smart shuffle if it is on).
     // The player is read as the tap runs: it may have moved since this page was drawn.
@@ -529,7 +584,7 @@ private fun ImmersiveContextContent(
         thisContext.value && playerVm.currentSongPlayingState.value -> SongPlayer.pause()
         thisContext.value -> SongPlayer.play()
         p.tracks.isNotEmpty() && SmartShuffle.on.value == p.uri -> vm.playSmart(p, null)
-        p.tracks.isNotEmpty() -> vm.play(p, if (shuffle) p.tracks.random() else sort.apply(p.tracks).first(), sort)
+        p.tracks.isNotEmpty() -> vm.play(p, if (shuffle) p.tracks.random() else ordered.first(), activeOrder, ordered)
         else -> Unit
     }
     fun toggleSmart() {
@@ -551,7 +606,7 @@ private fun ImmersiveContextContent(
         if (smart) return vm.playSmart(p, null)
         playerVm.updateShuffleState(true)
         val others = if (thisContext.value) p.tracks.filter { it.id != playerVm.currentSongId.value } else p.tracks
-        vm.play(p, others.ifEmpty { p.tracks }.random(), sort)
+        vm.play(p, others.ifEmpty { p.tracks }.random(), activeOrder, ordered)
     }
 
     val listState = rememberLazyListState()
@@ -649,7 +704,7 @@ private fun ImmersiveContextContent(
                         LikedSongsSleeves(
                             likedCovers, editorialGround, adaptive?.ground, settled, likedIntroPlayed,
                             onIntroPlayed = { likedIntroPlayed = true },
-                            modifier = Modifier.fillMaxWidth().height((art * .94f).coerceAtMost(335.dp)),
+                            modifier = Modifier.fillMaxWidth().height(likedStackHeight(art)),
                         )
                     }) else null,
                     art = art,
@@ -797,7 +852,7 @@ private fun ImmersiveContextContent(
                             current = thisSong,
                             onClick = {
                                 dismissKeyboard()
-                                tapper.tap(song) { if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song) else vm.play(p, song, sort) }
+                                tapper.tap(song) { if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song) else vm.play(p, song, activeOrder, ordered) }
                             },
                             onMore = { menuSong = song },
                             trackNumber = if (numbered) index + 1 else null,
@@ -814,7 +869,7 @@ private fun ImmersiveContextContent(
                             current = thisSong,
                             onClick = {
                                 dismissKeyboard()
-                                tapper.tap(song) { if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song) else vm.play(p, song, sort) }
+                                tapper.tap(song) { if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song) else vm.play(p, song, activeOrder, ordered) }
                             },
                             onMore = { menuSong = song },
                             trackNumber = if (numbered) index + 1 else null,

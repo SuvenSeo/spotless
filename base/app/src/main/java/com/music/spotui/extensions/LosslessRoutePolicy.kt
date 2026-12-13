@@ -15,6 +15,16 @@ internal object LosslessRoutePolicy {
     fun ordered(order: List<String>, spotify: String, preferFlac: Boolean, explicitSpotify: Boolean): List<String> =
         if (preferFlac && !explicitSpotify) order.filterNot { it == spotify } else order.takeWhile { it != spotify }
 
+    /** An expired or repeated failure-card tap must not start a different queue occurrence. */
+    internal class ExplicitFallback {
+        private var used = false
+        fun claim(flacOnly: Boolean, sameIntent: Boolean, canPlayHere: Boolean): Boolean {
+            if (used || flacOnly || !sameIntent || !canPlayHere) return false
+            used = true
+            return true
+        }
+    }
+
     /** No miss, source override or remote route grants a Spotify song in FLAC-only mode. */
     fun allowsSpotifyMusic(flacOnly: Boolean): Boolean = !flacOnly
 

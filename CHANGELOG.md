@@ -4,6 +4,11 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 14.1.8
+
+- **Smooth transitions:** In Settings → Playback, one switch replaces the separate AutoMix and crossfade controls. Compatible songs blend without skipping the first note or changing tempo. Spotify streams stay unmixed.
+- **FLAC recovery:** If a FLAC stream can’t start and Spotify is available, tap **Play on Spotify** for just that song. Your source settings stay the same. In **FLAC only**, Spotless never switches to Spotify.
+
 ## 14.1.7
 
 - **Five new Home layouts:** In Settings → Display → Home screen → Home layout, choose Aperture, Record Desk, Rewind, Prism or Listening Room. Current is still the default. If you used the pre-14 Home, it stays selected as Previous.

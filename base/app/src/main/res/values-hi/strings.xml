@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_smooth_transitions_title">सहज ट्रांज़िशन</string>
+    <string name="settings_smooth_transitions_detail">गानों की शुरुआत काटे या रफ़्तार बदले बिना उन्हें मिलाएँ (Spotify पर नहीं)।</string>
+    <string name="settings_smooth_transitions_blocked">गाने मिलाने के लिए Equalizer में Speed को 1× करें और Skip silences बंद करें।</string>
+    <string name="bit_perfect_effects">गति 1× पर सेट करें और सहज ट्रांज़िशन, Skip silences और सभी ऑडियो इफ़ेक्ट बंद करें।</string>
+</resources>

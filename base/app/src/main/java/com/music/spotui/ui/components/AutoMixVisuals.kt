@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
+import com.music.spotui.data.preferences.TransitionPref
 import com.music.spotui.di.LocalPlayer
 import com.music.spotui.ui.look.rememberReduceMotion
 
@@ -55,7 +56,7 @@ import com.music.spotui.ui.look.rememberReduceMotion
  */
 @Composable
 fun rememberMixCue(): LocalPlayer.MixCue? =
-    LocalPlayer.mixCue.value?.takeIf { LocalPlayer.active.value && com.music.spotui.automix.AutoMix.on && com.music.spotui.automix.AutoMix.showInPlayer }
+    LocalPlayer.mixCue.value?.takeIf { LocalPlayer.active.value && TransitionPref.active && com.music.spotui.automix.AutoMix.showInPlayer }
 
 /**
  * Where the mix sits on the bar of the song shown, as fractions of its length: the song going out
@@ -131,7 +132,7 @@ private const val RELEASE_NS = 1_400_000_000L
 fun rememberMixPulse(cue: LocalPlayer.MixCue?): MixPulse? {
     val reduceMotion = rememberReduceMotion()
     // Kept across mixes (not only while one is near): the release plays after its cue is gone.
-    val on = !reduceMotion && com.music.spotui.automix.AutoMix.on && com.music.spotui.automix.AutoMix.showInPlayer &&
+    val on = !reduceMotion && TransitionPref.active && com.music.spotui.automix.AutoMix.showInPlayer &&
         com.music.spotui.automix.AutoMix.pulseLevel > 0
     val pulse = remember(on) { if (on) MixPulse() else null }
     LaunchedEffect(pulse) {

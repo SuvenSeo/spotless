@@ -29,7 +29,9 @@ object TvCaps {
         if (!Tv.isTv(context)) return
         val c = runCatching { probe(context) }.getOrNull() ?: return
         // Analysing every song (Beat This on ONNX) for a mix whose settings the TV does not show.
-        if (com.music.spotui.automix.AutoMix.on) com.music.spotui.automix.AutoMix.set(false)
+        val transition = com.music.spotui.data.preferences.TransitionPref
+        if (transition.singleSwitch && transition.smooth) transition.setSmooth(context, false)
+        else if (com.music.spotui.automix.AutoMix.on) com.music.spotui.automix.AutoMix.set(false)
         // Looked up for each song, shown by no TV screen.
         if (com.music.spotui.data.preferences.MusicVideoPref.on) com.music.spotui.data.preferences.MusicVideoPref.set(context, false)
         if (app.myspoti.power.EnergySettings.state.value.canvasEnabled) app.myspoti.power.EnergySettings.setCanvasEnabled(false)

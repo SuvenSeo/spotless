@@ -79,6 +79,12 @@ object SettingsBackup {
             if (values.isNotEmpty()) edits[name] = values
         }
         if (edits.isEmpty()) return Applied(0, 0)
+        // Old exports may contain only the slider OR the AutoMix key. Together they represent
+        // one preference; an omitted counterpart must not resurrect a previous opt-in.
+        val automatic = edits["myspoti_prefs"]?.get("automix_on")
+        val seconds = edits["settings_prefs"]?.get("crossfade_seconds")
+        require(automatic == null || automatic is Boolean) { "invalid AutoMix setting" }
+        require(seconds == null || seconds is Int) { "invalid crossfade setting" }
         var count = 0
         for ((name, values) in edits) {
             val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
@@ -94,6 +100,11 @@ object SettingsBackup {
                 count++
             }
             editor.commit()
+        }
+        if (automatic != null || seconds != null) {
+            com.music.spotui.data.preferences.CrossfadePref.set(context, seconds ?: 0)
+            com.music.spotui.automix.AutoMix.set(automatic == true)
+            com.music.spotui.di.LocalPlayer.transitionPolicyChanged()
         }
         return Applied(count, edits.size)
     }

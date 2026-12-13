@@ -14,7 +14,10 @@ internal class SettingsEntry(val title: Int, val detail: Int, val place: String,
 internal object SettingsSearch {
     val immersive: List<SettingsEntry> = listOf(
         SettingsEntry(R.string.settings_sources_tab, 0, "Sources"),
-        SettingsEntry(R.string.settings_transitions_title, R.string.settings_transitions_detail, "Crossfade"),
+        // Previous names lead to the one switch in Playback, not to the retired options page.
+        SettingsEntry(R.string.settings_smooth_transitions_title, R.string.settings_smooth_transitions_detail, "Playback", listOf(
+            R.string.settings_transitions_title, R.string.settings_crossfade_title, R.string.settings_automix_title,
+        )),
         SettingsEntry(R.string.accounts_title, 0, "Accounts"),
         SettingsEntry(R.string.extensions_title, R.string.extensions_row_detail, "Sources"),
         SettingsEntry(R.string.sources_flac_name, R.string.sources_flac_detail, "Playback"),
@@ -39,15 +42,6 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_lyrics_keep_awake_title, R.string.settings_lyrics_keep_awake_detail, "Lyrics"),
         SettingsEntry(R.string.lyrics_romanization, R.string.settings_lyrics_romanization_detail, "Lyrics"),
         SettingsEntry(R.string.lyrics_translation_title, R.string.lyrics_translation_detail, "Lyrics"),
-        SettingsEntry(R.string.settings_automix_segue, R.string.settings_automix_segue_detail, "Crossfade"),
-        SettingsEntry(R.string.immersive_setting_mix_early, R.string.settings_automix_session_detail, "Crossfade"),
-        SettingsEntry(R.string.settings_automix_album_order, R.string.settings_automix_album_order_detail, "Crossfade"),
-        SettingsEntry(R.string.settings_automix_podcasts, R.string.settings_automix_podcasts_detail, "Crossfade"),
-        SettingsEntry(R.string.settings_automix_harmonic, R.string.settings_automix_harmonic_detail, "Crossfade"),
-        SettingsEntry(R.string.immersive_setting_mix_eq, R.string.settings_automix_eq_detail, "Crossfade"),
-        SettingsEntry(R.string.settings_automix_show, R.string.settings_automix_show_detail, "Crossfade"),
-        SettingsEntry(R.string.settings_automix_mobile_data, R.string.settings_automix_mobile_data_detail, "Crossfade"),
-        SettingsEntry(R.string.settings_automix_cache, 0, "Crossfade"),
         SettingsEntry(R.string.downloads_source_row_title, 0, "Downloads"),
         SettingsEntry(R.string.settings_download_lyrics_title, R.string.settings_download_lyrics_detail, "Downloads"),
         SettingsEntry(R.string.settings_storage_clear_cache, 0, "Storage"),

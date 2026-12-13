@@ -16,6 +16,15 @@ class LosslessRoutePolicyTest {
         assertTrue(LosslessRoutePolicy.allowsSpotifyMusic(false))
     }
 
+    @Test fun explicitFallbackIsSingleUseAndNeverStartsInFlacOnly() {
+        val choice = LosslessRoutePolicy.ExplicitFallback()
+        assertFalse(choice.claim(flacOnly = true, sameIntent = true, canPlayHere = true))
+        assertFalse(choice.claim(flacOnly = false, sameIntent = false, canPlayHere = true))
+        assertFalse(choice.claim(flacOnly = false, sameIntent = true, canPlayHere = false))
+        assertTrue(choice.claim(flacOnly = false, sameIntent = true, canPlayHere = true))
+        assertFalse(choice.claim(flacOnly = false, sameIntent = true, canPlayHere = true))
+    }
+
     @Test fun catalogOptionalOnlyForWellDescribedRecordings() {
         assertTrue(LosslessRoutePolicy.hasRecordingMetadata("Track", "Artist", 205_000))
         assertFalse(LosslessRoutePolicy.hasRecordingMetadata("Track", "", 205_000))

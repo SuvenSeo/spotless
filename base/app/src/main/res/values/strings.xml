@@ -65,7 +65,10 @@
     <string name="bit_perfect_title" tools:ignore="MissingTranslation">Bit-perfect USB</string>
     <string name="bit_perfect_detail" tools:ignore="MissingTranslation">Requests bit-perfect playback for local audio on compatible USB DACs. Turn the volume down first. Some DACs start at full volume.</string>
     <string name="bit_perfect_no_dac" tools:ignore="MissingTranslation">On. Plug in a USB DAC and it starts with the next song.</string>
-    <string name="bit_perfect_effects" tools:ignore="MissingTranslation">On, and waiting: an effect is changing the sound. Turn off the equalizer, loudness, crossfeed, spatial, the vocal fader, crossfade or AutoMix, and set the speed to 1x.</string>
+    <string name="settings_smooth_transitions_title" tools:ignore="MissingTranslation">Smooth transitions</string>
+    <string name="settings_smooth_transitions_detail" tools:ignore="MissingTranslation">Blend songs without skipping intros or changing tempo (excludes Spotify streams).</string>
+    <string name="settings_smooth_transitions_blocked" tools:ignore="MissingTranslation">To blend songs, set Speed to 1× and turn off Skip silences in Equalizer.</string>
+    <string name="bit_perfect_effects" tools:ignore="MissingTranslation">Set speed to 1× and turn off Smooth transitions, Skip silences and all audio effects.</string>
     <string name="bit_perfect_ready" tools:ignore="MissingTranslation">On. Spotless will request bit-perfect USB for the next compatible song.</string>
     <string name="bit_perfect_playing" tools:ignore="MissingTranslation">Bit-perfect USB requested: %1$d-bit, %2$s kHz. Actual output is not verified.</string>
     <string name="bit_perfect_not_this" tools:ignore="MissingTranslation">Android could not select bit-perfect USB for this song (%1$d-bit, %2$s kHz).</string>

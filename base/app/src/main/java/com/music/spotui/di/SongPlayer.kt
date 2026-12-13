@@ -1509,6 +1509,45 @@ object SongPlayer {
         }
     }
 
+    /** A one-track choice, not a preference change. Recheck live state when the button is tapped. */
+    private fun canOfferSpotifyRecovery(): Boolean =
+        allowsSpotifyMusic() && _activeDevice.value == null && !com.music.spotui.cast.CastPlayback.active &&
+            !com.music.spotui.data.DataSaver.active
+
+    private fun showFlacRecovery(message: String, canOffer: Boolean, isCurrent: () -> Boolean, playOnce: () -> Unit) {
+        val intent = userActionEpoch.get()
+        val owner = sessionGen.get()
+        val route = routeAsk.get()
+        val source = sourcePickEpoch.get()
+        val transport = transportGen.get()
+        val permit = com.music.spotui.extensions.LosslessRoutePolicy.ExplicitFallback()
+        val action = if (canOffer && canOfferSpotifyRecovery()) {
+            com.music.spotui.ui.feedback.Feedback.Action(
+                Graph.app.getString(app.myspoti.engine.R.string.flac_play_spotify_once),
+            ) {
+                val sameIntent = intent == userActionEpoch.get() && owner == sessionGen.get() &&
+                    route == routeAsk.get() && source == sourcePickEpoch.get() &&
+                    transport == transportGen.get() && !routing && !isBuffering && !isPlaying() && isCurrent()
+                if (permit.claim(!allowsSpotifyMusic(), sameIntent, canOfferSpotifyRecovery())) {
+                    userActed()
+                    playOnce()
+                }
+            }
+        } else null
+        com.music.spotui.ui.feedback.Feedback.show(
+            Graph.app, message, com.music.spotui.ui.feedback.Feedback.Kind.ERROR, action, long = true,
+        )
+    }
+
+    internal fun showQueuedFlacRecovery(track: com.music.spotui.data.local.LocalTrack, positionMs: Long) {
+        val message = Graph.app.getString(app.myspoti.engine.R.string.flac_queue_paused)
+        showFlacRecovery(
+            message, canOffer = streamedTrackId(track).isNotBlank() && !track.speech && !track.isRadio,
+            isCurrent = { LocalPlayer.active.value && LocalPlayer.current() === track && !LocalPlayer.playWhenReady() },
+            playOnce = { playLocalOnSpotify(track, positionMs, "chosen after FLAC could not start") },
+        )
+    }
+
     private var routingUntil = 0L
     private var routingStartedAt = 0L
     private var routingContext = ""
@@ -1563,8 +1602,18 @@ object SongPlayer {
                         else app.myspoti.engine.R.string.flac_only_failed,
                         reason.label,
                     )
-                    com.music.spotui.ui.feedback.Feedback.show(Graph.app, message, long = true)
                     com.music.spotui.extensions.Extensions.noteAttempt(trackId) { it.copy(fallback = "Spotify not started: ${reason.label}") }
+                    showFlacRecovery(message, canOffer = true,
+                        isCurrent = { isLatest() && trackIdOf(_nowPlaying.value.uri) == trackId },
+                        playOnce = {
+                            spotifyFallbackId = trackId
+                            spotifyPlayed.add(trackId)
+                            com.music.spotui.extensions.Extensions.noteAttempt(trackId) {
+                                it.copy(fallback = "Spotify: explicitly chosen after FLAC could not start")
+                            }
+                            fallback()
+                        },
+                    )
                 }
             }
             val played = try {

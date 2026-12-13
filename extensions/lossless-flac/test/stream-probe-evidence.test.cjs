@@ -7,8 +7,10 @@ const track = { id:'fixture',title:'Fixture Tone',artist:'Test Artist',durationM
 
 function setup({code=200, error=null, tracks=true, priority='tidal', strict=true}={}) {
   const logs=[], calls=[], hooks={}, mem=new Map();
+  let now = Date.now();
+  class FixtureDate extends Date { static now() { return now; } }
   const settings={audio_priority:priority,netease_enabled:false,pool_enabled:false,monochrome_url:'https://fixture.example.org'};
-  vm.runInNewContext(src,{myspoti:{
+  vm.runInNewContext(src,{Date:FixtureDate,myspoti:{
     features:['results','audio.quality','sources.race'],provide:(k,f)=>hooks[k]=f,on(){},notify(){},log:x=>logs.push(x),
     settings:{get:k=>settings[k]},storage:{get:k=>mem.get(k),set:(k,v)=>mem.set(k,v)},http:{request:r=>{
       calls.push(r);
@@ -19,7 +21,8 @@ function setup({code=200, error=null, tracks=true, priority='tidal', strict=true
       return {status:code,ok:code===200,headers:{'content-type':'application/octet-stream','content-length':'9000000'},body:code===200?require('./fixture-prefix.js'):'secret-body-marker'};
     }}
   }});
-  return {logs,calls,hooks,lookup:opts=>hooks['audio-source']({...track,requireFlac:strict,...opts})};
+  return {logs,calls,hooks,lookup:opts=>hooks['audio-source']({...track,requireFlac:strict,...opts}),
+    advance(ms) { now += ms; }, recover() { code=200; error=null; }};
 }
 
 test('an origin that ignores a range still only needs a 42-byte prefix; no truncation on catalog JSON',()=>{
@@ -38,6 +41,19 @@ test('catalog, transport, and media refusals are distinguished without exposing 
     assert.match(t.lookup().detail,/^Unverified:/);
     assert(t.logs.some(x=>x.includes(expected)), t.logs.join('|'));
     assert(!t.logs.some(x=>x.includes('secret')));
+  }
+});
+test('the exact same recording can verify once a temporary media failure clears',()=>{
+  for (const failure of [{code:401},{code:503},{error:'timed out'}]) {
+    const t=setup(failure);
+    const blocked=t.lookup();
+    assert.match(blocked.detail,/^Unverified:/);
+    assert.equal(blocked.codec,undefined);
+    t.recover();
+    t.advance(60 * 60_000);
+    const playable=t.lookup();
+    assert.equal(playable.codec,'flac');
+    assert.equal(t.calls.filter(r=>r.responsePrefixBytes===42).length,2);
   }
 });
 test('strict serial mode avoids lossy-only lookups and duplicate lanes',()=>{

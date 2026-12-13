@@ -1,7 +1,7 @@
 package com.music.spotui.ui.immersive.pages
 
 import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
-import com.music.spotui.data.preferences.TransitionPref.Mode as TransitionMode
+import com.music.spotui.data.preferences.TransitionPref
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -79,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.DownloadQuality
+import com.music.spotui.data.preferences.EqualizerPref
 import com.music.spotui.data.preferences.HomeHeaderPref
 import com.music.spotui.data.preferences.HomeLayoutPref
 import com.music.spotui.data.preferences.StreamingQuality
@@ -99,7 +99,7 @@ import com.music.spotui.ui.theme.nameRes
 import kotlinx.coroutines.launch
 
 /** Where the Immersive Settings are: the list of categories, one category, or a choice inside it. */
-private enum class SettingsPage { Root, Playback, Sources, Lyrics, StreamingWifi, StreamingCell, Crossfade, Downloads, DownloadQuality, Storage, Data, Display, Look, Font, HomeLayout, HomeHeader, Rotation, Language, LyricsLanguage, App, Accounts }
+private enum class SettingsPage { Root, Playback, Sources, Lyrics, StreamingWifi, StreamingCell, Downloads, DownloadQuality, Storage, Data, Display, Look, Font, HomeLayout, HomeHeader, Rotation, Language, LyricsLanguage, App, Accounts }
 
 private val StreamingChoices = listOf(
     Triple(StreamingQuality.AUTO, R.string.quality_streaming_auto, R.string.quality_streaming_auto_detail),
@@ -166,7 +166,6 @@ fun ImmersiveSettingsScreen(navController: NavController) {
             SettingsPage.Lyrics -> LyricsPage(open, back)
             SettingsPage.StreamingWifi -> StreamingPage(cellular = false, back)
             SettingsPage.StreamingCell -> StreamingPage(cellular = true, back)
-            SettingsPage.Crossfade -> CrossfadePage(back)
             SettingsPage.Downloads -> DownloadsPage(navController, open, back)
             SettingsPage.DownloadQuality -> DownloadQualityPage(back)
             SettingsPage.Storage -> StoragePage(back)
@@ -193,7 +192,6 @@ private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> U
     val withSettings = registry.extensions.mapNotNull { e ->
         com.music.spotui.extensions.Extensions.manifest(e.id)?.settings?.takeIf { it.isNotEmpty() }?.let { e to it }
     }
-    val crossfade = com.music.spotui.data.preferences.CrossfadePref.seconds
     val audioLine = com.music.spotui.ui.screens.sourceLineSummary(app.myspoti.extensions.Action.AUDIO_SOURCE)
     // The search button: a field over the page, the rows of every page it finds, a tap opens one.
     var query by rememberSaveable { mutableStateOf<String?>(null) }
@@ -232,18 +230,12 @@ private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> U
                 return@ImmersivePage
             }
         }
-        // What is changed most, first: playback, the order of the sources, the transitions.
+        // Playback and audio sources come first.
         immersiveGroup("root") {
             row { ImmersiveGroupRow(stringResource(R.string.settings_section_playback), icon = Icons.Rounded.PlayArrow, chevron = true, onClick = { open(SettingsPage.Playback) }) }
             row {
                 ImmersiveGroupRow(stringResource(R.string.settings_sources_tab), icon = Icons.Rounded.Extension, chevron = true,
                     detail = audioLine ?: stringResource(R.string.settings_sources_detail), onClick = { open(SettingsPage.Sources) })
-            }
-            row {
-                ImmersiveGroupRow(
-                    stringResource(R.string.settings_transitions_title), icon = Icons.Rounded.GraphicEq, chevron = true,
-                    value = transitionValue(crossfade), onClick = { open(SettingsPage.Crossfade) },
-                )
             }
             row { ImmersiveGroupRow(stringResource(R.string.settings_section_downloads), icon = Icons.Rounded.Download, chevron = true, onClick = { open(SettingsPage.Downloads) }) }
             row { ImmersiveGroupRow(stringResource(R.string.settings_section_lyrics), icon = Icons.Rounded.Lyrics, chevron = true, onClick = { open(SettingsPage.Lyrics) }) }
@@ -288,14 +280,6 @@ private var revealAll by mutableStateOf(false)
 
 /** Essentials view: the rows few people change stay out of the pages until "Show every setting". */
 private val essentials: Boolean get() = com.music.spotui.data.preferences.SettingsEssentialsPref.on && !revealAll
-
-/** Off, a crossfade of N s or AutoMix: the value of the Transitions rows. */
-@Composable
-private fun transitionValue(crossfade: Int): String = when (com.music.spotui.data.preferences.TransitionPref.mode) {
-    com.music.spotui.data.preferences.TransitionPref.Mode.AUTOMIX -> stringResource(R.string.settings_automix_title)
-    com.music.spotui.data.preferences.TransitionPref.Mode.CROSSFADE -> stringResource(R.string.settings_transition_crossfade_value, crossfade)
-    com.music.spotui.data.preferences.TransitionPref.Mode.OFF -> stringResource(R.string.settings_crossfade_off)
-}
 
 /**
  * The sources, on a page of their own (they were at the bottom of Playback and of Downloads):
@@ -373,13 +357,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourcesLink(action: a
 private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> Unit, back: () -> Unit) {
     val ctx = LocalContext.current
     val flacOnly = com.music.spotui.data.preferences.StrictLosslessPref.onlyEnabled
+    // Both controls belong to the listener. Explain an incompatible choice; never overwrite it.
+    val smoothDetail = if (TransitionPref.smooth && (EqualizerPref.skipSilence || EqualizerPref.speed != 1f))
+        R.string.settings_smooth_transitions_blocked else R.string.settings_smooth_transitions_detail
     val wifi = getStreamingQuality(ctx, false)
     val cell = getStreamingQuality(ctx, true)
     val label = { q: StreamingQuality -> StreamingChoices.first { it.first == q }.second }
     var headsetSkip by remember { mutableStateOf(app.myspoti.host.android.PlaybackService.skipsOnEpisodes(ctx)) }
     var keepPlaying by remember { mutableStateOf(app.myspoti.host.android.PlaybackService.keepsPlayingOnClose(ctx)) }
     var maxQuality by remember { mutableStateOf(com.music.spotui.data.preferences.isMaxQuality(ctx)) }
-    val crossfade = com.music.spotui.data.preferences.CrossfadePref.seconds
     // The first source of the audio order, when it is an extension announcing settings here:
     // they show, and Spotify's quality (kept, still used for what Spotify plays) leaves the screen.
     val registry by com.music.spotui.extensions.Extensions.registry.collectAsStateWithLifecycle()
@@ -394,6 +380,16 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
             row {
                 SourcesSetupBlock(ImmersiveSourceLook, onOpenOrder = { open(SettingsPage.Sources) },
                     onOpenExtension = { navController.navigate(com.music.spotui.ui.screens.installedRoute(it)) })
+            }
+        }
+        // Keep the one switch easy to reach even when a source has a long list of settings.
+        immersiveGroup("smooth-transitions", footerRes = smoothDetail) {
+            row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_smooth_transitions_title),
+                    checked = TransitionPref.smooth,
+                    onChecked = { TransitionPref.setSmooth(ctx, it) },
+                )
             }
         }
         if (ext != null && extHeader != null) extensionSectionGroup(ext, extHeader)
@@ -502,13 +498,6 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                     checked = com.music.spotui.data.preferences.AppShufflePref.on,
                     onChecked = { com.music.spotui.data.preferences.AppShufflePref.set(ctx, it) },
                     detail = stringResource(R.string.myspoti_shuffle_detail),
-                )
-            }
-            row {
-                ImmersiveGroupRow(
-                    stringResource(R.string.settings_transitions_title), detail = stringResource(R.string.settings_transitions_detail),
-                    value = transitionValue(crossfade),
-                    chevron = true, onClick = { open(SettingsPage.Crossfade) },
                 )
             }
             // The local player's equalizer, speed and silence skipping (never Spotify's own songs).
@@ -735,150 +724,6 @@ private fun StreamingPage(cellular: Boolean, back: () -> Unit) {
             }
         }
     }
-}
-
-/** Transitions: off, a crossfade of a chosen length, or AutoMix with its options. */
-@Composable
-private fun CrossfadePage(back: () -> Unit) {
-    val ctx = LocalContext.current
-    val transition = com.music.spotui.data.preferences.TransitionPref
-    val automix = com.music.spotui.automix.AutoMix
-    val mode = transition.mode
-    val scope = rememberCoroutineScope()
-    var intro by remember { mutableStateOf(false) }
-    // Why the song playing will not mix into the next one, while that is so.
-    val reason = if (mode == TransitionMode.AUTOMIX) com.music.spotui.ui.components.autoMixReasonText(automix.whyNot()) else null
-    var cacheRefresh by remember { mutableStateOf(0) }
-    val cacheBytes by androidx.compose.runtime.produceState<Long?>(null, cacheRefresh) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { automix.cacheBytes() }
-    }
-    ImmersivePage(title = stringResource(R.string.settings_transitions_title), onBack = back) {
-        immersiveGroup("mode", footerRes = R.string.settings_transitions_detail) {
-            for ((m, title, detail) in listOf(
-                Triple(TransitionMode.OFF, R.string.settings_crossfade_off, R.string.settings_transition_off_detail),
-                Triple(TransitionMode.CROSSFADE, R.string.settings_crossfade_title, R.string.settings_transition_crossfade_detail),
-                Triple(TransitionMode.AUTOMIX, R.string.settings_automix_title, R.string.settings_transition_automix_detail),
-            )) {
-                row {
-                    ImmersiveChoiceRow(stringResource(title), selected = mode == m, detail = stringResource(detail),
-                        onClick = {
-                            transition.set(ctx, m)
-                            if (m == TransitionMode.AUTOMIX && !com.music.spotui.ui.components.AutoMixIntro.seen) intro = true
-                        })
-                }
-            }
-        }
-        if (reason != null) immersiveGroup("automix-now") {
-            row { ImmersiveGroupRow(stringResource(reason)) }
-        }
-        if (mode == TransitionMode.CROSSFADE) immersiveGroup("length", headerRes = R.string.settings_crossfade_length, footerRes = R.string.settings_crossfade_detail) {
-            // Any length from 1 to 12 s on a slider (it was four fixed choices).
-            row {
-                com.music.spotui.ui.components.CrossfadeSlider(Immersive.Accent, Immersive.Text, Immersive.TextSecondary,
-                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-            }
-        }
-        // Gapless: the pairs meant to run on keep their own join, whatever the length above. A skip
-        // is not that length either: it fades over its own short moment (see TransitionPolicy).
-        if (mode == TransitionMode.CROSSFADE) immersiveGroup("gapless", footerRes = R.string.settings_crossfade_skip_line) {
-            row {
-                ImmersiveSwitchRow(
-                    stringResource(R.string.settings_gapless_title),
-                    checked = com.music.spotui.data.preferences.GaplessPref.on,
-                    onChecked = { com.music.spotui.data.preferences.GaplessPref.set(ctx, it) },
-                    detail = stringResource(R.string.settings_gapless_detail),
-                )
-            }
-        }
-        if (mode == TransitionMode.AUTOMIX) immersiveGroup("automix", headerRes = R.string.settings_automix_title, footerRes = R.string.settings_automix_detail) {
-            row {
-                ImmersiveSwitchRow(stringResource(R.string.settings_automix_segue), checked = automix.segue,
-                    onChecked = automix::changeSegue, detail = stringResource(R.string.settings_automix_segue_detail))
-                ImmersiveSwitchRow(stringResource(R.string.immersive_setting_mix_early), checked = automix.sessionDj,
-                    onChecked = automix::changeSessionDj, detail = stringResource(R.string.settings_automix_session_detail))
-            }
-            row {
-                ImmersiveSwitchRow(stringResource(R.string.settings_automix_album_order), checked = automix.albumOrder,
-                    onChecked = automix::changeAlbumOrder, detail = stringResource(R.string.settings_automix_album_order_detail))
-            }
-            row {
-                ImmersiveSwitchRow(stringResource(R.string.settings_automix_podcasts), checked = automix.mixPodcasts,
-                    onChecked = automix::changeMixPodcasts, detail = stringResource(R.string.settings_automix_podcasts_detail))
-            }
-            row {
-                ImmersiveSwitchRow(stringResource(R.string.settings_automix_harmonic), checked = automix.harmonic,
-                    onChecked = automix::changeHarmonic, detail = stringResource(R.string.settings_automix_harmonic_detail))
-            }
-            row {
-                ImmersiveSwitchRow(stringResource(R.string.immersive_setting_mix_eq), checked = automix.djEq,
-                    onChecked = automix::changeDjEq, detail = stringResource(R.string.settings_automix_eq_detail))
-            }
-            row {
-                ImmersiveSwitchRow(stringResource(R.string.settings_automix_show), checked = automix.showInPlayer,
-                    onChecked = automix::changeShowInPlayer, detail = stringResource(R.string.settings_automix_show_detail))
-            }
-            row {
-                ImmersiveSwitchRow(stringResource(R.string.settings_automix_mobile_data), checked = automix.analyzeOnMobileData,
-                    onChecked = automix::changeAnalyzeOnMobileData, detail = stringResource(R.string.settings_automix_mobile_data_detail))
-            }
-        }
-        if (mode == TransitionMode.AUTOMIX) immersiveGroup("automix-style", headerRes = R.string.settings_automix_style, footerRes = R.string.settings_automix_style_detail) {
-            listOf(R.string.settings_automix_style_blend, R.string.settings_automix_style_cut, R.string.settings_automix_style_fade).forEachIndexed { i, label ->
-                row { ImmersiveChoiceRow(stringResource(label), selected = automix.style == i, onClick = { automix.changeStyle(i) }) }
-            }
-        }
-        if (mode == TransitionMode.AUTOMIX) immersiveGroup("automix-next", headerRes = R.string.settings_automix_on_next, footerRes = R.string.settings_automix_on_next_detail) {
-            listOf(R.string.settings_automix_next_cut, R.string.settings_automix_next_quick, R.string.settings_automix_next_full).forEachIndexed { i, label ->
-                row { ImmersiveChoiceRow(stringResource(label), selected = automix.nextStyle == i, onClick = { automix.changeNextStyle(i) }) }
-            }
-        }
-        if (mode == TransitionMode.AUTOMIX) immersiveGroup("automix-length", headerRes = R.string.settings_automix_length, footerRes = R.string.settings_automix_length_detail) {
-            listOf(R.string.settings_automix_length_short, R.string.settings_automix_length_auto, R.string.settings_automix_length_long).forEachIndexed { i, label ->
-                row { ImmersiveChoiceRow(stringResource(label), selected = automix.mixLength == i, onClick = { automix.changeMixLength(i) }) }
-            }
-        }
-        if (mode == TransitionMode.AUTOMIX) immersiveGroup("automix-tempo", headerRes = R.string.settings_automix_tempo, footerRes = R.string.settings_automix_tempo_detail) {
-            listOf(R.string.settings_automix_tempo_strict, R.string.settings_automix_tempo_normal, R.string.settings_automix_tempo_wide).forEachIndexed { i, label ->
-                row { ImmersiveChoiceRow(stringResource(label), selected = automix.tempoRange == i, onClick = { automix.changeTempoRange(i) }) }
-            }
-        }
-        if (mode == TransitionMode.AUTOMIX && automix.showInPlayer) immersiveGroup("automix-pulse", headerRes = R.string.settings_automix_pulse) {
-            listOf(R.string.settings_crossfade_off, R.string.settings_automix_pulse_subtle, R.string.settings_automix_pulse_strong).forEachIndexed { i, label ->
-                row { ImmersiveChoiceRow(stringResource(label), selected = automix.pulseLevel == i, onClick = { automix.changePulseLevel(i) }) }
-            }
-        }
-        // What AutoMix cannot touch: Spotify's own streams, and album tracks it leaves whole.
-        if (mode == TransitionMode.AUTOMIX) immersiveGroup("automix-limits") {
-            row { ImmersiveGroupRow(stringResource(R.string.settings_automix_limits)) }
-        }
-        // The analyses kept on the phone: dropped, the songs are analysed again when they play.
-        if (mode == TransitionMode.AUTOMIX) immersiveGroup("automix-cache") {
-            row {
-                ImmersiveGroupRow(
-                    stringResource(R.string.settings_automix_cache),
-                    detail = cacheBytes?.let { stringResource(R.string.settings_automix_cache_detail, android.text.format.Formatter.formatShortFileSize(ctx, it)) },
-                    trailing = {
-                        TextButton(enabled = (cacheBytes ?: 0L) > 0L, onClick = {
-                            scope.launch {
-                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { automix.clearCache() }
-                                cacheRefresh++
-                            }
-                        }) { Text(stringResource(R.string.settings_automix_cache_clear), color = if ((cacheBytes ?: 0L) > 0L) Immersive.AccentInk else Immersive.TextSecondary) }
-                    },
-                )
-            }
-        }
-    }
-    if (intro) ImmersiveAlertDialog(
-        onDismissRequest = { intro = false; com.music.spotui.ui.components.AutoMixIntro.markSeen() },
-        title = { Text(stringResource(R.string.settings_automix_intro_title), style = Immersive.Headline) },
-        text = { Text(stringResource(R.string.settings_automix_intro_text), style = Immersive.Subhead) },
-        confirmButton = {
-            TextButton(onClick = { intro = false; com.music.spotui.ui.components.AutoMixIntro.markSeen() }) {
-                Text(stringResource(R.string.settings_automix_intro_ok), color = Immersive.AccentInk)
-            }
-        },
-    )
 }
 
 // ---------------------------------------------------------------- Downloads

@@ -202,10 +202,9 @@ object CrossfadePref {
 }
 
 /**
- * How the local player's songs follow each other: one choice over [CrossfadePref] and AutoMix,
- * which never run together (AutoMix on, the crossfade's length is kept for later but unused).
- * Spotify songs, which AutoMix cannot mix (the app never has the Web Player's audio), then change
- * with the page's short level ramp, whatever length is kept (see TransitionPolicy.pageFadeSeconds).
+ * Immersive reads either existing opt-in as one smooth switch. Classic retains its choice of
+ * [CrossfadePref] or AutoMix, and its separate short level ramp on the Spotify page.
+ * The app never receives Web Player audio and cannot overlap Spotify songs.
  */
 object TransitionPref {
     enum class Mode { OFF, CROSSFADE, AUTOMIX }
@@ -214,6 +213,23 @@ object TransitionPref {
         com.music.spotui.automix.AutoMix.on -> Mode.AUTOMIX
         CrossfadePref.seconds > 0 -> Mode.CROSSFADE
         else -> Mode.OFF
+    }
+
+    /** Read both existing switches rather than inventing a third flag a restore could strand. */
+    val smooth: Boolean get() = com.music.spotui.automix.SmoothTransitions.enabled(
+        com.music.spotui.automix.AutoMix.on, CrossfadePref.seconds,
+    )
+
+    /** Classic keeps its separate controls. Immersive has one conservative transition policy. */
+    internal val singleSwitch: Boolean get() = LookPref.look == Look.IMMERSIVE
+    internal val active: Boolean get() = if (singleSwitch) smooth else com.music.spotui.automix.AutoMix.on
+
+    fun setSmooth(context: Context, enabled: Boolean) {
+        // Always persist the zero, even on a fresh install. An exported Off must also clear a
+        // previously imported slider value, and manual skips must not be delayed by an old fade.
+        CrossfadePref.set(context, 0)
+        com.music.spotui.automix.AutoMix.set(enabled)
+        com.music.spotui.di.LocalPlayer.autoMixChanged(enabled)
     }
 
     fun set(c: Context, mode: Mode) {
@@ -232,7 +248,7 @@ object TransitionPref {
 }
 
 /**
- * "Gapless playback" (Settings > Playback, both looks, shown with a crossfade set): songs meant to
+ * Classic "Gapless playback" (shown with a crossfade set): songs meant to
  * run into each other join with no crossfade at all — consecutive tracks of one album, and any pair
  * with no silence at the junction as AutoMix's analysis measures it. On by default: a live album
  * keeps its own flow. Off, those pairs take the crossfade like any other. AutoMix keeps its own
@@ -291,10 +307,9 @@ fun getCrossfadeSeconds(c: Context): Int =
 fun applyCrossfade(seconds: Int) {
     val runtime = app.myspoti.host.android.MyspotiRuntime
     if (!runtime.isStarted) return
-    // The page plays one media element: a transition into, out of or between its songs can only ramp
-    // that element's level, never overlap two streams. So its fade is the short one, whatever length
-    // the crossfade has here (see TransitionPolicy.pageFadeSeconds); AutoMix keeps it too.
-    runtime.spotify.player.crossfadeSeconds =
+    // One Spotify media element cannot overlap songs. The simple switch must never lower the
+    // beginning of the next song when there is no matching outgoing deck to hear alongside it.
+    runtime.spotify.player.crossfadeSeconds = if (TransitionPref.singleSwitch) 0 else
         app.myspoti.automix.TransitionPolicy.pageFadeSeconds(seconds, com.music.spotui.automix.AutoMix.on)
 }
 

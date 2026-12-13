@@ -268,10 +268,14 @@ object SongPlayer {
         restoreLastTrack(state)
         restoreRepeat(state)
         scope.launch { api.player.state.collect { s -> if (acceptsSessionUpdates()) applyState(s) } }
-        // The lyrics of the song playing, once they arrive: the live update starts showing its line.
+        // Never wake the notification for a speculative next track or transient early merge.
         scope.launch {
-            com.music.spotui.data.api.LyricsApi.early.collect { found ->
-                if (found != null) pushNotification(null, boundState?.likeState?.value ?: false)
+            com.music.spotui.data.api.LyricsApi.changed.collect { key ->
+                if (!com.music.spotui.data.preferences.LiveLyricsPref.on || adState.value) return@collect
+                val track = currentLyricsTrack() ?: return@collect
+                if (key.isNotEmpty() && key != track.key) return@collect
+                clearNotificationCues()
+                pushNotification(null, boundState?.likeState?.value ?: false)
             }
         }
         ConnectMirror.attach()
@@ -566,6 +570,8 @@ object SongPlayer {
         // A play, pause or skip still waiting (a slow page, a page still loading) belongs to the
         // session that ends: it is dropped, not sent once the next account's page is ready.
         sessionGen.incrementAndGet()
+        clearNotificationCues()
+        com.music.spotui.data.api.LyricsApi.cancelPrefetch()
         preparingDownloads = null
         cancelPendingSourceRoute()
         invalidateQueueSave()
@@ -673,7 +679,7 @@ object SongPlayer {
             // extension's song, or their shuffle button could only ever turn it on (reported).
             shuffle = isShuffleOn(),
             episode = !ad && isEpisode,
-            lyricLines = lyricLines(song),
+            lyricLines = if (ad) emptyList() else lyricLines(song),
             liveLyrics = !ad && com.music.spotui.data.preferences.LiveLyricsPref.on,
             mayUseNetwork = ad || routing || LocalPlayer.current().let {
                 !LocalPlayer.active.value || (it?.uri?.scheme != "file" && it?.uri?.scheme != "content")
@@ -706,12 +712,46 @@ object SongPlayer {
      * fetched ahead with the song). Empty while they load, while the setting is off, or when the
      * source has no timings: the notification then shows the artist, never a guessed line.
      */
+    private class NotificationCues(val key: String) {
+        var lines = emptyList<NowPlayingInfo.LyricCue>()
+        var job: kotlinx.coroutines.Job? = null
+    }
+
+    private var notificationCues: NotificationCues? = null
+
+    private fun clearNotificationCues() {
+        notificationCues?.job?.cancel()
+        notificationCues = null
+    }
+
     private fun lyricLines(song: SongsModel?): List<NowPlayingInfo.LyricCue> {
-        if (!com.music.spotui.data.preferences.LiveLyricsPref.on) return emptyList()
-        val track = song?.let(::lyricsTrack) ?: currentLyricsTrack() ?: return emptyList()
-        val lyrics = com.music.spotui.data.api.LyricsApi.known(track) ?: return emptyList()
-        return com.music.spotui.data.entity.LyricsTiming.timedLines(lyrics)
-            .map { NowPlayingInfo.LyricCue(it.startMs, it.text) }
+        if (!com.music.spotui.data.preferences.LiveLyricsPref.on) {
+            clearNotificationCues()
+            return emptyList()
+        }
+        val track = song?.takeIf { it.spotifyTrackId.isNotBlank() }?.let(::lyricsTrack)
+            ?: currentLyricsTrack() ?: return emptyList()
+        val key = track.key
+        notificationCues?.let { if (it.key == key) return it.lines }
+        clearNotificationCues()
+        val state = NotificationCues(key)
+        notificationCues = state
+        // Includes negative results: a progress event must never reopen a per-track JSON file.
+        // The lyrics cache's final update above explicitly invalidates this projection.
+        state.job = scope.launch {
+            val lines = withContext(Dispatchers.IO) {
+                val lyrics = com.music.spotui.data.api.LyricsApi.known(track) ?: return@withContext emptyList()
+                com.music.spotui.data.entity.LyricsTiming.timedLines(lyrics)
+                    .map { NowPlayingInfo.LyricCue(it.startMs, it.text) }
+            }
+            if (notificationCues !== state || lines.isEmpty()) return@launch
+            state.lines = lines
+            if (!adState.value && currentLyricsTrack()?.key == key &&
+                com.music.spotui.data.preferences.LiveLyricsPref.on) {
+                pushNotification(null, boundState?.likeState?.value ?: false)
+            }
+        }
+        return state.lines
     }
 
     /** The hidden songs ("Not interested") skipped in a row; one met twice means the list holds nothing else. */

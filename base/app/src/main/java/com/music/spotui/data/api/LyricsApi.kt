@@ -6,12 +6,14 @@ import com.music.spotui.data.entity.LyricWord
 import com.music.spotui.data.entity.Lyrics
 import com.music.spotui.data.entity.LyricsColors
 import kotlinx.coroutines.async
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
 import java.net.URLEncoder
 
 /**
@@ -60,12 +62,25 @@ object LyricsApi {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>) = size > MEMORY_MAX
         }
     )
-    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<Lyrics?>>()
     private val health = LyricsHealth()
     // Set while one provider is asked by hand ([fetchFrom]): it is asked even when set aside.
     private val bypass = ThreadLocal<Boolean>()
     private val scope =
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val inFlight = LyricsReads<Lyrics?>(scope)
+    private val warmup = LyricsWarmup<Track>(scope, Track::key) { if (wanted(it)) fetch(it) }
+    private val http by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .addInterceptor(com.music.spotui.data.DataSaver.interceptor)
+            .retryOnConnectionFailure(false)
+            .followSslRedirects(false)
+            .build()
+    }
+
+    /** Only final cache changes need to wake the notification; early/next-track results don't. */
+    internal val changed = kotlinx.coroutines.flow.MutableSharedFlow<String>(
+        extraBufferCapacity = 8, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
 
     /** Set by the settings: also ask NetEase and Genius when nothing better is found. */
     @Volatile var extraSources: Boolean = false
@@ -123,25 +138,22 @@ object LyricsApi {
         }
     }
 
-    // The song to warm once a song's lyrics are found ([prefetch]'s `then`), by that song's key.
-    private val after = java.util.concurrent.ConcurrentHashMap<String, Track>()
+    /** One current + next speculative chain, separate from the card and offline owners. */
+    fun prefetch(track: Track, then: Track? = null) = warmup.start(track, then)
+    internal fun cancelPrefetch() = warmup.stop()
 
-    /**
-     * Warm the cache in the background: [track] (the current one), then [then] (the next one) once
-     * [track]'s are found. An extension answers one call at a time: the next song's asked together
-     * with the playing one's went first at times, and the playing one's were cut short.
-     */
-    fun prefetch(track: Track, then: Track? = null) {
-        if (!wanted(track)) { after.remove(track.key); then?.let { prefetch(it) }; return }
-        if (then != null) after[track.key] = then
-        if (inFlight.containsKey(track.key)) return
-        scope.launch { runCatching { fetch(track) }; after.remove(track.key)?.let { prefetch(it) } }
+    fun forget(track: Track) {
+        cache.remove(track.key)
+        health.forgetTrack(track.key)
+        scope.launch { LyricsDisk.drop(track.key); changed.tryEmit(track.key) }
     }
 
-    fun forget(track: Track) { cache.remove(track.key); health.forgetTrack(track.key); scope.launch { LyricsDisk.drop(track.key) } }
-
     /** A setting changed what is looked for: every song is read again when next shown. */
-    fun forgetAll() { cache.clear(); health.forgetAll(); scope.launch { LyricsDisk.clear() } }
+    fun forgetAll() {
+        cancelPrefetch()
+        cache.clear(); health.forgetAll()
+        scope.launch { LyricsDisk.clear(); changed.tryEmit("") }
+    }
 
     /** Bumped when the lyrics extensions changed and the cache was dropped: an open lyrics view reads its song again. */
     val sourcesTick = kotlinx.coroutines.flow.MutableStateFlow(0L)
@@ -153,7 +165,7 @@ object LyricsApi {
      */
     fun sourcesChanged(keepFound: Boolean) {
         if (keepFound) synchronized(cache) { cache.values.removeAll { it is Miss || it is Partial } }
-        else { cache.clear(); LyricsDisk.clear() }
+        else { cancelPrefetch(); cache.clear(); LyricsDisk.clear(); changed.tryEmit("") }
         health.forgetAll()
         sourcesTick.value++
     }
@@ -175,26 +187,18 @@ object LyricsApi {
             is Partial -> if (System.currentTimeMillis() - c.at < MISS_RETRY_MS) return c.lyrics
             is Miss -> if (System.currentTimeMillis() - c.at < MISS_RETRY_MS) return null
         }
-        // One request per track even when the card and the full screen ask together.
-        val job = synchronized(inFlight) {
-            inFlight[track.key] ?: scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-                // Read on an earlier run: from storage, not asked for again. A downloaded song's own
-                // (see [keepForOffline]) when there is no connection, or when nothing else had any.
-                (LyricsDisk.read(track.key)?.also { cache[track.key] = it }
-                    ?: (if (online()) null else kept(track))
-                    ?: resolve(track)
-                    ?: kept(track))?.also { romanizeLater(track, it) }
-            }.also { created ->
-                inFlight[track.key] = created
-                created.invokeOnCompletion {
-                    inFlight.remove(track.key, created)
-                    after.remove(track.key)?.let { prefetch(it) }
-                }
-                created.start()
+        // A visible view can adopt an existing speculative read, and vice versa.
+        return inFlight.read(track.key) {
+            val disk = LyricsDisk.read(track.key)
+            currentCoroutineContext().ensureActive()
+            (disk?.also { cache[track.key] = it; changed.tryEmit(track.key) }
+                ?: (if (online()) null else kept(track))
+                ?: resolve(track)
+                ?: kept(track))?.also {
+                currentCoroutineContext().ensureActive()
+                romanizeLater(track, it)
             }
         }
-        // A cancelled card only stops waiting; the shared request owns cleanup.
-        return job.await()
     }
 
     /**
@@ -247,7 +251,8 @@ object LyricsApi {
         val artist = track.artist.substringBefore(",").trim()
         val durationMs = track.durationMs
         val durationSec = (durationMs / 1000).toInt()
-        fun <T> byHand(block: () -> T): T { bypass.set(true); try { return block() } finally { bypass.remove() } }
+        suspend fun <T> byHand(block: suspend () -> T): T =
+            kotlinx.coroutines.withContext(bypass.asContextElement(true)) { block() }
         val spotify = if (sourceId in WORD_SOURCES) runCatching { fromSpotify(track) }.getOrNull() else null
         val found = try {
             when {
@@ -272,7 +277,9 @@ object LyricsApi {
         val chosen = if (lyrics.wordSynced && spotify?.synced == true) {
             alignTo(lyrics, spotify)?.copy(colors = spotify.colors) ?: return@withContext null
         } else lyrics
+        currentCoroutineContext().ensureActive()
         cache[track.key] = chosen
+        changed.tryEmit(track.key)
         LyricsDisk.write(track.key, chosen)
         Log.d("LyricsApi", "${track.title}: ${chosen.lines.size} lines from ${chosen.provider} (chosen: $sourceId)")
         romanizeLater(track, chosen)
@@ -297,6 +304,7 @@ object LyricsApi {
             if (updated === lyrics) return@launch
             // Another source picked or the song forgotten meanwhile: these were for lyrics no longer shown.
             if (!cache.replace(track.key, lyrics, updated)) return@launch
+            changed.tryEmit(track.key)
             LyricsDisk.write(track.key, updated)
             romanized.value = Romanized(track.key, lyrics, updated)
         }
@@ -329,11 +337,13 @@ object LyricsApi {
         if (result == null && !extraSources && !extraSourcesOff)
             result = asking("genius", track) { fromGenius(cleanTitle(track.title), track.artist.substringBefore(",").trim()) }
         val pending = answer?.isFailure == true
+        currentCoroutineContext().ensureActive() // Cancellation is neither a miss nor a provider failure.
         cache[track.key] = when {
             result == null -> Miss()
             pending -> Partial(result)
             else -> result
         }
+        changed.tryEmit(track.key)
         if (!pending) result?.let { LyricsDisk.write(track.key, it); keepIfDownloaded(track, it) }
         Log.d("LyricsApi", "${track.title}: ${result?.let { "${it.lines.size} lines from ${it.provider}, synced=${it.synced}, words=${it.wordSynced}" } ?: "none"}" +
             if (pending) " (the extensions did not answer in time)" else "")
@@ -488,13 +498,9 @@ object LyricsApi {
     /** Whether lyrics extensions are installed and running (false in unit tests: no app). */
     private fun extensionsAsked(): Boolean = runCatching { com.music.spotui.extensions.Extensions.hasLyrics() }.getOrDefault(false)
 
-    /**
-     * [block] (blocking requests) waited for [ms] at most: a request going on past it is left to end
-     * on its own, its answer unused. A time limit around the request itself never cut it (nothing
-     * in it suspends), so a slow source held the lines of the next ones for up to 20 s.
-     */
-    private suspend fun <T> within(ms: Long, block: () -> T?): T? =
-        kotlinx.coroutines.withTimeoutOrNull(ms) { scope.async { block() }.await() }
+    /** The deadline owns all requests, including the body read, not only the waiter. */
+    private suspend fun <T> within(ms: Long, block: suspend () -> T?): T? =
+        kotlinx.coroutines.withTimeoutOrNull(ms) { block() }
 
     /**
      * [to] with the backing vocals (and the singers) of the first of [asked] that has them, put on
@@ -502,12 +508,16 @@ object LyricsApi {
      * (Apple Music's) do, and they are asked anyway.
      */
     private suspend fun withBacks(to: Lyrics, vararg asked: kotlinx.coroutines.Deferred<Lyrics?>): Lyrics {
-        if (LyricsExtras.hasBacks(to)) return to
-        for (a in asked) {
-            val from = a.await()?.takeIf { LyricsExtras.hasBacks(it) } ?: continue
-            return LyricsExtras.carry(to, from)
+        try {
+            if (LyricsExtras.hasBacks(to)) return to
+            for (a in asked) {
+                val from = a.await()?.takeIf { LyricsExtras.hasBacks(it) } ?: continue
+                return LyricsExtras.carry(to, from)
+            }
+            return to
+        } finally {
+            asked.forEach { it.cancel() }
         }
-        return to
     }
 
     /**
@@ -535,7 +545,7 @@ object LyricsApi {
             align = { candidate -> alignTo(candidate, sp)?.copy(colors = sp?.colors) },
         )
         if (timed != null) {
-            if (timed === sp) kugou.cancel()
+            kugou.cancel()
             withBacks(timed, plus, red)
         } else sp ?: lineFallbacks(track)
     }
@@ -624,7 +634,7 @@ object LyricsApi {
                 val exact = async { lrclibGet(title, artist, track.album, durationSec, track.title) }
                 val fuzzy = async { lrclibSearch("$LRCLIB/search?track_name=${enc(track.title)}&artist_name=${enc(artist)}", title, artist, durationSec, track.title) }
                 val exactLyrics = exact.await()
-                if (exactLyrics?.synced == true) exactLyrics else {
+                if (exactLyrics?.synced == true) { fuzzy.cancel(); exactLyrics } else {
                     val fuzzyLyrics = fuzzy.await()
                     if (fuzzyLyrics?.synced == true) fuzzyLyrics else {
                         val broad = lrclibSearch("$LRCLIB/search?track_name=${enc(title)}", title, artist, durationSec, track.title)
@@ -633,6 +643,7 @@ object LyricsApi {
                 }
             }
             val ne = netease?.await()
+            if (lrclib != null || ne != null) genius?.cancel()
             // Synced beats plain; NetEase's translation and romanization follow the lines of LRCLIB when it wins.
             when {
                 lrclib != null && lrclib.synced -> LyricsExtras.carry(lrclib, ne)
@@ -645,7 +656,10 @@ object LyricsApi {
     private suspend fun fromSpotify(track: Track): Lyrics? {
         if (track.trackId.isBlank()) return null
         val sp = runCatching { app.myspoti.host.android.MyspotiRuntime.api.extras.lyrics("spotify:track:${track.trackId}") }
-            .onFailure { Log.d("LyricsApi", "spotify lyrics miss for ${track.trackId}: ${it.message}") }
+            .onFailure {
+                currentCoroutineContext().ensureActive()
+                Log.d("LyricsApi", "spotify lyrics miss for ${track.trackId}: ${it.message}")
+            }
             .getOrNull() ?: return null
         if (sp.lines.isEmpty()) return null
         val bg = sp.background
@@ -661,7 +675,7 @@ object LyricsApi {
     }
 
     // ── 4. NetEase Cloud Music (line-synced LRC) ──
-    private fun fromNetEase(title: String, artist: String, durationSec: Int, recordingTitle: String): Lyrics? {
+    private suspend fun fromNetEase(title: String, artist: String, durationSec: Int, recordingTitle: String): Lyrics? {
         val search = httpGet("https://music.163.com/api/search/get?s=${enc("$title $artist")}&type=1&limit=6", timeoutMs = 6000, provider = "netease")
             ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
         val songs = search.optJSONObject("result")?.optJSONArray("songs") ?: return null
@@ -698,7 +712,7 @@ object LyricsApi {
     }
 
     // ── 5. Genius (plain text from the song page) ──
-    private fun fromGenius(title: String, artist: String): Lyrics? {
+    private suspend fun fromGenius(title: String, artist: String): Lyrics? {
         // Translation and romanization pages take some of the first hits.
         val search = httpGet("https://genius.com/api/search/song?per_page=10&q=${enc("$title $artist")}", timeoutMs = 6000, provider = "genius")
             ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
@@ -779,7 +793,7 @@ object LyricsApi {
     }
 
     // ── 2. LRCLIB ──
-    private fun lrclibGet(title: String, artist: String, album: String, durationSec: Int, recordingTitle: String): Lyrics? {
+    private suspend fun lrclibGet(title: String, artist: String, album: String, durationSec: Int, recordingTitle: String): Lyrics? {
         val url = buildString {
             append("$LRCLIB/get?track_name=").append(enc(recordingTitle))
             append("&artist_name=").append(enc(artist))
@@ -791,7 +805,7 @@ object LyricsApi {
         return parseLrclib(o, LyricsRecordingMatch.sameTimedVariant(recordingTitle, o.optString("trackName")))
     }
 
-    private fun lrclibSearch(url: String, title: String, artist: String, durationSec: Int, recordingTitle: String): Lyrics? {
+    private suspend fun lrclibSearch(url: String, title: String, artist: String, durationSec: Int, recordingTitle: String): Lyrics? {
         val arr = httpGet(url, provider = "lrclib")?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return null
         // Of the plausible candidates, prefer synced lyrics, then the closest duration.
         var best: JSONObject? = null
@@ -825,7 +839,7 @@ object LyricsApi {
     // ── Word by word: LyricsPlus (Apple Music's timing, by title / artist / length) ──
     private val LYRICS_PLUS = listOf("https://lyricsplus.binimum.org", "https://lyricsplus.prjktla.my.id")
 
-    private fun fromLyricsPlus(asked: String, artist: String, durationMs: Long): Lyrics? {
+    private suspend fun fromLyricsPlus(asked: String, artist: String, durationMs: Long): Lyrics? {
         val q = "title=${enc(asked)}&artist=${enc(artist)}" + if (durationMs > 0) "&duration=${durationMs / 1000}" else ""
         for (base in LYRICS_PLUS) {
             val body = httpGet("$base/v2/lyrics/get?$q", timeoutMs = 5000, provider = base) ?: continue
@@ -885,7 +899,7 @@ object LyricsApi {
     private fun backingText(s: String): String? = s.replace(spaces, " ").trim().removeSurrounding("(", ")").trim().ifEmpty { null }
 
     // ── Word by word: lrc.red (Apple Music TTML, found by ISRC) ──
-    private fun fromLrcRed(asked: String, artist: String, durationMs: Long): Lyrics? {
+    private suspend fun fromLrcRed(asked: String, artist: String, durationMs: Long): Lyrics? {
         val search = httpGet("https://lrc.red/search.json?q=${enc("$asked $artist")}", timeoutMs = 5000, provider = "lrcred") ?: return null
         val hits = runCatching { JSONObject(search).optJSONArray("hits") }.getOrNull() ?: return null
         val hit = (0 until hits.length()).mapNotNull { hits.optJSONObject(it) }.firstOrNull {
@@ -1034,7 +1048,7 @@ object LyricsApi {
     private val krcLine = Regex("""^\[(\d+),(\d+)](.*)$""")
     private val krcWord = Regex("""<(\d+),(\d+),\d+>([^<]*)""")
 
-    private fun fromKugou(title: String, artist: String, durationMs: Long): Lyrics? {
+    private suspend fun fromKugou(title: String, artist: String, durationMs: Long): Lyrics? {
         val search = httpGet("https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${enc("$artist - $title")}" +
             (if (durationMs > 0) "&duration=$durationMs" else ""), timeoutMs = 5000, provider = "kugou") ?: return null
         val cands = runCatching { JSONObject(search).optJSONArray("candidates") }.getOrNull() ?: return null
@@ -1174,39 +1188,39 @@ object LyricsApi {
      * 429 or an exception counts against it, any other answer (a 404 too) is an answer; a provider
      * set aside is not asked at all, unless asked for by hand ([fetchFrom]).
      */
-    private fun httpGet(spec: String, timeoutMs: Int = 5000, provider: String? = null): String? {
+    private suspend fun httpGet(spec: String, timeoutMs: Int = 5000, provider: String? = null): String? {
+        currentCoroutineContext().ensureActive()
         if (provider != null && bypass.get() != true) health.reason(provider)?.let {
             Log.d("LyricsApi", "$provider set aside ($it)")
             health.skipped()
             return null
         }
-        return runCatching {
+        return try {
             com.music.spotui.data.DataSaver.check()
-            val conn = (URL(spec).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
-                setRequestProperty("User-Agent", UA)
-                setRequestProperty("Accept", "application/json, text/html;q=0.9, */*;q=0.8")
-            }
-            try {
-                val code = conn.responseCode
-                if (code != 200) {
-                    Log.d("LyricsApi", "HTTP $code for $spec")
-                    if (provider == null) health.skipped()
-                    else if (code >= 500 || code == 429 || code == 408) health.failed(provider)
-                    else health.answered(provider)
-                    return null
-                }
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val request = okhttp3.Request.Builder().url(spec)
+                .header("User-Agent", UA)
+                .header("Accept", "application/json, text/html;q=0.9, */*;q=0.8")
+                .build()
+            val call = http.newCall(request)
+            call.timeout().timeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            val (code, body) = call.readLyricsResponse()
+            currentCoroutineContext().ensureActive()
+            if (code != 200) {
+                Log.d("LyricsApi", "HTTP $code for lyrics")
+                if (provider == null) health.skipped()
+                else if (code >= 500 || code == 429 || code == 408) health.failed(provider)
+                else health.answered(provider)
+                null
+            } else {
                 provider?.let(health::answered)
                 body
-            } finally {
-                conn.disconnect()
             }
-        }.getOrElse {
-            Log.d("LyricsApi", "request failed: ${it.message}")
-            if (provider == null || it is com.music.spotui.data.DataSaver.Blocked) health.skipped() else health.failed(provider)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            Log.d("LyricsApi", "request failed: ${failure.javaClass.simpleName}")
+            if (provider == null || failure is com.music.spotui.data.DataSaver.Blocked) health.skipped() else health.failed(provider)
             null
         }
     }
@@ -1215,10 +1229,12 @@ object LyricsApi {
      * [provider]'s answer for [track]: not asked again for [LyricsHealth.MISSING_MS] after it had
      * no lyrics (a failed or skipped request is not "no lyrics": it is asked again).
      */
-    private inline fun asking(provider: String, track: Track, block: () -> Lyrics?): Lyrics? {
+    private suspend inline fun asking(provider: String, track: Track, block: () -> Lyrics?): Lyrics? {
+        currentCoroutineContext().ensureActive()
         if (health.isMissing(track.key, provider)) return null
         val lostBefore = health.lostCount()
         val found = block()
+        currentCoroutineContext().ensureActive()
         if (found == null && health.lostCount() == lostBefore) health.noteMissing(track.key, provider)
         return found
     }

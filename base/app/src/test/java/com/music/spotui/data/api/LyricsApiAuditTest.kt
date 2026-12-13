@@ -5,11 +5,10 @@ import org.junit.Assert.*
 import org.junit.Test
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import java.util.concurrent.ConcurrentHashMap
 import com.music.spotui.data.entity.Lyrics
 
 /** Invokes the real private parser, without changing application visibility. */
@@ -76,18 +75,23 @@ class LyricsApiAuditTest {
         @Suppress("UNCHECKED_CAST")
         val requests = LyricsApi::class.java.getDeclaredField("inFlight").let {
             it.isAccessible = true
-            it.get(LyricsApi) as ConcurrentHashMap<String, Deferred<Lyrics?>>
+            it.get(LyricsApi) as LyricsReads<Lyrics?>
         }
         val track = LyricsApi.Track("audit-controlled-cancellation", "test", "artist", "", 200_000)
         val deferred = CompletableDeferred<Lyrics?>()
-        val previous = requests.put(track.key, deferred)
+        val owner = async(start = CoroutineStart.UNDISPATCHED) { requests.read(track.key) { deferred.await() } }
         try {
             val waiter = launch(start = CoroutineStart.UNDISPATCHED) { LyricsApi.fetch(track) }
             waiter.cancelAndJoin()
-            assertSame("A cancelled UI waiter must not remove an unfinished shared provider request", deferred, requests[track.key])
+            val second = async(start = CoroutineStart.UNDISPATCHED) {
+                requests.read(track.key) { error("Cancelling one waiter evicted a shared request") }
+            }
+            val lyrics = Lyrics(listOf(LyricLine(0, "controlled")), synced = true)
+            deferred.complete(lyrics)
+            assertSame(lyrics, owner.await())
+            assertSame(lyrics, second.await())
         } finally {
             deferred.cancel()
-            if (previous == null) requests.remove(track.key) else requests[track.key] = previous
         }
     }
 }

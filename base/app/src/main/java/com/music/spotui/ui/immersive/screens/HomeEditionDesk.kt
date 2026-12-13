@@ -107,10 +107,10 @@ internal fun RecordDesk(edition: HomeEdition) {
         editing = !editing
         Haptics.toggle(editing)
     }
-    fun tap(index: Int) {
+    fun tap(index: Int, cover: com.music.spotui.ui.immersive.motion.ImmersiveHomeAlbumCover?) {
         if (index !in tiles.indices) return
         if (!editing) {
-            edition.actions.open(tiles[index])
+            edition.actions.open(tiles[index], cover)
             return
         }
         val from = first
@@ -123,7 +123,12 @@ internal fun RecordDesk(edition: HomeEdition) {
     }
     @Composable fun tile(index: Int, modifier: Modifier) {
         if (index >= tiles.size) Spacer(modifier)
-        else DeskTile(edition, index, tiles[index], editing, first == index, modifier) { tap(index) }
+        else {
+            val item = tiles[index]
+            val cover = if (editing) null else edition.albumCover(item)
+            DeskTile(edition, index, item, editing, first == index, modifier,
+                cover?.artworkModifier() ?: Modifier) { tap(index, cover) }
+        }
     }
     Column(Modifier.fillMaxWidth().testTag("home_record_desk").padding(bottom = 13.dp)) {
         EditionHeading(stringResource(R.string.spotless_home_shortcuts), Modifier.editionArrival(edition)) {
@@ -207,7 +212,7 @@ private fun DeskLiked(edition: HomeEdition, liked: HomeItem, modifier: Modifier,
 @Composable
 private fun DeskTile(
     edition: HomeEdition, index: Int, item: HomeItem, editing: Boolean, picked: Boolean,
-    modifier: Modifier, onClick: () -> Unit,
+    modifier: Modifier, artwork: Modifier, onClick: () -> Unit,
 ) {
     val selectedScale = animateFloatAsState(if (picked) .96f else 1f,
         animationSpec = if (edition.reduced) snap() else tween(130), label = "selected shortcut")
@@ -223,7 +228,7 @@ private fun DeskTile(
         Crossfade(item, animationSpec = if (edition.reduced) snap() else tween(200), label = "swap shortcuts") { tile ->
             Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(7.dp),
                 horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                ImmersiveCover(tile.imageUrl, Modifier.size(48.dp), tileCover)
+                ImmersiveCover(tile.imageUrl, Modifier.size(48.dp).then(if (tile == item) artwork else Modifier), tileCover)
                 Column(Modifier.weight(1f)) {
                     Text(tile.name, style = Immersive.Body.homeDisplay().copy(fontSize = 14.sp, lineHeight = 18.sp,
                         color = if (active) Immersive.inkOf(SpotlessHomeGreen) else Immersive.Text),
@@ -270,13 +275,15 @@ internal fun EditionPicks(edition: HomeEdition, portrait: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(9.dp), state = scroll) {
                 items(feed.size, key = { feed[it].playUri }) { index ->
                     val item = feed[index]
+                    val continuity = edition.albumCover(item)
                     val focused = focusedIndex == index
                     val title = if (portrait) 22 else 18
                     Box(Modifier.width(width).heightIn(min = height)
                         .editionArrival(edition, index + if (portrait) 1 else 4)
                         .clip(shape).background(Immersive.Raised).border(1.dp, Immersive.ArtworkEdge, shape)
-                        .immersiveClickable({ edition.actions.open(item) }, pressedScale = if (edition.reduced) 1f else .965f)) {
-                        EditionArtwork(edition, item.imageUrl, Modifier.matchParentSize().graphicsLayer {
+                        .immersiveClickable({ edition.actions.open(item, continuity) }, pressedScale = if (edition.reduced) 1f else .965f)) {
+                        val art = Modifier.matchParentSize().then(continuity?.artworkModifier() ?: Modifier)
+                        EditionArtwork(edition, item.imageUrl, art.graphicsLayer {
                             if (portrait && !edition.reduced) {
                                 val offset = (index - scroll.firstVisibleItemIndex -
                                     scroll.firstVisibleItemScrollOffset / size.width.coerceAtLeast(1f)).coerceIn(-1f, 3f)

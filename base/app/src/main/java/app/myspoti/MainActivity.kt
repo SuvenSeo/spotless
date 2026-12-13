@@ -133,7 +133,6 @@ class MainActivity : AppCompatActivity() {
         // above their gradient on 14 and older.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         setupDisplayPolicy()
-        watchJank()
         // The user's rotation choice (portrait by default); changes are applied from the UI below.
         requestedOrientation = orientationFor(resources.configuration)
         signedIn = prefs.getBoolean("LoggedIn", false)
@@ -250,6 +249,9 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(compose, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        // JankStats requires a non-null Window.peekDecorView(). The root is
+        // installed now, still before the first frame or onStart.
+        watchJank()
         installPhoneFullScreen(tv)
         // Haptics (buttons, likes, the debug icon) go through this window.
         com.music.spotui.di.Haptics.attach(compose)

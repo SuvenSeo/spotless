@@ -87,6 +87,7 @@ internal fun Rewind(edition: HomeEdition) {
     val session = edition.session
     val replay = if (session == null) edition.plays.firstOrNull()?.toHomeSong() else null
     val pick = edition.plan.feature.firstOrNull()
+    val continuity = edition.albumCover(pick.takeIf { session == null && replay == null })
     val album = when {
         session != null -> edition.library.album
         replay != null -> replay.album
@@ -115,14 +116,14 @@ internal fun Rewind(edition: HomeEdition) {
                 when {
                     session != null -> edition.actions.player(session)
                     replay != null -> edition.actions.song(replay)
-                    pick != null -> edition.actions.open(pick)
+                    pick != null -> edition.actions.open(pick, continuity)
                 }
             }, enabled = session?.pending != true, pressedScale = if (edition.reduced) 1f else .987f)) {
             val vertical = (maxWidth * .72f).coerceIn(238.dp, 345.dp)
             val point = if (maxWidth < 340.dp || dense) 34 else 44
             val overlay = listOf(scrim.copy(alpha = .87f), scrim.copy(alpha = .61f), scrim.copy(alpha = .07f))
             Box(Modifier.fillMaxWidth().heightIn(min = vertical)) {
-                EditionArtwork(edition, cover, Modifier.matchParentSize().graphicsLayer {
+                EditionArtwork(edition, cover, Modifier.matchParentSize().then(continuity?.artworkModifier() ?: Modifier).graphicsLayer {
                     if (!edition.reduced) {
                         scaleX = 1f + .06f * (1f - edition.arrival.value)
                         scaleY = scaleX

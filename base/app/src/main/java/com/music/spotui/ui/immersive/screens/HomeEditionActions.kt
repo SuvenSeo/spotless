@@ -37,9 +37,12 @@ import com.music.spotui.di.LocalPlayer
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.AlbumOptionsSheet
 import com.music.spotui.ui.feedback.Feedback
+import com.music.spotui.ui.immersive.motion.ImmersiveHomeAlbumCover
+import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeAlbumCover
 import com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheet
 import com.music.spotui.ui.navigation.PlayerSheet
 import com.music.spotui.ui.navigation.Routes
+import com.music.spotui.ui.navigation.albumRoute
 import com.music.spotui.ui.screens.ContextViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -131,10 +134,18 @@ private suspend fun collectionForHome(tap: PlayRequest, offline: Boolean, strict
     return HomeQueue(page, playable, fresh.takeIf { warm != null })
 }
 
+/** Only album artwork gets a shared element. Playback, a playlist, an empty
+ * cover or reduced motion must never arm a later, unrelated album visit. */
+@Composable
+internal fun HomeEdition.albumCover(item: HomeItem?): ImmersiveHomeAlbumCover? {
+    if (reduced || item !is HomeItem.Album) return null
+    return rememberImmersiveHomeAlbumCover(item.id, item.imageUrl)
+}
+
 internal class HomeEditionActions(
     val playing: State<String>,
     val pending: String?,
-    val open: (HomeItem) -> Unit,
+    private val navigate: (HomeItem, ImmersiveHomeAlbumCover?) -> Unit,
     val play: (HomeItem) -> Unit,
     val menu: (HomeItem.Album) -> Unit,
     val song: (SongsModel) -> Unit,
@@ -142,7 +153,9 @@ internal class HomeEditionActions(
     val history: () -> Unit,
     val resume: (FrontRowSession) -> Unit,
     val player: (FrontRowSession) -> Unit,
-)
+) {
+    fun open(item: HomeItem, cover: ImmersiveHomeAlbumCover? = null) = navigate(item, cover)
+}
 
 private data class PlayRequest(val item: HomeItem, val generation: Long, val version: Long)
 
@@ -192,7 +205,12 @@ internal fun rememberHomeEditionActions(nav: NavController, playing: State<Strin
     return HomeEditionActions(
         playing = playing,
         pending = request?.item?.playUri,
-        open = { request = null; onHomeItemClick(nav, it) },
+        navigate = { item, cover ->
+            request = null
+            if (cover != null && item is HomeItem.Album) {
+                cover.navigate(nav, albumRoute(item.name, item.artists.ifBlank { item.subtitle }, item.id))
+            } else onHomeItemClick(nav, item)
+        },
         play = { item ->
             Haptics.click()
             when {

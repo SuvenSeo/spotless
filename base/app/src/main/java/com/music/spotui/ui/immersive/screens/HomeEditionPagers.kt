@@ -32,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,10 +109,10 @@ private fun PageMarks(pager: PagerState, reduced: Boolean, modifier: Modifier) {
  * softened color up into the header, never the face, lettering or a second full-size decode. */
 @Composable
 private fun ApertureCover(
-    cover: String, top: Dp, frame: Modifier, artwork: Modifier,
+    cover: String, top: Dp, frame: Modifier, artwork: Modifier, continuity: Modifier,
 ) {
     var ready by remember(cover) { mutableStateOf(false) }
-    Box(frame.padding(top = top).clipToBounds().testTag("home_aperture_art")) {
+    Box(frame.padding(top = top).clipToBounds().testTag("home_aperture_art").then(continuity)) {
         // A square request anchored at its *top*, not a center-crop to a portrait header.
         // The lower margin may fall behind the caption. No stretch, no baked-in artwork.
         FrontRowSharpArtwork(cover, { ready = true }, Modifier.fillMaxWidth()
@@ -164,10 +163,11 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
             modifier = Modifier.fillMaxWidth().testTag("home_aperture"),
         ) { i ->
             val item = items[i]
+            val continuity = edition.albumCover(item)
             val kind = stringResource(if (item is HomeItem.Album) R.string.home_edition_album_pick
                 else R.string.downloads_kind_playlist)
             Box(Modifier.fillMaxWidth().heightIn(min = height).clipToBounds()
-                .immersiveClickable({ edition.actions.open(item) }, pressedScale = 1f)
+                .immersiveClickable({ edition.actions.open(item, continuity) }, pressedScale = 1f)
                 .semantics { stateDescription = kind }) {
                 ApertureCover(item.imageUrl, header, Modifier.matchParentSize(), Modifier.graphicsLayer {
                     if (!edition.reduced) {
@@ -177,7 +177,7 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
                         scaleX = 1f + abs(delta) * .15f + (1f - edition.arrival.value) * .045f
                         scaleY = scaleX
                     }
-                })
+                }, continuity?.artworkModifier() ?: Modifier)
                 Row(Modifier.fillMaxWidth().align(Alignment.BottomStart)
                     .padding(top = header + 76.dp).background(contrast)
                     .padding(horizontal = Immersive.Gutter).padding(top = 58.dp, bottom = 31.dp),
@@ -185,7 +185,9 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
                     Column(Modifier.weight(1f).editionArrival(edition, 1),
                         verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         val wrapTitle = edition.reduced || fontScale > 1.3f
-                        Text(item.name, Modifier.titleMarquee(enabled = !wrapTitle && pager.settledPage == i),
+                        val marquee = !wrapTitle && !pager.isScrollInProgress && pager.settledPage == i &&
+                            !com.music.spotui.ui.navigation.PlayerSheet.covering.value
+                        Text(item.name, Modifier.titleMarquee(enabled = marquee),
                             style = Immersive.LargeTitle.homeDisplay().copy(color = ink,
                                 fontSize = titleSize.sp, lineHeight = (titleSize + 3f).sp, letterSpacing = (-.6).sp),
                             maxLines = if (wrapTitle) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -237,7 +239,10 @@ internal fun ListeningRoom(edition: HomeEdition) {
     val albums = edition.plan.feature
     val pager = rememberEditionPager(edition)
     val scope = rememberCoroutineScope()
-    val selected = albums[pager.currentPage.coerceIn(albums.indices)] as HomeItem.Album
+    // One settled sleeve owns both the title and the shared element. A fast swipe
+    // must not crossfade every intermediate record or arm a stale destination.
+    val selected = albums[pager.settledPage.coerceIn(albums.indices)] as HomeItem.Album
+    val continuity = edition.albumCover(selected)
     val page = Immersive.Page
     val ink = Immersive.Text
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -255,7 +260,7 @@ internal fun ListeningRoom(edition: HomeEdition) {
                 pageSpacing = 5.dp, modifier = Modifier.fillMaxWidth().testTag("home_listening_room"),
             ) { i ->
                 val item = albums[i] as HomeItem.Album
-                val focused by remember(pager, i) { derivedStateOf { pager.settledPage == i } }
+                val focused = selected.id == item.id
                 Box(Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 27.dp).height(sleeve)
                     .graphicsLayer {
                         if (!edition.reduced) {
@@ -268,7 +273,7 @@ internal fun ListeningRoom(edition: HomeEdition) {
                         }
                     }
                     .immersiveClickable(onClick = {
-                        if (pager.currentPage == i) edition.actions.open(item)
+                        if (focused && !pager.isScrollInProgress) edition.actions.open(item, continuity)
                         else scope.launch {
                             if (edition.reduced) pager.scrollToPage(i) else pager.animateScrollToPage(i)
                         }
@@ -285,6 +290,7 @@ internal fun ListeningRoom(edition: HomeEdition) {
                     val shape = RoundedCornerShape(10.dp)
                     EditionArtwork(edition, item.imageUrl,
                         Modifier.size(sleeve).align(Alignment.CenterStart).shadow(13.dp, shape)
+                            .then(if (focused && continuity != null) continuity.artworkModifier() else Modifier)
                             .clip(shape).border(1.dp, Immersive.ArtworkEdge, shape),
                         focused = focused)
                 }
@@ -303,9 +309,11 @@ internal fun ListeningRoom(edition: HomeEdition) {
             val reduced = edition.reduced
             Crossfade(selected, animationSpec = if (reduced) snap() else tween(190), label = "sleeve label",
                 modifier = Modifier.weight(1f, fill = false).width(218.dp)) { album ->
-                Column(Modifier.fillMaxWidth().immersiveClickable({ edition.actions.open(album) })
+                val active = album.id == selected.id && !pager.isScrollInProgress
+                Column(Modifier.fillMaxWidth().immersiveClickable({ edition.actions.open(album, continuity) }, enabled = active)
                     .padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(album.name, Modifier.titleMarquee(), style = Immersive.Title.homeDisplay().copy(
+                    val marquee = active && !com.music.spotui.ui.navigation.PlayerSheet.covering.value
+                    Text(album.name, Modifier.titleMarquee(enabled = marquee), style = Immersive.Title.homeDisplay().copy(
                         fontSize = 28.sp, lineHeight = 33.sp), maxLines = if (reduced) 2 else 1,
                         overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     val credit = album.editionCredit()

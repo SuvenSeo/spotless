@@ -28,8 +28,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +57,7 @@ import com.bumptech.glide.integration.compose.GlideImage
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.ui.components.spotifyImageUrl
 import com.music.spotui.ui.look.rememberReduceMotion
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 internal fun usesEditorialCollection(type: String, apple: Boolean) =
     apple && (type == "album" || type == "playlist" || type == "liked")
@@ -104,33 +104,35 @@ internal fun LikedSongsSleeves(
 
     // Local artwork interaction only. Neither the queue nor the ordering of the track list changes.
     var front by remember(covers) { mutableIntStateOf(0) }
-    var drag by remember { mutableFloatStateOf(0f) }
-    val handoff = remember { Animatable(1f) }
-    var switching by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val handoff = remember(covers) { Animatable(1f) }
+    val turns = remember(covers) { SleeveTurns() }
     val haptics = LocalHapticFeedback.current
-    val dragOffset by animateFloatAsState(
-        targetValue = if (reduceMotion) 0f else drag,
-        animationSpec = if (reduceMotion || drag != 0f) snap() else tween(180, easing = SleeveEasing),
-        label = "sleeve drag",
-    )
-    fun turn(direction: Int) {
-        if (covers.size < 2 || switching) return
-        if (!reduceMotion && !introPlayed && open.value < .95f) return
-        switching = true
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        scope.launch {
-            try {
-                if (!reduceMotion) handoff.animateTo(.48f, tween(100))
-                front = (front + direction + covers.size) % covers.size
-                if (!reduceMotion) handoff.animateTo(1f, tween(260, easing = SleeveEasing))
-            } finally {
-                switching = false
+    LaunchedEffect(turns, reduceMotion) {
+        handoff.snapTo(1f)
+        if (covers.size < 2) return@LaunchedEffect
+        while (true) {
+            val direction = turns.nextAfter {
+                if (!reduceMotion) snapshotFlow { open.value }.first { it >= .95f }
             }
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (!reduceMotion) handoff.animateTo(.48f, tween(100))
+            front = (front + direction + covers.size) % covers.size
+            if (!reduceMotion) handoff.animateTo(1f, tween(260, easing = SleeveEasing))
         }
     }
 
+    // Keep the held offset in the layer, not in the composition or a new animation per
+    // pointer sample. On re-grab, continue from the return animation's position.
     val dragLimit = with(LocalDensity.current) { 56.dp.toPx() }
+    val release = remember(covers, reduceMotion) { Animatable(0f) }
+    var held by remember(release) { mutableStateOf(false) }
+    var pickup by remember(release) { mutableFloatStateOf(0f) }
+    var drag by remember(release) { mutableFloatStateOf(0f) }
+    fun dragOffset() = when {
+        reduceMotion -> 0f
+        held -> (pickup + drag).coerceIn(-dragLimit, dragLimit)
+        else -> release.value
+    }
     val dragState = rememberDraggableState { delta -> drag = (drag + delta).coerceIn(-dragLimit, dragLimit) }
     val stackLabel = stringResource(R.string.liked_sleeve_label)
     val position = stringResource(R.string.liked_sleeve_position, front + 1, covers.size)
@@ -142,27 +144,29 @@ internal fun LikedSongsSleeves(
         .clickable(
             interactionSource = null, indication = null, role = Role.Button,
             onClickLabel = stringResource(R.string.liked_sleeve_next_cover),
-            onClick = { turn(1) },
+            onClick = { turns.offer(1) },
         )
         .draggable(
             state = dragState,
             orientation = Orientation.Horizontal,
-            onDragStarted = { drag = 0f },
-            onDragStopped = { velocity ->
-                // Short swipes need intent; vertical movement still belongs to the playlist.
-                val distance = drag
+            onDragStarted = {
+                release.stop()
+                pickup = release.value
                 drag = 0f
-                if (kotlin.math.abs(distance) >= dragLimit * .56f ||
-                    (kotlin.math.abs(distance) >= dragLimit * .22f &&
-                        kotlin.math.abs(velocity) > dragLimit * 9f && distance * velocity > 0f)) {
-                    turn(if (distance < 0) 1 else -1)
-                }
+                held = true
+            },
+            onDragStopped = { velocity ->
+                val direction = sleeveSwipe(drag, velocity, dragLimit)
+                release.snapTo(dragOffset())
+                held = false
+                drag = 0f
+                turns.offer(direction)
+                if (!reduceMotion) release.animateTo(0f, tween(180, easing = SleeveEasing))
             },
         )
         else Modifier
     BoxWithConstraints(modifier.then(action), contentAlignment = Alignment.Center) {
         val frontSize = minOf(maxWidth * .48f, maxHeight * .68f)
-        val sideSize = frontSize * .79f
         val spread = with(LocalDensity.current) { (frontSize * .43f).toPx() }
         val drop = with(LocalDensity.current) { (frontSize * .15f).toPx() }
         val centerY = with(LocalDensity.current) { (maxHeight * -.045f).toPx() }
@@ -176,33 +180,44 @@ internal fun LikedSongsSleeves(
                 radius = haloRadius,
             ))
         })
-        for (slot in 1 until covers.size) {
-            val side = if (slot == 1) -1f else 1f
-            val url = covers[(front + slot) % covers.size]
-            SleeveCard(url, ground, Modifier.size(sideSize).graphicsLayer {
-                val fan = open.value * handoff.value
-                translationX = side * spread * fan + dragOffset * .12f
-                translationY = centerY + drop * fan
-                rotationZ = side * 12.5f * fan
-                alpha = .86f
-            })
+        // Keep each image at its full target size and in its own keyed composition as
+        // it moves between slots; never reload an image into the next slot mid-turn.
+        val count = covers.size.coerceAtLeast(1)
+        for (order in 1..count) {
+            val slot = order % count // draw front last, immediately below the heart
+            val url = covers.getOrNull((front + slot) % count)
+            key(url) {
+                val side by animateFloatAsState(
+                    targetValue = when (slot) { 0 -> 0f; 1 -> -1f; else -> 1f },
+                    animationSpec = if (reduceMotion) snap() else tween(250, easing = SleeveEasing),
+                    label = "sleeve lane",
+                )
+                val depth by animateFloatAsState(
+                    targetValue = if (slot == 0) 0f else 1f,
+                    animationSpec = if (reduceMotion) snap() else tween(250, easing = SleeveEasing),
+                    label = "sleeve depth",
+                )
+                SleeveCard(url, ground, Modifier.size(frontSize).graphicsLayer {
+                    val fan = open.value * handoff.value
+                    val dx = dragOffset()
+                    val foreground = 1f - depth
+                    translationX = side * spread * fan + dx * (.12f + .09f * foreground)
+                    translationY = centerY + drop * (depth * fan + foreground * .28f * (1f - open.value))
+                    val scale = depth * .79f + foreground * (.82f + .18f * handoff.value)
+                    scaleX = scale
+                    scaleY = scale
+                    rotationZ = side * 12.5f * fan + foreground * dx / dragLimit * 4f
+                    alpha = depth * .86f + foreground * (.35f + .65f * handoff.value)
+                })
+            }
         }
-        SleeveCard(covers.getOrNull(front), ground, Modifier.size(frontSize).graphicsLayer {
-            translationX = dragOffset * .21f
-            translationY = centerY + drop * .28f * (1f - open.value)
-            val scale = .82f + .18f * handoff.value
-            scaleX = scale
-            scaleY = scale
-            rotationZ = dragOffset / dragLimit * 4f
-            alpha = .35f + .65f * handoff.value
-        })
         if (covers.isNotEmpty()) {
             val badgeSize = (frontSize * .22f).coerceIn(32.dp, 46.dp)
             val badgeX = with(LocalDensity.current) { (frontSize * .46f).toPx() }
             val badgeY = with(LocalDensity.current) { (frontSize * .44f).toPx() }
             Box(
                 Modifier.size(badgeSize).graphicsLayer {
-                    translationX = badgeX + dragOffset * .21f
+                    translationX = badgeX + dragOffset() * .21f
                     translationY = centerY + badgeY
                     alpha = if (covers.size == 1) 1f else open.value
                 }

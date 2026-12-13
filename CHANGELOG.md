@@ -8,10 +8,10 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 - **Aperture:** Sharp cover art starts below the glass header, with a soft album-color wash behind it. The navbar and mini-player keep their existing look.
 - **Scrolling and gestures:** Reordering uses the same speed at different refresh rates. The fast scrollbar reaches both ends, and interrupted drags and tab reselects recover without jumping.
-- **Library and Search:** Liked Songs refresh no longer adds duplicate observers. Large playlist sorting and Find run off the main UI thread.
-- **Player and queue:** Scrubbing and queue selection follow the exact track occurrence, including repeated songs. Hidden Canvas clips stop requesting work, and karaoke no longer fails on a vocal sample outside the scoring window.
+- **Library and Search:** Liked Songs refresh no longer adds duplicate observers. Large playlist sorting and Find run off the main UI thread. Search suggestions no longer push the result rows down, and Liked Songs artwork responds to the next tap.
+- **Player and queue:** Scrubbing and queue selection follow the exact track occurrence, including repeated songs. Hidden Canvas clips stop requesting work, synced lyrics respect manual scrolling, and karaoke no longer fails on a vocal sample outside the scoring window.
 - **Startup and rendering:** Welcome and the Home intro prepare artwork without blocking composition. Energy Saver and refresh-rate preferences use one setting path, and glass avoids redundant work when a surface is hidden or solid.
-- **Downloads and artwork:** Durable download edits move off the UI thread, bulk removal updates the index once, and higher-quality artwork can return early when no other verified candidate can beat it.
+- **Downloads and artwork:** Durable download edits move off the UI thread, bulk removal updates the index once, and higher-quality artwork can return early when no other verified candidate can beat it. The audio extension stays at 1.2.7.
 
 ## 14.1.9
 

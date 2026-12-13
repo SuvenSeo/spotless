@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var EXT_VERSION = '1.2.6';
+  var EXT_VERSION = '1.2.7';
   var DEFAULT_UA = 'LosslessFLAC-Myspoti/' + EXT_VERSION + ' (Android; Myspoti Extension API/1)';
   var STREAM_CACHE_MS = 180000;
 
@@ -192,7 +192,9 @@
   function isCooledDown(key) {
     var m = getCooldownMap();
     var entry = m[key];
-    return !!(entry && entry.until > Date.now());
+    var active = !!(entry && entry.until > Date.now());
+    if (active) noteLookupSignal('cooldown');
+    return active;
   }
 
   function markCooldown(key, durationMs, reason) {

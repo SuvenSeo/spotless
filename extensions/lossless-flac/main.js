@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var EXT_VERSION = '1.2.6';
+  var EXT_VERSION = '1.2.7';
   var DEFAULT_UA = 'LosslessFLAC-Myspoti/' + EXT_VERSION + ' (Android; Myspoti Extension API/1)';
   var STREAM_CACHE_MS = 180000;
 
@@ -192,7 +192,9 @@
   function isCooledDown(key) {
     var m = getCooldownMap();
     var entry = m[key];
-    return !!(entry && entry.until > Date.now());
+    var active = !!(entry && entry.until > Date.now());
+    if (active) noteLookupSignal('cooldown');
+    return active;
   }
 
   function markCooldown(key, durationMs, reason) {
@@ -1302,7 +1304,11 @@
   }
 
   function scoreCandidate(track, cand, forDownload) {
-    if (!cand) return -1;
+    function reject(reason) {
+      if (typeof noteLookupSignal === 'function') noteLookupSignal('match-' + reason);
+      return -1;
+    }
+    if (!cand) return reject('metadata');
     var strict = settingBool('strict_match', true);
     var candDurSec = Number(cand.durationSec || (cand.durationMs ? cand.durationMs / 1000 : 0) || 0);
     var expDurSec = track.durationSec;
@@ -1321,44 +1327,44 @@
     if (expDurSec > 0 && candDurSec > 0) {
       var diff = candDurSec - expDurSec;
       if (forDownload) {
-        if (diff < -4.8 || diff > 14.5) return -1;
+        if (diff < -4.8 || diff > 14.5) return reject('duration');
       } else {
         var maxTol = expEd.live ? (strict ? 22 : 30) : (strict ? 13 : 20);
-        if (Math.abs(diff) > maxTol) return -1;
+        if (Math.abs(diff) > maxTol) return reject('duration');
       }
     }
 
     // Exact ISRC match gets highest confidence (still verify edition compatibility against karaoke/live swaps)
-    if (strict && track.requestedIsrc && normalizedIsrc(cand.isrc) && !matchesRequestedIsrc(track, cand.isrc)) return -1;
+    if (strict && track.requestedIsrc && normalizedIsrc(cand.isrc) && !matchesRequestedIsrc(track, cand.isrc)) return reject('isrc');
     if (matchesRequestedIsrc(track, cand.isrc)) {
-      if (strict && !editionsCompatible(expEd, candEd)) return -1;
+      if (strict && !editionsCompatible(expEd, candEd)) return reject('edition');
       // An ID is strong evidence, not permission to overlook obvious contradictions.
       // An exact ISRC can still bridge different writing systems for the same recording.
       if (strict && expEd.coreNorm && candEd.coreNorm && !differentScripts(expEd.coreNorm, candEd.coreNorm) &&
-          coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm) < 0.72) return -1;
-      if (strict && TRIBUTE_ARTIST_RE.test(cand.artist || '') && !TRIBUTE_ARTIST_RE.test(track.artistsJoined || track.artist)) return -1;
+          coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm) < 0.72) return reject('title');
+      if (strict && TRIBUTE_ARTIST_RE.test(cand.artist || '') && !TRIBUTE_ARTIST_RE.test(track.artistsJoined || track.artist)) return reject('artist');
       if (strict && track.artist && cand.artist && !differentScripts(track.artist, cand.artist) &&
-          artistSimilarity(track, cand.artist) <= 0) return -1;
-      if (candEd.karaoke && !expEd.karaoke) return -1;
+          artistSimilarity(track, cand.artist) <= 0) return reject('artist');
+      if (candEd.karaoke && !expEd.karaoke) return reject('edition');
       return 1.5;
     }
 
-    if (!candEd.coreNorm || !expEd.coreNorm) return -1;
+    if (!candEd.coreNorm || !expEd.coreNorm) return reject('metadata');
 
     if (strict && !editionsCompatible(expEd, candEd)) {
-      return -1;
+      return reject('edition');
     }
 
     var aSim = artistSimilarity(track, cand.artist || '');
-    if (aSim <= 0) return -1;
+    if (aSim <= 0) return reject('artist');
 
-    if (aliasHit && (!track.artist || !expDurSec || !candDurSec || Math.abs(expDurSec - candDurSec) > 3)) return -1;
+    if (aliasHit && (!track.artist || !expDurSec || !candDurSec || Math.abs(expDurSec - candDurSec) > 3)) return reject('duration');
     // No corroborating identifier: don't let the same title and artist admit a much shorter edit.
     if (strict && !expEd.live && expDurSec > 0 && candDurSec > 0 &&
-        Math.abs(expDurSec - candDurSec) > Math.max(4, Math.min(8, expDurSec * 0.03))) return -1;
+        Math.abs(expDurSec - candDurSec) > Math.max(4, Math.min(8, expDurSec * 0.03))) return reject('duration');
     var tSim = aliasHit ? 1.0 : coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm);
     var minTitle = strict ? 0.82 : 0.72;
-    if (tSim < minTitle) return -1;
+    if (tSim < minTitle) return reject('title');
 
     var durBonus = 0;
     if (expDurSec > 0 && candDurSec > 0) {
@@ -3809,6 +3815,18 @@
     return Object.prototype.hasOwnProperty.call(AUDIO_DISPATCH, code) &&
       code !== 'jiosaavn' && code !== 'youtube';
   }
+  // The app supplies a local counter, not a Spotify ID. Race children inherit it.
+  // A versioned fixed-shape event is separate from normal logs and is never a playback verdict.
+  function traceLane(input, code, start, status, signals) {
+    var id = String((input && input.diagnosticAttempt) || '');
+    if (!/^[1-9][0-9]{0,11}$/.test(id)) return;
+    var flags = (status ? [status] : []).concat(signals || []).filter(function (signal, index, all) {
+      return /^[a-z0-9-]{1,40}$/.test(signal) && all.indexOf(signal) === index;
+    }).slice(0, 16);
+    log('trace-v1 ' + id + ' ' + code + ' ' + Math.max(0, Math.min(99999, Date.now() - start)) +
+      ' ' + (flags.join('+') || 'unclassified'));
+  }
+
   function laneMiss(evidence) {
     if (evidence.errored) return 'provider-error';
     if (!evidence.signals.length) return 'no-request-or-unreported';
@@ -3895,7 +3913,7 @@
     return format === 'flac' || format === 'dash-flac' || format === 'm4a' || format === 'mp3' || format === 'webm';
   }
 
-  function resolveAudioCandidates(rawTrack, wantTier, forDownload, maxCount, skipCode, traceOut, evidence, requireFlac) {
+  function resolveAudioCandidates(rawTrack, wantTier, forDownload, maxCount, skipCode, traceOut, evidence, requireFlac, diagnosticInput) {
     var track = normalizeTrackInput(rawTrack);
     if (!track.title) return [];
 
@@ -3941,6 +3959,10 @@
         evidence.signals = (evidence.signals || []).concat(inspected.signals);
       }
       var dt = Date.now() - tStart;
+      traceLane(diagnosticInput, code, tStart, inspected.errored ? 'provider-error' :
+        !media ? '' : media.outcome === 'not-found' ? 'empty-catalog' :
+        media.format === 'flac' || media.format === 'dash-flac' ? 'descriptor' :
+        supportedAudioFormat(media.format) ? 'lossy-only' : 'unknown-format', inspected.signals);
       if (evidence && (!hasTime(1) || inspected.signals.indexOf('budget-exhausted') >= 0)) evidence.budget = true;
       if (media && media.outcome === 'not-found') {
         if (evidence) evidence.misses++;
@@ -3997,6 +4019,9 @@
       log('parallel FLAC ' + lane + ': ' + (stream ? 'verified descriptor' :
         (!media ? laneMiss(inspected) : media.outcome === 'not-found' ? 'no match' : 'no verified FLAC')) +
         ' (' + (Date.now() - t0) + 'ms)');
+      traceLane(input, lane, t0, stream ? 'descriptor' : inspected.errored ? 'provider-error' :
+        !media ? '' : media.outcome === 'not-found' ? 'empty-catalog' :
+        nativeFlac ? 'no-verified-stream' : 'lossy-only', inspected.signals);
       if (!stream) return null;
       stream._raceProvider = lane;
       stream._raceInfo = { provider: media.provider, matchedTrack: media.matchedTrack, format: media.format,
@@ -4066,6 +4091,8 @@
         }
         // A race that has no winner can include unavailable or cancelled lanes. It cannot
         // establish catalog absence and must not silently trigger lossy fallback.
+        traceLane(input, 'lookup', t0, !order.length ? 'no-eligible-source' :
+          asked.length < order.length ? 'budget-exhausted' : 'no-verified-stream', []);
         var detail = 'Unverified: parallel FLAC lookup did not find a playable stream. Tried: ' + (asked.join(', ') || 'none') + '.';
         appendDiag('audio-miss', track.title + ' [' + detail + ']');
         return hostHas('results') ? { outcome: 'network', detail: detail } : null;
@@ -4083,7 +4110,7 @@
 
       var trace = [];
       var evidence = { budget: false, errors: 0, skipped: false, misses: 0, attempted: 0 };
-      var candidates = resolveAudioCandidates(track, wantTier, false, 1, skipCode, trace, evidence, requireFlac);
+      var candidates = resolveAudioCandidates(track, wantTier, false, 1, skipCode, trace, evidence, requireFlac, input);
       var media = candidates[0];
       var elapsed = Date.now() - t0;
       var label = (track.artist ? (track.artist + ' - ') : '') + track.title;

@@ -70,16 +70,16 @@ function rig(options = {}) {
 test('the exact installer pin, manifest, code, script and ZIP agree',()=>{
   const manifest = JSON.parse(entry('manifest.json'));
   assert.equal(manifest.id,'audio.lossless.flac');
-  assert.equal(manifest.version,'1.2.6');
-  assert.equal(manifest.versionCode,9);
-  assert.match(js,/var EXT_VERSION = '1\.2\.6'/);
+  assert.equal(manifest.version,'1.2.7');
+  assert.equal(manifest.versionCode,10);
+  assert.match(js,/var EXT_VERSION = '1\.2\.7'/);
   for(const name of ['main.js','manifest.json','README.md','icon.png','LICENSE']) {
     assert.deepEqual(entry(name),readFileSync(join(dir,name)));
   }
   const screen=readFileSync(join(dir,'../../base/app/src/main/java/com/music/spotui/ui/screens/SourceSetup.kt'),'utf8');
   const sha=createHash('sha256').update(readFileSync(zip)).digest('hex');
   assert(screen.includes('packageSha256 = "'+sha+'"'));
-  assert(screen.includes('url = "https://raw.githubusercontent.com/SuvenSeo/spotless/v14.1.4/extensions/lossless-flac/lossless-flac.zip"'));
+  assert(screen.includes('url = "https://raw.githubusercontent.com/SuvenSeo/spotless/v14.1.6/extensions/lossless-flac/lossless-flac.zip"'));
   assert(screen.includes('versionCode = '+manifest.versionCode+','));
   assert(!screen.includes('Extensions.moveSource('));
 });

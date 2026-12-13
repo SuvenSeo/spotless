@@ -4,6 +4,10 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+- **Extensions:** Update a recognized official Lossless FLAC file install from the app without downloading or selecting a ZIP. Unknown builds stay user-managed.
+
+- **Diagnostics:** Reports put playback first, distinguish lookup, stream opening and decoder output, and show per-provider results for Lossless FLAC 1.2.7.
+
 ## 14.1.5
 
 - **Updater:** In Immersive, the Version/About sheet opens the same Liquid Glass update popup as the main app. Review the full release notes before choosing to install; the old dark update card is gone from About.

@@ -28,6 +28,7 @@ import app.myspoti.extensions.Hook
 import app.myspoti.extensions.HookBudgets
 import app.myspoti.extensions.Outcome
 import app.myspoti.extensions.PlayAttempt
+import app.myspoti.extensions.PlaybackTrace
 import app.myspoti.extensions.PlayAttempts
 import app.myspoti.extensions.SourceCooldown
 import app.myspoti.extensions.Host
@@ -945,6 +946,7 @@ object Extensions {
         val strict = com.music.spotui.data.preferences.StrictLosslessPref.on
         val fallback = if (strict) "FLAC first" else "Spotify"
         val attempt = attempts.start(track.id, track.title, ahead)
+        attempts.update(attempt) { it.copy(route = diagnosticRoute(if (ahead) "prefetch" else if (refreshRefusedUrl) "open-retry" else "automatic")) }
         // None had it a moment ago: not asked again (a queue reaching it, a replay, a resume).
         if (excludedProviders.isEmpty() && (!strict || ahead) && misses.skips(track.id, ahead)) {
             Logbook.log("audio: ${track.title}${if (ahead) " (ahead)" else ""} not asked again: no extension had it under a minute ago")
@@ -959,6 +961,7 @@ object Extensions {
         }
         // The same song as a download asks with: its ISRC, which an extension matches recordings by.
         val withIsrc = withIsrc(track)
+        attempts.update(attempt) { it.copy(catalog = diagnosticCatalog(withIsrc)) }
         val missingCatalog = withIsrc.isrc.isNullOrBlank() && !app.myspoti.host.android.MyspotiRuntime.api.ready.value
         // Without it the sources would say "not found" (they match by it): not a miss of the song,
         // nothing recorded, the caller falls back for now and the song is asked again later.
@@ -988,7 +991,8 @@ object Extensions {
             val requireFlac = LosslessRoutePolicy.requiresFlac(strict, id)
             val budget = if (strict && !ahead && timeoutMs >= AUDIO_MS) HookBudgets.PATIENT_FLAC_AUDIO else timeoutMs
             val input = AudioQuery.toJson(withIsrc, ahead, again = refreshRefusedUrl, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS,
-                parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn)
+                parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn,
+                diagnosticAttempt = attempt.takeIf { LosslessRoutePolicy.isCanonical(id) && !ahead })
             val a = ask(id, rt, Hook.AUDIO_SOURCE, input, budget, speculative = ahead, parse = AudioStream::parse)
             val accepted = a.value?.takeIf { LosslessRoutePolicy.accept(LosslessRoutePolicy.requiresFlac(strict, id), it) }
             val rejected = a.value != null && accepted == null
@@ -1036,11 +1040,13 @@ object Extensions {
         val rt = runtimes[id]?.takeIf { it.provides(Hook.AUDIO_SOURCE) }
             ?: return failed(if (starting()) SourceFailure.STARTING else SourceFailure.INACTIVE)
         val attempt = attempts.start(track.id, track.title)
+        attempts.update(attempt) { it.copy(route = diagnosticRoute("manual")) }
         cooldown.reason(id)?.let {
             attempts.update(attempt) { it.copy(asked = listOf(PlayAttempt.Ask(id, Outcome.Skipped().key, 0, "cooling down")), fallback = "the current source continues") }
             return failed(SourceFailure.COOLDOWN)
         }
         val info = kotlinx.coroutines.withTimeoutOrNull(PICK_AUDIO_MS) { withIsrc(track) } ?: track
+        attempts.update(attempt) { it.copy(catalog = diagnosticCatalog(info)) }
         val missingCatalog = info.isrc.isNullOrBlank() && !app.myspoti.host.android.MyspotiRuntime.api.ready.value
         if (missingCatalog && !hasRecordingMetadata(info)) {
             attempts.update(attempt) { it.copy(fallback = SourceFailure.STARTING.label) }
@@ -1052,7 +1058,8 @@ object Extensions {
         val budget = if (requireFlac) HookBudgets.PATIENT_FLAC_AUDIO else AUDIO_MS
         val a = kotlinx.coroutines.withTimeoutOrNull(budget + 1_000) {
             ask(id, rt, Hook.AUDIO_SOURCE, AudioQuery.toJson(info, false, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS,
-                parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn), budget, parse = AudioStream::parse)
+                parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn,
+                diagnosticAttempt = attempt.takeIf { LosslessRoutePolicy.isCanonical(id) }), budget, parse = AudioStream::parse)
         }
         if (a == null) {
             attempts.update(attempt) { it.copy(asked = listOf(PlayAttempt.Ask(id, "network", budget, detail = SourceFailure.TIMEOUT.label)), fallback = "the current source continues") }
@@ -1072,6 +1079,19 @@ object Extensions {
         attempts.update(attempt) { it.copy(asked = asks, chosen = id, announced = stream.qualityLabel(), sourceQuality = own) }
         return AudioPick.Offered(stream.copy(providerId = id))
     }
+
+    private fun diagnosticRoute(entry: String): String {
+        val pref = com.music.spotui.data.preferences.StrictLosslessPref
+        val mode = when {
+            pref.onlyOn -> "FLAC only"
+            pref.on -> "Prefer FLAC"
+            else -> "standard"
+        }
+        return "$entry; $mode; parallel setting=${pref.parallelOn}"
+    }
+
+    private fun diagnosticCatalog(track: TrackInfo): String =
+        "ISRC=${!track.isrc.isNullOrBlank()}, artist=${track.artist.isNotBlank()}, album=${track.album.isNotBlank()}, duration=${track.durationMs > 0}"
 
     /** The last [PlayAttempt]s through the extensions (20), for "Why this source?" and the diagnostic report. */
     val attempts = PlayAttempts(capacity = 20)
@@ -1658,6 +1678,14 @@ object Extensions {
     }
 
     fun log(id: String, message: String) {
+        if (LosslessRoutePolicy.isCanonical(id)) {
+            PlaybackTrace.parse(message)?.let { (attempt, lane) ->
+                attempts.update(attempt) {
+                    it.copy(lanes = (it.lanes.filterNot { old -> old.provider == lane.provider } + lane).takeLast(10))
+                }
+                return
+            }
+        }
         val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
         logOf(id).add("$stamp $message")
         logTick.value++

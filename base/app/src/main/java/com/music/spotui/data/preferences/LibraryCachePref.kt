@@ -1,14 +1,21 @@
 package com.music.spotui.data.preferences
 
 import android.content.Context
+import com.music.spotui.data.index.LibraryIndex
 import com.music.spotui.data.entity.ArtistsModel
 import com.music.spotui.data.entity.LibraryEntry
 import org.json.JSONArray
 import org.json.JSONObject
 
-private const val PREF = "LibraryCache"
+// The legacy unscoped cache has no reliable owner. Only use a confirmed profile.
+private fun profileCache(context: Context, session: Long?) = session?.let {
+    LibraryIndex.directory(it)?.let { dir ->
+        context.getSharedPreferences("LibraryCache_${dir.name}", Context.MODE_PRIVATE)
+    }
+}
 
-fun cacheLibraryEntries(context: Context, entries: List<LibraryEntry>) {
+fun cacheLibraryEntries(context: Context, entries: List<LibraryEntry>, session: Long? = LibraryIndex.session) {
+    val prefs = profileCache(context, session) ?: return
     val json = JSONArray().apply {
         entries.forEach { e ->
             put(JSONObject().apply {
@@ -24,13 +31,11 @@ fun cacheLibraryEntries(context: Context, entries: List<LibraryEntry>) {
             })
         }
     }.toString()
-    context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-        .edit().putString("entries", json).apply()
+    prefs.edit().putString("entries", json).apply()
 }
 
-fun getCachedLibraryEntries(context: Context): List<LibraryEntry> = runCatching {
-    val raw = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-        .getString("entries", null) ?: return emptyList()
+fun getCachedLibraryEntries(context: Context, session: Long? = LibraryIndex.session): List<LibraryEntry> = runCatching {
+    val raw = profileCache(context, session)?.getString("entries", null) ?: return emptyList()
     val arr = JSONArray(raw)
     (0 until arr.length()).map { i ->
         arr.getJSONObject(i).let { o ->
@@ -47,9 +52,10 @@ fun getCachedLibraryEntries(context: Context): List<LibraryEntry> = runCatching 
             )
         }
     }
-}.getOrDefault(emptyList())
+}.getOrDefault(emptyList()).takeIf { session != null && session == LibraryIndex.session }.orEmpty()
 
-fun cacheFollowedArtists(context: Context, artists: List<ArtistsModel>) {
+fun cacheFollowedArtists(context: Context, artists: List<ArtistsModel>, session: Long? = LibraryIndex.session) {
+    val prefs = profileCache(context, session) ?: return
     val json = JSONArray().apply {
         artists.forEach { a ->
             put(JSONObject().apply {
@@ -59,13 +65,11 @@ fun cacheFollowedArtists(context: Context, artists: List<ArtistsModel>) {
             })
         }
     }.toString()
-    context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-        .edit().putString("followedArtists", json).apply()
+    prefs.edit().putString("followedArtists", json).apply()
 }
 
-fun getCachedFollowedArtists(context: Context): List<ArtistsModel> = runCatching {
-    val raw = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-        .getString("followedArtists", null) ?: return emptyList()
+fun getCachedFollowedArtists(context: Context, session: Long? = LibraryIndex.session): List<ArtistsModel> = runCatching {
+    val raw = profileCache(context, session)?.getString("followedArtists", null) ?: return emptyList()
     val arr = JSONArray(raw)
     (0 until arr.length()).map { i ->
         arr.getJSONObject(i).let { o ->
@@ -76,4 +80,4 @@ fun getCachedFollowedArtists(context: Context): List<ArtistsModel> = runCatching
             )
         }
     }
-}.getOrDefault(emptyList())
+}.getOrDefault(emptyList()).takeIf { session != null && session == LibraryIndex.session }.orEmpty()

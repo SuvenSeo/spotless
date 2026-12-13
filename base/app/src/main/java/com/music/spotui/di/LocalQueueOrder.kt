@@ -17,6 +17,31 @@ internal object LocalQueueOrder {
     fun <T> insertIndex(order: List<T>, cur: Int, next: Boolean, isQueued: (T) -> Boolean): Int =
         (cur + 1 + if (next) 0 else queuedAfter(order, cur, isQueued)).coerceIn(0, order.size)
 
+    /** Anchor Undo to live neighbours by identity; never move an equal surviving copy. */
+    fun <T : Any> restoreIndex(
+        order: List<T>, cur: Int, manual: Boolean, preceding: T?, following: T?, isQueued: (T) -> Boolean,
+    ): Int {
+        val split = insertIndex(order, cur, next = false, isQueued)
+        val lo = if (manual) cur + 1 else split
+        val hi = if (manual) split else order.size
+        val right = order.indexOfFirst { it === following }
+        if (right in lo..hi) return right
+        val left = order.indexOfFirst { it === preceding }
+        return if (left >= 0 && left + 1 in lo..hi) left + 1 else hi
+    }
+
+    /** Descending, so removing a block cannot shift the indices of later operations. */
+    fun <T> clearRanges(order: List<T>, cur: Int, isQueued: (T) -> Boolean): List<IntRange> = buildList {
+        var end = order.lastIndex
+        while (end > cur) {
+            if (!isQueued(order[end])) { end--; continue }
+            var first = end
+            while (first > cur + 1 && isQueued(order[first - 1])) first--
+            add(first..end)
+            end = first - 1
+        }
+    }
+
     /** How many queued songs follow the current one. */
     fun <T> queuedAfter(order: List<T>, cur: Int, isQueued: (T) -> Boolean): Int {
         require(cur >= -1)

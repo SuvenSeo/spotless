@@ -46,11 +46,12 @@ object RadioPlayer {
      * than taking the process down from a callback no caller could have caught: a station is an
      * outside address, and the one thing a play path must never do with one is crash.
      */
-    fun play(station: RadioStation) {
+    fun play(station: RadioStation): Boolean {
         // A favorite saved before a stream was checked, say: never handed to a player that would fail on it.
         if (!RadioBrowserApi.playable(station.streamUrl)) {
             app.myspoti.host.android.Logbook.log("radio: ${station.name} refused: not a playable stream")
-            return
+            unavailable(station)
+            return false
         }
         runCatching {
             selection.select(station)
@@ -64,8 +65,19 @@ object RadioPlayer {
             metadata?.cancel(); metadata = null
             app.myspoti.host.android.Logbook.log("radio: ${station.name} did not start: ${it::class.simpleName}: ${it.message}")
             app.myspoti.host.android.Logbook.log(it.stackTraceToString().lineSequence().take(6).joinToString(" | "))
+            unavailable(station)
+            return false
         }
         scope.launch(Dispatchers.IO) { runCatching { RadioBrowserApi.reportClick(station.stationUuid) } }
+        return true
+    }
+
+    private fun unavailable(station: RadioStation) {
+        com.music.spotui.ui.feedback.Feedback.show(
+            Graph.app,
+            Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, station.name),
+            kind = com.music.spotui.ui.feedback.Feedback.Kind.ERROR,
+        )
     }
 
     /** Leaves radio: only actually stops LocalPlayer if it is still on the station (not, say, a song since played). */

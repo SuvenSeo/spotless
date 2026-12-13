@@ -269,6 +269,15 @@
     var songList = (sr.json.req.data.body.song && Array.isArray(sr.json.req.data.body.song.list))
       ? sr.json.req.data.body.song.list : [];
 
+    // Do not equate a missing payload, access gate or filtered response with absence.
+    var qq = sr.json.req;
+    var songPage = qq.data.body.song;
+    if (sr.status === 200 && sr.json.code === 0 && qq.code === 0 && !sr.json.error && !qq.error &&
+        qq.data.meta && qq.data.meta.sum === 0 && !qq.data.meta.hasMore && !qq.data.meta.next &&
+        songPage && Array.isArray(songPage.list) && !songPage.list.length &&
+        (songPage.total == null || songPage.total === 0) && !songPage.hasMore && !songPage.next) {
+      return { outcome: 'not-found' };
+    }
     var picked = pickBestCandidate(track, songList, function (it) {
       if (!it || !it.mid) return null;
       var singers = Array.isArray(it.singer)
@@ -703,13 +712,12 @@
         : '');
     var durMs = Math.max(0, Number(it.dt || it.duration || 0));
     var baseTitle = String(it.name || it.title || '');
-    var alia = Array.isArray(it.alia) && it.alia[0] ? String(it.alia[0]) : (Array.isArray(it.tns) && it.tns[0] ? String(it.tns[0]) : '');
-    if (alia && QUAL_LIVE_RE.test(alia) && !QUAL_LIVE_RE.test(baseTitle)) {
-      baseTitle = baseTitle + ' (' + alia + ')';
-    }
+    var aliases = (Array.isArray(it.alia) ? it.alia : []).concat(Array.isArray(it.tns) ? it.tns : [])
+      .filter(function (v) { return typeof v === 'string' && v.length <= 160; }).slice(0, 8);
     return {
       id: String(it.id),
       title: baseTitle,
+      aliases: aliases,
       artist: artists,
       album: (it.al && it.al.name) ? String(it.al.name) : String(it.album || ''),
       durationMs: durMs,
@@ -804,6 +812,7 @@
       sr = httpGet(searchUrl, { 'Accept': 'application/json' }, track.patientFlac && !forDownload ? 9500 : 2800);
     }
 
+    if (sr && (sr.status === 401 || sr.status === 403 || sr.status === 429)) return null;
     var rawSongs = (sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs))
       ? sr.json.result.songs : [];
     var topCandidates = rankTopCandidates(track, rawSongs, mapNeteaseCloudItem, forDownload, 2);
@@ -813,12 +822,13 @@
       var sr2 = httpGet(NETEASE_SEARCH_URL + '?s=' + enc(queries[1]) + '&type=1&limit=12&offset=0', {
         'Accept': 'application/json'
       }, 2600);
+      if (sr2.status === 401 || sr2.status === 403 || sr2.status === 429) return null;
       var altSongs = (sr2.ok && sr2.json && sr2.json.result && Array.isArray(sr2.json.result.songs))
         ? sr2.json.result.songs : [];
       topCandidates = rankTopCandidates(track, altSongs, mapNeteaseCloudItem, forDownload, 2);
     }
 
-    // Secondary search mirror via GDStudio if music.163.com search was blocked
+    // A transport failure is distinct from a denial or a rate limit.
     if (!topCandidates.length && (!sr || !sr.ok) && hasTime(3000)) {
       var gdsSearch = httpGet(
         GDSTUDIO_API_URL + '?types=search&source=netease&name=' + enc(primaryQ) + '&count=10&pages=1',
@@ -848,7 +858,7 @@
       var cand = topCandidates[cIdx];
       var ur = fetchGdStudioNeteaseUrl(cand.id, brParam);
       if (!ur || !ur.ok || !ur.json) {
-        if (ur && (ur.status === 401 || ur.status === 403)) {
+        if (ur && (ur.status === 401 || ur.status === 403 || ur.status === 429)) {
           markCooldown('provider:netease_gd', SOFT_COOLDOWN_MS, 'HTTP ' + ur.status);
           break;
         }
@@ -880,9 +890,18 @@
       }
 
       var probed = probeAudioStream(streamUrl, null, 2800);
-      if (!probed) continue;
+      if (!probed) {
+        noteLookupSignal('media-probe-failed');
+        if (lookupSignals && lookupSignals.some(function (s) {
+          return s === 'http-401' || s === 'http-403' || s === 'rate-limited';
+        })) break;
+        continue;
+      }
       var fmt = probed.format;
       if (fmt !== 'flac' && fmt !== 'mp3' && fmt !== 'm4a') continue;
+      // A lossy representation cannot win a FLAC-only request. Continue only within
+      // the existing bounded, independently ranked list, never after an access denial.
+      if (track.requireFlac && fmt !== 'flac') { noteLookupSignal('lossy-only'); continue; }
 
       clearCooldown('provider:netease_gd');
       return {

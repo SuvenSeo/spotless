@@ -1298,8 +1298,8 @@ private fun AppleDescription(text: String) {
 
 @Composable
 private fun SyncDownloadedCollection(p: ContextPageModel, listKept: Boolean) {
-    LaunchedEffect(p.uri, listKept, p.complete, p.tracks.size) {
-        if (listKept && p.complete) OfflineCollections.sync(p)
+    LaunchedEffect(p.uri, listKept, p.complete, p.freshForSync, p.tracks) {
+        if (listKept && p.complete && p.freshForSync) OfflineCollections.sync(p)
     }
 }
 

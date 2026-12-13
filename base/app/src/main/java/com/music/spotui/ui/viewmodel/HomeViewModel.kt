@@ -1,6 +1,11 @@
 package com.music.spotui.ui.viewmodel
 
 import com.music.spotui.di.Graph
+import com.music.spotui.data.Connection
+import com.music.spotui.data.api.Api
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.music.spotui.data.api.Response
@@ -19,8 +24,6 @@ class HomeViewModel constructor(private val repository: AppRepository = Graph.re
     /** Selected home chip ("" = All). */
     val facet = androidx.compose.runtime.mutableStateOf("")
     private var homeJob: kotlinx.coroutines.Job? = null
-    /** When the feed was last asked for. */
-    private var fetchedAt = 0L
 
     init {
         // A feed already in memory draws the first frame: the skeleton is for a cold Home, not a refresh.
@@ -31,8 +34,11 @@ class HomeViewModel constructor(private val repository: AppRepository = Graph.re
         // A Home that failed (player still signing in, network back) loads again by itself:
         // when the player is ready again, then a few times with growing pauses.
         viewModelScope.launch {
-            app.myspoti.host.android.MyspotiRuntime.api.ready.collect { ready ->
-                if (ready && _home.value is Response.Error) fetchHome()
+            combine(app.myspoti.host.android.MyspotiRuntime.api.ready, snapshotFlow { !Connection.offline }) {
+                ready, allowed -> ready && allowed
+            }.distinctUntilChanged().collect { ready ->
+                if (ready && homeJob?.isActive != true &&
+                    (_home.value is Response.Error || Api.isHomeStale(facet.value, STALE_MS))) fetchHome()
             }
         }
         viewModelScope.launch {
@@ -41,7 +47,7 @@ class HomeViewModel constructor(private val repository: AppRepository = Graph.re
                 if (state is Response.Success) tries = 0
                 if (state is Response.Error && tries < RETRY_DELAYS_MS.size) {
                     kotlinx.coroutines.delay(RETRY_DELAYS_MS[tries++])
-                    if (_home.value is Response.Error) fetchHome()
+                    if (!Connection.offline && _home.value is Response.Error) fetchHome()
                 }
             }
         }
@@ -59,7 +65,7 @@ class HomeViewModel constructor(private val repository: AppRepository = Graph.re
      * days showed the same releases and picks (reported: nothing new to discover).
      */
     fun refreshIfStale() {
-        if (System.currentTimeMillis() - fetchedAt >= STALE_MS) fetchHome()
+        if (!Connection.offline && homeJob?.isActive != true && Api.isHomeStale(facet.value, STALE_MS)) fetchHome()
     }
 
     /**
@@ -80,7 +86,6 @@ class HomeViewModel constructor(private val repository: AppRepository = Graph.re
     private fun fetchHome() {
         homeJob?.cancel()
         val f = facet.value
-        fetchedAt = System.currentTimeMillis()
         homeJob = viewModelScope.launch(Dispatchers.IO) {
             repository.provideHomeFeed(f).collect { feed ->
                 _home.value = if (feed is Response.Success) Response.Success(

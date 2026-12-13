@@ -5,6 +5,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -67,4 +69,15 @@ internal suspend fun compareCoverSources(
         jobs.forEach { it.cancel() }
     }
     bestCover(found)
+}
+
+
+/** A response is delivered once by the transport. Cancel the underlying socket, not just
+ * its waiter, so supervisorScope can leave promptly even while the peer drips bytes. */
+internal suspend fun awaitCoverBytes(
+    cancel: () -> Unit,
+    enqueue: ((ByteArray?) -> Unit) -> Unit,
+): ByteArray? = suspendCancellableCoroutine { waiter ->
+    waiter.invokeOnCancellation { cancel() }
+    if (waiter.isActive) enqueue { answer -> if (waiter.isActive) waiter.resume(answer) }
 }

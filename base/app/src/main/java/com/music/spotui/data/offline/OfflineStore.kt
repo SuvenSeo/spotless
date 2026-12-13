@@ -125,13 +125,13 @@ object OfflineStore {
         runCatching {
             context.getSystemService(android.net.ConnectivityManager::class.java)
                 ?.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
-                    override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) { probedAt = 0L }
-                    override fun onLost(network: android.net.Network) { probedAt = 0L }
+                    override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) { networkChanged() }
+                    override fun onLost(network: android.net.Network) { networkChanged() }
                 })
         }
         // Asked once here, so the first song tapped after a launch is not sent to a network that
         // is only nominally there (see [isOnline]).
-        probe()
+        if (!com.music.spotui.data.DataSaver.active) probe(context)
         root = File(context.filesDir, "offline")
         // The index (a file check per song, three folder sweeps) and the files of the oldest
         // downloads are read off the main thread: the downloads appear as they land, and a change
@@ -454,7 +454,10 @@ object OfflineStore {
      * nothing behind it (airplane mode on, the tunnel up), and trusting it sent a downloaded
      * song to a stream that could not play (issue #205). The stream host is probed as well.
      */
-    fun isOnline(context: Context): Boolean {
+    fun isOnline(context: Context): Boolean = networkAllowed(context) && reachable(context)
+
+    /** Non-Spotify providers do not depend on the Spotify host answering. */
+    fun networkAllowed(context: Context): Boolean {
         // Offline mode, or the data saver on mobile data: the app behaves as offline.
         if (com.music.spotui.data.DataSaver.active) return false
         val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
@@ -462,7 +465,7 @@ object OfflineStore {
         // Not "validated" is not offline: some VPNs, private DNS and Wi-Fi networks never pass
         // Android's check, and treating them as offline played only the downloaded songs of a
         // list, skipping all the others (issue #10).
-        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) && reachable()
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     /** Where a stream would come from: the host the check below asks, since a flag proves nothing. */
@@ -477,34 +480,71 @@ object OfflineStore {
 
     /** When the last probe answered, 0 after a network change (probed again at once). */
     @Volatile private var probedAt = 0L
-    private val probing = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val probeLock = Any()
+    private var networkGeneration = 0L
+    private var probing: Long? = null
+    private var pendingSocket: java.net.Socket? = null
 
-    /**
-     * Whether [STREAM_HOST] answers: probed off the main thread, so a check never waits on the
-     * network. A failed probe keeps the app offline (the downloaded file plays) for the moment
-     * it takes the connection to come back.
-     */
-    private fun reachable(): Boolean {
+    /** A late DNS or socket answer from an old VPN route must not invalidate the new one. */
+    internal fun networkChanged() = synchronized(probeLock) {
+        networkGeneration++
+        probedAt = 0L
+        probing = null
+        reachable = true
+        runCatching { pendingSocket?.close() }
+        pendingSocket = null
+    }
+
+    private fun reachable(context: Context): Boolean {
         val ttl = if (reachable) REACH_TTL_MS else REACH_TTL_OFF_MS
-        if (System.currentTimeMillis() - probedAt >= ttl) probe()
+        if (probedAt == 0L || android.os.SystemClock.elapsedRealtime() - probedAt >= ttl) probe(context)
         return reachable
     }
 
-    private fun probe() {
-        if (!probing.compareAndSet(false, true)) return
-        // Daemon: a probe left running never holds the app open.
+    private fun probe(context: Context) {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val network = cm.activeNetwork ?: return
+        val generation = synchronized(probeLock) {
+            if (probing != null || com.music.spotui.data.DataSaver.active) return
+            networkGeneration.also { probing = it }
+        }
         Thread {
+            var ok = false
             try {
-                val address = java.net.InetAddress.getAllByName(STREAM_HOST).first()
-                val ok = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(address, 443), PROBE_TIMEOUT_MS) }; true }
-                    .getOrDefault(false)
-                reachable = ok
-                probedAt = System.currentTimeMillis()
-            } catch (e: Exception) {
-                reachable = false
-                probedAt = System.currentTimeMillis()
+                if (com.music.spotui.data.DataSaver.active || cm.activeNetwork != network) return@Thread
+                val all = network.getAllByName(STREAM_HOST).distinct()
+                // Try both address families before retrying the first one, within a single socket budget.
+                val addresses = (all.distinctBy { it.javaClass } + all).distinct().take(4)
+                val end = android.os.SystemClock.elapsedRealtime() + PROBE_TIMEOUT_MS
+                for ((i, address) in addresses.withIndex()) {
+                    val left = (end - android.os.SystemClock.elapsedRealtime()).toInt()
+                    if (left <= 0) break
+                    val socket = network.socketFactory.createSocket()
+                    socket.use {
+                        synchronized(probeLock) {
+                            if (generation != networkGeneration || com.music.spotui.data.DataSaver.active) return@Thread
+                            pendingSocket = socket
+                        }
+                        ok = runCatching {
+                            socket.connect(java.net.InetSocketAddress(address, 443), (left / (addresses.size - i)).coerceAtLeast(1))
+                            true
+                        }.getOrDefault(false)
+                    }
+                    if (ok) break
+                }
+            } catch (_: Exception) {
+                ok = false
             } finally {
-                probing.set(false)
+                synchronized(probeLock) {
+                    if (generation == networkGeneration) {
+                        if (!com.music.spotui.data.DataSaver.active && runCatching { cm.activeNetwork == network }.getOrDefault(false)) {
+                            reachable = ok
+                            probedAt = android.os.SystemClock.elapsedRealtime()
+                        }
+                        pendingSocket = null
+                        probing = null
+                    }
+                }
             }
         }.apply { name = "offline-reach"; isDaemon = true }.start()
     }

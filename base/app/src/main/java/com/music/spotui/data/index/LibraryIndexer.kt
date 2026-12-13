@@ -12,36 +12,42 @@ import com.music.spotui.data.offline.OfflineStore
  */
 object LibraryIndexer {
     /** The saved albums, artists and playlists of "Your Library" (folders hold rows, not facts). */
-    fun library(entries: List<LibraryEntry>) {
+    fun library(entries: List<LibraryEntry>, session: Long? = LibraryIndex.session) {
+        if (session == null || session != LibraryIndex.session) return
         val rows = entries.mapNotNull { rowOf(it) }
-        LibraryIndex.reconcile("library", rows)
+        LibraryIndex.reconcile("library", rows, session)
     }
 
     /** The followed shows, read apart from the library list. */
-    fun shows(entries: List<LibraryEntry>) {
-        LibraryIndex.reconcile("shows", entries.mapNotNull { rowOf(it) })
+    fun shows(entries: List<LibraryEntry>, session: Long? = LibraryIndex.session) {
+        if (session == null || session != LibraryIndex.session) return
+        LibraryIndex.reconcile("shows", entries.mapNotNull { rowOf(it) }, session)
     }
 
     /** Liked Songs: the one track list the app reads in full. */
-    fun liked(tracks: List<SongsModel>) {
+    fun liked(tracks: List<SongsModel>, session: Long? = LibraryIndex.session) {
+        if (session == null || session != LibraryIndex.session) return
+        val ownsDownloads = LibraryIndex.ownsDownloads(session)
         val rows = tracks.filter { it.spotifyTrackId.isNotBlank() && !it.isEpisode }.map { song ->
             val uri = "spotify:track:${song.spotifyTrackId}"
             val artists = ListenHistory.artistsOf(song.singer, song.artistIds)
             IndexedItem(
                 uri = uri, kind = IndexKind.TRACK, name = song.title, artists = artists, album = song.album,
                 durationMs = song.durationMs.toLong(), explicit = song.explicit, addedAt = song.addedAt,
-                downloaded = OfflineStore.isDownloaded(song.spotifyTrackId),
+                downloaded = ownsDownloads && OfflineStore.isDownloaded(song.spotifyTrackId),
                 aiSuspect = AiSuspect.check(song.title, artists, song.album, emptyList()).suspect,
             )
         }
-        LibraryIndex.reconcile("liked", rows)
+        LibraryIndex.reconcile("liked", rows, session)
     }
 
     /**
      * An album page opened: the album and its songs, with the release year Spotify gives the album
      * and the length it gives each song. Folded in beside the library's rows, never replacing them.
      */
-    fun album(album: app.myspoti.api.Album, songs: List<SongsModel>) {
+    fun album(album: app.myspoti.api.Album, songs: List<SongsModel>, session: Long? = LibraryIndex.session) {
+        if (session == null || session != LibraryIndex.session) return
+        val ownsDownloads = LibraryIndex.ownsDownloads(session)
         val year = album.releaseDate?.take(4)?.toIntOrNull() ?: 0
         val artists = album.artists.map { it.name }
         val rows = ArrayList<IndexedItem>(songs.size + 1)
@@ -55,11 +61,11 @@ object LibraryIndexer {
             rows += IndexedItem(
                 uri = "spotify:track:${song.spotifyTrackId}", kind = IndexKind.TRACK, name = song.title,
                 artists = by, album = album.name, durationMs = song.durationMs.toLong(), explicit = song.explicit,
-                addedAt = song.addedAt, downloaded = OfflineStore.isDownloaded(song.spotifyTrackId), year = year,
+                addedAt = song.addedAt, downloaded = ownsDownloads && OfflineStore.isDownloaded(song.spotifyTrackId), year = year,
                 aiSuspect = AiSuspect.check(song.title, by, album.name, emptyList()).suspect,
             )
         }
-        LibraryIndex.upsert(rows)
+        LibraryIndex.upsert(rows, session)
     }
 
     private fun rowOf(e: LibraryEntry): IndexedItem? {

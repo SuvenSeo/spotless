@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.6
+
+- Check versions, native title aliases and contradictory metadata before selecting a recording.
+- Avoid expired links and empty provider configurations; preserve uncertainty when playback cannot be confirmed.
+- Update track information for parallel wins and reject invalid format probes.
+
 ## 1.2.4
 
 - Patient FLAC playback gives the catalog longer to answer while keeping background lookups short.

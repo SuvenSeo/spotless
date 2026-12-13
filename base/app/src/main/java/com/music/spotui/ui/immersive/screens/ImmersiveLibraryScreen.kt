@@ -59,7 +59,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -272,6 +271,7 @@ fun ImmersiveLibraryScreen(navController: NavController) {
                 navController = navController,
                 reorderLevel = reorderLevel,
                 pinned = pinned,
+                onMenu = { itemMenu = it },
                 emptyText = chipEmpty,
                 errorText = chipError,
             )
@@ -561,14 +561,10 @@ internal fun LibraryList(
     val density = LocalDensity.current
     // The rows as shown, moved live under the finger; saved when the finger lifts. One state
     // for the screen's life: the drag gestures hold on to it.
-    var rows by remember { mutableStateOf(entries.distinctBy { LibraryOrder.key(it) }) }
-    var dragKey by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableStateOf(0f) }
-    val level by rememberUpdatedState(reorderLevel)
-    val fixed by rememberUpdatedState(pinned)
-    LaunchedEffect(entries) {
-        if (dragKey == null) rows = entries.distinctBy { LibraryOrder.key(it) }
-    }
+    val moves = rememberLibraryMoves(entries, reorderLevel, pinned)
+    val rows by moves.rows
+    var dragKey by remember(moves) { mutableStateOf<String?>(null) }
+    var dragOffset by remember(moves) { mutableStateOf(0f) }
 
     // Moves the dragged row to the row its centre is over (pinned rows excluded).
     fun follow() {
@@ -579,24 +575,23 @@ internal fun LibraryList(
         val target = info.firstOrNull { it.key != key && it.key is String && centre.toInt() in it.offset until it.offset + it.size } ?: return
         val from = rows.indexOfFirst { LibraryOrder.key(it) == key }
         val to = rows.indexOfFirst { LibraryOrder.key(it) == target.key }
-        if (from < fixed || to < fixed || from < 0 || to < 0) return
+        if (!moves.canMove(from, to)) return
         // Keeps the list still when the first visible row is involved.
-        if (listState.firstVisibleItemIndex == from || listState.firstVisibleItemIndex == to) {
+        if (listState.firstVisibleItemIndex == dragged.index || listState.firstVisibleItemIndex == target.index) {
             listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
         }
-        rows = rows.toMutableList().apply { add(to, removeAt(from)) }
+        moves.move(from, to)
         dragOffset += dragged.offset - target.offset
     }
 
-    fun finish() {
-        val at = level
-        if (dragKey != null && at != null) LibraryOrder.saveCustom(at, rows.drop(fixed).map { LibraryOrder.key(it) })
+    fun finish(completed: Boolean = false) {
+        if (dragKey != null) moves.finish(completed)
         dragKey = null
         dragOffset = 0f
     }
 
     // Near the top or bottom edge, the list scrolls by itself while a row is dragged.
-    LaunchedEffect(dragKey) {
+    LaunchedEffect(dragKey, moves) {
         if (dragKey == null) return@LaunchedEffect
         val edge = with(density) { 72.dp.toPx() }
         while (dragKey != null) {
@@ -663,11 +658,12 @@ internal fun LibraryList(
                             if (dragged) { scaleX = 1.03f; scaleY = 1.03f }
                         }
                         .background(if (dragged) Immersive.Raised else androidx.compose.ui.graphics.Color.Transparent, Immersive.CoverMedium)
+                        .libraryMoveActions(moves, index, key, dragKey != null)
                         .pressHint { prefetchLibraryEntry(entry) }
                         .immersiveClickable(onClick = { openLibraryEntry(entry, navController) }, pressedScale = 0.98f)
                         // Inside the clickable, so a long press that ends without moving opens nothing.
                         .then(
-                            if (!movable) Modifier else Modifier.pointerInput(key) {
+                            if (!movable) Modifier else Modifier.pointerInput(key, moves) {
                                 try {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
@@ -676,7 +672,7 @@ internal fun LibraryList(
                                             dragOffset = 0f
                                         },
                                         onDrag = { change, amount -> change.consume(); dragOffset += amount.y; follow() },
-                                        onDragEnd = { finish() },
+                                        onDragEnd = { finish(completed = true) },
                                         onDragCancel = { finish() },
                                     )
                                 } finally {
@@ -774,6 +770,7 @@ private fun LibraryGrid(
     navController: NavController,
     reorderLevel: String?,
     pinned: Int,
+    onMenu: (LibraryEntry) -> Unit,
     emptyText: String? = null,
     errorText: String? = null,
 ) {
@@ -781,14 +778,10 @@ private fun LibraryGrid(
     val density = LocalDensity.current
     // Same as the list view, in two dimensions: the tile follows the finger and takes the place
     // of the tile its centre is over.
-    var rows by remember { mutableStateOf(entries.distinctBy { LibraryOrder.key(it) }) }
-    var dragKey by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableStateOf(Offset.Zero) }
-    val level by rememberUpdatedState(reorderLevel)
-    val fixed by rememberUpdatedState(pinned)
-    LaunchedEffect(entries) {
-        if (dragKey == null) rows = entries.distinctBy { LibraryOrder.key(it) }
-    }
+    val moves = rememberLibraryMoves(entries, reorderLevel, pinned)
+    val rows by moves.rows
+    var dragKey by remember(moves) { mutableStateOf<String?>(null) }
+    var dragOffset by remember(moves) { mutableStateOf(Offset.Zero) }
 
     fun follow() {
         val key = dragKey ?: return
@@ -802,22 +795,21 @@ private fun LibraryGrid(
         } ?: return
         val from = rows.indexOfFirst { LibraryOrder.key(it) == key }
         val to = rows.indexOfFirst { LibraryOrder.key(it) == target.key }
-        if (from < fixed || to < fixed || from < 0 || to < 0) return
-        if (gridState.firstVisibleItemIndex == from || gridState.firstVisibleItemIndex == to) {
+        if (!moves.canMove(from, to)) return
+        if (gridState.firstVisibleItemIndex == dragged.index || gridState.firstVisibleItemIndex == target.index) {
             gridState.requestScrollToItem(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
         }
-        rows = rows.toMutableList().apply { add(to, removeAt(from)) }
+        moves.move(from, to)
         dragOffset += Offset((dragged.offset.x - target.offset.x).toFloat(), (dragged.offset.y - target.offset.y).toFloat())
     }
 
-    fun finish() {
-        val at = level
-        if (dragKey != null && at != null) LibraryOrder.saveCustom(at, rows.drop(fixed).map { LibraryOrder.key(it) })
+    fun finish(completed: Boolean = false) {
+        if (dragKey != null) moves.finish(completed)
         dragKey = null
         dragOffset = Offset.Zero
     }
 
-    LaunchedEffect(dragKey) {
+    LaunchedEffect(dragKey, moves) {
         if (dragKey == null) return@LaunchedEffect
         val edge = with(density) { 72.dp.toPx() }
         while (dragKey != null) {
@@ -843,7 +835,13 @@ private fun LibraryGrid(
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(com.music.spotui.ui.components.windowSize().columns(3, 170.dp)),
+        // The rail and side player can take 440dp out of a tablet. Adaptive measures the
+        // remaining pane, not the entire window. Keep the familiar three on regular phones.
+        columns = when {
+            density.fontScale >= 1.3f -> GridCells.Adaptive(144.dp)
+            com.music.spotui.ui.components.windowSize().large -> GridCells.Adaptive(140.dp)
+            else -> GridCells.Fixed(3)
+        },
         modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
         contentPadding = PaddingValues(
             start = Immersive.Gutter, end = Immersive.Gutter,
@@ -885,10 +883,11 @@ private fun LibraryGrid(
                         translationY = if (dragged) dragOffset.y else 0f
                         if (dragged) { scaleX = 1.06f; scaleY = 1.06f }
                     }
+                    .libraryMoveActions(moves, index, key, dragKey != null)
                     .pressHint { prefetchLibraryEntry(entry) }
                     .immersiveClickable(onClick = { openLibraryEntry(entry, navController) })
                     .then(
-                        if (!movable) Modifier else Modifier.pointerInput(key) {
+                        if (!movable) Modifier else Modifier.pointerInput(key, moves) {
                             try {
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = {
@@ -897,7 +896,7 @@ private fun LibraryGrid(
                                         dragOffset = Offset.Zero
                                     },
                                     onDrag = { change, amount -> change.consume(); dragOffset += amount; follow() },
-                                    onDragEnd = { finish() },
+                                    onDragEnd = { finish(completed = true) },
                                     onDragCancel = { finish() },
                                 )
                             } finally {
@@ -911,14 +910,22 @@ private fun LibraryGrid(
                     Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape),
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    text = entry.name,
-                    style = Immersive.Subhead.copy(color = Immersive.Text, fontWeight = FontWeight.Medium),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (entry.subtitle.isNotBlank()) {
-                    Text(text = entry.subtitle, style = Immersive.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = entry.name,
+                            style = Immersive.Subhead.copy(color = Immersive.Text, fontWeight = FontWeight.Medium),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (entry.subtitle.isNotBlank()) {
+                            Text(text = entry.subtitle, style = Immersive.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (entry.uri.isNotBlank()) {
+                        // A grid tile has no page gutter to hang the list button into.
+                        ImmersiveMoreButton(onClick = { onMenu(entry) }, modifier = Modifier.padding(end = 14.dp))
+                    }
                 }
             }
         }

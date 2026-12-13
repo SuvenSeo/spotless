@@ -272,22 +272,21 @@ class ContextViewModel(
         key = "$type:$id"
         // A page seen recently is on screen from the first frame (no blank, then pop,
         // in the middle of the slide); the network still refreshes it behind.
-        recent[key]?.let { _page.value = it }
+        recent[key]?.let { _page.value = if (it is Response.Success) Response.Success(it.data.copy(freshForSync = false)) else it }
         val pending = inflight[key]
         viewModelScope.launch(Dispatchers.IO) {
             // Touched a moment ago: join that look-up instead of sending a second one.
             if (pending != null && _page.value !is Response.Success) {
                 runCatching { pending.await() }
-                recent[key]?.let { _page.value = it }
+                recent[key]?.let { _page.value = if (it is Response.Success) Response.Success(it.data.copy(freshForSync = false)) else it }
             }
             // Fetched ahead (PagePrefetch) or opened before, on storage: shown whole at once.
-            var fromDisk = false
             // A list downloaded as a whole opens offline: its kept page, the network refreshing it behind.
             val offlineUri = when (type) { "album", "playlist" -> "spotify:$type:$id"; "liked" -> "spotify:collection:tracks"; else -> null }
             if (_page.value !is Response.Success && offlineUri != null)
-                com.music.spotui.data.offline.OfflineCollections.offlinePage(offlineUri)?.let { fromDisk = true; _page.value = Response.Success(it) }
+                com.music.spotui.data.offline.OfflineCollections.offlinePage(offlineUri)?.let { _page.value = Response.Success(it) }
             if (_page.value !is Response.Success && type == "playlist")
-                com.music.spotui.data.api.ScreenCache.page(id).read()?.let { fromDisk = true; _page.value = Response.Success(it) }
+                com.music.spotui.data.api.ScreenCache.page(id).read()?.let { _page.value = Response.Success(it) }
             val force = fresh.also { fresh = false }
             val flow = when (type) {
                 "album" -> api.getAlbumPage(id)
@@ -302,6 +301,7 @@ class ContextViewModel(
                     val current = (_page.value as? Response.Success)?.data ?: return
                     val updated = Response.Success(current.copy(
                         tracks = songs,
+                        freshForSync = false,
                         metaLine = Graph.app.resources.getQuantityString(R.plurals.liked_songs_header_metadata_text, songs.size, songs.size),
                     ))
                     _page.value = updated
@@ -328,10 +328,10 @@ class ContextViewModel(
             try { flow.collect { r ->
                 if (r is Response.Loading && _page.value is Response.Success) return@collect
                 // Offline or refused: the page already on screen stays rather than an error.
-                if (r is Response.Error && fromDisk && _page.value is Response.Success) return@collect
+                if (r is Response.Error && (_page.value as? Response.Success)?.data?.complete == true) return@collect
                 // A refresh keeps the full list on screen until the new one is complete: the first
                 // page alone would cut a long playlist short and lose the place in it.
-                if ((refreshing.value || fromDisk) && r is Response.Success && !r.data.complete &&
+                if (r is Response.Success && !r.data.complete &&
                     (_page.value as? Response.Success)?.data?.let { it.uri == r.data.uri && it.tracks.size > r.data.tracks.size } == true) return@collect
                 _page.value = r
                 if (r is Response.Success) {
@@ -443,7 +443,7 @@ class ContextViewModel(
         val at = if (song.rowUid.isNotBlank()) current.tracks.indexOfFirst { it.rowUid == song.rowUid }
             else current.tracks.indexOfFirst { it.id == song.id }
         if (at < 0) return
-        val updated = Response.Success(current.copy(tracks = current.tracks.toMutableList().apply { removeAt(at) }))
+        val updated = Response.Success(current.copy(freshForSync = false, tracks = current.tracks.toMutableList().apply { removeAt(at) }))
         _page.value = updated
         recent[k] = updated
     }

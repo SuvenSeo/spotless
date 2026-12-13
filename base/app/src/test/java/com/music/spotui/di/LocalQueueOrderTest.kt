@@ -5,6 +5,28 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class LocalQueueOrderTest {
+    @Test fun undoUsesTheNeighbourOccurrenceNotAnEqualDuplicate() {
+        data class Row(val id: String)
+        val now = Row("now")
+        val first = Row("A")
+        val second = Row("A")
+        val b = Row("B")
+        val c = Row("C")
+        val rows = mutableListOf(now, first, b, c)
+        rows.add(LocalQueueOrder.restoreIndex(rows, 0, true, b, c) { it !== c }, second)
+        assertSame(first, rows[1])
+        assertSame(second, rows[3])
+        assertEquals(3, LocalQueueOrder.restoreIndex(listOf(now, first, b, second), 0, true, b, second) { true })
+        // A context row cannot jump ahead of newly queued songs, even when both neighbours vanished.
+        assertEquals(3, LocalQueueOrder.restoreIndex(listOf(now, b, c), 0, false, now, first) { it === b || it === c })
+    }
+
+    @Test fun clearingALargeQueueUsesOneRemovalForItsManualPrefix() {
+        assertEquals(listOf(1..1000), LocalQueueOrder.clearRanges((0..1001).toList(), 0) { it in 1..1000 })
+        assertEquals(listOf(5..6, 2..3), LocalQueueOrder.clearRanges((0..7).toList(), 1) { it in setOf(0, 2, 3, 5, 6) })
+        assertEquals(emptyList<IntRange>(), LocalQueueOrder.clearRanges(listOf(0), 0) { true })
+    }
+
     // C is playing; Q1, Q2 were queued by the user; A, B, D are the list's next songs.
     private val order = listOf("P", "C", "Q1", "Q2", "A", "B", "D")
     private val queued = { s: String -> s.startsWith("Q") }

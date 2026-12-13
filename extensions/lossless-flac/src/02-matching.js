@@ -19,7 +19,7 @@
 
   var TRIBUTE_ARTIST_RE = /\b(?:karaoke|tribute|tributo|cover\s+band|originally\s+performed|made\s+famous\s+by|in\s+the\s+style\s+of|8[\s-]*bit|lullaby|sunfly|ameritz|party\s+tyme|hit\s+crew|piano\s+tribute)\b|伴奏/i;
 
-  var DASH_QUALIFIER_RE = /\b(?:live|dal\s+vivo|in\s+concerto|concerto|unplugged|mtv\s+unplugged|san\s*siro|sansiro|modena\s+park|circo\s+massimo|campovolo|arena\s+di\s+verona|wembley|buenos\s+aires|knebworth|budokan|tour|remaster(?:ed)?|deluxe|bonus|explicit|clean|version|versione|edit|mix|remix|rmx|acoustic|acustica|acustico|naked|stripped|instrumental|strumentale|karaoke|demo|tales|mono|stereo|ost|soundtrack|from\s+|dal\s+film|sanremo|eurovision|session|recorded\s+at|live\s*kom|19\d\d|20\d\d)\b|现场|演唱会|音乐会|不插电|伴奏/i;
+  var DASH_QUALIFIER_RE = /\b(?:live|dal\s+vivo|in\s+concerto|concerto|unplugged|mtv\s+unplugged|san\s*siro|sansiro|modena\s+park|circo\s+massimo|campovolo|arena\s+di\s+verona|wembley|buenos\s+aires|knebworth|budokan|tour|remaster(?:ed)?|deluxe|bonus|explicit|clean|version|versione|edit|mix|remix|rmx|acoustic|acustica|acustico|naked|stripped|instrumental|strumentale|karaoke|demo|tales|mono|stereo|cover|reprise|ost|soundtrack|from\s+|dal\s+film|sanremo|eurovision|session|recorded\s+at|live\s*kom|19\d\d|20\d\d)\b|现场|演唱会|音乐会|不插电|伴奏/i;
 
   var PAREN_KEEP_PART_RE = /^(?:pt\.?s?\.?|part(?:e|s)?|act|vol\.?|no\.?|chapter|cap\.?)\s*(?:[0-9]+|[ivx]+)(?:\s*[-–]\s*[0-9ivx]+)?$/i;
 
@@ -29,7 +29,7 @@
 
   var QUAL_UNPLUGGED_RE = /\bunplugged\b|不插电/i;
   var QUAL_ACOUSTIC_RE = /\b(?:acoustic|acustica|acustico|naked|stripped|piano\s+version|guitar\s+version|solo\s+piano)\b/i;
-  var QUAL_REMIX_RE = /\b(?:remix|rmx|club\s+mix|extended\s+mix|dj\s+mix|dub\s+mix|vip\s+mix|mashup|bootleg|rework)\b/i;
+  var QUAL_REMIX_RE = /\b(?:remix(?:es)?|rmx|club\s+mix|extended\s+mix|dj\s+mix|dub\s+mix|vip\s+mix|mashup|bootleg|rework)\b/i;
   var QUAL_KARAOKE_RE = /\b(?:karaoke|backing\s+track|originally\s+performed|made\s+famous\s+by|tribute|tributo|cover\s+version|8[\s-]*bit|lullaby)\b|伴奏|卡拉ok/i;
   var QUAL_INSTRUMENTAL_RE = /\b(?:instrumental|strumentale|orchestral\s+version)\b|纯音乐|伴奏/i;
   var QUAL_ALTERED_RE = /\b(?:sped\s*up|slowed|nightcore|8d|reverb|demo\s+version|\bdemo\b|\btales\b)\b/i;
@@ -83,6 +83,7 @@
       isrc: normalizedIsrc(t.isrc),
       requestedIsrc: normalizedIsrc(t.isrc),
       ahead: !!t.ahead,
+      requireFlac: t.requireFlac === true,
       patientFlac: t.patientFlac === true
     };
   }
@@ -114,7 +115,7 @@
    * Separates a song's core title from edition/live/remaster qualifiers in `rawTitle` & `rawAlbum`.
    * Prevents subtitle tags like `"Live Kom 015"` or `"Live"` from ever being treated as the song title.
    */
-  function classifyEdition(rawTitle, rawAlbum) {
+  function classifyEdition(rawTitle, rawAlbum, aliases) {
     var raw = stripFeaturing(String(rawTitle || '').trim());
     var quals = [];
 
@@ -158,13 +159,20 @@
 
     // 3. Catch bare trailing `... Live` / `... Dal Vivo` without parentheses/dash (e.g. `Sally Live`)
     // without misclassifying songs titled `Live Forever` or `Live It Up`
-    var bareTrail = /^(.*\S)\s+(live|dal\s+vivo|unplugged|acoustic|instrumental|karaoke|remix)$/i.exec(coreDisplay);
+    var bareTrail = /^(.*\S)\s+(live|dal\s+vivo|unplugged|acoustic|instrumental|karaoke|remix|cover|reprise)$/i.exec(coreDisplay);
     if (bareTrail && bareTrail[1].trim().length >= 2 && !/^(?:i|we|to|gonna|wanna|don't\s+wanna)$/i.test(bareTrail[1].trim())) {
       coreDisplay = bareTrail[1].trim();
       quals.push(bareTrail[2]);
     }
 
     var coreNorm = normalizeMatchText(coreDisplay);
+    // Catalog subtitles can carry a version that is missing from the display title.
+    // Only consume known version labels, never arbitrary translated title text.
+    (aliases || []).forEach(function (alias) {
+      if (QUAL_REMIX_RE.test(alias) || QUAL_ALTERED_RE.test(alias) || QUAL_KARAOKE_RE.test(alias) ||
+          QUAL_INSTRUMENTAL_RE.test(alias) || QUAL_ACOUSTIC_RE.test(alias) || QUAL_LIVE_RE.test(alias) ||
+          /\b(?:cover|reprise|radio edit|male version|female version)\b/i.test(alias)) quals.push(alias);
+    });
     var qualStr = foldAccents(quals.join(' | ').toLowerCase());
     var albumStr = foldAccents(String(rawAlbum || '').toLowerCase());
     var albumNorm = normalizeMatchText(rawAlbum || '');
@@ -173,10 +181,15 @@
     var isUnplugged = !!(QUAL_UNPLUGGED_RE.test(qualStr) || (checkAlbum && QUAL_UNPLUGGED_RE.test(albumStr)));
     var isLive = !!(isUnplugged || QUAL_LIVE_RE.test(qualStr) || (checkAlbum && ALBUM_LIVE_RE.test(albumStr)));
     var isAcoustic = !!(QUAL_ACOUSTIC_RE.test(qualStr) || (checkAlbum && QUAL_ACOUSTIC_RE.test(albumStr)));
-    var isRemix = !!QUAL_REMIX_RE.test(qualStr);
+    var isRemix = QUAL_REMIX_RE.test(qualStr) || (checkAlbum && QUAL_REMIX_RE.test(albumStr));
+    var remixName = quals.filter(function (q) { return QUAL_REMIX_RE.test(q); })[0] || '';
+    var version = qualStr.match(/\b(cover|reprise|radio\s+(?:edit|version|mix)|male|female|instrumental|sped\s+up|slowed|nightcore|acapella|a\s+cappella|extended\s+version|demo)\b/i);
+    var film = qualStr.match(/(?:^|\|\s*)from\s+(?:the\s+film\s+)?([^|]+)/i);
+    var language = qualStr.match(/\b(tamil|hindi|malayalam|telugu|kannada|sinhala|english)(?:\s+version)?\b/i);
     var isKaraoke = !!(QUAL_KARAOKE_RE.test(qualStr) || (checkAlbum && QUAL_KARAOKE_RE.test(albumStr)));
     var isInstrumental = !!(QUAL_INSTRUMENTAL_RE.test(qualStr) || (checkAlbum && QUAL_INSTRUMENTAL_RE.test(albumStr)));
-    var isAltered = !!QUAL_ALTERED_RE.test(qualStr);
+    var isAltered = QUAL_ALTERED_RE.test(qualStr) ||
+      (checkAlbum && /\b(?:sped\s*up|slowed|nightcore|reverb|demo\s+version)\b/i.test(albumStr));
 
     return {
       coreDisplay: coreDisplay,
@@ -186,6 +199,12 @@
       unplugged: isUnplugged,
       acoustic: isAcoustic,
       remix: isRemix,
+      mixName: normalizeMatchText(remixName.replace(/\b(?:remix|rmx)\b/ig, ' ')),
+      version: version ? normalizeMatchText(version[1]) : '',
+      film: film ? normalizeMatchText(film[1]) : '',
+      language: language ? language[1] : '',
+      clean: /\bclean\b/.test(qualStr),
+      explicit: /\bexplicit\b/.test(qualStr),
       karaoke: isKaraoke,
       instrumental: isInstrumental,
       altered: isAltered
@@ -195,7 +214,11 @@
   function editionsCompatible(expEd, candEd) {
     if (expEd.karaoke !== candEd.karaoke) return false;
     if (expEd.instrumental !== candEd.instrumental) return false;
-    if (expEd.remix !== candEd.remix) return false;
+    if (expEd.remix !== candEd.remix || expEd.mixName !== candEd.mixName) return false;
+    if (expEd.version !== candEd.version) return false;
+    if ((expEd.clean && candEd.explicit) || (expEd.explicit && candEd.clean)) return false;
+    if (expEd.language && candEd.language && expEd.language !== candEd.language) return false;
+    if (expEd.film && candEd.film && expEd.film !== candEd.film) return false;
     if (expEd.altered !== candEd.altered) return false;
 
     // Unplugged recordings may be tagged either `(Live)` or `(Acoustic)` or `(Unplugged)` across catalogs
@@ -455,6 +478,11 @@
    * Scores a candidate `{ title, artist, album, durationSec, isrc }` against `track`.
    * Returns `<= 0` when rejected by core-title overlap, live/studio edition gate, artist gate, or duration gate.
    */
+  function differentScripts(a, b) {
+    var nonLatin = /[\u0400-\u04ff\u0900-\u0dff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/;
+    return !!a && !!b && nonLatin.test(a) !== nonLatin.test(b);
+  }
+
   function scoreCandidate(track, cand, forDownload) {
     if (!cand) return -1;
     var strict = settingBool('strict_match', true);
@@ -462,7 +490,13 @@
     var expDurSec = track.durationSec;
 
     var expEd = classifyEdition(track.title, track.album);
-    var candEd = classifyEdition(cand.title || '', cand.album || '');
+    var aliases = Array.isArray(cand.aliases) ? cand.aliases : [];
+    var candEd = classifyEdition(cand.title || '', cand.album || '', aliases);
+    // Accept a supplied exact alternate-script title, never a guess based on runtime alone.
+    var aliasHit = aliases.some(function (alias) {
+      return differentScripts(expEd.coreNorm, candEd.coreNorm) &&
+        normalizeMatchText(alias) === expEd.coreNorm;
+    });
 
     // Duration gate: Myspoti OfflineDownloader enforces [-5s, +15s] on downloads;
     // tighter +/-13s on studio tracks, +/-22s on live recordings.
@@ -480,6 +514,13 @@
     if (strict && track.requestedIsrc && normalizedIsrc(cand.isrc) && !matchesRequestedIsrc(track, cand.isrc)) return -1;
     if (matchesRequestedIsrc(track, cand.isrc)) {
       if (strict && !editionsCompatible(expEd, candEd)) return -1;
+      // An ID is strong evidence, not permission to overlook obvious contradictions.
+      // An exact ISRC can still bridge different writing systems for the same recording.
+      if (strict && expEd.coreNorm && candEd.coreNorm && !differentScripts(expEd.coreNorm, candEd.coreNorm) &&
+          coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm) < 0.72) return -1;
+      if (strict && TRIBUTE_ARTIST_RE.test(cand.artist || '') && !TRIBUTE_ARTIST_RE.test(track.artistsJoined || track.artist)) return -1;
+      if (strict && track.artist && cand.artist && !differentScripts(track.artist, cand.artist) &&
+          artistSimilarity(track, cand.artist) <= 0) return -1;
       if (candEd.karaoke && !expEd.karaoke) return -1;
       return 1.5;
     }
@@ -493,7 +534,11 @@
     var aSim = artistSimilarity(track, cand.artist || '');
     if (aSim <= 0) return -1;
 
-    var tSim = coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm);
+    if (aliasHit && (!track.artist || !expDurSec || !candDurSec || Math.abs(expDurSec - candDurSec) > 3)) return -1;
+    // No corroborating identifier: don't let the same title and artist admit a much shorter edit.
+    if (strict && !expEd.live && expDurSec > 0 && candDurSec > 0 &&
+        Math.abs(expDurSec - candDurSec) > Math.max(4, Math.min(8, expDurSec * 0.03))) return -1;
+    var tSim = aliasHit ? 1.0 : coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm);
     var minTitle = strict ? 0.82 : 0.72;
     if (tSim < minTitle) return -1;
 

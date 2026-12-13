@@ -7,6 +7,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StreamErrorsTest {
+    @Test fun firstPlaybackLocksTheRecordingNotTheNextOccurrence() {
+        val errors = StreamErrors()
+        assertFalse(errors.started)
+        errors.markStarted()
+        errors.invalidate() // Pause / seek.
+        errors.played() // Steady playback.
+        assertTrue(errors.started)
+        errors.newItem()
+        assertFalse(errors.started)
+        errors.markStarted()
+        errors.reset() // Explicit source switch or new session.
+        assertFalse(errors.started)
+    }
+
+    @Test fun validationPauseDoesNotCancelItsOwnRetryOrConsumeTheNextPause() {
+        val errors = StreamErrors()
+        val generation = errors.generation
+        errors.holdForValidation()
+        assertTrue(errors.consumeValidationPause(playerRequest = true))
+        assertTrue(errors.accepts(generation))
+        assertFalse(errors.consumeValidationPause(playerRequest = true))
+        errors.invalidate()
+        assertFalse(errors.accepts(generation))
+    }
+
+    @Test fun aUserPauseOrLostFocusAlwaysRetiresAnInternalHold() {
+        val errors = StreamErrors()
+        errors.holdForValidation()
+        val gen = errors.generation
+        errors.invalidate()
+        assertFalse(errors.consumeValidationPause(playerRequest = true))
+        assertFalse(errors.accepts(gen))
+        errors.holdForValidation()
+        assertFalse(errors.consumeValidationPause(playerRequest = false))
+        assertFalse(errors.consumeValidationPause(playerRequest = true))
+    }
+
     @Test fun `a failing song is asked again once`() {
         val e = StreamErrors()
         assertEquals(Step.RETRY, e.failed("a", true))

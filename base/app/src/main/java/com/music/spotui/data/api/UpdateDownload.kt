@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.data.api
 
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -13,7 +14,6 @@ internal class UpdateDownload(
     private val maxBytes: Long = 200L * 1024 * 1024,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private val digestPattern = Regex("[a-f0-9]{64}")
     private val contentRange = Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)")
 
     fun fileFor(dir: File, release: UpdateChecker.Release): File {
@@ -32,10 +32,11 @@ internal class UpdateDownload(
         connecting: () -> Unit,
         downloading: (Long, Long) -> Unit,
         verifying: () -> Unit,
+        onCall: (Call) -> Unit = {},
     ) {
         val expected = release.apkSha256
-        val canResume = digestPattern.matches(expected)
-        if (expected.isNotEmpty() && !canResume) throw IOException("Invalid update checksum")
+        val canResume = resumable(release)
+        if (expected.isNotEmpty() && !canResume) throw InvalidDownload("Invalid update checksum")
         val dir = checkNotNull(file.parentFile).apply { mkdirs() }
         val metadata = etagFile(file)
         // Keep only the active release's partial, and do not revive old or implausible data.
@@ -45,6 +46,14 @@ internal class UpdateDownload(
         }?.forEach { it.delete() }
         if (!canResume || file.length() >= maxBytes || now() - file.lastModified() > PARTIAL_TTL_MS) forget(file)
         try {
+            // A hidden download may already be complete. Never trust the size alone.
+            // The caller re-checks package, version and signers even on this path.
+            if (canResume && file.length() > 0 && (release.apkBytes == 0L || release.apkBytes == file.length())) {
+                if (hashFile(file) == expected) {
+                    verifying()
+                    return
+                }
+            }
             var mayRestart = file.length() > 0
             while (true) {
                 val offset = if (canResume) file.length() else 0
@@ -59,7 +68,7 @@ internal class UpdateDownload(
                         }
                     }.build()
                 connecting()
-                val complete = http.newCall(req).execute().use { response ->
+                val complete = http.newCall(req).also(onCall).execute().use { response ->
                     val resumed = response.code == 206
                     val body = response.body
                     val length = body.contentLength()
@@ -137,9 +146,11 @@ internal class UpdateDownload(
     private fun strongEtag(s: String) = s.length in 2..512 && s.first() == '"' && s.last() == '"' &&
         s.all { it.code in 32..126 }
     private fun File.outputStreamForUpdate(append: Boolean) = java.io.FileOutputStream(this, append)
-    private class InvalidDownload(description: String) : IOException(description)
+    internal class InvalidDownload(description: String) : IOException(description)
 
     companion object {
+        private val digestPattern = Regex("[a-f0-9]{64}")
+        fun resumable(release: UpdateChecker.Release) = digestPattern.matches(release.apkSha256)
         private const val PARTIAL_TTL_MS = 48L * 60 * 60 * 1000
         private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
         private fun hashString(value: String) = hex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)))

@@ -1,19 +1,19 @@
 # Spotless
 
-Spotless is the Android continuation of this GPL-3.0 fork of [Myspoti 2.4.0](https://github.com/kota-zo/myspoti). It retains this fork’s existing stable application ID so users can upgrade in place. Spotless is an independent app, not affiliated with Spotify. The Kotlin packages (`com.music.spotui`, `app.myspoti.engine`) keep their names: they are the fork's provenance and renaming them is a 400-file refactor that buys nobody anything.
+Spotless is the Android continuation of this GPL-3.0 fork of [Myspoti 2.4.0](https://github.com/kota-zo/myspoti). Starting with version 14, the stable Android package is `app.spotless.music`. This is a separate install from the older package. Spotless is an independent app, not affiliated with Spotify. The Kotlin packages (`com.music.spotui`, `app.myspoti.engine`) keep their names: they are the fork's provenance and renaming them is a 400-file refactor that buys nobody anything.
 
-[![Latest release](https://img.shields.io/github/v/release/SuvenSeo/Myspoti?label=release)](https://github.com/SuvenSeo/Myspoti/releases/latest)
-[![License: GPL-3.0](https://img.shields.io/github/license/SuvenSeo/Myspoti)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/SuvenSeo/spotless?label=release)](https://github.com/SuvenSeo/spotless/releases/latest)
+[![License: GPL-3.0](https://img.shields.io/github/license/SuvenSeo/spotless)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/jXKnGVFnGS)
 
-**Spotify without ads, on a free account.** Your own Spotify account, playlists and Wrapped, in a native Windows and Android app that blocks the ads, with offline downloads through extensions you install.
+**A music player for Android** with an Immersive interface, local playback, a Spotify Web Player connection and optional extensions.
 
 <p align="center">
   <img src="docs/screenshots/banner.jpg" alt="Myspoti in its two looks: the Immersive home and player, the Classic player and an artist page" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/SuvenSeo/Myspoti/releases/latest"><b>⬇ Download the latest APK</b></a>
+  <a href="https://github.com/SuvenSeo/spotless/releases/latest"><b>⬇ Download the latest APK</b></a>
 </p>
 
 <p align="center"><sub>The Immersive look and many ideas come from <a href="https://github.com/kushagrasinghx/BitChord">BitChord</a>: see <a href="#bitchord">Credits</a>.</sub></p>
@@ -23,50 +23,38 @@ Spotless is the Android continuation of this GPL-3.0 fork of [Myspoti 2.4.0](htt
   <a href="https://github.com/sponsors/kota-zo"><img src="https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor kota-zo on GitHub" height="56"></a>
 </p>
 
-## Why Myspoti
+## How playback works
 
-### 🚫 Spotify with no ads, on a free account
-No audio ads, no video ads, no banners, and no 30-second break between songs. Myspoti switches off the ad breaks of Spotify's own player, so a free account plays like Premium: pick any song, skip as much as you want. No Premium, no modified Spotify app, nothing to root.
+Spotless uses the Spotify Web Player for Spotify audio. It can also play device files and use enabled audio or download extensions. A Spotify listing does not guarantee another source has the same recording, or that lossless audio is available. Only use content and services you’re entitled to access.
 
-### ⬇️ Offline downloads, through extensions
-Myspoti has no download source of its own. Install a **download-source extension** (Settings, Extensions) and you can download a song, an album, a playlist or all your Liked Songs, and listen with no connection: on the plane, in the metro, with no data. The extension decides where the files come from and in which formats (FLAC, M4A or MP3); Myspoti keeps them encrypted on your phone, refuses a file that is not the song's length, and keeps downloaded playlists in step: songs you add on Spotify download by themselves.
-
-### ✨ And everything you expect from Spotify, and more
-Your home, search, library, playlists, podcasts, Spotify Connect and Android Auto, plus **word-by-word lyrics**, **official music videos** and **song meanings from Genius**.
-
-## What is it?
-
-Myspoti is a Spotify app for Android that you install yourself. You sign in with your usual Spotify account, on Spotify's own login page: Myspoti never sees your password. A free account is enough.
-
-Under the hood, the official Spotify Web Player plays the music, hidden inside the app, with your phone's DRM. Myspoti draws its own screens on top and drives it. Your plays are reported to Spotify exactly as in a browser: they count for the artists, in your history and in your Wrapped.
+See the [source and quality guide](docs/extensions/GUIDE.md#the-order-of-the-sources) before choosing a playback mode.
 
 ## Get started
 
-1. Download the APK from the [latest release](https://github.com/SuvenSeo/Myspoti/releases/latest) and open it (Android 10 or later). Android asks once to allow installs from your browser or file manager.
-2. Tap **Log in with Spotify** and sign in.
-3. Pick the sound quality, allow what you want (notifications, Bluetooth, local files…), and you are in.
+1. Download a signed APK from the [latest stable release](https://github.com/SuvenSeo/spotless/releases/latest) for Android 10 or newer. Most current Android phones use **ARMv8**.
+2. Open it and follow Android’s install prompts. Upgrading from a pre-14 package? Keep the old app until you’ve checked your library and settings in Spotless. Private downloads and settings do not automatically move between packages.
+3. Sign in with Spotify and review your playback and data preferences.
 
-New versions are offered inside the app: one tap downloads and installs them.
+### Updates
 
-Each release carries four APKs:
-- `V5-Sonnet-<version>-ARMv8.apk`: almost every phone from the last ten years (64-bit). When in doubt, take this one.
-- `V5-Sonnet-<version>-ARMv7.apk`: older or entry-level 32-bit phones (an app such as CPU-Z or Device Info shows which one yours is; if ARMv8 refuses to install, take this one).
-- `V5-Sonnet-<version>-universal.apk`: both in one, larger.
-- `V5-Sonnet-<version>-TV.apk`: Android TV and Google TV (the same app; on a TV it opens its TV screens).
+On stable 14.x, open **Settings → App → Version**. Spotless selects a compatible APK. Android asks you to confirm installation. Keep the same app and signing key; do not uninstall to work around a verification failure.
 
-Betas are `Sonnet-Beta-<version>-...`. Each release also lists the SHA-256 of every APK in `SHA256SUMS.txt`. The in-app update picks the right one by itself.
+When offered, **Hide and keep downloading** lets you return to the app while the transfer continues. Once checked, tap **Install update** to continue. **Pause download** and **Resume download** require a release checksum. Spotless can resume a matching partial for up to 48 hours if Android retains the cache and the server supports it. Otherwise it starts a fresh transfer. Closing a sheet is not the same as force-stopping the app.
 
-Obtainium (add `https://github.com/SuvenSeo/Myspoti`; the stable app and the beta app are two apps):
-- **Stable** (`app.myspoti.stable`): leave "Include prereleases" off and set the APK filter to `^V5-Sonnet-[0-9].*-ARMv8\.apk$` (or `-ARMv7`, `-TV`).
-- **Beta** (`app.myspoti`): turn "Include prereleases" on and set the APK filter to `^Sonnet-Beta-.*-ARMv8\.apk$` (or `-ARMv7`, `-TV`).
-- Betas are named `<next version>-beta.<n>` (`2.2.1-beta.1`, then `2.2.1-beta.2`...), marked prerelease on GitHub, and always newer than the last stable.
+Stable release files:
+- `Spotless-<version>-ARMv8.apk`: 64-bit ARM phones.
+- `Spotless-<version>-ARMv7.apk`: 32-bit ARM phones.
+- `Spotless-<version>-universal.apk`: both ARM variants, larger.
+- `Spotless-<version>-TV.apk`: TV build.
+- `SHA256SUMS.txt`: APK checksums.
+
+For Obtainium, add `https://github.com/SuvenSeo/spotless`, leave prereleases off, and use the stable package `app.spotless.music`. An ARMv8 filter is `^Spotless-[0-9]+[.][0-9]+[.][0-9]+-ARMv8[.]apk$`. Substitute your device variant if needed.
 
 ## What you get
 
 **Listening**
-- No ads (see above).
 - Home, search, Browse, New releases, Your Library with folders, artist, album, playlist and profile pages, with Spotify's own content.
-- Pick any song: shuffle (Spotify's, or Myspoti's own that plays every song once before any repeats), Smart Shuffle, the queue (drag to reorder), repeat (all, the song for good, the song once), crossfade, sleep timer.
+- Pick any song: shuffle (Spotify's, or Spotless’s own that plays every song once before any repeats), Smart Shuffle, the queue (drag to reorder), repeat (all, the song for good, the song once), crossfade, sleep timer.
 - For extension, downloaded and device songs: a 10-band **equalizer** with presets, playback speed and skip silence; **Stats for nerds** shows the codec, sample rate, bit depth, bitrate and output of what plays.
 - Podcasts and audiobooks, with their own player (speed, ±15 s, mark as played).
 - Spotify Connect, Jam, Bluetooth with your headphones' name, lock screen, notification, widget and Android Auto.
@@ -84,13 +72,13 @@ Obtainium (add `https://github.com/SuvenSeo/Myspoti`; the stable app and the bet
 
 **Offline**
 - With a download-source extension installed: download songs, albums, playlists and Liked Songs, in the formats the extension offers (or re-encoded to small AAC on the phone).
-- Downloads are encrypted and stay in Myspoti. Lists you downloaded stay in step with Spotify.
+- Downloads are encrypted and stay in Spotless. Lists you downloaded stay in step with Spotify.
 - Your local audio files too.
 
 **Extensions**
 - Scripts written by other people, in a sandbox: lyrics from other sources, where a song's audio or download comes from, Home sections, menu entries, tools that use your Spotify account.
 - Installing shows what an extension will do (each action with its author's reason, the critical ones marked) and asks for one tick: you install it on your own responsibility. An extension gets every action it lists, or is not installed; an update that asks for more waits for your OK and shows only what changes.
-- With an audio-source extension on, every song you play (from a list, search, an artist, Recents, a link or shuffle) is asked there first, and plays on Spotify when it has nothing.
+- A missing, unverified or unreachable extension stream is not automatically a reason to switch to Spotify. Your playback mode determines what happens next. See the [source guide](docs/extensions/GUIDE.md#the-order-of-the-sources).
 - An extension can bring its own settings to Settings, Playback or Downloads (its quality, per network if it likes): the first source of the order shows its own, and an extension above Spotify replaces Spotify's quality settings there.
 - New to extensions? [The user guide](docs/extensions/GUIDE.md): the kinds, installing one, the order of the sources, and what to do when one does not work (Android Auto and Android TV too).
 - For authors: [the extensions API](docs/extensions/API.md), and a desktop runner to test without a phone.
@@ -100,21 +88,6 @@ Obtainium (add `https://github.com/SuvenSeo/Myspoti`; the stable app and the bet
 - **Live Radio**, off until you turn it on (Settings, Playback): internet radio from the free [Radio Browser](https://www.radio-browser.info) directory, https streams only, favorites kept on your phone. Searches go to Radio Browser, and each station's logo and stream come from that station's own server.
 - 69 languages and regional variants, following the phone or picked by hand.
 - Data saver, battery saver, AMOLED black, accent colour.
-
-## New since 1.1
-
-Version 2.0 is a new app, rebuilt from the ground up.
-
-- 🚀 **A new engine**: faster screens, quicker skips, and playback that recovers by itself when Spotify's player stumbles.
-- 🚫 **Ads stopped at the source** instead of skipped.
-- 🎧 **Downloads through extensions** instead of built-in YouTube audio, encrypted on your phone.
-- 🎤 **Word-by-word lyrics**, from more sources, with **Genius song meanings**.
-- 🎬 **Music videos with their own sound**, in full screen, in better quality.
-- 👥 **Collaborative playlists**, an **Add songs** screen, and full playlist editing.
-- 🔀 **Smart Shuffle**, a draggable queue, crossfade.
-- 🎙️ **Podcasts and audiobooks** are back, with their own player and downloads.
-- 📷 **Spotify Codes** to share, and profiles, Recents, Browse and New releases.
-- 🌍 **Four new languages**, in-app updates and a diagnostic report you can send in one tap.
 
 Every change is in the [changelog](CHANGELOG.md).
 
@@ -136,17 +109,17 @@ Two looks, switched in Settings, Display.
 
 ## Questions
 
-**Is it safe for my account?** Myspoti talks to Spotify the way its web player does, and you sign in on Spotify's own page. Blocking ads is still against Spotify's Terms of Use (see the disclaimer below).
+**Is it safe for my account?** Spotless talks to Spotify the way its web player does, and you sign in on Spotify's own page. Blocking ads is still against Spotify's Terms of Use (see the disclaimer below).
 
-**"Spotify refused to play this"?** Some new or free accounts get refused by Spotify. Settings → **Export a diagnostic report** and send it on [Discord](https://discord.gg/jXKnGVFnGS) or in an [issue](https://github.com/SuvenSeo/Myspoti/issues): it holds the app's recent log (what Spotify answered) and your phone's model, never your password or your login tokens.
+**"Spotify refused to play this"?** Some new or free accounts get refused by Spotify. Settings → **Export a diagnostic report** and send it on [Discord](https://discord.gg/jXKnGVFnGS) or in an [issue](https://github.com/SuvenSeo/spotless/issues): it holds the app's recent log (what Spotify answered) and your phone's model, never your password or your login tokens.
 
-**Do downloads count in my Wrapped?** They always count in Myspoti's own recap. With **Sync downloaded songs with Spotify** (Settings → Playback, on by default), a downloaded song played online also plays muted on Spotify so your other devices see and control it; whether Spotify counts that play is up to Spotify and not guaranteed. Offline, or with the setting off, the file plays only from the phone and nothing is reported. Streamed songs and music videos count as usual.
+**Do downloads count in my Wrapped?** They always count in Spotless’s own recap. With **Sync downloaded songs with Spotify** (Settings → Playback, on by default), a downloaded song played online also plays muted on Spotify so your other devices see and control it; whether Spotify counts that play is up to Spotify and not guaranteed. Offline, or with the setting off, the file plays only from the phone and nothing is reported. Streamed songs and music videos count as usual.
 
 **What leaves my phone?** Your plays go to Spotify. Lyrics are looked up on lyrics sites, song meanings on Genius, translations on Google Translate, music videos on YouTube, and downloads on the hosts your download-source extension names (shown before you install it). Live Radio, once turned on, searches [Radio Browser](https://www.radio-browser.info) and loads each station's logo and stream from that station's own server. Nothing is sent to the developer.
 
 ## Not included
 
-- No DRM circumvention, and no Spotify audio download: offline songs come from the download-source extension you install, and a song it has no file for is marked unavailable. Myspoti ships no download source of its own.
+- No DRM circumvention, and no Spotify audio download: offline songs come from the download-source extension you install, and a song it has no file for is marked unavailable. Download availability depends on the selected extension.
 - No ad is ever marked as heard.
 
 ## Disclaimer
@@ -157,13 +130,13 @@ Not affiliated with or endorsed by Spotify. Spotify is a trademark of Spotify AB
 
 ## Support
 
-Myspoti is free, has no ads and is made in my spare time. If you enjoy it, you can support it on [Ko-fi](https://ko-fi.com/myspoti) or [GitHub Sponsors](https://github.com/sponsors/kota-zo), also from **About** in the app. Nothing is locked behind a donation.
+You can support the upstream Myspoti project on [Ko-fi](https://ko-fi.com/myspoti) or [GitHub Sponsors](https://github.com/sponsors/kota-zo), also from **About** in the app. Nothing is locked behind a donation.
 
-News, help and ideas: the [Discord server](https://discord.gg/jXKnGVFnGS). Bugs and requests: [GitHub issues](https://github.com/SuvenSeo/Myspoti/issues).
+News, help and ideas: the [Discord server](https://discord.gg/jXKnGVFnGS). Bugs and requests: [GitHub issues](https://github.com/SuvenSeo/spotless/issues).
 
 ## For developers
 
-The Android project is in `base/`, in seven Gradle modules:
+The Android project is in `base/`, with modules including:
 
 - **`:api`** is the contract the UI talks to: plain Kotlin models and interfaces (player, search, catalog, library, playlists, home, podcasts, users, lyrics, devices, Jam).
 - **`:api-spotify`** implements it on Spotify's Web Player. Playback stays in the official player, in a hidden WebView (`:host-android`), driven by a small bridge script. Catalog, search and library calls go straight to Spotify's servers. When Spotify ships a new Web Player, the app reads its new operation list by itself.
@@ -174,7 +147,7 @@ The Android project is in `base/`, in seven Gradle modules:
 
 More: [`base/api-spotify/README.md`](base/api-spotify/README.md) and [`docs/api`](docs/api).
 
-Requirements: JDK 17+ and the Android SDK (compileSdk 37).
+Requirements: JDK 21 and the Android SDK (compileSdk 37).
 
 ```bash
 cd base
@@ -189,7 +162,7 @@ google-chrome --user-data-dir="$HOME/.myspoti-chrome" --remote-debugging-port=92
 ./gradlew :host-cdp:test -Pcdp=http://localhost:9222
 ```
 
-Every push builds and tests on GitHub Actions. A `vX.Y.Z` tag publishes a stable APK in Releases and a `vX.Y.Z-beta.N` tag a beta one (a prerelease, `tools/check_tag.py` checks the number).
+Stable Android releases use version-specific publish workflows in [GitHub Actions](.github/workflows). A tag alone is not a release.
 
 ## Credits
 

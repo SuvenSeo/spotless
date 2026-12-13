@@ -108,6 +108,38 @@ class SpotlessUpdateSheetTest {
         assertNull(updateRelease.value)
     }
 
+    @Test fun transferCanBeHiddenAndCheckedUpdateWaitsForExplicitInstall() {
+        val state = mutableStateOf<AppUpdater.State>(AppUpdater.State.Downloading(10_000L, 40_000L))
+        var hides = 0
+        var installs = 0
+        rule.setContent {
+            SpotlessUpdateSheet(release.copy(apkSha256 = "a".repeat(64)), state.value,
+                onUpdate = { installs++ }, onLater = { hides++ })
+        }
+        rule.onNodeWithText(app.getString(R.string.updater_pause)).assertHasClickAction()
+        rule.onNodeWithText(app.getString(R.string.updater_hide)).performClick()
+        rule.runOnIdle {
+            assertEquals(1, hides)
+            assertEquals(0, installs)
+            state.value = AppUpdater.State.Paused
+        }
+        rule.onNodeWithText(app.getString(R.string.updater_resume)).assertHasClickAction()
+        rule.runOnIdle { state.value = AppUpdater.State.Ready }
+        rule.onNodeWithText(app.getString(R.string.updater_install)).performClick()
+        rule.runOnIdle { assertEquals(1, installs) }
+    }
+
+    @Test fun eachFailureExplainsTheNextStepWithoutLeakingExceptionText() {
+        val messages = AppUpdater.Problem.values().map {
+            AppUpdater.statusText(app, AppUpdater.State.Failed("private exception text", it))!!
+        }
+        assertFalse(messages.any { "private exception text" in it })
+        assertEquals(messages.size, messages.distinct().size)
+        assertTrue(AppUpdater.State.Pausing.busy)
+        assertFalse(AppUpdater.State.Paused.busy)
+        assertFalse(AppUpdater.State.Installing.canHide)
+    }
+
     @Test fun busyShowsTheTransferInsteadOfActionsAndFailureHasASafeRetry() {
         val state = mutableStateOf<AppUpdater.State>(AppUpdater.State.Downloading(10_000L, 40_000L))
         var retried = false

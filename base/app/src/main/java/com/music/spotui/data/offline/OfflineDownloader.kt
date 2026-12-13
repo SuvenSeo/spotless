@@ -184,7 +184,7 @@ object OfflineDownloader {
         if (!ready(auto)) return
         if (auto) {
             // Automatic downloads wait for Wi-Fi (never the user's mobile data): the next sync takes them.
-            if (com.music.spotui.data.DataSaver.metered || !OfflineStore.isOnline(Graph.app)) { OfflineCollections.waitForWifi(); return }
+            if (com.music.spotui.data.DataSaver.metered || !OfflineStore.networkAllowed(Graph.app)) { OfflineCollections.waitForWifi(); return }
         } else if (com.music.spotui.data.DataSaver.metered) {
             // Asked for by the user on mobile data: it goes ahead, but they are told.
             scope.launch(Dispatchers.Main) {

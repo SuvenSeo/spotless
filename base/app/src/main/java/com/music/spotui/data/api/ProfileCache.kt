@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.myspoti.api.best
 import app.myspoti.host.android.MyspotiRuntime
+import com.music.spotui.data.index.LibraryIndex
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -30,22 +31,26 @@ object ProfileCache {
      */
     fun clearSession() {
         generation.incrementAndGet()
+        LibraryIndex.clearSession()
         name = null
         imageUrl = null
         id = null
     }
 
     fun ensure(context: Context) {
-        if (name != null) return
+        if (id != null && LibraryIndex.session != null) return
         if (!fetching.compareAndSet(false, true)) return
         MyspotiRuntime.scope.launch {
             try {
                 while (true) {
                     val requestGeneration = generation.get()
                     MyspotiRuntime.api.ready.first { it }
+                    val host = MyspotiRuntime.host
+                    val profile = host.profile
                     val me = runCatching { MyspotiRuntime.api.users.me() }.getOrNull()
                     // The session was lost meanwhile: this profile may be the account before, the next one's is read.
-                    if (generation.get() != requestGeneration) continue
+                    if (generation.get() != requestGeneration || host.profile != profile) continue
+                    if (host.loginRequired.value || !MyspotiRuntime.api.ready.value) return@launch
                     // No account (an anonymous token): nothing is kept, the next session's is read.
                     if (me == null || me.username.isBlank()) return@launch
                     name = me.name
@@ -54,8 +59,11 @@ object ProfileCache {
                     // The accounts kept on the phone: this profile's name and picture, under the opaque key
                     // of its downloads (no id, no e-mail). The same account in another profile is one account.
                     val key = com.music.spotui.data.offline.OfflineAccounts.keyOf(me.username)
-                    val host = MyspotiRuntime.host
-                    val profile = host.profile
+                    // A different account may sign back into the same WebView profile.
+                    if (LibraryIndex.ownerKey?.let { it != key } == true) {
+                        LibraryIndex.clearSession()
+                        Api.HomeCache.clear()
+                    }
                     var duplicates = emptyList<String>()
                     host.accounts.update { list ->
                         list.signedIn(profile, key, me.name, imageUrl, System.currentTimeMillis()).also { duplicates = it.second }.first
@@ -64,8 +72,16 @@ object ProfileCache {
                     // Its listen history and its downloads are the ones shown (see OfflineAccounts).
                     com.music.spotui.data.local.ListenHistory.claim(key)
                     com.music.spotui.data.offline.OfflineAccounts.claim(context.applicationContext, me.username)
+                    if (generation.get() != requestGeneration || host.profile != profile) continue
+                    if (!host.loginRequired.value && host.accounts.list.value.current?.key == key) {
+                        LibraryIndex.confirm(context.applicationContext, profile, key)
+                    }
                     return@launch
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                app.myspoti.host.android.Logbook.log("profile unavailable: ${e.javaClass.simpleName}")
             } finally {
                 fetching.set(false)
             }

@@ -6,6 +6,7 @@ import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.LibraryEntry
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.di.Graph
+import com.music.spotui.data.index.LibraryIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,12 +24,23 @@ import java.io.File
 object ScreenCache {
     private const val TAG = "ScreenCache"
     // Bumped when a cached model changes shape.
-    private const val DIR = "screen_cache1"
+    private const val DIR = "screen_cache2"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     // One thread: writes and clear() run in call order, so a write already in
     // flight at logout cannot land after the clear and restore the old account.
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
-    private val dir: File by lazy { File(Graph.app.filesDir, DIR).also { it.mkdirs() } }
+    /** Missing ownership is a cache miss, never a reason to adopt another account's files. */
+    fun currentDirectory(): File? = LibraryIndex.ownerKey?.let { File(File(Graph.app.filesDir, DIR), it) }
+
+    private fun enqueue(action: (File) -> Unit) {
+        val generation = LibraryIndex.generation
+        val folder = currentDirectory() ?: return
+        io.launch {
+            if (generation != LibraryIndex.generation || currentDirectory() != folder) return@launch
+            folder.mkdirs()
+            action(folder)
+        }
+    }
 
     val home = Entry("home", HomeFeedModel.serializer())
     val libraryRoot = Entry("library_root", ListSerializer(LibraryEntry.serializer()))
@@ -38,16 +50,16 @@ object ScreenCache {
      * When Liked Songs were last read in full from Spotify (not just their newest page): the list
      * on storage is trusted for a day after that, see Api.getLikedPage. Null when never.
      */
-    fun likedFullAt(): Long? = runCatching { File(dir, "liked_full.stamp").takeIf { it.exists() }?.readText()?.trim()?.toLong() }.getOrNull()
+    fun likedFullAt(): Long? = currentDirectory()?.let { dir -> runCatching { File(dir, "liked_full.stamp").takeIf { it.exists() }?.readText()?.trim()?.toLong() }.getOrNull() }
 
-    fun markLikedFull() { io.launch { runCatching { File(dir, "liked_full.stamp").writeText(System.currentTimeMillis().toString()) } } }
+    fun markLikedFull() { enqueue { dir -> runCatching { File(dir, "liked_full.stamp").writeText(System.currentTimeMillis().toString()) } } }
 
     /** An album page opened before, one file per album: it opens whole at once, the network refreshing it behind. */
     fun albumPage(id: String) = Entry("album_page_$id", com.music.spotui.data.entity.ContextPageModel.serializer())
 
     /** Keeps the [keep] most recent album pages on storage and deletes the others. */
     fun pruneAlbumPages(keep: Int) {
-        io.launch {
+        enqueue { dir ->
             dir.listFiles { f -> f.name.startsWith("album_page_") && f.name.endsWith(".json") }
                 ?.sortedByDescending { it.lastModified() }?.drop(keep)?.forEach { it.delete() }
         }
@@ -62,20 +74,20 @@ object ScreenCache {
      */
     fun offlinePage(id: String) = Entry("offline_page_$id", com.music.spotui.data.entity.ContextPageModel.serializer())
 
-    fun dropOfflinePage(id: String) { io.launch { File(dir, "offline_page_$id.json").delete() } }
+    fun dropOfflinePage(id: String) { enqueue { dir -> File(dir, "offline_page_$id.json").delete() } }
 
     /** When the page of [id] was last saved; null when there is none. */
-    fun pageSavedAt(id: String): Long? = File(dir, "page_$id.json").takeIf { it.exists() }?.lastModified()
+    fun pageSavedAt(id: String): Long? = currentDirectory()?.let { dir -> File(dir, "page_$id.json").takeIf { it.exists() }?.lastModified() }
 
     /** A page kept on storage: which list, when it was saved, and whether it is the offline copy. */
     data class SavedPage(val id: String, val savedAt: Long, val offline: Boolean)
 
     /** Every playlist page on storage (opened, prefetched or kept for offline), newest first. */
-    fun savedPages(): List<SavedPage> = savedPages(dir, "page_", "offline_page_")
+    fun savedPages(): List<SavedPage> = currentDirectory()?.let { savedPages(it, "page_", "offline_page_") }.orEmpty()
 
     /** Every album page on storage (opened before), newest first. */
     fun savedAlbumPages(): List<SavedPage> =
-        runCatching { dir.listFiles { f -> f.name.startsWith("album_page_") && f.name.endsWith(".json") } }
+        runCatching { currentDirectory()?.listFiles { f -> f.name.startsWith("album_page_") && f.name.endsWith(".json") } }
             .getOrNull().orEmpty()
             .mapNotNull { f ->
                 f.name.removePrefix("album_page_").removeSuffix(".json").takeIf { it.isNotBlank() }
@@ -97,25 +109,29 @@ object ScreenCache {
 
     /** Keeps the [keep] most recent pages on storage and deletes the others. */
     fun prunePages(keep: Int) {
-        io.launch {
+        enqueue { dir ->
             dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".json") }
                 ?.sortedByDescending { it.lastModified() }?.drop(keep)?.forEach { it.delete() }
         }
     }
 
     class Entry<T>(private val name: String, private val serializer: KSerializer<T>) {
-        private val file get() = AtomicFile(File(dir, "$name.json"))
-
-        /** Blocking read: call from a background thread. */
-        fun read(): T? = runCatching {
-            if (!file.baseFile.exists()) return null
-            json.decodeFromString(serializer, file.readFully().decodeToString())
-        }.onFailure { Log.w(TAG, "drop unreadable $name: ${it.javaClass.simpleName}"); runCatching { file.delete() } }.getOrNull()
+        /** Hold one file handle across the whole read, including error recovery. */
+        fun read(): T? {
+            val generation = LibraryIndex.generation
+            val folder = currentDirectory() ?: return null
+            val file = AtomicFile(File(folder, "$name.json"))
+            return runCatching {
+                if (!file.baseFile.exists()) return null
+                json.decodeFromString(serializer, file.readFully().decodeToString())
+            }.onFailure { Log.w(TAG, "drop unreadable $name: ${it.javaClass.simpleName}"); runCatching { file.delete() } }
+                .getOrNull()?.takeIf { generation == LibraryIndex.generation && folder == currentDirectory() }
+        }
 
         fun write(value: T) {
-            io.launch {
+            enqueue { dir ->
                 runCatching {
-                    val f = file
+                    val f = AtomicFile(File(dir, "$name.json"))
                     val out = f.startWrite()
                     try {
                         out.write(json.encodeToString(serializer, value).encodeToByteArray())
@@ -127,5 +143,12 @@ object ScreenCache {
     }
 
     /** Logout / account switch. */
-    fun clear() { io.launch { dir.listFiles()?.forEach { it.delete() } } }
+    fun clear() {
+        val root = File(Graph.app.filesDir, DIR)
+        // Deletes are serialized with writes. The previous shared cache is never read.
+        io.launch {
+            root.deleteRecursively()
+            File(Graph.app.filesDir, "screen_cache1").deleteRecursively()
+        }
+    }
 }

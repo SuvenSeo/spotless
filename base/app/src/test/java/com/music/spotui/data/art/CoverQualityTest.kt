@@ -68,4 +68,22 @@ class CoverQualityTest {
         val original = Artwork.lookup("track", "Happier", "Marshmello, Bastille", "Happier")!!
         assertFalse(Artwork.matches(original, "Happier", "Marshmello tribute", "Happier"))
     }
+
+    @Test fun sharedDeadlineCancelsTheActualReadAndIgnoresLateBytes() = runTest {
+        val winner = CoverCandidate("match", 1200, 1)
+        var cancelled = 0
+        var callback: ((ByteArray?) -> Unit)? = null
+        val chosen = compareCoverSources(100, StandardTestDispatcher(testScheduler), listOf(
+            { delay(5); winner },
+            {
+                awaitCoverBytes({ cancelled++ }) { callback = it }
+                error("a cancelled response cannot win")
+            },
+        ))
+        assertEquals(winner, chosen)
+        assertEquals(100L, testScheduler.currentTime)
+        assertEquals(1, cancelled)
+        checkNotNull(callback)(byteArrayOf(1))
+        assertEquals(1, cancelled)
+    }
 }

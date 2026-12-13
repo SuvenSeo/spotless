@@ -8,8 +8,6 @@ import com.music.spotui.data.local.LocalTrack
 import com.music.spotui.data.offline.OfflineStore
 import com.music.spotui.di.LocalPlayer
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -175,17 +173,8 @@ object ExtensionAudio {
 
     private val warming = ConcurrentHashMap.newKeySet<String>()
 
-    /** The songs whose extension answer is still awaited after Spotify started them ([playList]). */
-    private val awaited = ConcurrentHashMap.newKeySet<String>()
-
-    /** Whether the answer for [trackId] is still awaited: Spotify plays it for now, not for want of the extensions. */
-    fun awaiting(trackId: String): Boolean = trackId in awaited
-
     /** How long a song asked right after launch waits for the extensions to finish starting. */
     private const val START_WAIT_MS = 20_000L
-
-    /** Asks that outlive a tap's wait (see [playList]). */
-    private val late = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     /** Taps being answered ([playList]): asking ahead waits, the extension's one thread is theirs. */
     private val picking = java.util.concurrent.atomic.AtomicInteger()
@@ -198,7 +187,7 @@ object ExtensionAudio {
     suspend fun warm(songs: List<SongsModel>) {
         // Opening a page must not start a batch of short requests ahead of a manual FLAC tap.
         if (com.music.spotui.data.preferences.StrictLosslessPref.on) return
-        if (!Extensions.hasAudioSource() || com.music.spotui.data.DataSaver.active || !OfflineStore.isOnline(com.music.spotui.di.Graph.app)) return
+        if (!Extensions.hasAudioSource() || com.music.spotui.data.DataSaver.active || !OfflineStore.networkAllowed(com.music.spotui.di.Graph.app)) return
         if (com.music.spotui.di.SongPlayer.activeDevice.value != null) return
         val count = if (com.music.spotui.data.DataSaver.metered) 1 else 3
         songs.asSequence()
@@ -336,8 +325,8 @@ object ExtensionAudio {
         if (!playableDownload(picked.spotifyTrackId)) {
             // A tap waits [Extensions.PICK_AUDIO_MS] for the extensions, then Spotify plays the song.
             // The outer bound also covers a wait in the extension's queue or for extensions still loading.
-            // The ask itself goes on longer: an answer that comes after Spotify started the song
-            // takes it back to the extension where it is ([late]), rather than the user doing so by hand.
+            // Both lookups belong to this pick. Never let an answer outlive the deadline and
+            // silently replace playback that has already been dispatched to another source.
             picking.incrementAndGet()
             val strict = preferFlac()
             val cached = known[picked.spotifyTrackId]?.takeIf { it.fresh && admits(it.stream) }?.stream
@@ -352,8 +341,6 @@ object ExtensionAudio {
                     ?: if (!strict && wasStarting && Extensions.awaitStarted(START_WAIT_MS))
                         Extensions.audio(info, timeoutMs = Extensions.AUDIO_MS, onFailure = failure::set) else null
             }
-            // The strict lookup is a child of the current tap, never of a late handoff.
-            val ask = if (strict || cached != null) null else late.async { lookup() }
             val bound = Extensions.PICK_AUDIO_MS + 1_000
             val first = try {
                 (cached ?: if (strict) withTimeoutOrNull(STRICT_PICK_MS) {
@@ -367,28 +354,17 @@ object ExtensionAudio {
                         kotlinx.coroutines.delay(750L)
                         lookup()
                     } else initial
-                } else withTimeoutOrNull(bound) { ask!!.await() })?.takeIf(::admits)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                ask?.cancel()
-                throw cancelled
+                } else withTimeoutOrNull(bound) { lookup() })?.takeIf(::admits)
             } finally { picking.decrementAndGet() } ?: run {
                 if (strict || preferFlac()) {
-                    ask?.cancel()
                     val reason = failure.get()
                     if (reason.confirmsFlacUnavailable && !com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) return false
                     throw FlacLookupBlocked(reason)
                 }
-                if (ask != null && !ask.isCompleted) {
-                    app.myspoti.host.android.Logbook.log("audio: no extension audio for ${picked.title} within ${bound / 1000} s: Spotify plays it, the extension's answer is still awaited")
-                    awaited.add(picked.spotifyTrackId)
-                    late.launch {
-                        val s = try { runCatching { ask.await() }.getOrNull() } finally { awaited.remove(picked.spotifyTrackId) } ?: return@launch
-                        keep(picked.spotifyTrackId, s)
-                        withContext(Dispatchers.Main) { com.music.spotui.di.SongPlayer.extensionAnsweredLate(picked.spotifyTrackId) }
-                    }
-                } else app.myspoti.host.android.Logbook.log("audio: no extension had ${picked.title}: Spotify plays it")
+                app.myspoti.host.android.Logbook.log("audio: no extension answered in time for ${picked.title}; keeping Spotify for this play")
                 return false
             }
+            if (!isLatest()) return true
             keep(picked.spotifyTrackId, first)
         }
         // A newer tap answered meanwhile: nothing to build. The queue of a list of thousands (Liked

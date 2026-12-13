@@ -15,8 +15,6 @@ package com.music.spotui.ui.immersive.player
 
 import com.music.spotui.ui.components.zoneOn
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,7 +34,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -105,7 +102,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -505,32 +501,6 @@ internal fun playerQualityCaption(state: ImmersivePlayerState): String {
     val codec = if (mime == "audio/raw") "PCM" else com.music.spotui.ui.components.codecName(mime)
     return if (format.sampleRate > 0) stringResource(R.string.lossless_sheet_file, codec, com.music.spotui.audio.BitPerfect.khz(format.sampleRate))
         else codec
-}
-
-/** The actual playback source and quality, between the two time stamps in Full Bleed. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun FullBleedSourceCaption(state: ImmersivePlayerState, onSource: () -> Unit, onSourceLong: () -> Unit) {
-    val label = playerQualityCaption(state)
-    val tint = LocalPlayerTint.current
-    Box(
-        Modifier.heightIn(min = 28.dp).then(
-            if (label.isBlank()) Modifier else Modifier.combinedClickable(
-                interactionSource = remember { MutableInteractionSource() }, indication = null,
-                role = Role.Button, onClickLabel = stringResource(R.string.quality_sheet_title),
-                onLongClick = onSourceLong, onClick = onSource,
-            ),
-        ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (label.isNotBlank()) Text(
-            text = label,
-            style = Immersive.Caption,
-            color = ColorProducer { tint.value.copy(alpha = 0.72f) },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 /**

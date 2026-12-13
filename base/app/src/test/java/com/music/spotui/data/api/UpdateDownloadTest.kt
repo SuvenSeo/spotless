@@ -83,6 +83,54 @@ class UpdateDownloadTest {
         }
     }
 
+    @Test fun checkedArchiveReopensWithoutAnotherDownloadAndRechecksSha() {
+        withServer(Response("200 OK", apk)) { release, seen ->
+            val file = downloader.fileFor(temp.root, release)
+            val asset = release.copy(apkBytes = apk.size.toLong())
+            var checks = 0
+            repeat(2) {
+                downloader.download(asset, file, {}, { _, _ -> }, { checks++ })
+            }
+            assertEquals(2, checks)
+            assertEquals(1, seen.size)
+            assertArrayEquals(apk, file.readBytes())
+            assertTrue(UpdateDownload.resumable(release))
+            assertFalse(UpdateDownload.resumable(release.copy(apkSha256 = "")))
+            assertFalse(UpdateDownload.resumable(release.copy(apkSha256 = "z".repeat(64))))
+        }
+    }
+
+    @Test fun sameSizeCorruptCachedApkCannotSkipVerification() {
+        withServer(Response("416 Range Not Satisfiable", byteArrayOf()), Response("200 OK", apk)) { release, seen ->
+            val file = downloader.fileFor(temp.root, release)
+            file.writeBytes(apk.copyOf().apply { this[0] = 0 })
+            downloader.download(release.copy(apkBytes = apk.size.toLong()), file, {}, { _, _ -> }, {})
+            assertEquals(2, seen.size)
+            assertTrue(seen.first().contains("range: bytes=${apk.size}-"))
+            assertFalse(seen.last().contains("range:"))
+            assertArrayEquals(apk, file.readBytes())
+        }
+    }
+
+    @Test fun cancellingBeforeConnectDoesNotDisturbValidPartialOrVerifyAnything() {
+        withServer(Response("206 Partial Content", apk.copyOfRange(cut, apk.size),
+            range = "bytes $cut-${apk.lastIndex}/${apk.size}")) { release, seen ->
+            val file = downloader.fileFor(temp.root, release)
+            file.writeBytes(apk.copyOf(cut))
+            var verified = false
+            val paused = runCatching {
+                downloader.download(release, file, {}, { _, _ -> }, { verified = true }, onCall = { it.cancel() })
+            }
+            assertTrue(paused.exceptionOrNull() is IOException)
+            assertFalse(verified)
+            assertArrayEquals(apk.copyOf(cut), file.readBytes())
+            downloader.download(release, file, {}, { _, _ -> }, { verified = true })
+            assertTrue(verified)
+            assertEquals(1, seen.size)
+            assertArrayEquals(apk, file.readBytes())
+        }
+    }
+
     private data class Response(
         val status: String, val bytes: ByteArray, val length: Int = bytes.size,
         val range: String? = null, val etag: String? = null,

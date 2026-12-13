@@ -80,6 +80,11 @@ object CollectionQueue {
 
     /** Right swipe in a queue page: [item] out of the queue, with the one Undo that puts it back. */
     fun remove(item: SongPlayer.QueueItem, before: SongPlayer.QueueItem?) {
+        if (item.provider == SongPlayer.LOCAL) {
+            val undo = SongPlayer.removeLocalForUndo(item) ?: return
+            QueueUndo.post(Graph.app.getString(R.string.queue_swipe_removed), undo)
+            return
+        }
         SongPlayer.removeFromQueue(item)
         QueueUndo.post(Graph.app.getString(R.string.queue_swipe_removed)) { restore(item, before) }
     }

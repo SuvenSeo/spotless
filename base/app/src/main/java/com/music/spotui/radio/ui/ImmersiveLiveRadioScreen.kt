@@ -71,7 +71,13 @@ fun ImmersiveLiveRadioScreen(navController: NavController) {
             )
         }
         // Said even over the curated picks: what follows them is missing.
-        if (state.error) item(key = "radio:error") { ImmersiveMessageState(stringResource(R.string.live_radio_error)) }
+        if (state.error) item(key = "radio:error") {
+            ImmersiveMessageState(
+                message = stringResource(R.string.live_radio_error),
+                actionLabel = stringResource(R.string.home_retry),
+                onAction = state::retry,
+            )
+        }
         val results = state.results
         when {
             state.loading && results == null -> immersiveSongListSkeleton(keyPrefix = "radio:skeleton")

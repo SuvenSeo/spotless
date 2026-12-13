@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="updater_hide">Hide and keep downloading</string>
+    <string name="updater_hide_verify">Hide while checking</string>
+    <string name="updater_pause">Pause download</string>
+    <string name="updater_pausing">Pausing download…</string>
+    <string name="updater_paused">Download paused. Resume when you’re ready.</string>
+    <string name="updater_resume">Resume download</string>
+    <string name="updater_install">Install update</string>
+    <string name="updater_ready">Update checked. Android will ask you to confirm installation.</string>
+    <string name="updater_network">Download interrupted. Check your connection and try again.</string>
+    <string name="updater_storage">Not enough space. Free up storage and try again.</string>
+    <string name="updater_integrity">Spotless couldn’t verify this update. Check for a newer release in Settings.</string>
+    <string name="updater_installer">Android couldn’t install the update. Check install permissions and try again.</string>
+</resources>

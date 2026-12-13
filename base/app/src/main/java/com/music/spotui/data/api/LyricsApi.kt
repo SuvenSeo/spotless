@@ -483,7 +483,7 @@ object LyricsApi {
     }
 
     private fun online(): Boolean =
-        runCatching { com.music.spotui.data.offline.OfflineStore.isOnline(com.music.spotui.di.Graph.app) }.getOrDefault(true)
+        runCatching { com.music.spotui.data.offline.OfflineStore.networkAllowed(com.music.spotui.di.Graph.app) }.getOrDefault(true)
 
     /** Whether lyrics extensions are installed and running (false in unit tests: no app). */
     private fun extensionsAsked(): Boolean = runCatching { com.music.spotui.extensions.Extensions.hasLyrics() }.getOrDefault(false)

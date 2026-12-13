@@ -12,6 +12,7 @@ import app.myspoti.api.LocalFile
 import app.myspoti.api.MediaCard
 import app.myspoti.api.MediaKind
 import app.myspoti.api.MyspotiApi
+import app.myspoti.api.Page
 import app.myspoti.api.Playlist
 import app.myspoti.api.Track
 import app.myspoti.api.best
@@ -33,7 +34,9 @@ import com.music.spotui.data.entity.ShowPage
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.local.LocalFileMatch
 import com.music.spotui.data.local.LocalMusic
+import com.music.spotui.data.offline.CollectionIntegrity
 import com.music.spotui.di.Graph
+import com.music.spotui.data.index.LibraryIndex
 import com.music.spotui.di.SongPlayer
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.withPermit
@@ -52,6 +55,10 @@ class Api constructor(
     private val context: android.content.Context = Graph.app,
 ) {
     private val api: MyspotiApi get() = MyspotiRuntime.api
+
+    private fun checkSession(generation: Long) {
+        if (generation != LibraryIndex.generation) throw CancellationException("Account changed")
+    }
 
     private fun stableId(key: String): Int = key.hashCode() and 0x7fffffff
 
@@ -87,6 +94,13 @@ class Api constructor(
         @Volatile var artists: List<ArtistsModel>? = null
         @Volatile var home: HomeFeedModel? = null
         val facets = java.util.concurrent.ConcurrentHashMap<String, HomeFeedModel>()
+        private val refreshed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        internal fun isHomeStale(facet: String, maxAge: Long): Boolean =
+            refreshed[facet]?.let { android.os.SystemClock.elapsedRealtime() - it >= maxAge } ?: true
+
+        private fun markHomeFresh(facet: String) {
+            refreshed[facet] = android.os.SystemClock.elapsedRealtime()
+        }
 
         /** The feed already in memory for [facet], if any: Home draws it at once instead of a skeleton. */
         fun cachedFeed(facet: String = ""): HomeFeedModel? = if (facet.isEmpty()) home else facets[facet]
@@ -106,7 +120,8 @@ class Api constructor(
             albums = null; artists = null; home = null; library = null
             libraryRoot = null; folders.clear(); newEpisodes = null
             facets.clear()
-            LikedCache.tracks = null
+            refreshed.clear()
+            LikedCache.clear()
             ArtistCache.clear()
             ScreenCache.clear()
         }
@@ -122,6 +137,13 @@ class Api constructor(
          * them, nor started over when that screen closes before the end).
          */
         @Synchronized
+        fun clear() {
+            loading?.cancel()
+            loading = null
+            tracks = null
+        }
+
+        @Synchronized
         fun loadOnce(): kotlinx.coroutines.Deferred<List<SongsModel>?> {
             tracks?.let { return kotlinx.coroutines.CompletableDeferred(it) }
             loading?.takeIf { it.isActive }?.let { return it }
@@ -129,7 +151,7 @@ class Api constructor(
                 runCatching {
                     Graph.api.getLikedPage().first { it is Response.Success && it.data.complete || it is Response.Error }
                         .let { (it as? Response.Success)?.data?.tracks }
-                }.getOrNull()?.also { if (tracks == null) tracks = it }
+                }.getOrNull()
             }.also { loading = it }
         }
 
@@ -158,8 +180,8 @@ class Api constructor(
     private suspend fun ready(): Boolean =
         withTimeoutOrNull(30_000) { api.ready.first { it } } != null
 
-    private suspend fun diskHome(): HomeFeedModel? =
-        withContext(Dispatchers.IO) { ScreenCache.home.read() }?.also { HomeCache.home = it }
+    private suspend fun diskHome(generation: Long): HomeFeedModel? =
+        withContext(Dispatchers.IO) { ScreenCache.home.read() }?.also { checkSession(generation); HomeCache.home = it }
 
     private fun notSignedIn() = context.getString(R.string.not_signed_in)
 
@@ -401,9 +423,13 @@ class Api constructor(
 
     /** [facet]: "" (all), "music-chip", "podcasts-chip", "audiobooks-chip", or a sub-chip Spotify sent (HomeSubChips). */
     suspend fun getHomeFeed(facet: String = ""): Flow<Response<HomeFeedModel>> = flow {
-        val cached = HomeCache.cachedFeed(facet) ?: if (facet.isEmpty()) diskHome() else null
+        val generation = LibraryIndex.generation
+        val cached = HomeCache.cachedFeed(facet) ?: if (facet.isEmpty()) diskHome(generation) else null
         cached?.let { emit(Response.Success(it)) } ?: emit(Response.Loading())
-        if (!ready()) { if (cached == null) emit(Response.Error(notSignedIn())); return@flow }
+        if (com.music.spotui.data.Connection.offline || !ready()) {
+            if (cached == null) emit(Response.Error(context.getString(R.string.home_error)))
+            return@flow
+        }
         // Any facet Spotify offers: a top chip, or one opened beside it (Music > Following).
         runCatching { api.home.feed(facet, itemsPerShelf = 20) }.fold(
             onSuccess = { feed ->
@@ -413,10 +439,16 @@ class Api constructor(
                     if (items.isEmpty()) null else HomeSection(title = shelf.title.orEmpty(), items = items)
                 }
                 val model = HomeFeedModel(greeting = feed.greeting, sections = sections)
+                checkSession(generation)
                 if (facet.isEmpty()) { HomeCache.home = model; ScreenCache.home.write(model) } else HomeCache.facets[facet] = model
+                HomeCache.markHomeFresh(facet)
                 emit(Response.Success(model))
             },
-            onFailure = { Log.e("Api", "getHomeFeed failed", it); if (cached == null) emit(Response.Error(it.message ?: "error")) },
+            onFailure = {
+                if (it is CancellationException) throw it
+                Log.e("Api", "getHomeFeed failed", it)
+                if (cached == null) emit(Response.Error(context.getString(R.string.home_error)))
+            },
         )
     }
 
@@ -833,7 +865,8 @@ class Api constructor(
      * with [full] (a pull-to-refresh), every page is read.
      */
     suspend fun getLikedPage(full: Boolean = false): Flow<Response<ContextPageModel>> = flow {
-        fun page(tracks: List<SongsModel>, complete: Boolean) = ContextPageModel(
+        val generation = LibraryIndex.generation
+        fun page(tracks: List<SongsModel>, complete: Boolean, fresh: Boolean = false) = ContextPageModel(
             uri = "spotify:collection:tracks",
             type = "liked",
             name = context.getString(R.string.collection_liked_songs_title),
@@ -843,10 +876,12 @@ class Api constructor(
             metaLine = context.resources.getQuantityString(R.plurals.liked_songs_header_metadata_text, tracks.size, tracks.size),
             tracks = tracks,
             complete = complete,
+            freshForSync = fresh,
+            syncSession = if (fresh) generation else null,
         )
-        if (LikedCache.tracks == null) LikedCache.tracks = withContext(Dispatchers.IO) { ScreenCache.liked.read() }
+        if (LikedCache.tracks == null) LikedCache.tracks = withContext(Dispatchers.IO) { ScreenCache.liked.read() }.also { checkSession(generation) }
         // The library index reads the cache too, so a list opened offline still has plays and tags.
-        LikedCache.tracks?.let { runCatching { com.music.spotui.data.index.LibraryIndexer.liked(it) }; emit(Response.Success(page(it, true))) } ?: emit(Response.Loading())
+        LikedCache.tracks?.let { runCatching { com.music.spotui.data.index.LibraryIndexer.liked(it, generation) }; emit(Response.Success(page(it, true))) } ?: emit(Response.Loading())
         if (!ready()) { if (LikedCache.tracks == null) emit(Response.Error(notSignedIn())); return@flow }
         val known = LikedCache.tracks
         if (!full && known != null) {
@@ -856,8 +891,9 @@ class Api constructor(
                 // The list shown stays when Spotify cannot be reached.
                 if (head == null) return@flow
                 // A head that does not reach the list known (more than a page of new likes) cannot be merged.
-                if (LikedCache.reaches(head, known)) {
-                    val merged = LikedCache.merge(head, known)
+                val merged = mergeHeadIfComplete(head, known)
+                if (merged != null) {
+                    checkSession(generation)
                     LikedCache.tracks = merged
                     ScreenCache.liked.write(merged)
                     SongPlayer.registerLikedSongs(merged.map { it.url })
@@ -870,18 +906,21 @@ class Api constructor(
         // Cancellation must escape: emit() throws AbortFlowException (a CancellationException)
         // when the collector stops early (first { … }); catching it and emitting again
         // violates flow exception transparency and breaks Android Auto's firstResult.
-        val tracks = runCatching { allLiked { if (first) emit(Response.Success(page(it, false))) } }.getOrElse {
+        val (tracks, verified) = runCatching {
+            allLiked(if (first) { partial -> emit(Response.Success(page(partial, false))) } else null)
+        }.getOrElse {
             if (it is CancellationException) throw it
             Log.e("Api", "getLikedPage failed", it)
             if (LikedCache.tracks == null) emit(Response.Error(context.getString(R.string.couldnt_load, context.getString(R.string.collection_liked_songs_title))))
             return@flow
         }
+        checkSession(generation)
         LikedCache.tracks = tracks
         ScreenCache.liked.write(tracks)
-        com.music.spotui.data.index.LibraryIndexer.liked(tracks)
-        ScreenCache.markLikedFull()
+        com.music.spotui.data.index.LibraryIndexer.liked(tracks, generation)
+        if (verified) ScreenCache.markLikedFull()
         SongPlayer.registerLikedSongs(tracks.map { it.url })
-        emit(Response.Success(page(tracks, true)))
+        emit(Response.Success(page(tracks, true, fresh = verified)))
     }
 
     /**
@@ -889,25 +928,36 @@ class Api constructor(
      * known, so the list is right at once without loading every page again.
      */
     suspend fun mergeLikedHead(): List<SongsModel>? = runCatching {
+        val generation = LibraryIndex.generation
         if (!ready()) return null
         val head = likedHead()
-        val merged = LikedCache.merge(head, LikedCache.tracks.orEmpty())
+        val merged = mergeHeadIfComplete(head, LikedCache.tracks.orEmpty()) ?: return null
+        checkSession(generation)
         LikedCache.tracks = merged
-        withContext(Dispatchers.IO) { ScreenCache.liked.write(merged) }
+        withContext(Dispatchers.IO) { checkSession(generation); ScreenCache.liked.write(merged) }
         SongPlayer.registerLikedSongs(merged.map { it.url })
         merged
     }.getOrNull()
 
     private val LIKED_PAGE = 50
 
-    /** The newest Liked Songs: one page of 50. */
-    private suspend fun likedHead(): List<SongsModel> =
-        api.library.likedTracks(0, 50).items.map { songOf(it.track).copy(addedAt = it.addedAt.orEmpty()) }
+    private suspend fun likedPage(offset: Int): Page<SongsModel> {
+        val p = api.library.likedTracks(offset, LIKED_PAGE)
+        return Page(p.items.map { songOf(it.track).copy(addedAt = it.addedAt.orEmpty()) }, p.offset, p.total, p.nextOffset)
+    }
 
-    private suspend fun allLiked(onPage: suspend (List<SongsModel>) -> Unit): List<SongsModel> {
-        fun songs(p: app.myspoti.api.Page<app.myspoti.api.SavedTrack>) = p.items.map { songOf(it.track).copy(addedAt = it.addedAt.orEmpty()) }
-        val first = api.library.likedTracks(0, LIKED_PAGE)
-        return PagedFetch.inOrder(songs(first), first.total, LIKED_PAGE, fetch = { o -> songs(api.library.likedTracks(o, LIKED_PAGE)) }, onBatch = onPage)
+    private suspend fun likedHead() = likedPage(0)
+
+    private fun mergeHeadIfComplete(head: Page<SongsModel>, known: List<SongsModel>): List<SongsModel>? {
+        if (head.nextOffset == null) return head.items.takeIf { it.size == head.total }
+        if (head.items.size != LIKED_PAGE || !LikedCache.reaches(head.items, known)) return null
+        return LikedCache.merge(head.items, known).takeIf { it.size == head.total }
+    }
+
+    private suspend fun allLiked(onPage: (suspend (List<SongsModel>) -> Unit)?): Pair<List<SongsModel>, Boolean> {
+        val first = likedHead()
+        val rows = PagedFetch.byCursor(first, LIKED_PAGE, fetch = { likedPage(it) }, onBatch = onPage)
+        return rows to CollectionIntegrity.authoritative(true, false, first.total, rows.size)
     }
 
     /**
@@ -916,9 +966,11 @@ class Api constructor(
      * [stored] the copy on storage is left out (a sync that must see the album as it is now).
      */
     suspend fun getAlbumPage(albumId: String, stored: Boolean = true): Flow<Response<ContextPageModel>> = flow {
+        val generation = LibraryIndex.generation
         emit(Response.Loading())
         val uri = "spotify:album:$albumId"
         val saved = if (stored) withContext(Dispatchers.IO) { ScreenCache.albumPage(albumId).read() } else null
+        checkSession(generation)
         if (saved != null) {
             SongPlayer.registerContext(saved.tracks.map { it.url }, uri)
             emit(Response.Success(saved))
@@ -940,9 +992,10 @@ class Api constructor(
                 a.await() to t.await()
             }
         }.getOrElse { if (saved == null) emit(Response.Error(context.getString(R.string.album_not_found))); return@flow }
+        checkSession(generation)
         val songs = tracks.map { songOf(it).copy(album = album.name, coverUri = cover(album.images), albumId = albumId) }
         // The library index takes the album's year and each song's length from this page.
-        com.music.spotui.data.index.LibraryIndexer.album(album, songs)
+        com.music.spotui.data.index.LibraryIndexer.album(album, songs, generation)
         SongPlayer.registerContext(songs.map { it.url }, uri)
         val type = context.getString(when (album.type) {
             "SINGLE" -> R.string.album_type_single; "EP" -> R.string.album_type_ep
@@ -961,6 +1014,8 @@ class Api constructor(
             metaLine = listOf(type, dateLabel(album.releaseDate)).filter { it.isNotBlank() }.joinToString(" • "),
             explicit = songs.any { it.explicit },
             tracks = songs,
+            syncSession = generation,
+            freshForSync = CollectionIntegrity.authoritative(true, false, album.trackCount, songs.size),
         )
         // Written before the first emit: a collector that only wants the first page stops the flow there.
         ScreenCache.albumPage(albumId).write(page)
@@ -969,6 +1024,7 @@ class Api constructor(
         val avatar = firstArtist?.let { runCatching { api.catalog.artist(it.uri) }.getOrNull() }?.images?.let(::cover).orEmpty()
         if (avatar.isNotBlank() && avatar != page.ownerAvatar) {
             val withAvatar = page.copy(ownerAvatar = avatar)
+            checkSession(generation)
             ScreenCache.albumPage(albumId).write(withAvatar)
             emit(Response.Success(withAvatar))
         }
@@ -981,6 +1037,7 @@ class Api constructor(
      * ([invalidatePlaylist]); [force] (a reload) reads everything.
      */
     suspend fun getPlaylistPage(playlistId: String, force: Boolean = false): Flow<Response<ContextPageModel>> = flow {
+        val generation = LibraryIndex.generation
         emit(Response.Loading())
         if (!ready()) { emit(Response.Error(notSignedIn())); return@flow }
         val uri = "spotify:playlist:$playlistId"
@@ -1018,10 +1075,14 @@ class Api constructor(
         // playlist took about two minutes (tester report).
         val songs = ArrayList<SongsModel>()
         var failed = false
+        var consistentTotals = true
         fun publish(done: Boolean): Response<ContextPageModel> {
             SongPlayer.registerContext(songs.map { it.url }, uri)
             // Kept before the emit: a collector that stops at the complete page ends the flow there.
-            if (done && !failed) PlaylistFresh.put(uri, songs.toList())
+            checkSession(generation)
+            val verified = done && CollectionIntegrity.authoritative(
+                firstPage != null && consistentTotals, failed, pl.trackCount, songs.size)
+            if (verified) PlaylistFresh.put(uri, songs.toList())
             val total = songs.sumOf { it.durationMs.toLong() }
             // The song count rides along with the duration ("1 h 2 min / 12 songs") so the two
             // numbers that grow together as pages arrive stay next to each other.
@@ -1032,15 +1093,19 @@ class Api constructor(
             val meta = listOf(saves, durationAndCount).filter { it.isNotBlank() }.joinToString(" • ")
             // A playlist without a cover of its own shows the mosaic of its songs' albums, as in the official app.
             val cover = header.coverUri.ifBlank { com.music.spotui.ui.components.mosaicCoverFor(songs.take(200).map { it.coverUri }) }
-            return Response.Success(header.copy(coverUri = cover, metaLine = meta, tracks = songs.toList(), complete = done))
+            return Response.Success(header.copy(coverUri = cover, metaLine = meta, tracks = songs.toList(), complete = done, freshForSync = verified, syncSession = if (verified) generation else null))
         }
         if (firstPage == null) {
             songs += fresh!!
             emit(publish(done = true))
             return@flow
         }
-        val first = firstPage.await().getOrElse { failed = true; null }
+        val first = firstPage.await().getOrElse {
+            if (it is CancellationException) throw it
+            failed = true; null
+        }
         if (first != null) {
+            consistentTotals = first.total == pl.trackCount && first.offset == 0
             songs += withDeviceFiles(first.items.map(::songOf))
             val offsets = generateSequence(first.nextOffset) { (it + PLAYLIST_PAGE).takeIf { n -> n < first.total } }.toList()
             emit(publish(done = offsets.isEmpty()))
@@ -1052,6 +1117,7 @@ class Api constructor(
                     for ((i, job) in jobs.withIndex()) {
                         val page = job.await()
                         if (page == null) { failed = true; jobs.drop(i + 1).forEach { it.cancel() }; break }
+                        if (page.total != first.total || page.offset != offsets[i]) consistentTotals = false
                         songs += withDeviceFiles(page.items.map(::songOf))
                         val last = i == jobs.lastIndex
                         if (last || System.currentTimeMillis() - lastEmit >= PLAYLIST_EMIT_MS) {
@@ -1059,11 +1125,10 @@ class Api constructor(
                         }
                     }
                 }
-                // A page that failed: what came before it stays, marked complete so nothing waits.
-                if (failed && songs.isNotEmpty()) emit(publish(done = true))
+                // Never turn the prefix into a complete response. Retry is safe; pruning is not.
             }
         }
-        if (failed && songs.isEmpty()) emit(Response.Error(context.getString(R.string.couldnt_load, pl.name)))
+        if (failed) emit(Response.Error(context.getString(R.string.couldnt_load, pl.name)))
     }
 
     // ── Library ──
@@ -1094,13 +1159,15 @@ class Api constructor(
 
     private suspend fun libraryLevel(folderUri: String?, filter: LibraryFilter = LibraryFilter.ALL): List<app.myspoti.api.LibraryItem> {
         val first = api.library.items(filter = filter, folderUri = folderUri, offset = 0, limit = 50)
-        // 40 pages at most, as before (2,000 items); the rest four at a time instead of one by one.
-        return PagedFetch.inOrder(first.items, minOf(first.total, 40 * 50), 50,
-            fetch = { o -> api.library.items(filter = filter, folderUri = folderUri, offset = o, limit = 50).items })
+        // Ask four pages at a time without cutting off larger folders.
+        return PagedFetch.byCursor(first, 50, fetch = { o ->
+            api.library.items(filter = filter, folderUri = folderUri, offset = o, limit = 50)
+        })
     }
 
     /** Flat library (Android Auto, pickers): Liked Songs, playlists, then albums. */
     suspend fun getLibrary(): Flow<Response<List<LibraryEntry>>> = flow {
+        val generation = LibraryIndex.generation
         HomeCache.library?.let { emit(Response.Success(it)) } ?: emit(Response.Loading())
         if (!ready()) { if (HomeCache.library == null) emit(Response.Error(notSignedIn())); return@flow }
         runCatching {
@@ -1108,32 +1175,35 @@ class Api constructor(
             val albums = libraryLevel(null, LibraryFilter.ALBUMS).mapNotNull(::entryOf).filter { !it.isPlaylist }
             listOf(likedEntry()) + playlists + albums
         }.fold(
-            onSuccess = { HomeCache.library = it; emit(Response.Success(it)) },
+            onSuccess = { checkSession(generation); HomeCache.library = it; emit(Response.Success(it)) },
             onFailure = { Log.e("Api", "getLibrary failed", it); if (HomeCache.library == null) emit(Response.Error(it.message ?: "error")) },
         )
     }
 
     /** Optional startup warming is bounded: never follow pagination or replace a partial cache. */
     internal suspend fun warmLibraryRoot() {
+        val generation = LibraryIndex.generation
         if (HomeCache.libraryRoot != null || !ready()) return
         val page = api.library.items(filter = LibraryFilter.ALL, folderUri = null, offset = 0, limit = 50)
         if (page.nextOffset != null || page.total > page.items.size || HomeCache.libraryRoot != null) return
         val root = listOf(likedEntry()) + page.items.mapNotNull(::entryOf)
+        checkSession(generation)
         HomeCache.libraryRoot = root
         ScreenCache.libraryRoot.write(root)
     }
 
     /** Warm only the first Liked page, and only where it can safely update a complete cache. */
     internal suspend fun warmLikedHead() {
+        val generation = LibraryIndex.generation
         val at = ScreenCache.likedFullAt() ?: return
         if (System.currentTimeMillis() - at !in 0L until LIKED_FULL_MS || !ready()) return
         val known = LikedCache.tracks ?: ScreenCache.liked.read() ?: return
         val head = likedHead()
-        if (!LikedCache.reaches(head, known)) return
+        val merged = mergeHeadIfComplete(head, known) ?: return
         // A screen or a like/unlike may have updated the cache while this optional request ran.
         val current = LikedCache.tracks
         if (current != null && current !== known) return
-        val merged = LikedCache.merge(head, known)
+        checkSession(generation)
         LikedCache.tracks = merged
         ScreenCache.liked.write(merged)
         SongPlayer.registerLikedSongs(merged.map { it.url })
@@ -1141,21 +1211,23 @@ class Api constructor(
 
     /** "Your Library" as Spotify shows it: Liked Songs, then folders, playlists and albums in the user's order. */
     suspend fun getLibraryRoot(): Flow<Response<List<LibraryEntry>>> = flow {
-        if (HomeCache.libraryRoot == null) HomeCache.libraryRoot = withContext(Dispatchers.IO) { ScreenCache.libraryRoot.read() }
+        val generation = LibraryIndex.generation
+        if (HomeCache.libraryRoot == null) HomeCache.libraryRoot = withContext(Dispatchers.IO) { ScreenCache.libraryRoot.read() }.also { checkSession(generation) }
         HomeCache.libraryRoot?.let { emit(Response.Success(it)) } ?: emit(Response.Loading())
         if (!ready()) { if (HomeCache.libraryRoot == null) emit(Response.Error(notSignedIn())); return@flow }
         runCatching { listOf(likedEntry()) + libraryLevel(null).mapNotNull(::entryOf) }.fold(
-            onSuccess = { HomeCache.libraryRoot = it; ScreenCache.libraryRoot.write(it); PagePrefetch.schedule(it); emit(Response.Success(it)) },
+            onSuccess = { checkSession(generation); HomeCache.libraryRoot = it; ScreenCache.libraryRoot.write(it); PagePrefetch.schedule(it); emit(Response.Success(it)) },
             onFailure = { Log.e("Api", "getLibraryRoot failed", it); if (HomeCache.libraryRoot == null) emit(Response.Error(it.message ?: "error")) },
         )
     }
 
     /** The folders and playlists inside one library folder. */
     suspend fun getLibraryFolder(folderUri: String): Flow<Response<List<LibraryEntry>>> = flow {
+        val generation = LibraryIndex.generation
         HomeCache.folders[folderUri]?.let { emit(Response.Success(it)) } ?: emit(Response.Loading())
         if (!ready()) { if (HomeCache.folders[folderUri] == null) emit(Response.Error(notSignedIn())); return@flow }
         runCatching { libraryLevel(folderUri).mapNotNull(::entryOf) }.fold(
-            onSuccess = { HomeCache.folders[folderUri] = it; emit(Response.Success(it)) },
+            onSuccess = { checkSession(generation); HomeCache.folders[folderUri] = it; emit(Response.Success(it)) },
             onFailure = { Log.e("Api", "getLibraryFolder failed", it); if (HomeCache.folders[folderUri] == null) emit(Response.Error(it.message ?: "error")) },
         )
     }

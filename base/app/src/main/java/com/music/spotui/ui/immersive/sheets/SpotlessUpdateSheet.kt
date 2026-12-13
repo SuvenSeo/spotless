@@ -67,6 +67,7 @@ import app.myspoti.engine.BuildConfig
 import app.myspoti.engine.R
 import com.music.spotui.data.api.AppUpdater
 import com.music.spotui.data.api.UpdateChecker
+import com.music.spotui.data.api.UpdateDownload
 import com.music.spotui.data.preferences.AppFont
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
@@ -95,10 +96,10 @@ internal fun updateNotes(notes: String): List<UpdateNote> = notes.lineSequence()
 internal fun SpotlessUpdateSheet(
     release: UpdateChecker.Release, state: AppUpdater.State, onUpdate: () -> Unit, onLater: () -> Unit,
 ) {
-    val busy by rememberUpdatedState(state.busy)
+    val locked by rememberUpdatedState(state.busy && !state.canHide)
     val sheet = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden || !busy },
+        confirmValueChange = { it != SheetValue.Hidden || !locked },
     )
     DisposableEffect(Unit) {
         GlassHold.enter()
@@ -107,8 +108,8 @@ internal fun SpotlessUpdateSheet(
     val rows = remember(release.notes) { updateNotes(release.notes) }
     ModalBottomSheet(
         sheetState = sheet, sheetMaxWidth = 490.dp, shape = sheetCorners,
-        sheetGesturesEnabled = !busy, onDismissRequest = onLater,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy, shouldDismissOnClickOutside = false),
+        sheetGesturesEnabled = !locked, onDismissRequest = onLater,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !locked, shouldDismissOnClickOutside = false),
         containerColor = Color.Transparent, scrimColor = Color.Black.copy(alpha = .52f),
         dragHandle = null, contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
@@ -194,8 +195,7 @@ private fun UpdateActions(
     release: UpdateChecker.Release, state: AppUpdater.State, onUpdate: () -> Unit, onLater: () -> Unit,
 ) {
     val context = LocalContext.current
-    val status = if (state is AppUpdater.State.Failed) stringResource(R.string.spotless_update_failed)
-        else AppUpdater.statusText(context, state)
+    val status = AppUpdater.statusText(context, state)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (status != null) Text(status, Modifier.padding(bottom = 12.dp).semantics {
             if (state !is AppUpdater.State.Downloading) liveRegion = LiveRegionMode.Polite
@@ -208,8 +208,26 @@ private fun UpdateActions(
             else LinearProgressIndicator(progress = { progress }, modifier = bar, color = SpotlessHomeGreen,
                 trackColor = track, drawStopIndicator = {})
         }
+        if (state.canHide) {
+            Text(
+                stringResource(if (state.transferring) R.string.updater_hide else R.string.updater_hide_verify),
+                Modifier.fillMaxWidth().padding(top = 12.dp).immersiveClickable(onClick = onLater)
+                    .background(SpotlessHomeGreen, CircleShape).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 15.dp),
+                textAlign = TextAlign.Center, fontFamily = updateFont.text, fontWeight = FontWeight.Bold,
+                fontSize = 16.sp, lineHeight = 22.sp, color = Color.Black,
+            )
+            if (state.transferring && UpdateDownload.resumable(release)) {
+                Text(stringResource(R.string.updater_pause),
+                    Modifier.fillMaxWidth().immersiveClickable(onClick = AppUpdater::pause)
+                        .heightIn(min = 49.dp).padding(vertical = 14.dp),
+                    textAlign = TextAlign.Center, color = Immersive.Text.copy(alpha = .86f),
+                    fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = updateFont.text)
+            }
+        }
         if (state.busy) return@Column
         val label = stringResource(when (state) {
+            AppUpdater.State.Paused -> R.string.updater_resume
+            AppUpdater.State.Ready -> R.string.updater_install
             AppUpdater.State.NeedsPermission -> R.string.update_allow
             is AppUpdater.State.Failed -> R.string.update_retry
             else -> R.string.spotless_update_now

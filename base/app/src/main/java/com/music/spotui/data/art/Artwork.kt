@@ -15,12 +15,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Request
+import okhttp3.Response
 import java.net.URLEncoder
 
 /** [a] and [b] as the same name: case, accents, punctuation and spacing do not count. */
@@ -199,7 +202,19 @@ object Artwork {
                 cache.get(key)?.let { return@fetch it.takeIf(String::isNotBlank) }
                 if (DataSaver.active) return@fetch null
                 if (recentMiss(key)) return@fetch null
-                val found = lookups.withPermit { search(lookup) }
+                val started = SystemClock.elapsedRealtime()
+                var acquired = false
+                val found = try {
+                    withTimeoutOrNull(BUDGET_MS) {
+                        lookups.acquire()
+                        acquired = true
+                    } ?: return@fetch null
+                    val left = BUDGET_MS - (SystemClock.elapsedRealtime() - started)
+                    if (left <= 0 || DataSaver.active) return@fetch null
+                    search(lookup, left)
+                } finally {
+                    if (acquired) lookups.release()
+                }
                 if (found == null) rememberMiss(key) else cache.remember(key, found)
                 if (found == null) Log.d(TAG, "${lookup.title}: no bigger art than ${displayUrl(from)}")
                 else Log.d(TAG, "${lookup.title}: art ${displayUrl(found)}")
@@ -217,12 +232,12 @@ object Artwork {
      * Parallel, same-release lookups. Compare the image headers, not providers' advertised sizes.
      * A slow lane may miss the deadline but cannot erase a better cover we've already measured.
      */
-    private suspend fun search(lookup: Lookup): String? = supervisorScope {
+    private suspend fun search(lookup: Lookup, remainingMs: Long): String? = supervisorScope {
         val isrc = async { withTimeoutOrNull(ISRC_WAIT_MS) { lookupOrNull { isrcOf(lookup) } } }
-        fun measure(index: Int, url: String?): CoverCandidate? =
+        suspend fun measure(index: Int, url: String?): CoverCandidate? =
             url?.let { imageEdge(it)?.let { edge -> CoverCandidate(url, edge, index) } }
         try {
-            compareCoverSources(BUDGET_MS, Dispatchers.IO, listOf(
+            compareCoverSources(remainingMs, Dispatchers.IO, listOf(
                 { measure(0, apple(lookup)) },
                 { measure(1, isrc.await()?.let { deezerByIsrc(lookup, it) }) },
                 { measure(2, deezerByName(lookup)) },
@@ -255,7 +270,7 @@ object Artwork {
      * The song of exactly this title, artist and album, at the master size. Apple's search is
      * loose ("Blinding Lights" finds the remix single first), so every name has to match.
      */
-    private fun apple(lookup: Lookup): String? {
+    private suspend fun apple(lookup: Lookup): String? {
         if (lookup.album.isBlank()) return null
         val term = URLEncoder.encode("${lookup.artist} ${lookup.title}", "UTF-8")
         val hits = getJson("https://itunes.apple.com/search?term=$term&entity=song&limit=15")
@@ -273,7 +288,7 @@ object Artwork {
 
     // ── Deezer (by ISRC, which names the recording exactly, else by its names) ──
 
-    private fun deezerByIsrc(lookup: Lookup, isrc: String): String? {
+    private suspend fun deezerByIsrc(lookup: Lookup, isrc: String): String? {
         val o = getJson("https://api.deezer.com/track/isrc:$isrc") ?: return null
         val release = o.optJSONObject("album") ?: return null
         // The same recording can appear on many releases (e.g. Happier and 4 ALL AGES).
@@ -281,7 +296,7 @@ object Artwork {
         return deezerCover(release)
     }
 
-    private fun deezerByName(lookup: Lookup): String? {
+    private suspend fun deezerByName(lookup: Lookup): String? {
         if (lookup.album.isBlank()) return null
         val query = URLEncoder.encode("${lookup.artist} ${lookup.title}", "UTF-8")
         val hits = getJson("https://api.deezer.com/search?q=$query&limit=15")?.optJSONArray("data") ?: return null
@@ -336,7 +351,7 @@ object Artwork {
     // ── The size a url really has ──
 
     /** A small partial read identifies the actual image, not the size in the URL. */
-    private fun imageEdge(url: String): Int? =
+    private suspend fun imageEdge(url: String): Int? =
         getBytes(url, 16 * 1024, ranged = true)?.let(::coverShortEdge)
 
     // ── The cache: one answer per track, kept on disk ──
@@ -382,37 +397,49 @@ object Artwork {
 
     // ── HTTP ──
 
-    private fun getJson(spec: String): JSONObject? {
+    private suspend fun getJson(spec: String): JSONObject? {
         val body = getBytes(spec, 256 * 1024) ?: return null
         return runCatching { JSONObject(String(body, Charsets.UTF_8)) }.getOrNull()
     }
 
-    /** Up to [limit] bytes of [spec], following redirects; null on any answer but 2xx. */
-    private fun getBytes(spec: String, limit: Int, ranged: Boolean = false): ByteArray? {
+    private val http by lazy {
+        app.myspoti.host.android.SharedHttp.base.newBuilder()
+            .connectTimeout(2300L, TimeUnit.MILLISECONDS)
+            .readTimeout(2700L, TimeUnit.MILLISECONDS)
+            .callTimeout(BUDGET_MS, TimeUnit.MILLISECONDS)
+            .addInterceptor(DataSaver.interceptor)
+            .build()
+    }
+
+    /** Bounded, cancellable header reads. A CDN ignoring Range never causes a full cover download. */
+    private suspend fun getBytes(spec: String, limit: Int, ranged: Boolean = false): ByteArray? {
         DataSaver.check()
-        val conn = (URL(spec).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            connectTimeout = 2300
-            readTimeout = 2700
-            setRequestProperty("User-Agent", UA)
-            if (ranged) setRequestProperty("Range", "bytes=0-${limit - 1}")
-        }
-        return try {
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.use { input ->
-                val buffer = ByteArray(limit)
-                var read = 0
-                while (read < limit) {
-                    val n = input.read(buffer, read, limit - read)
-                    if (n <= 0) break
-                    read += n
+        val request = Request.Builder().url(spec).header("User-Agent", UA)
+            .apply { if (ranged) header("Range", "bytes=0-${limit - 1}") }.build()
+        val call = http.newCall(request)
+        return awaitCoverBytes(call::cancel) { finish ->
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = finish(null)
+
+                override fun onResponse(call: Call, response: Response) {
+                    val bytes = runCatching {
+                        response.use {
+                            if (!it.isSuccessful || call.isCanceled() || DataSaver.active) return@use null
+                            val input = it.body.byteStream()
+                            val buffer = ByteArray(limit)
+                            var read = 0
+                            while (read < limit) {
+                                if (call.isCanceled() || DataSaver.active) return@use null
+                                val n = input.read(buffer, read, limit - read)
+                                if (n <= 0) break
+                                read += n
+                            }
+                            buffer.copyOf(read)
+                        }
+                    }.getOrNull()
+                    finish(bytes)
                 }
-                buffer.copyOf(read)
-            }
-        } catch (e: Exception) {
-            null
-        } finally {
-            conn.disconnect()
+            })
         }
     }
 

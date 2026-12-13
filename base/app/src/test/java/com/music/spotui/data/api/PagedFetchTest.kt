@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.data.api
 
+import app.myspoti.api.Page
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -36,5 +37,23 @@ class PagedFetchTest {
     @Test fun aListShorterThanItsTotalStops() = runBlocking {
         val all = PagedFetch.inOrder(page(0, 50, 120), total = 1000, pageSize = 50, fetch = { o -> page(o, 50, 120) })
         assertEquals((0 until 120).toList(), all)
+    }
+
+    @Test fun rawCursorSurvivesAFilteredFirstMiddleOrEntirePage() = runBlocking {
+        for (missing in listOf(setOf(12), setOf(88), setOf(355), (50..99).toSet(), emptySet())) {
+            fun batch(offset: Int) = Page(page(offset, 50, 500).filterNot { it in missing }, offset, 500,
+                (offset + 50).takeIf { it < 500 })
+            val rows = PagedFetch.byCursor(batch(0), 50, fetch = ::batch)
+            assertEquals((0 until 500).filterNot { it in missing }, rows)
+        }
+    }
+
+    @Test fun followsVariableRawOffsetsPastOldTwoThousandLimit() = runBlocking {
+        val total = 2247
+        fun batch(o: Int): Page<Int> {
+            val items = page(o, if (o == 50) 31 else 50, total)
+            return Page(items, o, total, (o + items.size).takeIf { it < total })
+        }
+        assertEquals((0 until total).toList(), PagedFetch.byCursor(batch(0), 50, fetch = ::batch))
     }
 }

@@ -69,21 +69,24 @@ internal val KnownSources = listOf(
         id = "audio.lossless.flac",
         name = R.string.sources_flac_name,
         detail = R.string.sources_flac_detail,
-        url = "https://raw.githubusercontent.com/SuvenSeo/spotless/v14.1.1/extensions/lossless-flac/lossless-flac.zip",
-        versionCode = 8,
+        url = "https://raw.githubusercontent.com/SuvenSeo/spotless/v14.1.4/extensions/lossless-flac/lossless-flac.zip",
+        versionCode = 9,
         // Exact published paths only. A local file or a third-party build remains user-managed.
         priorPinnedUrls = buildSet {
             for (repo in listOf("Myspoti", "spotless")) {
-                for (tag in listOf("main", "v12.0.1", "v12.1.3", "v12.1.4", "v14.0.7", "v14.1.0")) {
+                for (tag in listOf("main", "v12.0.1", "v12.1.3", "v12.1.4", "v14.0.7", "v14.1.0", "v14.1.1")) {
                     add("https://raw.githubusercontent.com/SuvenSeo/$repo/$tag/extensions/lossless-flac/lossless-flac.zip")
                 }
                 for (tag in listOf("v14.0.7", "v14.1.0")) {
                     add("https://github.com/SuvenSeo/$repo/releases/download/$tag/Lossless-FLAC-1.2.4.zip")
                 }
+                for (tag in listOf("v14.1.1", "v14.1.2", "v14.1.3")) {
+                    add("https://github.com/SuvenSeo/$repo/releases/download/$tag/Lossless-FLAC-1.2.5.zip")
+                }
             }
         },
         legacyUrl = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
-        packageSha256 = "587ce1fe2ca5023c1967b969747f339e11df707aa406a83b28ec80a5f09d9cd0",
+        packageSha256 = "709d49bc2e770c2ac0b6520ce51c2f2a2ce15de2ca13b9a74799e5f2f51d4a41",
     ),
 )
 

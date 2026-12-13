@@ -133,22 +133,23 @@
    * Extracts remaining lifetime (ms) from signed CDN URLs (`token=1774196362~...`, `expires=`, `exp=`).
    */
   function urlRemainingMs(rawUrl) {
-    if (!rawUrl) return 0;
+    if (!rawUrl) return null;
     var s = decodeXmlEntities(String(rawUrl));
     var candidates = [
       /[?&](?:expires|exp|e|wsTime)=(\d{10,13})/i.exec(s),
       /[?&]token=(\d{10})~/i.exec(s),
-      /exp=(\d{10})/i.exec(s)
+      /(?:^|[~;])exp=(\d{10,13})(?:\D|$)/i.exec(s)
     ];
+    var remaining = null;
     for (var i = 0; i < candidates.length; i++) {
       if (candidates[i]) {
         var n = parseInt(candidates[i][1], 10);
         if (n > 1000000000 && n < 100000000000) n *= 1000;
         var diff = n - Date.now();
-        if (diff > 5000) return diff;
+        if (remaining === null || diff < remaining) remaining = diff;
       }
     }
-    return 0;
+    return remaining;
   }
 
   // The Android host currently decodes HTTP bodies as UTF-8. The marker and
@@ -159,9 +160,24 @@
         (body.charCodeAt(4) !== 0 && body.charCodeAt(4) !== 128 && body.charCodeAt(4) !== 0xfffd) ||
         body.charCodeAt(5) !== 0 || body.charCodeAt(6) !== 0 || body.charCodeAt(7) !== 34) return null;
     var info = { format: 'flac' };
-    if (body.length !== 42 || /[^\x00-\xff]/.test(body)) return info;
+    // Preserve legacy UTF-8 transport when byte boundaries were lost. Reject even a
+    // damaged prefix if it could not represent 42 bytes. Never infer its bit depth.
+    var damaged = /[^\x00-\xff]/.test(body);
+    if (damaged || body.length !== 42) {
+      var possible = 0;
+      for (var i = 0; i < body.length; i++) {
+        var c = body.charCodeAt(i);
+        possible += c < 128 ? 1 : c < 2048 ? 2 : 3;
+      }
+      if (possible < 42) return null;
+      if (damaged || body.length < 42) return info;
+    }
+    var minBlock = (body.charCodeAt(8) << 8) | body.charCodeAt(9);
+    var maxBlock = (body.charCodeAt(10) << 8) | body.charCodeAt(11);
+    if (minBlock < 16 || maxBlock < minBlock) return null;
     var hz = (body.charCodeAt(18) << 12) | (body.charCodeAt(19) << 4) | (body.charCodeAt(20) >> 4);
     var bits = (((body.charCodeAt(20) & 1) << 4) | (body.charCodeAt(21) >> 4)) + 1;
+    if (!hz || bits < 4) return null;
     if (hz >= 8000 && hz <= 768000 && bits >= 8 && bits <= 32) {
       info.sampleRate = hz;
       info.bitDepth = bits;
@@ -175,6 +191,8 @@
    */
   function probeAudioStream(url, extraHeaders, timeoutMs, knownMigrationTarget) {
     if (!url || !/^https?:\/\//i.test(url)) return null;
+    var lease = urlRemainingMs(url);
+    if (lease !== null && lease <= 5000) { noteLookupSignal('expired-link'); return null; }
     var h = { 'Range': 'bytes=0-41' };
     if (extraHeaders) {
       for (var k in extraHeaders) {
@@ -308,10 +326,12 @@
       if (media.sampleRate >= 8000 && media.sampleRate <= 768000) out.sampleRate = media.sampleRate;
     }
 
+    // An unknown lifetime can use a conservative default; an expired one cannot.
+    var rem = urlRemainingMs(media.url || media.urlSample || '');
+    if (rem !== null && rem <= 5000) return null;
     if (hostHas('audio.expires')) {
-      var probeUrl = media.url || media.urlSample || '';
-      var rem = urlRemainingMs(probeUrl);
-      out.expiresInMs = rem > 45000 ? Math.min(Math.floor(rem - 30000), 600000) : STREAM_CACHE_MS;
+      var guard = rem === null ? 0 : Math.min(30000, Math.max(5000, Math.ceil(rem * 2 / 3)));
+      out.expiresInMs = rem === null ? STREAM_CACHE_MS : Math.min(rem - guard, 600000);
     }
     return out;
   }

@@ -19,4 +19,7 @@ data class ContextPageModel(
     val isBlend: Boolean = false,
     /** A member who is not the owner and may leave (`canCancelMembership`). */
     val canLeave: Boolean = false,
+    /** Never restored from disk. Only a complete network snapshot may prune offline files. */
+    @kotlinx.serialization.Transient val freshForSync: Boolean = false,
+    @kotlinx.serialization.Transient val syncSession: Long? = null,
 )

@@ -335,6 +335,8 @@ private fun SupportDialog(supporter: Boolean, onSupport: () -> Unit, onSponsor: 
 internal fun UpdatePrompt() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var release by updateRelease
+    val updater = com.music.spotui.data.api.AppUpdater
+    val state by updater.state.collectAsStateWithLifecycle()
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.LaunchedEffect(owner) {
         // Each time the app comes to the foreground (the check itself skips when the last one is
@@ -344,18 +346,31 @@ internal fun UpdatePrompt() {
             while (true) {
                 if (com.music.spotui.data.preferences.AutoUpdateCheckPref.on) {
                     // The request runs on the IO dispatcher, nothing waits for it.
-                    com.music.spotui.data.api.UpdateChecker.check(context)?.let { release = it }
+                    com.music.spotui.data.api.UpdateChecker.check(context)?.let {
+                        if (!updater.state.value.busy && updater.state.value != com.music.spotui.data.api.AppUpdater.State.Paused)
+                            release = it
+                    }
                 }
                 kotlinx.coroutines.delay(com.music.spotui.data.api.UpdateChecker.PERIODIC_MS)
             }
         }
     }
-    updateCardOpen.value = release != null
-    val r = release ?: return
+    // A live job owns its metadata even if a second release appears. A hidden
+    // transfer does not hold the protected surface or auto-start an installation.
+    val showResult = updater.hidden && (state == com.music.spotui.data.api.AppUpdater.State.Ready ||
+        state is com.music.spotui.data.api.AppUpdater.State.Failed)
+    val pending = if (release != null || showResult) {
+        updater.currentRelease?.takeUnless { state == com.music.spotui.data.api.AppUpdater.State.Idle } ?: release
+    } else null
+    updateCardOpen.value = pending != null
+    val r = pending ?: return
     com.music.spotui.extensions.ProtectedSurfaceEffect(app.myspoti.extensions.ProtectedSurface.UPDATE)
-    val updater = com.music.spotui.data.api.AppUpdater
-    val state by updater.state.collectAsStateWithLifecycle()
-    val start = { updater.update(context, r) }
+    val start = {
+        // The result of a hidden transfer has no visible release yet. Keep the
+        // sheet visible while we recheck the cached APK and ask Android to install.
+        release = r
+        updater.update(context, r)
+    }
     // Back from the "Install unknown apps" page with the switch on: carry on by itself.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.DisposableEffect(lifecycle, r) {
@@ -384,7 +399,9 @@ internal fun UpdatePrompt() {
     }
     val onLater: () -> Unit = { if (!updater.state.value.busy) dismiss() }
     if (com.music.spotui.ui.navigation.isImmersive()) {
-        com.music.spotui.ui.immersive.sheets.SpotlessUpdateSheet(r, state, onUpdate, onLater)
+        com.music.spotui.ui.immersive.sheets.SpotlessUpdateSheet(r, state, onUpdate, onLater = {
+            if (updater.hide()) release = null else if (!state.busy) onLater()
+        })
     } else {
         UpdateDialog(
             version = r.version, notes = r.notes, status = updater.statusText(context, state),

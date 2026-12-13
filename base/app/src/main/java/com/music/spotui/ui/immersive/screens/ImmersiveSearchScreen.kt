@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import app.myspoti.api.MediaCard
 import app.myspoti.engine.R
 import app.myspoti.host.android.MyspotiRuntime
 import com.music.spotui.data.api.Features
+import com.music.spotui.data.DataSaver
 import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.AlbumsModel
 import com.music.spotui.data.entity.ArtistsModel
@@ -120,8 +122,6 @@ fun ImmersiveSearchScreen(navController: NavController) {
     val vm: SearchViewModel = viewModel()
     val results by vm.results.collectAsState()
     val data = (results as? Response.Success)?.data ?: SearchResults()
-    val loading = results is Response.Loading
-    val failed = results is Response.Error
     val context = LocalContext.current
     val text = vm.query
     val filter = vm.filter
@@ -166,32 +166,51 @@ fun ImmersiveSearchScreen(navController: NavController) {
     }
 
     val term = text.trim()
-    val networkAllowed = !com.music.spotui.data.DataSaver.active && com.music.spotui.data.AppVisible.value
+    val blocked = DataSaver.active
+    val offline = DataSaver.offline
+    val networkAllowed = !blocked && com.music.spotui.data.AppVisible.value
     val profilesOn = filter == SearchFilter.Profiles && term.isNotBlank() && networkAllowed
     val suggestionsOn = searchFocused && filter == SearchFilter.Top && term.length >= 2 && networkAllowed
-    val profileAnswer by produceState<Pair<String, List<MediaCard>>?>(null, term, profilesOn) {
-        value = null
-        if (!profilesOn) return@produceState
-        delay(250)
-        if (com.music.spotui.data.DataSaver.active) return@produceState
-        try {
-            value = term to MyspotiRuntime.api.search.users(term, limit = 30).items
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) { /* optional profile results */ }
+    // A cache miss while offline did not actually search. Recheck the current term on
+    // reconnect; SearchViewModel coalesces a request it already answered.
+    var wasBlocked by remember { mutableStateOf(blocked) }
+    LaunchedEffect(blocked, networkAllowed) {
+        if (blocked) wasBlocked = true
+        if (wasBlocked && networkAllowed) {
+            wasBlocked = false
+            if (term.isNotBlank() && filter != SearchFilter.Profiles) search(text)
+        }
+    }
+    var profileRetry by remember { mutableStateOf(0) }
+    val profileAnswer = key(term, profilesOn, profileRetry) {
+        produceState<Response<List<MediaCard>>>(Response.Loading()) {
+            if (!profilesOn) return@produceState
+            delay(250)
+            if (DataSaver.active) return@produceState
+            value = try {
+                Response.Success(MyspotiRuntime.api.search.users(term, limit = 30).items.distinctBy { it.uri })
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Response.Error("")
+            }
+        }.value
     }
     val suggestionAnswer by produceState<Pair<String, List<String>>?>(null, term, suggestionsOn) {
         value = null
         if (!suggestionsOn) return@produceState
         delay(300)
-        if (com.music.spotui.data.DataSaver.active) return@produceState
+        if (DataSaver.active) return@produceState
         try {
             value = term to MyspotiRuntime.api.search.suggestions(term, 6).filter { !it.equals(term, ignoreCase = true) }.distinct()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) { /* generic results still work */ }
     }
-    val profiles = if (profilesOn) profileAnswer?.takeIf { it.first == term }?.second.orEmpty() else emptyList()
+    val profiles = (profileAnswer as? Response.Success)?.data.orEmpty()
+    val profileTab = filter == SearchFilter.Profiles
+    val answer: Response<*> = if (profileTab) profileAnswer else results
+    val emptyReason = emptySearchReason(offline, blocked, answer is Response.Loading<*>, answer is Response.Error<*>)
     val suggestions = if (suggestionsOn) suggestionAnswer?.takeIf { it.first == term }?.second.orEmpty() else emptyList()
     val tiles = rememberBrowseTiles()
 
@@ -307,9 +326,8 @@ fun ImmersiveSearchScreen(navController: NavController) {
                     filter = filter,
                     profiles = profiles,
                     text = text,
-                    loading = loading,
-                    failed = failed,
-                    onRetry = { vm.retry() },
+                    emptyReason = emptyReason,
+                    onRetry = { if (profileTab) profileRetry++ else vm.retry() },
                     onClearQuery = { search("") },
                     currentSongId = currentSongId,
                     playing = playingNow,
@@ -608,8 +626,7 @@ private fun LazyListScope.searchResults(
     filter: SearchFilter,
     profiles: List<MediaCard>,
     text: String,
-    loading: Boolean,
-    failed: Boolean,
+    emptyReason: EmptySearchReason,
     onRetry: () -> Unit,
     onClearQuery: () -> Unit,
     currentSongId: () -> Int,
@@ -632,19 +649,27 @@ private fun LazyListScope.searchResults(
     val episodes = if (podcasts) data.episodes else emptyList()
     val sectioned = top
 
-    if (filter != SearchFilter.Profiles &&
+    if (profiles.isEmpty() &&
         songs.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && shows.isEmpty() && episodes.isEmpty()
     ) {
-        when {
-            loading -> immersiveSongListSkeleton(keyPrefix = "skeleton:search")
-            failed -> item(key = "search:failed", contentType = "message") {
+        when (emptyReason) {
+            EmptySearchReason.OFFLINE, EmptySearchReason.SAVER -> item(key = "search:blocked", contentType = "message") {
+                ImmersiveMessageState(
+                    message = stringResource(if (emptyReason == EmptySearchReason.OFFLINE)
+                        R.string.offline_mode_summary else R.string.data_saver_blocked),
+                    actionLabel = stringResource(R.string.immersive_shell_search_clear),
+                    onAction = onClearQuery,
+                )
+            }
+            EmptySearchReason.LOADING -> immersiveSongListSkeleton(keyPrefix = "skeleton:search")
+            EmptySearchReason.FAILED -> item(key = "search:failed", contentType = "message") {
                 ImmersiveMessageState(
                     message = stringResource(R.string.search_failed),
                     actionLabel = stringResource(R.string.home_retry),
                     onAction = onRetry,
                 )
             }
-            else -> item(key = "search:empty", contentType = "message") {
+            EmptySearchReason.EMPTY -> item(key = "search:empty", contentType = "message") {
                 ImmersiveMessageState(
                     message = stringResource(R.string.immersive_search_nothing_matched, text.trim()),
                     actionLabel = stringResource(R.string.immersive_shell_search_clear),
@@ -836,4 +861,15 @@ private fun TopResultCard(song: SongsModel, onPlay: () -> Unit, onMore: () -> Un
             )
         }
     }
+}
+
+internal enum class EmptySearchReason { OFFLINE, SAVER, LOADING, FAILED, EMPTY }
+
+/** Only a completed, unblocked lookup can say that nothing matched. */
+internal fun emptySearchReason(offline: Boolean, blocked: Boolean, loading: Boolean, failed: Boolean) = when {
+    offline -> EmptySearchReason.OFFLINE
+    blocked -> EmptySearchReason.SAVER
+    loading -> EmptySearchReason.LOADING
+    failed -> EmptySearchReason.FAILED
+    else -> EmptySearchReason.EMPTY
 }

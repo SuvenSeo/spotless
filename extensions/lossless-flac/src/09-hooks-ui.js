@@ -44,12 +44,25 @@
     } catch (e) {}
   }
 
+  // Disabled and never-configured sources are not failed catalog requests. Keep any
+  // configured route eligible, including one currently offline or cooling down.
+  function configuredLane(code) {
+    if (settingBool('pool_enabled', false)) return true;
+    if (code === 'qobuz') return !!settingStr('qobuz_user_token', '') || !!settingStr('qobuz_instances', '');
+    if (code === 'deezer' || code === 'amazon') return !!settingStr(code + '_instances', '');
+    if (code === 'tidal' && !settingBool('monochrome_enabled', true)) {
+      return !!settingStr('tidal_instances', '') || !!settingStr('tidal_token', '') ||
+        !!myspoti.storage.get('tidal.session');
+    }
+    return true;
+  }
+
   function effectiveAudioOrder() {
     var list = settingList('audio_priority', DEFAULT_AUDIO_ORDER);
     // A custom priority list is authoritative, including providers the user omitted.
     return list.map(function (x) { return String(x).toLowerCase(); }).filter(function (code) {
       return Object.prototype.hasOwnProperty.call(AUDIO_DISPATCH, code) &&
-        settingBool(code + '_enabled', code !== 'qobuz_backup');
+        settingBool(code + '_enabled', code !== 'qobuz_backup') && configuredLane(code);
     });
   }
 
@@ -86,7 +99,19 @@
     if (evidence.budget) return { outcome: 'network', detail: 'Timeout: the audio lookup budget ran out.' };
     if (evidence.errors) return { outcome: 'network', detail: 'Provider error: an audio source did not complete.' };
     if (!evidence.skipped && evidence.misses > 0 && evidence.misses === evidence.attempted) return { outcome: 'not-found' };
-    return { outcome: 'network', detail: 'Unverified: the audio lookup did not return a playable result.' };
+    var signals = evidence.signals || [];
+    // Only stable categories cross into diagnostics, never a provider's text or URL.
+    var reason = !evidence.attempted ? 'no eligible source was ready.' :
+      signals.indexOf('rate-limited') >= 0 ? 'a source asked to wait.' :
+      signals.indexOf('http-401') >= 0 || signals.indexOf('http-403') >= 0 ? 'a source refused access.' :
+      signals.indexOf('app-data-saver') >= 0 ? 'data saver blocked the lookup.' :
+      signals.some(function (s) { return s.indexOf('timeout') >= 0; }) ? 'a source timed out.' :
+      signals.indexOf('expired-link') >= 0 ? 'the source link expired.' :
+      signals.indexOf('media-probe-failed') >= 0 ? 'the media check failed.' :
+      signals.indexOf('lossy-only') >= 0 ? 'a candidate was not FLAC.' :
+      signals.indexOf('catalog-no-verified-match') >= 0 ? 'the recording could not be matched.' :
+      'the audio lookup did not return a playable result.';
+    return { outcome: 'network', detail: 'Unverified: ' + reason };
   }
 
   function supportedAudioFormat(format) {
@@ -134,7 +159,10 @@
       var tStart = Date.now();
       var inspected = inspectLane(function () { return fn(track, wantTier, forDownload); });
       var media = inspected.media;
-      if (inspected.errored && evidence) evidence.errors++;
+      if (evidence) {
+        if (inspected.errored) evidence.errors++;
+        evidence.signals = (evidence.signals || []).concat(inspected.signals);
+      }
       var dt = Date.now() - tStart;
       if (evidence && (!hasTime(1) || inspected.signals.indexOf('budget-exhausted') >= 0)) evidence.budget = true;
       if (media && media.outcome === 'not-found') {
@@ -194,6 +222,8 @@
         ' (' + (Date.now() - t0) + 'ms)');
       if (!stream) return null;
       stream._raceProvider = lane;
+      stream._raceInfo = { provider: media.provider, matchedTrack: media.matchedTrack, format: media.format,
+        bitDepth: media.bitDepth, sampleRate: media.sampleRate, kbps: media.kbps, isrcMatched: !!media.isrcMatched };
       return stream;
     });
   }
@@ -218,12 +248,17 @@
       if (requireFlac && wantTier === 'HIGH') wantTier = 'LOSSLESS';
       var trackKey = track.id || track.uri || (track.artist + '::' + track.title);
       // A previous AAC prefetch is not eligible for a subsequent FLAC-only request.
-      var cacheKey = trackKey + '::' + wantTier + '::' + requireFlac + '::' + track.requestedIsrc;
+      var cacheKey = trackKey + '::' + wantTier + '::' + requireFlac + '::' + track.requestedIsrc +
+        '::' + settingBool('strict_match', true) + '::' + effectiveAudioOrder().join(',');
 
       if (isAhead) {
         var cached = memStreamCache[cacheKey];
         if (cached && cached.until > Date.now()) {
-          return cached.stream;
+          // Returning a cached descriptor must not renew the original URL's lease.
+          var reply = {};
+          Object.keys(cached.stream).forEach(function (k) { reply[k] = cached.stream[k]; });
+          if (reply.expiresInMs != null) reply.expiresInMs = Math.max(0, cached.expires - Date.now());
+          return reply;
         }
       } else {
         delete memStreamCache[cacheKey];
@@ -246,6 +281,8 @@
               (hit.codec === 'flac' || (!hit.codec && hit.mimeType === 'audio/flac'))) {
             recentStreamPick[trackKey] = { code: hit._raceProvider, at: Date.now() };
             appendDiag('audio', 'Parallel FLAC: ' + hit._raceProvider + ' (' + (Date.now() - t0) + 'ms)');
+            recordResolvedTrackInfo(track, hit._raceInfo || { provider: hit._raceProvider, format: 'flac' });
+            delete hit._raceInfo;
             delete hit._raceProvider;
             return hit;
           }
@@ -294,9 +331,11 @@
       }
 
       if (isAhead) {
+        var expires = Date.now() + (stream.expiresInMs == null ? 60000 : stream.expiresInMs);
         memStreamCache[cacheKey] = {
           stream: stream,
-          until: Date.now() + 60000
+          expires: expires,
+          until: Math.min(Date.now() + 60000, expires)
         };
       } else {
         recentStreamPick[trackKey] = {
@@ -492,7 +531,14 @@
   });
 
   myspoti.on('setting', function (ev) {
-    if (!ev || !ev.pressed) return;
+    if (!ev) return;
+    // A previously warmed response must not survive a change of source or matching policy.
+    if (!ev.pressed) {
+      memStreamCache = {};
+      memCatalogCache = {};
+      recentStreamPick = {};
+      return;
+    }
     withBudget(BUDGET.page, false, function () {
       if (ev.key === 'btn_clear_cache') {
         clearAllCachesAndCooldowns();

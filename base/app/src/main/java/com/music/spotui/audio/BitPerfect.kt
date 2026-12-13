@@ -49,7 +49,7 @@ object BitPerfect : HiResSink.OutputPolicy {
         data object EffectsOn : State
         /** Armed: the next song starts bit-perfect when the DAC takes its format. */
         data object Ready : State
-        /** Playing bit-perfect now. */
+        /** Android accepted the mixer request; the hardware output is not verified. */
         data class Playing(val sampleRate: Int, val bits: Int) : State
         /** Armed, but the DAC lists no bit-perfect format for this song: it plays through the mixer. */
         data class NotThisSong(val sampleRate: Int, val bits: Int) : State
@@ -74,6 +74,7 @@ object BitPerfect : HiResSink.OutputPolicy {
 
     @Volatile private var dac: AudioDeviceInfo? = null
     @Volatile private var preferred: Any? = null
+    private val statusGeneration = java.util.concurrent.atomic.AtomicLong()
     private var app: Context? = null
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
@@ -122,8 +123,12 @@ object BitPerfect : HiResSink.OutputPolicy {
         val usb = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             .firstOrNull { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
         val now = on && usb != null && effectsOff()
-        // Let go of the DAC the attributes were set on (the one just unplugged, too).
-        if (!now || usb != dac) release(am)
+        // A stale callback must not mark a newly connected device or newly armed route as playing.
+        val sameDac = usb?.id == dac?.id
+        if (!now || !sameDac) {
+            statusGeneration.incrementAndGet()
+            release(am)
+        }
         dac = usb
         val wasArmed = armedNow
         armedNow = now
@@ -131,7 +136,7 @@ object BitPerfect : HiResSink.OutputPolicy {
             !on -> State.Off
             usb == null -> State.NoDac
             !now -> State.EffectsOn
-            wasArmed && (state is State.Playing || state is State.NotThisSong) -> state
+            wasArmed && sameDac && (state is State.Playing || state is State.NotThisSong) -> state
             else -> State.Ready
         }
     }
@@ -141,12 +146,15 @@ object BitPerfect : HiResSink.OutputPolicy {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !armed) return false
         val c = app ?: return false
         val device = dac ?: return false
+        val request = statusGeneration.incrementAndGet()
         val am = c.getSystemService(AudioManager::class.java) ?: return false
         val bits = if (encoding == androidx.media3.common.C.ENCODING_PCM_FLOAT) 24 else 16
         val ok = runCatching { pick(am, device, encoding, sampleRate, channels) }.getOrDefault(false)
         if (!ok) release(am)
         val next = if (ok) State.Playing(sampleRate, bits) else State.NotThisSong(sampleRate, bits)
-        main.post { if (armed) state = next }
+        main.post {
+            if (armed && dac?.id == device.id && statusGeneration.get() == request) state = next
+        }
         return ok
     }
 

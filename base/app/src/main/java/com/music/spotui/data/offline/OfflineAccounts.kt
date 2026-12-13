@@ -25,6 +25,10 @@ object OfflineAccounts {
     private fun parked(context: Context, key: String) = File(context.filesDir, "offline-accounts/$key")
     private fun ownerOf(dir: File): String? = File(dir, OWNER).takeIf { it.isFile }?.readText()?.trim()?.ifBlank { null }
 
+    /** Blocking stamp check for background tasks that combine download and profile data. */
+    internal fun ownedBy(context: Context, key: String): Boolean =
+        runCatching { ownerOf(live(context)) == key }.getOrDefault(false)
+
     /** A stable, opaque folder name for a Spotify user id (the id itself is not written down). */
     internal fun keyOf(userId: String): String =
         MessageDigest.getInstance("SHA-256").digest(userId.toByteArray()).take(12).joinToString("") { "%02x".format(it) }

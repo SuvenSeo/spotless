@@ -27,9 +27,11 @@ class KnownSourceUpdateTest {
                 val url = "https://github.com/SuvenSeo/$repo/releases/download/$tag/Lossless-FLAC-1.2.4.zip"
                 assertTrue(source.offersUpdate(source.id, url, 7))
                 assertFalse(source.offersUpdate(source.id, "$url?custom", 7))
-                assertFalse(source.offersUpdate(source.id, url, 8))
+                assertFalse(source.offersUpdate(source.id, url, source.versionCode))
             }
         }
+        assertTrue(source.offersUpdate(source.id, "https://raw.githubusercontent.com/SuvenSeo/spotless/v14.1.1/extensions/lossless-flac/lossless-flac.zip", 8))
+        assertTrue(source.offersUpdate(source.id, "https://github.com/SuvenSeo/spotless/releases/download/v14.1.3/Lossless-FLAC-1.2.5.zip", 8))
         assertFalse(source.offersUpdate(source.id, "", 7))
         assertFalse(source.offersUpdate(source.id, "content://local/extension.zip", 7))
     }
@@ -38,9 +40,9 @@ class KnownSourceUpdateTest {
         val zip = generateSequence(File(".").canonicalFile) { it.parentFile }
             .map { File(it, "extensions/lossless-flac/lossless-flac.zip") }.first { it.isFile }.readBytes()
         val pkg = ExtensionPackage.read(zip)
-        assertEquals("https://raw.githubusercontent.com/SuvenSeo/spotless/v14.1.1/extensions/lossless-flac/lossless-flac.zip", source.url)
-        assertEquals("1.2.5", pkg.manifest.version)
-        assertEquals(8, pkg.manifest.versionCode)
+        assertEquals("https://raw.githubusercontent.com/SuvenSeo/spotless/v14.1.4/extensions/lossless-flac/lossless-flac.zip", source.url)
+        assertEquals("1.2.6", pkg.manifest.version)
+        assertEquals(9, pkg.manifest.versionCode)
         assertTrue(source.verifies(pkg))
         val differentZip = zip + 0.toByte()
         assertFalse(source.verifies(ExtensionPackage.read(differentZip)))

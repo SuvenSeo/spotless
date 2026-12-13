@@ -8,6 +8,7 @@ import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.ContextPageModel
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.di.Graph
+import com.music.spotui.data.index.LibraryIndex
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -189,12 +190,12 @@ object OfflineCollections {
     fun sync(page: ContextPageModel) {
         ensureLoaded()
         val c = collections[page.uri] ?: return
-        if (!page.complete) return
+        if (!page.complete || !page.freshForSync || page.syncSession == null || page.syncSession != LibraryIndex.session) return
         // Episodes are never part of a downloaded list: they have their own queue and their
         // downloaded copies are kept by their own key, not by the list that shows them.
         val songs = page.tracks.filter { it.spotifyTrackId.isNotBlank() && !isEpisodeKey(it.spotifyTrackId) }
         val ids = songs.map { it.spotifyTrackId }.toSet()
-        val gone = c.trackIds - ids
+        val gone = CollectionIntegrity.removals(c.trackIds, ids, page.complete, page.freshForSync) ?: return
         collections[page.uri] = c.copy(name = page.name, trackIds = ids, syncedAt = System.currentTimeMillis())
         save()
         keepPage(page)
@@ -214,9 +215,18 @@ object OfflineCollections {
      * last synced, else (a list downloaded before pages were kept) its downloaded songs. Blocks.
      */
     fun offlinePage(uri: String): ContextPageModel? {
+        if (!::file.isInitialized) return null
+        val generation = LibraryIndex.generation
+        ensureLoaded()
         val c = collections[uri] ?: return null
-        com.music.spotui.data.api.ScreenCache.offlinePage(uri.substringAfterLast(':')).read()?.let { return it }
-        val songs = c.trackIds.mapNotNull { id -> OfflineStore.tracks[id]?.takeIf { OfflineStore.isDownloaded(id) }?.let(OfflineStore::toSong) }
+        com.music.spotui.data.api.ScreenCache.offlinePage(uri.substringAfterLast(':')).read()?.let {
+            return it.takeIf { generation == LibraryIndex.generation }
+        }
+        // First offline launch after upgrading: the owner-scoped screen cache can be empty.
+        // Await the downloaded index *before* reading its map, preserving the collection order.
+        val present = OfflineStore.present(c.trackIds)
+        val songs = c.trackIds.mapNotNull { id -> if (id in present) OfflineStore.tracks[id]?.let(OfflineStore::toSong) else null }
+        if (generation != LibraryIndex.generation) return null
         if (songs.isEmpty()) return null
         return ContextPageModel(uri = uri, type = c.type, name = c.name, coverUri = songs.first().coverUri, tracks = songs)
     }
@@ -263,11 +273,11 @@ object OfflineCollections {
         val id = c.uri.substringAfterLast(":")
         val flow = when (c.type) {
             "album" -> api.getAlbumPage(id, stored = false)
-            "liked" -> api.getLikedPage()
-            else -> api.getPlaylistPage(id)
+            "liked" -> api.getLikedPage(full = true)
+            else -> api.getPlaylistPage(id, force = true)
         }
         // A flow that ends without a complete page (the player never ready) is no page, not an error.
-        return (flow.firstOrNull { it is Response.Error || (it is Response.Success && it.data.complete) } as? Response.Success)?.data
+        return (flow.firstOrNull { it is Response.Error || (it is Response.Success && it.data.complete && it.data.freshForSync) } as? Response.Success)?.data
     }
 
     private fun save() {

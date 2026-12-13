@@ -1,12 +1,12 @@
 package com.music.spotui.data.ask
 
-import android.content.Context
 import com.music.spotui.data.api.ScreenCache
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.index.LibraryIndex
 import com.music.spotui.data.offline.OfflineLyrics
 import com.music.spotui.data.offline.OfflineStore
 import com.music.spotui.data.writeTextSafely
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,8 +50,8 @@ object AskLibrary {
         val progress: Float get() = if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var file: File? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private var revision = 0L
     private var buildJob: Job? = null
     @Volatile private var lastFingerprint: String? = null
     @Volatile private var builtAt = 0L
@@ -62,71 +62,80 @@ object AskLibrary {
     private val _tracks = MutableStateFlow<List<AskTrack>>(emptyList())
     val tracks: StateFlow<List<AskTrack>> = _tracks
 
-    fun init(context: Context) {
-        if (file != null) return
-        file = File(context.filesDir, FILE)
-    }
-
-    /**
-     * Reads the index back from disk (instant), then rebuilds it when the caches behind it
-     * changed or the copy is old. Safe to call on every screen open: one build runs at a time.
-     */
-    fun ensureBuilt(context: Context) {
-        init(context)
-        if (_tracks.value.isNotEmpty() && _status.value.phase == Phase.READY &&
-            System.currentTimeMillis() - builtAt < STALE_MS && lastFingerprint == fingerprint()
-        ) return
-        if (buildJob?.isActive == true) return
-        buildJob = scope.launch { runBuild() }
-    }
-
-    /** Rebuilds whatever the cache says: the field's refresh action and after a restore. */
-    fun rebuild(context: Context) {
-        init(context)
+    /** Never let an old search, progress event or cached answer repopulate a new login. */
+    @Synchronized internal fun clearSession() {
+        revision++
         buildJob?.cancel()
-        buildJob = scope.launch { runBuild() }
+        buildJob = null
+        lastFingerprint = null
+        builtAt = 0
+        _tracks.value = emptyList()
+        _status.value = Status()
     }
 
-    /** Answers [text] with the songs it names, best first; empty for a blank question. */
-    fun search(text: String, limit: Int = AskRanking.DEFAULT_LIMIT): List<AskTrack> =
-        AskRanking.answer(_tracks.value, AskParser.parse(text.trim()), limit)
+    private data class Build(val session: Long, val revision: Long, val target: File)
+
+    @Synchronized private fun publish(build: Build, change: () -> Unit) {
+        if (build.revision != revision || build.session != LibraryIndex.session) throw CancellationException()
+        change()
+    }
+
+    @Synchronized fun ensureBuilt(force: Boolean = false) {
+        val token = LibraryIndex.ready.value ?: return
+        val dir = LibraryIndex.directory(token) ?: return
+        if (buildJob?.isActive == true && !force) return
+        buildJob?.cancel()
+        val build = Build(token, ++revision, File(dir, FILE))
+        buildJob = scope.launch { runBuild(build, force) }
+    }
+
+    /** Discard a long-running ranking if the account changed while it was computing. */
+    fun search(text: String, limit: Int = AskRanking.DEFAULT_LIMIT): List<AskTrack> {
+        val token = LibraryIndex.ready.value ?: return emptyList()
+        val answer = AskRanking.answer(_tracks.value, AskParser.parse(text.trim()), limit)
+        return if (token == LibraryIndex.session) answer else emptyList()
+    }
 
     /** The parsed form of [text], for the line under the field that says what was understood. */
     fun parse(text: String): AskQuery = AskParser.parse(text.trim())
 
     // ── Build ──
 
-    private suspend fun runBuild() {
-        val target = file ?: return
+    private fun runBuild(build: Build, force: Boolean) {
+        val target = build.target
         val started = System.currentTimeMillis()
         try {
-            if (_tracks.value.isEmpty()) {
+            if (!force && _tracks.value.isEmpty()) {
                 readCache(target)?.let { cached ->
-                    _tracks.value = cached
-                    _status.value = Status(Phase.READY, songs = cached.size, fromCache = true)
+                    publish(build) {
+                        _tracks.value = cached.tracks
+                        lastFingerprint = cached.fingerprint
+                        builtAt = cached.builtAt
+                        _status.value = Status(Phase.READY, songs = cached.tracks.size, fromCache = true)
+                    }
                 }
             }
             val fp = fingerprint()
-            if (_tracks.value.isNotEmpty() && fp == lastFingerprint && started - builtAt < STALE_MS && builtAt != 0L) {
-                _status.value = _status.value.copy(phase = Phase.READY, fromCache = true)
+            if (!force && _tracks.value.isNotEmpty() && fp == lastFingerprint && started - builtAt < STALE_MS && builtAt != 0L) {
+                publish(build) { _status.value = _status.value.copy(phase = Phase.READY, fromCache = true) }
                 return
             }
 
-            _status.value = Status(Phase.READING)
+            publish(build) { _status.value = Status(Phase.READING) }
             val songs = ArrayList<SongsModel>(512)
             ScreenCache.liked.read()?.let { songs += it }
             val rows = LibraryIndex.items.value.values
 
             val pages = ScreenCache.savedPages()
             val seen = HashSet<String>(pages.size)
-            _status.value = Status(Phase.PLAYLISTS, done = 0, total = pages.size, songs = songs.size)
+            publish(build) { _status.value = Status(Phase.PLAYLISTS, done = 0, total = pages.size, songs = songs.size) }
             pages.forEachIndexed { i, page ->
                 if (!seen.add(page.id)) return@forEachIndexed
                 runCatching {
                     val saved = if (page.offline) ScreenCache.offlinePage(page.id).read() else ScreenCache.page(page.id).read()
                     saved?.tracks?.let { songs += it }
                 }
-                if (i % 4 == 3) _status.value = _status.value.copy(done = i + 1, songs = songs.size)
+                if (i % 4 == 3) publish(build) { _status.value = _status.value.copy(done = i + 1, songs = songs.size) }
             }
 
             val albumYears = HashMap<String, Int>(64)
@@ -139,20 +148,26 @@ object AskLibrary {
                 }
             }
 
-            val lyrics = readLyrics()
-            _status.value = Status(Phase.LYRICS, done = lyrics.done, total = lyrics.total, songs = songs.size)
+            val lyrics = readLyrics(build)
+            publish(build) { _status.value = Status(Phase.LYRICS, done = lyrics.done, total = lyrics.total, songs = songs.size) }
             val tracks = AskIndexBuilder.build(songs, rows, lyrics.lines, albumYears)
-            _tracks.value = tracks
-            lastFingerprint = fp
-            builtAt = System.currentTimeMillis()
-            _status.value = Status(
-                Phase.READY, done = lyrics.total, total = lyrics.total,
-                songs = tracks.size, lyrics = tracks.count { it.lyrics.isNotEmpty() },
-            )
-            writeCache(target, fp)
+            val completed = System.currentTimeMillis()
+            val indexed = tracks.count { it.lyrics.isNotEmpty() }
+            publish(build) {
+                _tracks.value = tracks
+                lastFingerprint = fp
+                builtAt = completed
+                _status.value = Status(
+                    Phase.READY, done = lyrics.total, total = lyrics.total,
+                    songs = tracks.size, lyrics = indexed,
+                )
+            }
+            writeCache(target, fp, tracks, completed)
             android.util.Log.d("AskLibrary", "${tracks.size} songs indexed in ${System.currentTimeMillis() - started} ms")
-        } catch (t: Throwable) {
-            _status.value = Status(Phase.FAILED, songs = _tracks.value.size, error = t.message ?: t.javaClass.simpleName)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Exception) {
+            publish(build) { _status.value = Status(Phase.FAILED, songs = _tracks.value.size, error = t.javaClass.simpleName) }
         }
     }
 
@@ -162,7 +177,7 @@ object AskLibrary {
      * The lyrics the app kept: the resolver's disk cache (files/lyrics_cache2, keyed by track id or
      * "title|artist") and the ones kept with downloaded songs.
      */
-    private fun readLyrics(): LyricsRead {
+    private fun readLyrics(build: Build): LyricsRead {
         val out = HashMap<String, List<String>>(512)
         val dir = runCatching { File(com.music.spotui.di.Graph.app.filesDir, LYRICS_DIR) }.getOrNull()
         val files = runCatching { dir?.listFiles { f -> f.isFile && f.name.endsWith(".json") } }.getOrNull().orEmpty()
@@ -178,10 +193,11 @@ object AskLibrary {
                 if (lines.isNotEmpty()) out[AskText.fold(key)] = lines
             }
             done++
-            if (done % 10 == 0) _status.value = _status.value.copy(phase = Phase.LYRICS, done = done, total = files.size)
+            if (done % 10 == 0) publish(build) { _status.value = _status.value.copy(phase = Phase.LYRICS, done = done, total = files.size) }
         }
         // Lyrics kept with downloaded songs, keyed by track id.
         runCatching {
+            if (!com.music.spotui.data.offline.OfflineAccounts.ownedBy(com.music.spotui.di.Graph.app, build.target.parentFile!!.name)) return@runCatching
             OfflineStore.list().forEach { t ->
                 if (t.isEpisode || !OfflineLyrics.isKept(t.trackId)) return@forEach
                 OfflineLyrics.read(t.trackId)?.let { text ->
@@ -205,7 +221,7 @@ object AskLibrary {
 
     private fun fingerprint(): String {
         val app = com.music.spotui.di.Graph.app
-        val cacheDir = File(app.filesDir, "screen_cache1")
+        val cacheDir = ScreenCache.currentDirectory() ?: throw CancellationException()
         val pages = runCatching { cacheDir.listFiles { f -> f.name.endsWith(".json") } }.getOrNull().orEmpty()
         val newest = pages.maxOfOrNull { it.lastModified() } ?: 0L
         val lyrics = runCatching {
@@ -216,14 +232,15 @@ object AskLibrary {
 
     // ── Storage ──
 
-    private fun readCache(target: File): List<AskTrack>? = runCatching {
+    private data class Cached(val tracks: List<AskTrack>, val fingerprint: String?, val builtAt: Long)
+    private fun readCache(target: File): Cached? = runCatching {
         if (!target.exists()) return null
         val o = JSONObject(target.readText())
         if (o.optInt("v") != VERSION) return null
-        lastFingerprint = o.optString("fp").ifBlank { null }
-        builtAt = o.optLong("at")
+        val fp = o.optString("fp").ifBlank { null }
+        val at = o.optLong("at")
         val array = o.getJSONArray("tracks")
-        List(array.length()) { i ->
+        val tracks = List(array.length()) { i ->
             val t = array.getJSONObject(i)
             AskTrack(
                 uri = t.getString("uri"), trackId = t.optString("id"), title = t.optString("t"),
@@ -233,12 +250,13 @@ object AskLibrary {
                 playCount = t.optInt("pc"), lastPlayed = t.optLong("lp"), lyrics = strings(t.optJSONArray("l")),
             )
         }
+        Cached(tracks, fp, at)
     }.onFailure { android.util.Log.w("AskLibrary", "unreadable index: ${it.javaClass.simpleName}") }.getOrNull()
 
-    private fun writeCache(target: File, fp: String) {
+    private fun writeCache(target: File, fp: String, tracks: List<AskTrack>, at: Long) {
         runCatching {
             val rows = JSONArray()
-            for (t in _tracks.value) {
+            for (t in tracks) {
                 rows.put(JSONObject().apply {
                     put("uri", t.uri).put("id", t.trackId).put("t", t.title)
                     put("a", JSONArray(t.artists)).put("al", t.album).put("aid", t.albumId)
@@ -248,7 +266,7 @@ object AskLibrary {
                     if (t.lyrics.isNotEmpty()) put("l", JSONArray(t.lyrics))
                 })
             }
-            val root = JSONObject().put("v", VERSION).put("at", builtAt).put("fp", fp).put("tracks", rows)
+            val root = JSONObject().put("v", VERSION).put("at", at).put("fp", fp).put("tracks", rows)
             writeTextSafely(target, root.toString())
         }.onFailure { android.util.Log.w("AskLibrary", "index not saved: ${it.message}") }
     }

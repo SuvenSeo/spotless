@@ -9,6 +9,7 @@ const ask = {...recording, requireFlac:true, patientFlac:true, parallelFlac:true
 function setup(race) {
   const hooks={}, calls=[], memory = new Map(), traces=[];
   const settings = { audio_priority:'tidal,jiosaavn,qobuz,deezer,youtube,qqmusic,amazon,tidal,qobuz_backup',
+    qobuz_instances:'https://fixture.invalid',deezer_instances:'https://fixture.invalid',amazon_instances:'https://fixture.invalid',
     netease_enabled:false,qobuz_backup_enabled:true,pool_enabled:false,preferred_quality:'HIGH'};
   vm.runInNewContext(js, {myspoti:{
     features:['results','audio.quality','sources.race'],provide:(key,fn)=>hooks[key]=fn,on(){},notify(){},log:(s)=>traces.push(s),

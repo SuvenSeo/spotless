@@ -74,6 +74,15 @@ object SmartDownloads {
 
     data class Evicted(val trackId: String, val title: String, val bytes: Long, val at: Long)
 
+    /** A previous account's downloads and titles must leave the screen immediately. */
+    internal fun clearSession() {
+        evicted.clear()
+        lastRunAt = 0
+        lastQueued = 0
+        waitingForLibrary = true
+        block = RuleBlock.None
+    }
+
     /** Starts the ticks (once per app run); called as the downloads are resumed. */
     fun start() {
         if (started) return
@@ -92,19 +101,31 @@ object SmartDownloads {
 
     /** The screen's "run them now": the time and power gates are ignored (the user asked), the Wi-Fi rule is not. */
     fun runNow() {
-        scope.launch { runCatching { tick(manual = true) }.onFailure { Log.w(TAG, "run failed: ${it.message}") } }
+        val session = LibraryIndex.session ?: return
+        scope.launch { runCatching { tick(manual = true, session = session) }.onFailure { Log.w(TAG, "run failed: ${it.message}") } }
     }
 
     /** Applies the ceiling at once (the screen's ceiling changed): the least recently played go first. */
     fun sweepNow() {
-        scope.launch { runCatching { enforceCeiling(SmartDownloadPref.rules()) }.onFailure { Log.w(TAG, "sweep failed: ${it.message}") } }
+        val session = LibraryIndex.session ?: return
+        scope.launch { runCatching { enforceCeiling(SmartDownloadPref.rules(), session) }.onFailure { Log.w(TAG, "sweep failed: ${it.message}") } }
     }
 
     /**
      * One pass: the gate, then what the rules pick, then the ceiling. [manual] runs from the
      * screen's button, where only the network's cost still holds a download back.
      */
-    suspend fun tick(manual: Boolean = false) {
+    private fun ownsDownloads(session: Long): Boolean {
+        val key = LibraryIndex.ownerKey ?: return false
+        return session == LibraryIndex.ready.value && OfflineAccounts.ownedBy(Graph.app, key) &&
+            session == LibraryIndex.session
+    }
+
+    suspend fun tick(manual: Boolean = false, session: Long? = LibraryIndex.session) {
+        if (session == null || !ownsDownloads(session)) {
+            withContext(Dispatchers.Main) { if (session == LibraryIndex.session) waitingForLibrary = true }
+            return
+        }
         val rules = SmartDownloadPref.rules()
         val context = Graph.app
         val now = System.currentTimeMillis()
@@ -113,17 +134,18 @@ object SmartDownloads {
         } else {
             SmartDownloadRules.blocked(rules, SmartDownloadRules.minutesOfDay(now), DataSaver.metered, charging(context))
         }
-        withContext(Dispatchers.Main) { block = gate }
+        withContext(Dispatchers.Main) { if (session == LibraryIndex.session) block = gate }
         var queued = 0
         if (rules.anyRule && gate == RuleBlock.None) {
             val songs = picked(rules, now)
-            if (songs == null) return
+            if (songs == null || !ownsDownloads(session)) return
             if (songs.isNotEmpty()) {
                 if (OfflineDownloader.enqueueRules(songs)) queued = songs.size
             }
         }
-        enforceCeiling(rules)
+        enforceCeiling(rules, session)
         withContext(Dispatchers.Main) {
+            if (session != LibraryIndex.session) return@withContext
             lastRunAt = System.currentTimeMillis()
             lastQueued = queued
         }
@@ -199,7 +221,8 @@ object SmartDownloads {
      * Drops the least recently played downloads when the library is over the ceiling. Songs a
      * downloaded list keeps, and the one playing, stay; the card says what went.
      */
-    private suspend fun enforceCeiling(rules: SmartRules) {
+    private suspend fun enforceCeiling(rules: SmartRules, session: Long) {
+        if (!ownsDownloads(session)) return
         val ceiling = rules.ceilingBytes
         if (ceiling <= 0) return
         val copies = OfflineStore.tracks.values.map { track ->
@@ -216,10 +239,15 @@ object SmartDownloads {
         if (plan.evict.isEmpty()) return
         val known = copies.associateBy { it.trackId }
         val titles = plan.evict.associateWith { OfflineStore.tracks[it]?.title.orEmpty() }
-        plan.evict.forEach { OfflineDownloader.remove(it) }
-        runCatching { LibraryIndex.refreshDownloaded() }
+        if (!ownsDownloads(session)) return
+        plan.evict.forEach {
+            if (session != LibraryIndex.session) return
+            OfflineDownloader.remove(it)
+        }
+        runCatching { LibraryIndex.refreshDownloaded(session) }
         val at = System.currentTimeMillis()
         withContext(Dispatchers.Main) {
+            if (session != LibraryIndex.session) return@withContext
             plan.evict.forEach { id ->
                 evicted.add(0, Evicted(id, titles[id].orEmpty(), known[id]?.bytes ?: 0L, at))
             }

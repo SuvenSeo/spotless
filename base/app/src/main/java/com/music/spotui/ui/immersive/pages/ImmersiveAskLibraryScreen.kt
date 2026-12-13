@@ -21,10 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -62,13 +62,21 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ImmersiveAskLibraryScreen(navController: NavController) {
+    val session by com.music.spotui.data.index.LibraryIndex.ready.collectAsState()
+    // Discard old search results, text, menus and scroll position together on an account change.
+    key(session) { AskLibraryContent(navController) }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AskLibraryContent(navController: NavController) {
     val context = LocalContext.current
     val status by AskLibrary.status.collectAsState()
     val index by AskLibrary.tracks.collectAsState()
-    var text by rememberSaveable { mutableStateOf("") }
+    var text by remember { mutableStateOf("") }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
 
-    LaunchedEffect(Unit) { AskLibrary.ensureBuilt(context) }
+    LaunchedEffect(Unit) { AskLibrary.ensureBuilt() }
 
     val parsed = remember(text) { AskLibrary.parse(text) }
     // Parsing and ranking happen off the main thread: 5,000 songs can take a moment, and the field
@@ -126,7 +134,7 @@ fun ImmersiveAskLibraryScreen(navController: NavController) {
                         }
                     }
                 }
-                item(key = "ask:index") { IndexNote(status, index.size, onRebuild = { AskLibrary.rebuild(context) }) }
+                item(key = "ask:index") { IndexNote(status, index.size, onRebuild = { AskLibrary.ensureBuilt(force = true) }) }
             } else {
                 if (status.running) {
                     item(key = "ask:progress") { IndexProgress(status) }
@@ -145,7 +153,7 @@ fun ImmersiveAskLibraryScreen(navController: NavController) {
                         ImmersiveMessageState(
                             message = stringResource(R.string.ask_library_no_results),
                             actionLabel = if (status.phase == AskLibrary.Phase.FAILED) stringResource(R.string.home_retry) else null,
-                            onAction = if (status.phase == AskLibrary.Phase.FAILED) ({ AskLibrary.rebuild(context) }) else null,
+                            onAction = if (status.phase == AskLibrary.Phase.FAILED) ({ AskLibrary.ensureBuilt(force = true) }) else null,
                         )
                     }
                     results.isNotEmpty() -> {

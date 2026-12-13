@@ -110,6 +110,19 @@ class FlacQueueListenerTest {
             miss()
             assertEquals(7, index)
             assertFalse(playing)
+            // A terminal read error after audio started is not an unavailable song.
+            // Even an enabled skip switch must stay on this exact occurrence.
+            auto(3)
+            val errors = field("errors").get(LocalPlayer) as StreamErrors
+            errors.markStarted()
+            miss()
+            assertEquals(3, index)
+            assertFalse(playing)
+            auto(4)
+            assertFalse(errors.started)
+            miss()
+            assertEquals(5, index)
+            assertTrue(playing)
             assertEquals(rows, tracks)
         } finally {
             LocalPlayer.active.value = false

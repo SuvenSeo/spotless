@@ -21,8 +21,8 @@ object Connection {
     var networkUp by mutableStateOf(true)
         private set
 
-    /** No network, or the user turned on offline mode: the screens show what plays from the phone. */
-    val offline: Boolean get() = !networkUp || DataSaver.offline
+    /** No network or streaming blocked by user policy: the screens show what plays from the phone. */
+    val offline: Boolean get() = !networkUp || DataSaver.active
 
     private var started = false
 

@@ -4,6 +4,19 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 14.1.4
+
+- **Offline library:** A failed playlist refresh no longer deletes saved tracks. Library and Liked Songs keep loading beyond pages containing an unavailable item.
+- **Playback:** Pause, queue edits and new playback choices take priority over late replies. FLAC-only recovery and restored queues respect the selected source policy.
+- **Lossless FLAC 1.2.6:** More careful recording and edition matching, checks additional exact candidates when an earlier offer is lossy, and rejects expired stream links. Install the verified optional extension update in Settings → Playback → Sources. No service or catalogue was added.
+- **Full Bleed:** An unboxed ribbon or Spotify badge shows the current verified source between the player clocks. Tap it for quality and output details. The rest of the player and mini-player stay the same.
+- **Updater:** Hide the download and keep listening. Verified resumable downloads can pause and resume. Installation still needs confirmation.
+- **Network:** Offline rules apply before connection checks. A Spotify or network transition no longer makes every independent source look offline.
+- **Library UI:** Releasing a drag without moving anything keeps the current sort. Grid view restores the More menu and bases its columns on the space left in the window.
+- **Account data:** Library search indexes are separated by account. The first verified sync rebuilds older shared index data without removing downloaded audio.
+- **Radio:** A station that cannot start shows an error instead of ignoring the tap. If the directory cannot load, retry from Live Radio.
+- **In-app update:** Same app ID and signing key as 14.1.3. No reinstall needed.
+
 ## 14.1.3
 
 - **Sharper player covers:** Apple, Deezer and MusicBrainz artwork lookups run together. Spotless chooses the largest matching cover it can check, with the original artwork as an immediate fallback.

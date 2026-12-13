@@ -4,6 +4,13 @@ A source extension for [Spotless](https://github.com/SuvenSeo/spotless).
 Availability depends on the recording, region and your access to each source.
 Use only sources and recordings you are authorized to play or download.
 
+## 1.2.6 (code 9)
+
+- Check contradictory recording metadata and version labels even on a matching recording ID. Use exact native title aliases rather than guessing a transliteration.
+- Ignore sources without configuration when counting confirmed misses. A denial, failed probe or empty parallel result remains unverified.
+- Do not reuse expired responses. Report the latest successful foreground lookup, not a prefetch or a prior parallel winner.
+- No new sources or access permissions. Matching and availability are separate from decoder and output quality.
+
 ## 1.2.5 (code 8)
 
 - Preserve South Asian titles and artist names, including Tamil, Hindi and Sinhala.

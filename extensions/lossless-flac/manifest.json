@@ -1,8 +1,8 @@
 {
   "id": "audio.lossless.flac",
   "name": "Lossless FLAC",
-  "version": "1.2.5",
-  "versionCode": 8,
+  "version": "1.2.6",
+  "versionCode": 9,
   "apiVersion": 1,
   "author": "Lossless Audio",
   "description": "Audio streaming and downloads for Spotless. FLAC availability depends on your configured sources, region and access. Other formats are labeled separately. A successful lookup is not proof of playback.",
@@ -23,7 +23,7 @@
   "replaces": [
     "codeberg.kotazi_dev.lossless"
   ],
-  "changelog": "1.2.5 - Match Tamil, Hindi and Sinhala titles and artists. Show source format and ISRC only when supported by evidence. Keep inconclusive lookups separate from explicit catalog misses.",
+  "changelog": "1.2.6 - Check recording versions and native title aliases, avoid stale playback links, and distinguish missing recordings from unavailable sources.",
   "welcome": {
     "message": "Spotless can request FLAC when a source has the recording. Availability and quality vary by track.",
     "steps": [
@@ -363,7 +363,7 @@
   "translations": {
     "it": {
       "description": "Streaming e download audio per Spotless. La disponibilità del formato FLAC dipende dal brano, dalla regione e dalle fonti configurate.",
-      "changelog": "1.2.5 - Migliora le ricerche in tamil, hindi e singalese. Formato e ISRC richiedono riscontri. Distingue risultati incerti e ricerche senza risultati.",
+      "changelog": "1.2.6 - Verifica le versioni e i titoli alternativi, evita collegamenti scaduti e distingue i brani mancanti dalle sorgenti non disponibili.",
       "welcome": {
         "message": "Spotless può richiedere FLAC dove disponibile. La qualità dipende dal brano e dalla fonte.",
         "steps": [

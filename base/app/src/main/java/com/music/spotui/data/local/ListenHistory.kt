@@ -183,6 +183,8 @@ object ListenHistory {
     private fun parked(key: String): File? = file?.let { File(it.parentFile, "listen-history/$key.jsonl") }
     private fun ownerKey(): String? = owner()?.takeIf { it.isFile }?.let { runCatching { it.readText().trim() }.getOrNull() }?.ifBlank { null }
 
+    internal fun ownedBy(key: String): Boolean = synchronized(lock) { ownerKey() == key }
+
     /** [from] is put after what [to] already holds (a copy left by an earlier move that went wrong), then removed. */
     private fun moveInto(from: File, to: File) {
         to.parentFile?.mkdirs()
@@ -197,8 +199,8 @@ object ListenHistory {
         synchronized(lock) {
             val f = file ?: return@synchronized
             val owner = ownerKey() ?: key ?: "unclaimed-${System.currentTimeMillis()}"
-            runCatching { if (f.exists()) moveInto(f, parked(owner)!!) }
-            owner()?.delete()
+            // Never orphan existing history if moving it failed.
+            runCatching { if (f.exists()) moveInto(f, parked(owner)!!) }.onSuccess { owner()?.delete() }
             loaded = null
         }
     }

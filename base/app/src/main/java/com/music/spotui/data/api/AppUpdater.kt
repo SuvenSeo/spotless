@@ -17,7 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
+import okhttp3.Call
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
  * The APK is signed with the same key as the installed app, or Android refuses it.
  */
 object AppUpdater {
+    enum class Problem { NETWORK, STORAGE, INTEGRITY, INSTALLER, UNKNOWN }
     sealed interface State {
         data object Idle : State
         data object Connecting : State
@@ -38,9 +39,16 @@ object AppUpdater {
         data object Installing : State
         /** Android needs "Install unknown apps" allowed for Myspoti first. */
         data object NeedsPermission : State
-        data class Failed(val message: String) : State
+        data object Pausing : State
+        data object Paused : State
+        data object Ready : State
+        // Preserve the old constructor without ever rendering a platform exception or URL.
+        data class Failed(val message: String = "", val problem: Problem = Problem.UNKNOWN) : State
 
-        val busy: Boolean get() = this is Downloading || this == Connecting || this == Verifying || this == Installing
+        val transferring: Boolean get() = this is Downloading || this == Connecting
+        val canHide: Boolean get() = transferring || this == Verifying
+
+        val busy: Boolean get() = canHide || this == Pausing || this == Installing
         val indicator: Float? get() = when (this) {
             is Downloading -> progress
             Connecting, Verifying -> -1f
@@ -61,21 +69,67 @@ object AppUpdater {
 
     /** The system page with Myspoti's "Install unknown apps" switch. */
     fun openInstallSettings(context: Context) {
-        context.startActivity(
-            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onFailure { _state.value = State.Failed(problem = Problem.INSTALLER) }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val downloads by lazy { UpdateDownload(http) }
+
+    // One transfer at a time. Keep Pausing busy until the old call has closed its file:
+    // a quick resume must never create a second writer to the same partial.
+    @Volatile private var pauseRequested = false
+    private var activeCall: Call? = null
+    @Volatile var hidden = false
+        private set
+    private var resumable = false
+    @Volatile var currentRelease: UpdateChecker.Release? = null
+        private set
+
+    @Synchronized fun hide(): Boolean {
+        if (!_state.value.canHide) return false
+        hidden = true
+        return true
+    }
+
+    @Synchronized fun pause() {
+        if (!_state.value.transferring || !resumable) return
+        pauseRequested = true
+        _state.value = State.Pausing
+        activeCall?.cancel()
+    }
+
+    @Synchronized private fun progress(next: State) {
+        if (pauseRequested) throw java.io.InterruptedIOException("Paused")
+        _state.value = next
+    }
+
+    @Synchronized private fun watch(call: Call) {
+        if (pauseRequested) throw java.io.InterruptedIOException("Paused")
+        activeCall = call
+    }
+
+    /** Hiding the transfer is not permission to launch an installer from the background. */
+    @Synchronized private fun beginInstall(): Boolean {
+        if (hidden) return false
+        _state.value = State.Installing
+        return true
+    }
 
     /** The update lives outside the prompt's composition, so rotation or closing About won't cancel it. */
     @Synchronized
     fun update(context: Context, release: UpdateChecker.Release) {
         if (_state.value.busy) return
         val app = context.applicationContext
+        currentRelease = release
         if (!canInstall(app)) { _state.value = State.NeedsPermission; return }
+        resumable = UpdateDownload.resumable(release)
+        hidden = false
+        pauseRequested = false
         _state.value = State.Connecting
         scope.launch {
             val apk = downloads.fileFor(File(app.cacheDir, "updates"), release)
@@ -85,16 +139,17 @@ object AppUpdater {
                 withContext(Dispatchers.IO) {
                     fun transfer() = downloads.download(
                         release, apk,
-                        connecting = { _state.value = State.Connecting },
-                        downloading = { bytes, total -> _state.value = State.Downloading(bytes, total) },
-                        verifying = { _state.value = State.Verifying },
+                        connecting = { progress(State.Connecting) },
+                        downloading = { bytes, total -> progress(State.Downloading(bytes, total)) },
+                        verifying = { progress(State.Verifying) },
+                        onCall = ::watch,
                     )
                     try {
                         transfer()
                     } catch (e: java.io.IOException) {
                         // A single automatic resume for an interrupted stream. HTTP failures are
                         // still reported normally; do not spin or repeatedly redownload.
-                        if (!apk.exists() || apk.length() <= 0 ||
+                        if (pauseRequested || !apk.exists() || apk.length() <= 0 ||
                             e !is java.net.SocketException && e !is java.net.SocketTimeoutException &&
                             e !is java.net.ProtocolException && e !is java.io.EOFException) throw e
                         transfer()
@@ -102,25 +157,41 @@ object AppUpdater {
                 }
                 verifiedTransfer = true
                 verify(app, apk)
-                install(app, apk)
+                if (beginInstall()) install(app, apk)
+                else outcome = State.Ready
             } catch (e: kotlinx.coroutines.CancellationException) {
                 outcome = State.Idle
                 throw e
             } catch (e: Exception) {
-                android.util.Log.w("AppUpdater", "update failed", e)
-                outcome = State.Failed(e.message ?: e.javaClass.simpleName)
+                outcome = if (pauseRequested) State.Paused else State.Failed(problem = when {
+                    e is UpdateDownload.InvalidDownload -> Problem.INTEGRITY
+                    e is java.io.IOException && e.message?.contains("ENOSPC") == true -> Problem.STORAGE
+                    _state.value == State.Installing -> Problem.INSTALLER
+                    verifiedTransfer -> Problem.INTEGRITY
+                    e is java.io.IOException -> Problem.NETWORK
+                    else -> Problem.UNKNOWN
+                })
             } finally {
                 // PackageInstaller holds its own copy, and rejected complete files must not
                 // be resumed. An interrupted transfer can keep only its digest-bound partial.
-                if (verifiedTransfer) withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                if (verifiedTransfer && outcome != State.Ready) withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
                     downloads.forget(apk)
                 }
-                outcome?.let { _state.value = it }
+                synchronized(AppUpdater) {
+                    activeCall = null
+                    outcome?.let { _state.value = it }
+                }
             }
         }
     }
 
-    fun reset() { if (!_state.value.busy) _state.value = State.Idle }
+    @Synchronized fun reset() {
+        if (!_state.value.busy) {
+            hidden = false
+            currentRelease = null
+            _state.value = State.Idle
+        }
+    }
 
     fun statusText(context: Context, state: State): String? = when (state) {
         State.Idle -> null
@@ -134,7 +205,16 @@ object AppUpdater {
         State.Verifying -> context.getString(R.string.update_verifying)
         State.Installing -> context.getString(R.string.update_installing)
         State.NeedsPermission -> context.getString(R.string.update_needs_permission)
-        is State.Failed -> context.getString(R.string.update_failed, state.message)
+        State.Pausing -> context.getString(R.string.updater_pausing)
+        State.Paused -> context.getString(R.string.updater_paused)
+        State.Ready -> context.getString(R.string.updater_ready)
+        is State.Failed -> context.getString(when (state.problem) {
+            Problem.NETWORK -> R.string.updater_network
+            Problem.STORAGE -> R.string.updater_storage
+            Problem.INTEGRITY -> R.string.updater_integrity
+            Problem.INSTALLER -> R.string.updater_installer
+            Problem.UNKNOWN -> R.string.spotless_update_failed
+        })
     }
 
     /**
@@ -155,7 +235,6 @@ object AppUpdater {
 
     /** Streams the APK into an installer session; [StatusReceiver] gets the outcome. */
     private suspend fun install(context: Context, apk: File) = withContext(Dispatchers.IO) {
-        _state.value = State.Installing
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
@@ -195,14 +274,19 @@ object AppUpdater {
                     @Suppress("DEPRECATION")
                     val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                         else intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                    confirm?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    if (confirm == null || runCatching {
+                        context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.isFailure) _state.value = State.Failed(problem = Problem.INSTALLER)
                 }
                 // On success this process is replaced by the new version.
                 PackageInstaller.STATUS_SUCCESS -> _state.value = State.Idle
                 PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = State.Idle
-                else -> _state.value = State.Failed(
-                    intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "install status $status",
-                )
+                else -> _state.value = State.Failed(problem = when (status) {
+                    PackageInstaller.STATUS_FAILURE_STORAGE -> Problem.STORAGE
+                    PackageInstaller.STATUS_FAILURE_INVALID, PackageInstaller.STATUS_FAILURE_CONFLICT,
+                    PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> Problem.INTEGRITY
+                    else -> Problem.INSTALLER
+                })
             }
         }
     }

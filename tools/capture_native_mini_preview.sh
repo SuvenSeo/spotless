@@ -2,9 +2,7 @@
 set -euo pipefail
 pkg=app.spotless.music.dev
 out=motion-artifacts
-gesture=0
-if grep -Eq '\[x\].*navbar\.gestural' "$out/overlays.txt"; then gesture=1; fi
-printf 'Use Android edge Back gesture: %s\n' "$gesture" | tee "$out/capture-mode.txt"
+printf 'Android 11 emulator, system Back key, animation scales 1x\n' | tee "$out/capture-mode.txt"
 dump() {
   adb shell rm -f /sdcard/preview-screen.xml
   adb shell uiautomator dump /sdcard/preview-screen.xml >/dev/null || return 1
@@ -21,6 +19,7 @@ wait_state() {
       ! grep -Eq 'resource-id="([^"]+:id/)?spotless_player"' "$file"; then return; fi
     sleep .4
   done
+  printf 'Timed out waiting for %s: %s\n' "$expected" "$file" >&2
   cat "$file" || true
   return 1
 }
@@ -39,22 +38,29 @@ PY
   # First warm the native sleeve cache, assert both endpoints, then record a fair A/B.
   adb shell input tap "$mini_x" "$mini_y"
   wait_state open "$out/variant-$variant-open.xml"
+  read -r drag_x drag_y drag_end_y < <(python3 - "$out/variant-$variant-open.xml" <<'PY'
+import re,sys
+from xml.etree import ElementTree as E
+tree=E.parse(sys.argv[1])
+handle=next(n for n in tree.iter('node') if n.get('content-desc')=='Close player')
+x,y,r,b=map(int,re.findall(r'\d+',handle.get('bounds')))
+print((x+r)//2,y+(b-y)//2,y+(b-y)//2+max(24,(b-y)//2))
+PY
+)
   adb shell input keyevent 4
   wait_state closed "$out/variant-$variant-docked.xml"
   clip="/sdcard/spotless-variant-$variant.mp4"
   adb shell rm -f "$clip"
-  adb shell screenrecord --bit-rate 8500000 --time-limit 21 "$clip" &
+  adb shell screenrecord --bit-rate 6500000 --time-limit 30 "$clip" &
   record_pid=$!
   sleep 1.2
   adb shell input tap "$mini_x" "$mini_y"
   sleep 1.3
   # Pull a short, slow distance then let go; it must remain open.
-  adb shell input swipe 540 90 540 370 620
+  adb shell input swipe "$drag_x" "$drag_y" "$drag_x" "$drag_end_y" 620
   sleep .6
   wait_state open "$out/variant-$variant-after-canceled-pull.xml"
-  # Genuine Android system Back with an edge swipe when gesture mode is active.
-  if [ "$gesture" = 1 ]; then adb shell input swipe 2 1060 450 1060 450
-  else adb shell input keyevent 4; fi
+  adb shell input keyevent 4
   sleep 1.0
   wait_state closed "$out/variant-$variant-after-back.xml"
   adb shell input tap "$mini_x" "$mini_y"

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui
 
+import android.content.res.Configuration
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -8,6 +9,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
@@ -15,14 +17,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -37,6 +42,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -71,6 +77,7 @@ import com.music.spotui.ui.immersive.shell.rememberImmersiveHazeState
 import com.music.spotui.ui.look.LocalReduceMotion
 import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.screens.WelcomeScreen
+import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -80,9 +87,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Offline fixtures only: no signed-in session, network playback or device hardware required. */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class FluidUxStressTest {
-    @get:Rule val rule = createComposeRule()
+    private val timing = object : MotionDurationScale {
+        override var scaleFactor = 1f
+    }
+    @get:Rule val rule = createComposeRule(effectContext = timing)
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val level = "test:fluidUX"
     private val reduced = mutableStateOf(false)
@@ -231,6 +242,30 @@ class FluidUxStressTest {
         rule.onNodeWithText(available).assertDoesNotExist()
     }
 
+    @Test fun fastAnimationsDoNotShortenNetworkDebounceOrReadingTime() {
+        timing.scaleFactor = .2f
+        val cue = mutableStateOf(ConnectionCue.NONE)
+        val offline = context.getString(R.string.fluid_no_network)
+        val available = context.getString(R.string.fluid_network_returned)
+        host { FluidConnectionPill(cue.value) }
+        rule.mainClock.autoAdvance = false
+        fun step(next: ConnectionCue, ms: Long) {
+            rule.runOnUiThread { cue.value = next }
+            rule.mainClock.advanceTimeBy(ms)
+            rule.waitForIdle()
+        }
+        step(ConnectionCue.LOST, 128)
+        rule.onNodeWithText(offline).assertDoesNotExist()
+        step(ConnectionCue.NONE, 320)
+        rule.onNodeWithText(available).assertDoesNotExist()
+        step(ConnectionCue.LOST, 500)
+        rule.onNodeWithText(offline).assertIsDisplayed()
+        step(ConnectionCue.NONE, 560)
+        rule.onNodeWithText(available).assertIsDisplayed()
+        step(ConnectionCue.NONE, 1000)
+        rule.onNodeWithText(available).assertDoesNotExist()
+    }
+
     @Test fun feedArrivalSettlesAndDoesNotReplayAcrossRefresh() {
         val loading = mutableStateOf(true)
         host {
@@ -316,7 +351,7 @@ class FluidUxStressTest {
             rule.onNodeWithContentDescription(context.getString(R.string.immersive_shell_search_clear)).performClick()
             field.assertIsFocused().performTextInput("new")
             field.performImeAction()
-        field.assertIsNotFocused()
+            field.assertIsNotFocused()
             rule.runOnIdle {
                 assertEquals("new", query.value)
                 assertEquals(index + 1, submitted)
@@ -350,6 +385,42 @@ class FluidUxStressTest {
         rule.mainClock.advanceTimeBy(160)
         assertEquals(2, taps)
         assertEquals(settled, button.fetchSemanticsNode().boundsInRoot.top, 0.5f)
+    }
+
+    @Test fun recoveryCardReflowsWithoutHidingItsReasonOrDuplicatingItsAction() {
+        val width = mutableStateOf(360.dp)
+        val scale = mutableStateOf(1f)
+        var calls = 0
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, scale.value),
+                LocalReduceMotion provides false,
+            ) {
+                Box(Modifier.width(width.value)) { ImmersiveFeedbackHost() }
+            }
+        }
+        for ((index, language) in listOf("en", "ta", "hi").withIndex()) {
+            val config = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }
+            val localized = context.createConfigurationContext(config)
+            val reason = localized.getString(R.string.flac_queue_paused)
+            val label = localized.getString(R.string.flac_play_spotify_once)
+            rule.runOnIdle {
+                Feedback.show(context, reason, Feedback.Kind.ERROR, Feedback.Action(label) { calls++ })
+            }
+            val body = rule.onNodeWithText(reason)
+            val action = rule.onNodeWithText(label)
+            for ((w, font) in listOf(360.dp to 1f, 300.dp to 2f, 320.dp to 1.5f, 300.dp to 2f)) {
+                rule.runOnIdle { width.value = w; scale.value = font }
+                val message = body.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val button = action.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val detail = "$language $w $font body=$message button=$button"
+                assertTrue(detail, message.width >= with(rule.density) { 122.dp.toPx() })
+                assertTrue(detail, !message.overlaps(button))
+                if (font >= 1.5f) assertTrue(detail, button.top >= message.bottom)
+            }
+            action.performClick()
+            rule.runOnIdle { assertEquals(index + 1, calls) }
+        }
     }
 
     @Test fun aSolidFeedbackCardIsOpaqueOnBothThemes() {

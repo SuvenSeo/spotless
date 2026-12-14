@@ -738,22 +738,26 @@ private fun PanelRow(
     var pressAt by remember { mutableStateOf(Offset.Zero) }
     var pressWidth by remember { mutableStateOf(0) }
     val density = LocalDensity.current
-    val fluid = !listeningFocus && !browsing && synced && com.music.spotui.ui.look.rememberFluidMotion()
+    // Listening focus already means synced and not browsing/selecting. Requiring the
+    // opposite made the Fluid spring unreachable. Scale around the line's existing anchor;
+    // never animate its layout, brightness, source timing or scroll target.
+    val fluid = listeningFocus && com.music.spotui.ui.look.rememberFluidMotion()
+    val restingScale = if (fluid && activeRow >= 0 && !isActive) 0.928f else 1f
     val scale = animateFloatAsState(
         targetValue = when {
-            reduceMotion || listeningFocus -> 1f
+            reduceMotion -> 1f
+            listeningFocus -> if (fluid && pressed) restingScale * PRESSED_SCALE else restingScale
             pressed -> PRESSED_SCALE
             isActive || !synced -> 1f
-            fluid -> 0.928f
             else -> INACTIVE_SCALE
         },
-        // Scale only. The focus clock, scrolling, seek targets and first-word illumination are untouched.
-        animationSpec = if (fluid) androidx.compose.animation.core.spring(
-            dampingRatio = 1f, stiffness = if (pressed) 1250f else 420f, visibilityThreshold = 0.0005f,
-        ) else tween(
-            durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS,
-            easing = LYRIC_EASING,
-        ),
+        animationSpec = when {
+            reduceMotion -> androidx.compose.animation.core.snap()
+            fluid -> androidx.compose.animation.core.spring(
+                dampingRatio = 1f, stiffness = if (pressed) 1250f else 420f, visibilityThreshold = 0.0005f,
+            )
+            else -> tween(durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS, easing = LYRIC_EASING)
+        },
         label = "lyricScale",
     )
     // The bloom on the line being sung fades in and out with the line rather than switching.

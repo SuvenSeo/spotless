@@ -62,6 +62,7 @@ import com.music.spotui.ui.immersive.shell.ImmersiveHeaderContentHeight
 import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.PlayerSheet
+import kotlinx.coroutines.delay
 
 /**
  * A slim capsule under the top bar while the phone is offline (or offline mode is on): says so
@@ -129,9 +130,13 @@ internal fun FluidConnectionPill(cue: ConnectionCue, modifier: Modifier = Modifi
         else if (progress.value > 0f) progress.animateTo(0f, tween(150))
         label = if (returned) ConnectionCue.AVAILABLE else cue
         if (label == ConnectionCue.NONE) return@LaunchedEffect
-        progress.animateTo(1f, tween(240, delayMillis = if (returned) 0 else 180, easing = LinearOutSlowInEasing))
+        // Android may speed up motion to 0.2x. Debouncing a network hand-off and
+        // leaving time to read are real-time waits, not part of either animation.
+        if (!returned) delay(180)
+        progress.animateTo(1f, tween(240, easing = LinearOutSlowInEasing))
         if (returned) {
-            progress.animateTo(0f, tween(230, delayMillis = 1_050))
+            delay(1_050)
+            progress.animateTo(0f, tween(230))
             label = ConnectionCue.NONE
         }
     }

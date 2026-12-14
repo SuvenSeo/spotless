@@ -93,8 +93,8 @@ jobs:
           adb shell settings put system font_scale 1
           for key in animator_duration_scale transition_animation_scale window_animation_scale; do adb shell settings put global "$key" 1; done
           timeout 420 adb shell am instrument -w -e class com.music.spotui.ui.FluidUxStressTest app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee motion-artifacts/ux-combined.txt
-          grep -qE '^OK \(13 tests\)' motion-artifacts/ux-combined.txt
-          for scale in 0.5 0; do
+          grep -qE '^OK \(15 tests\)' motion-artifacts/ux-combined.txt
+          for scale in 0.5 0.2 0; do
             adb shell settings put global animator_duration_scale "$scale"
             timeout 120 adb shell am instrument -w -e class 'com.music.spotui.ui.FluidUxStressTest#honorsAndroidAnimationScaleAndLivePreference' app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee "motion-artifacts/ux-scale-$scale.txt"
             grep -qE '^OK \(1 test\)' "motion-artifacts/ux-scale-$scale.txt"
@@ -154,7 +154,7 @@ jobs:
             --tests '*PlayerTouchShieldTest' --tests '*FluidPlayer*' \
             --tests '*LyricsListeningFocus*' --tests '*ImmersiveLyricClockTest' \
             --tests '*QueueDragMathTest' --tests '*QueueSetlistTest' \
-            --tests '*FeedbackTest' --tests '*FluidMotionSwitchTest'
+            --tests '*FeedbackTest' --tests '*FluidMotionSwitchTest' --tests '*FluidPlayerLyricMotionTest'
       - name: Report exact player failures
         working-directory: base
         if: always()

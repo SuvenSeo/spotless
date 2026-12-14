@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="settings_fluid_motion_title">Fluid Motion</string>
-    <string name="settings_fluid_motion_detail">Smoother Back gestures, scrolling, player and screen transitions. Respects Android’s Remove animations setting.</string>
+    <string name="settings_fluid_motion_detail">Smoother Back gestures, scrolling and player controls. Respects Android’s Remove animations setting.</string>
     <string name="fluid_library_moved">Library order changed</string>
     <string name="fluid_query_removed">Recent search removed</string>
     <string name="fluid_undo_expired">Couldn’t undo because the list changed.</string>

@@ -111,10 +111,19 @@ class LightContrastTest {
         ThemeModePref.set(context, ThemeMode.LIGHT)
 
         fun mixes(prefix: String, n: Int) = List(n) { HomeItem.Playlist("$prefix ${it + 1}", "", "Mix of the week", id = "pl$prefix$it") }
+        // Match the unavailable-cover state captured by light-home.png. Without this
+        // seeded tile Home injects Spotify's real CDN URL; a fast runner draws it and a
+        // slow or offline runner draws the white tile. Keep this contrast check offline.
+        val liked = HomeItem.Playlist(
+            name = context.getString(app.myspoti.engine.R.string.collection_liked_songs_title),
+            imageUrl = "file:///android_asset/light-contrast-unavailable-cover.png",
+            subtitle = "",
+            id = Api.HomeCache.LIKED_SONGS_ID,
+        )
         Api.HomeCache.home = HomeFeedModel(
             greeting = "Good evening",
             sections = listOf(
-                HomeSection("", mixes("Daily Mix", 6)),
+                HomeSection("", listOf(liked) + mixes("Daily Mix", 6)),
                 HomeSection("Made for you", mixes("Discover", 8)),
                 HomeSection("Recently played", mixes("Radio", 8)),
             ),

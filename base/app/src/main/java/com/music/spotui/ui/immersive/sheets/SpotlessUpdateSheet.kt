@@ -36,10 +36,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -66,6 +70,8 @@ import androidx.compose.ui.unit.sp
 import app.myspoti.engine.BuildConfig
 import app.myspoti.engine.R
 import com.music.spotui.data.api.AppUpdater
+import com.music.spotui.data.api.ReleaseHistory
+import com.music.spotui.data.api.ReleaseHistoryView
 import com.music.spotui.data.api.UpdateChecker
 import com.music.spotui.data.api.UpdateDownload
 import com.music.spotui.data.preferences.AppFont
@@ -94,15 +100,18 @@ internal fun updateNotes(notes: String): List<UpdateNote> = notes.lineSequence()
 internal fun SpotlessUpdateSheet(
     release: UpdateChecker.Release, state: AppUpdater.State, onUpdate: () -> Unit, onLater: () -> Unit,
 ) {
-    ReleaseNotesSheet(release.version, release.notes, state.busy && !state.canHide, onLater) {
+    val history = remember(release) {
+        ReleaseHistory.view(release.version, release.notes, BuildConfig.VERSION_NAME, release.history)
+    }
+    ReleaseNotesSheet(release.version, release.notes, state.busy && !state.canHide, onLater, history) {
         UpdateActions(release, state, onUpdate, onLater)
     }
 }
 
 /** Read-only. No updater observer, install action, or dismissal of a pending update. */
 @Composable
-internal fun InstalledReleaseSheet(notes: String, onDone: () -> Unit) {
-    ReleaseNotesSheet(availableVersion = null, notes = notes, blockDismiss = false, onDismiss = onDone) {
+internal fun InstalledReleaseSheet(notes: String, history: ReleaseHistoryView? = null, onDone: () -> Unit) {
+    ReleaseNotesSheet(availableVersion = null, notes = notes, blockDismiss = false, onDismiss = onDone, history = history) {
         Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text(stringResource(R.string.done),
                 Modifier.fillMaxWidth().immersiveClickable(onClick = onDone).background(SpotlessHomeGreen, CircleShape)
@@ -118,7 +127,7 @@ internal fun InstalledReleaseSheet(notes: String, onDone: () -> Unit) {
 @Composable
 private fun ReleaseNotesSheet(
     availableVersion: String?, notes: String, blockDismiss: Boolean, onDismiss: () -> Unit,
-    actions: @Composable () -> Unit,
+    history: ReleaseHistoryView?, actions: @Composable () -> Unit,
 ) {
     val locked by rememberUpdatedState(blockDismiss)
     val sheet = rememberModalBottomSheetState(
@@ -130,6 +139,10 @@ private fun ReleaseNotesSheet(
         onDispose { GlassHold.exit() }
     }
     val rows = remember(notes) { updateNotes(notes) }
+    val grouped = remember(history) {
+        history?.sections?.map { it.version to updateNotes(UpdateChecker.cleanNotes(it.notes)) }.orEmpty()
+    }
+    var expanded by rememberSaveable(availableVersion, grouped.firstOrNull()?.first) { mutableStateOf(false) }
     ModalBottomSheet(
         sheetState = sheet, sheetMaxWidth = 490.dp, shape = sheetCorners,
         sheetGesturesEnabled = !locked, onDismissRequest = onDismiss,
@@ -159,7 +172,34 @@ private fun ReleaseNotesSheet(
                     .background(Immersive.Text.copy(alpha = .26f), CircleShape))
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     item { UpdateHeading(availableVersion, narrow) }
-                    itemsIndexed(rows) { index, note -> UpdateRow(note, index > 0, narrow) }
+                    if (history == null) {
+                        itemsIndexed(rows) { index, note -> UpdateRow(note, index > 0, narrow) }
+                    } else {
+                        item("history-summary") {
+                            Text(
+                                history.since?.let { stringResource(R.string.spotless_notes_since, it) }
+                                    ?: stringResource(R.string.spotless_notes_recent),
+                                modifier = Modifier.padding(top = 8.dp, bottom = 14.dp).semantics { heading() },
+                                style = Immersive.Subhead, color = Immersive.Text,
+                            )
+                        }
+                        for ((version, versionRows) in if (expanded) grouped else grouped.take(2)) {
+                            item("heading-$version") {
+                                Text(stringResource(R.string.spotless_notes_version, version),
+                                    modifier = Modifier.padding(top = 7.dp).semantics { heading() },
+                                    style = Immersive.Caption, color = Immersive.TextSecondary)
+                            }
+                            itemsIndexed(versionRows, key = { index, _ -> "$version-$index" }) { index, note ->
+                                UpdateRow(note, index > 0, narrow)
+                            }
+                        }
+                        if (grouped.size > 2) item("earlier") {
+                            TextButton(onClick = { expanded = !expanded }) {
+                                Text(stringResource(if (expanded) R.string.spotless_notes_hide_earlier else R.string.spotless_notes_show_earlier),
+                                    color = Immersive.Text, fontFamily = updateFont.text)
+                            }
+                        }
+                    }
                     if (scrollActions) item { actions() }
                 }
                 if (!scrollActions) actions()

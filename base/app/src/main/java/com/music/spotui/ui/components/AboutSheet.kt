@@ -90,11 +90,19 @@ fun AboutSheet(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val check = rememberUpdateCheckState(LocalContext.current, openCard = false)
     val stateHolder = rememberSaveableStateHolder()
+    val context = LocalContext.current
     val notes = remember { UpdateChecker.cleanNotes(BuildConfig.INSTALLED_RELEASE_NOTES) }
+    val history = remember(context, notes) {
+        com.music.spotui.data.api.ReleaseHistory.view(
+            BuildConfig.VERSION_NAME, notes,
+            com.music.spotui.data.api.InstalledReleaseHistory.previous(context),
+            BuildConfig.INSTALLED_RELEASE_HISTORY,
+        )
+    }
     val hasNotes = isImmersive() && notes.isNotBlank()
     var reading by rememberSaveable { mutableStateOf(false) }
     if (reading && hasNotes) {
-        InstalledReleaseSheet(notes) { reading = false }
+        InstalledReleaseSheet(notes, history = history) { reading = false }
         return
     }
     LookSheet(

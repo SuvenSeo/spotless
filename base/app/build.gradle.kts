@@ -50,6 +50,18 @@ fun installedReleaseNotes(changelog: String, version: String): String = changelo
     .takeWhile { !it.startsWith("## ") }
     .joinToString("\n").trim()
 
+// Compact stable catalog bundled for the installed What's new screen, including offline.
+fun bundledReleaseHistory(changelog: String, version: String): String {
+    val stable = Regex("[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}")
+    if (!stable.matches(version)) return ""
+    val sections = changelog.split(Regex("(?m)(?=^## )"))
+    return sections.dropWhile { !it.startsWith("## $version\n") }.mapNotNull { section ->
+        val header = section.substringBefore('\n').removePrefix("## ")
+        val notes = section.substringAfter('\n', "").trim()
+        if (stable.matches(header) && notes.isNotEmpty() && notes.length <= 1800) "## $header\n$notes" else null
+    }.take(16).joinToString("\n")
+}
+
 // BuildConfig fields are Java source literals, not arbitrary Markdown.
 fun String.asJavaLiteral() = "\"" + replace("\\", "\\\\").replace("\"", "\\\"")
     .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
@@ -113,7 +125,7 @@ android {
 
     // Spotless 14 starts a separate Android install. Keep protocol and source namespaces compatible.
     // Local builds (no version given) are on the beta side, like the phone test builds.
-    val version = (findProperty("appVersionName") as String?) ?: "15.0.3-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "15.0.4-beta.1"
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     val releasePackage = if (beta) "app.spotless.music.beta" else "app.spotless.music"
@@ -127,13 +139,14 @@ android {
         minSdk = 29
         targetSdk = 36
         // CI release builds pass the tag's version (-PappVersionName / -PappVersionCode).
-        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 15003
+        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 15004
         versionName = version
         // GitHub "owner/repo" whose releases the app checks for updates. CI sets it to the
         // repository it builds; -PupdateRepo / MYSPOTI_UPDATE_REPO still override it.
         buildConfigField("String", "UPDATE_REPO", "\"${(findProperty("updateRepo") as String?) ?: System.getenv("MYSPOTI_UPDATE_REPO") ?: "SuvenSeo/spotless"}\"")
         val changelog = providers.fileContents(rootProject.layout.projectDirectory.file("../CHANGELOG.md")).asText.get()
         buildConfigField("String", "INSTALLED_RELEASE_NOTES", installedReleaseNotes(changelog, version).asJavaLiteral())
+        buildConfigField("String", "INSTALLED_RELEASE_HISTORY", bundledReleaseHistory(changelog, version).asJavaLiteral())
         buildConfigField("String", "TRANSLATION_COVERAGE", "\"${translationCoverage(file("src/main/res"))}\"")
         // -Pabis=arm64-v8a: one APK for one phone (the test builds). Without it, the ABI splits below.
         (findProperty("abis") as String?)?.let { ndk { abiFilters += it.split(",") } }
@@ -323,7 +336,7 @@ dependencies {
  */
 tasks.register("collectApks") {
     mustRunAfter("assembleRelease")
-    val version = (findProperty("appVersionName") as String?) ?: "15.0.3-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "15.0.4-beta.1"
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     val app = when { findProperty("overDev") != null -> "Spotless-dev"; beta -> "Spotless-Beta"; else -> "Spotless" }
     // Copies: the configuration cache cannot keep a reference to the script's own values.

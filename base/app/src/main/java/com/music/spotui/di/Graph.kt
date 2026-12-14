@@ -12,6 +12,7 @@ object Graph {
 
     fun init(application: Application) {
         app = application
+        com.music.spotui.data.api.InstalledReleaseHistory.observe(application)
         com.music.spotui.data.preferences.FluidMotionPref.init(application)
         com.music.spotui.data.preferences.StrictLosslessPref.init(application)
         // The data saver first: on a metered network with it on, nothing may go out, not even the page.

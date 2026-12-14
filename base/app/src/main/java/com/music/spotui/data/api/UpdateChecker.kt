@@ -22,6 +22,7 @@ object UpdateChecker {
         val version: String, val pageUrl: String, val notes: String = "", val apkUrl: String = "", val apkSha256: String = "",
         // Display hint only: the download still verifies the actual bytes, digest and package signature.
         val apkBytes: Long = 0L,
+        val history: String = "",
     )
 
     /** Launch / resume check: not more often than this (releases can come several a day). */
@@ -104,6 +105,7 @@ object UpdateChecker {
                 .putString("notes", result.release?.notes).putString("apk", result.release?.apkUrl)
                 .putString("apk_sha256", result.release?.apkSha256)
                 .putLong("apk_bytes", result.release?.apkBytes ?: 0L)
+                .putString("notes_history", result.release?.history)
         }
         e.apply()
     }
@@ -142,7 +144,7 @@ object UpdateChecker {
         val url = prefs.getString("url", null) ?: return null
         if (!manual && prefs.getString("dismissed", null) == version) return null
         return Release(version, url, prefs.getString("notes", null).orEmpty(), prefs.getString("apk", null).orEmpty(),
-            prefs.getString("apk_sha256", null).orEmpty(), prefs.getLong("apk_bytes", 0L))
+            prefs.getString("apk_sha256", null).orEmpty(), prefs.getLong("apk_bytes", 0L), prefs.getString("notes_history", null).orEmpty())
             .takeIf { isNewer(version, BuildConfig.VERSION_NAME) }
     }
 
@@ -151,7 +153,8 @@ object UpdateChecker {
         val url = apkAsset(json, beta, abis)
         val bytes = assetAt(json, url)?.optLong("size", 0L) ?: 0L
         return Release(json.getString("tag_name").removePrefix("v"), json.getString("html_url"),
-            cleanNotes(json.optString("body")), url, assetSha256(json, url), bytes.coerceAtLeast(0L))
+            cleanNotes(json.optString("body")), url, assetSha256(json, url), bytes.coerceAtLeast(0L),
+            if (beta) "" else ReleaseHistory.payload(json.optString("body")))
     }
 
     /** The APK names of each channel: the 3.x app, and the 2.x betas it still reads. */

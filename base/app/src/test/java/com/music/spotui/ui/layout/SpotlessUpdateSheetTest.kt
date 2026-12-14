@@ -106,6 +106,32 @@ class SpotlessUpdateSheetTest {
         assertFalse(ProtectedSurface.UPDATE in SurfaceGuard.app.state.value)
     }
 
+    @Test fun skippedVersionNotesCanExpandWithoutStartingAnInstall() {
+        val grouped = com.music.spotui.data.api.ReleaseHistoryView(
+            "15.0.0",
+            listOf(
+                com.music.spotui.data.api.VersionNotes("15.0.3", "Latest change"),
+                com.music.spotui.data.api.VersionNotes("15.0.2", "One skipped change"),
+                com.music.spotui.data.api.VersionNotes("15.0.1", "Earlier skipped change"),
+            ),
+        )
+        rule.setContent {
+            CompositionLocalProvider(LocalLook provides Look.IMMERSIVE) {
+                LayoutChecks.host { InstalledReleaseSheet("Latest change", history = grouped) {} }
+            }
+        }
+        rule.onNodeWithText(app.getString(R.string.spotless_notes_since, "15.0.0")).assertIsDisplayed()
+        rule.onNodeWithText("Latest change").assertIsDisplayed()
+        rule.onNodeWithText("One skipped change").assertIsDisplayed()
+        rule.onNodeWithText("Earlier skipped change").assertDoesNotExist()
+        val expand = app.getString(R.string.spotless_notes_show_earlier)
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText(expand))
+        rule.onNodeWithText(expand).performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Earlier skipped change"))
+        rule.onNodeWithText("Earlier skipped change").assertIsDisplayed()
+        assertEquals(AppUpdater.State.Idle, AppUpdater.state.value)
+    }
+
     @Test fun installedNotesNeverBorrowOrDismissAnAvailableUpdate() {
         AutoUpdateCheckPref.set(app, false)
         val prefs = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
@@ -128,6 +154,7 @@ class SpotlessUpdateSheetTest {
             val notes = updateNotes(UpdateChecker.cleanNotes(BuildConfig.INSTALLED_RELEASE_NOTES))
             when (BuildConfig.VERSION_NAME) {
                 "14.1.9" -> assertEquals(listOf("Home top bar", "About"), notes.map { it.title })
+                "15.0.4" -> assertEquals(listOf("What’s new"), notes.map { it.title })
                 "15.0.3" -> assertEquals(listOf("Fluid Motion"), notes.map { it.title })
                 "15.0.2" -> assertEquals(listOf("Home layout"), notes.map { it.title })
                 "15.0.1" -> assertEquals(listOf("Aperture", "Recommendations"), notes.map { it.title })

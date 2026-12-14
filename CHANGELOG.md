@@ -4,6 +4,10 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.4
+
+- **What’s new:** See changes grouped by release, including versions you skipped. Install the latest update in one download, as before.
+
 ## 15.0.3
 
 - **Fluid Motion:** An optional Display setting makes navigation, Home scrolling, the player and everyday interactions flow more smoothly. Off by default; respects Android’s Remove animations setting.

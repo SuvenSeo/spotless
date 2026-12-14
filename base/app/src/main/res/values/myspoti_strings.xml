@@ -985,7 +985,7 @@
     <string name="player_broken_dismiss">Not now</string>
     <string name="settings_home_screen_section" tools:ignore="MissingTranslation">Home screen</string>
     <string name="settings_previous_home_layout_title" tools:ignore="MissingTranslation">Use previous Home layout</string>
-    <string name="settings_previous_home_layout_detail" tools:ignore="MissingTranslation">Restores the pre-14.0 layout.</string>
+    <string name="settings_previous_home_layout_detail" tools:ignore="MissingTranslation">Restores the original 13.0.1 Home. Turn it off to return to your current layout.</string>
     <string name="settings_artist_pages_section" tools:ignore="MissingTranslation">Artist pages</string>
     <string name="settings_artist_liked_songs_title" tools:ignore="MissingTranslation">Show Liked Songs on artist pages</string>
     <string name="settings_artist_liked_songs_detail" tools:ignore="MissingTranslation">Shows your liked tracks by that artist. Your library is unchanged.</string>

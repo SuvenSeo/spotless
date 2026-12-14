@@ -4,6 +4,10 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.5
+
+- **Original Home:** The Previous Home switch now restores the original 13.0.1 greeting, full two-column shortcuts and large lead carousel. Turn it off to return to your selected layout.
+
 ## 15.0.4
 
 - **What’s new:** See changes grouped by release, including versions you skipped. Install the latest update in one download, as before.

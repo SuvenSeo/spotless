@@ -315,7 +315,8 @@ class FluidUxStressTest {
             field.assertIsFocused()
             rule.onNodeWithContentDescription(context.getString(R.string.immersive_shell_search_clear)).performClick()
             field.assertIsFocused().performTextInput("new")
-            field.performImeAction().assertIsNotFocused()
+            field.performImeAction()
+        field.assertIsNotFocused()
             rule.runOnIdle {
                 assertEquals("new", query.value)
                 assertEquals(index + 1, submitted)

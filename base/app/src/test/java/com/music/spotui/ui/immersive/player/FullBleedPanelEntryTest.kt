@@ -44,6 +44,7 @@ import com.music.spotui.data.entity.LyricLine
 import com.music.spotui.data.entity.Lyrics
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.preferences.PlayerStyle
+import com.music.spotui.data.preferences.FluidMotionPref
 import com.music.spotui.data.preferences.PlayerStylePref
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.look.LocalReduceMotion
@@ -445,6 +446,65 @@ class FullBleedPanelEntryTest {
         exercise(R.string.immersive_player_lyrics, R.string.immersive_player_lyrics_close, "fullBleedInlineLyrics", 64)
         exercise(R.string.immersive_player_queue, R.string.immersive_player_queue_close, "fullBleedInlineQueue", 64)
     }
+    @Test fun fluidScrubPreviewsWithoutSeekingAndIgnoresCancelledTouches() {
+        val app = RuntimeEnvironment.getApplication()
+        val was = FluidMotionPref.on
+        try {
+            FluidMotionPref.set(app, true)
+            show(reduce = false)
+            val slider = control(R.string.playback_seek_description)
+            val hint = rule.onNodeWithTag("spotless_scrub_hint", useUnmergedTree = true)
+            hint.assertDoesNotExist()
+            slider.performTouchInput {
+                down(center)
+                moveTo(center + Offset(width * .35f, 0f))
+            }
+            draw(250)
+            hint.assertIsDisplayed()
+            assertTrue("preview must be silent until UP", seeks.isEmpty())
+            slider.performTouchInput { cancel() }
+            draw(550)
+            hint.assertDoesNotExist()
+            assertTrue("a cancelled scrub must not seek", seeks.isEmpty())
+            slider.performTouchInput {
+                down(center)
+                moveTo(center + Offset(width * .25f, 0f))
+                up()
+            }
+            assertTrue(seeks.single() in 134_500L..135_500L)
+        } finally {
+            FluidMotionPref.set(app, was)
+        }
+    }
+
+    @Test fun fluidPanelReversalKeepsTransportAnchoredAndOnePanel() {
+        val app = RuntimeEnvironment.getApplication()
+        val was = FluidMotionPref.on
+        try {
+            FluidMotionPref.set(app, true)
+            show(reduce = false, touchShield = true)
+            val transport = control(R.string.immersive_player_play)
+            val anchor = transport.bounds().center
+            control(R.string.immersive_player_lyrics).performClick()
+            draw(145)
+            control(R.string.immersive_player_queue).performClick()
+            draw(100)
+            control(R.string.immersive_player_lyrics).performClick()
+            draw(700)
+            rule.onNodeWithTag("fullBleedInlineQueue").assertDoesNotExist()
+            rule.onNodeWithTag("fullBleedInlineLyrics").assertIsDisplayed()
+            assertEquals(anchor, transport.bounds().center)
+            control(R.string.immersive_player_return).performClick()
+            draw(700)
+            rule.onNodeWithTag("fullBleedInlineLyrics").assertDoesNotExist()
+            assertEquals(anchor, transport.bounds().center)
+            assertEquals(0, sheetCloses)
+            assertEquals(0, transportTaps)
+        } finally {
+            FluidMotionPref.set(app, was)
+        }
+    }
+
     @Test fun scrubIgnoresVerticalGestureAndCommitsATap() {
         show(reduce = true)
         val slider = control(R.string.playback_seek_description)

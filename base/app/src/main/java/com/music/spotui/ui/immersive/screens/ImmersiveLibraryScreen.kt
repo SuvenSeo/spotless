@@ -12,6 +12,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import com.music.spotui.ui.look.rememberFluidMotion
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.expandVertically
@@ -566,6 +568,7 @@ internal fun LibraryList(
     // The rows as shown, moved live under the finger; saved when the finger lifts. One state
     // for the screen's life: the drag gestures hold on to it.
     val reduce = rememberReduceMotion()
+    val fluid = rememberFluidMotion()
     val moves = rememberLibraryMoves(entries, reorderLevel, pinned)
     val rows by moves.rows
     var dragKey by remember(moves) { mutableStateOf<String?>(null) }
@@ -650,7 +653,7 @@ internal fun LibraryList(
                         // Same modifier chain while dragging: changing its shape would rebuild the
                         // gesture detector below and cancel the drag as soon as it starts.
                         .animateItem(
-                            fadeInSpec = null, fadeOutSpec = null,
+                            fadeInSpec = if (fluid) tween(180) else null, fadeOutSpec = if (fluid) tween(120) else null,
                             placementSpec = if (dragged || reduce) null else spring(
                                 stiffness = Spring.StiffnessMediumLow,
                                 visibilityThreshold = IntOffset.VisibilityThreshold,
@@ -783,6 +786,7 @@ private fun LibraryGrid(
     // Same as the list view, in two dimensions: the tile follows the finger and takes the place
     // of the tile its centre is over.
     val reduce = rememberReduceMotion()
+    val fluid = rememberFluidMotion()
     val moves = rememberLibraryMoves(entries, reorderLevel, pinned)
     val rows by moves.rows
     var dragKey by remember(moves) { mutableStateOf<String?>(null) }
@@ -875,7 +879,7 @@ private fun LibraryGrid(
                 modifier = Modifier
                     // Same modifier chain while dragging (see the list view).
                     .animateItem(
-                        fadeInSpec = null, fadeOutSpec = null,
+                        fadeInSpec = if (fluid) tween(180) else null, fadeOutSpec = if (fluid) tween(120) else null,
                         placementSpec = if (dragged || reduce) null else spring(
                             stiffness = Spring.StiffnessMediumLow,
                             visibilityThreshold = IntOffset.VisibilityThreshold,

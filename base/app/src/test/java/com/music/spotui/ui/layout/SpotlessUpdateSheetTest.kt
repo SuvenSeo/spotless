@@ -128,6 +128,7 @@ class SpotlessUpdateSheetTest {
             val notes = updateNotes(UpdateChecker.cleanNotes(BuildConfig.INSTALLED_RELEASE_NOTES))
             when (BuildConfig.VERSION_NAME) {
                 "14.1.9" -> assertEquals(listOf("Home top bar", "About"), notes.map { it.title })
+                "15.0.3" -> assertEquals(listOf("Fluid Motion"), notes.map { it.title })
                 "15.0.2" -> assertEquals(listOf("Home layout"), notes.map { it.title })
                 "15.0.1" -> assertEquals(listOf("Aperture", "Recommendations"), notes.map { it.title })
                 "15.0.0" -> {

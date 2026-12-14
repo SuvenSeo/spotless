@@ -3,6 +3,7 @@ package com.music.spotui.ui.immersive.motion
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -199,7 +200,29 @@ object ImmersiveMotion {
             if (springTabs) slideOutHorizontally(tabSpring()) { (-it * SPRING_TAB_SHIFT * step).toInt() }
             else slideOutHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (-it * TAB_SHIFT * step).toInt() }
 
-        fun enter(reduce: Boolean, springTabs: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+        // Navigation owns the gesture, including cancellation and the final pop. Geometry,
+        // the page layer and the artwork all seek on the same clock; no extra Back callback.
+        internal val fluidCurve = Easing { FluidPage.travel(it) }
+        private fun glide() = tween<IntOffset>(FluidPage.DURATION_MS, easing = fluidCurve)
+        private fun gentleTab() = spring(
+            dampingRatio = .91f, stiffness = 495f, visibilityThreshold = IntOffset(1, 1),
+        )
+
+        private fun fluidIn(step: Int?, pop: Boolean): EnterTransition = when {
+            step == 0 -> EnterTransition.None
+            step != null -> slideInHorizontally(gentleTab()) { (it * FluidPage.TAB_SHIFT * step).toInt() }
+            pop -> slideInHorizontally(glide()) { (-it * FluidPage.DEPTH).toInt() }
+            else -> slideInHorizontally(glide()) { (it * FluidPage.DEPTH).toInt() }
+        }
+
+        private fun fluidOut(step: Int?, pop: Boolean): ExitTransition = when {
+            step == 0 -> ExitTransition.None
+            step != null -> slideOutHorizontally(gentleTab()) { (-it * FluidPage.TAB_TRAIL * step).toInt() }
+            pop -> slideOutHorizontally(glide()) { (it * FluidPage.REVEAL).toInt() }
+            else -> slideOutHorizontally(glide()) { (-it * FluidPage.DEPTH).toInt() }
+        }
+
+        fun enter(reduce: Boolean, springTabs: Boolean = false, fluid: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
             val tab = isTabSwitch(springTabs)
             // A tab move is a slide, not a fade: the page stays opaque for the whole of it.
             PageFade.enterMs = if (reduce) 1 else if (tab) 1 else PAGE_MS / 2
@@ -210,36 +233,40 @@ object ImmersiveMotion {
                 reduce -> EnterTransition.None
                 // Tabs: the page moves with the bar. Without an enter transition Compose detaches
                 // the outgoing tab immediately (#172), so there is always one.
+                fluid -> fluidIn(if (tab) tabStep(springTabs) else null, pop = false)
                 tab -> tabStep(springTabs).let { step -> if (step == 0) fadeIn(tween(FADE_MS)) else tabIn(step, springTabs) }
                 else -> slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset(1, 1))) { it }
             }
         }
 
-        fun exit(reduce: Boolean, springTabs: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+        fun exit(reduce: Boolean, springTabs: Boolean = false, fluid: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
             val tab = isTabSwitch(springTabs)
             PageFade.exitMs = if (reduce) 1 else if (tab) 1 else PAGE_MS
             when {
                 reduce -> ExitTransition.None
+                fluid -> fluidOut(if (tab) tabStep(springTabs) else null, pop = false)
                 tab -> tabStep(springTabs).let { step -> if (step == 0) fadeOut(tween(FADE_MS)) else tabOut(step, springTabs) }
                 else -> slideOutHorizontally(tween(PAGE_MS)) { -it / 3 }
             }
         }
 
-        fun popEnter(reduce: Boolean, springTabs: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+        fun popEnter(reduce: Boolean, springTabs: Boolean = false, fluid: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
             val tab = isTabSwitch(springTabs)
             PageFade.enterMs = if (reduce) 1 else if (tab) 1 else PAGE_MS
             when {
                 reduce -> EnterTransition.None
+                fluid -> fluidIn(if (tab) tabStep(springTabs) else null, pop = true)
                 tab -> tabStep(springTabs).let { step -> if (step == 0) fadeIn(tween(FADE_MS)) else tabIn(step, springTabs) }
                 else -> slideInHorizontally(tween(PAGE_MS)) { -it / 3 }
             }
         }
 
-        fun popExit(reduce: Boolean, springTabs: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+        fun popExit(reduce: Boolean, springTabs: Boolean = false, fluid: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
             val tab = isTabSwitch(springTabs)
             PageFade.exitMs = if (reduce) 1 else if (tab) 1 else PAGE_MS / 2
             when {
                 reduce -> ExitTransition.None
+                fluid -> fluidOut(if (tab) tabStep(springTabs) else null, pop = true)
                 tab -> tabStep(springTabs).let { step -> if (step == 0) fadeOut(tween(FADE_MS)) else tabOut(step, springTabs) }
                 else -> slideOutHorizontally(tween(PAGE_MS)) { it }
             }

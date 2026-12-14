@@ -2,6 +2,7 @@
 package com.music.spotui.ui.immersive.screens
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalConfiguration
@@ -273,7 +275,7 @@ internal fun HomePlayRow(edition: HomeEdition, listen: ListenHistory.Listen, ind
         Row(Modifier.fillMaxWidth().padding(start = Immersive.Gutter, end = 6.dp)
             .testTag("home_song_" + song.spotifyTrackId)
             .immersiveClickable({ edition.actions.song(song) }, onLongClick = { edition.actions.songMenu(song) },
-                pressedScale = if (edition.reduced) 1f else .984f)
+                pressedScale = when { edition.reduced -> 1f; edition.fluid -> .971f; else -> .984f })
             .heightIn(min = 65.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (clock != null && !narrow) {
@@ -295,8 +297,11 @@ internal fun HomePlayRow(edition: HomeEdition, listen: ListenHistory.Listen, ind
             }
             Column(Modifier.weight(1f).padding(horizontal = 11.dp, vertical = 5.dp)) {
                 if (narrow && clock != null) Text(clock, style = Immersive.Caption.homeText())
-                Text(song.title, style = Immersive.Body.homeDisplay().copy(
-                    color = when { current -> Immersive.inkOf(SpotlessHomeGreen); unavailable -> Immersive.TextSecondary; else -> ink }),
+                // Only a confirmed playing state earns the accent. No speculative highlight on tap.
+                val target = when { current -> Immersive.inkOf(SpotlessHomeGreen); unavailable -> Immersive.TextSecondary; else -> ink }
+                val color = if (edition.fluid) animateColorAsState(target, tween(215), label = "home playback") else null
+                Text(song.title, style = Immersive.Body.homeDisplay().copy(color = target),
+                    color = ColorProducer { color?.value ?: target },
                     maxLines = if (narrow) 2 else 1, overflow = TextOverflow.Ellipsis)
                 if (song.singer.isNotBlank()) Text(song.singer,
                     style = Immersive.Subhead.homeText().copy(fontSize = 13.sp, lineHeight = 17.sp),

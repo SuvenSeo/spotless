@@ -2,6 +2,9 @@ package com.music.spotui.ui.feedback
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import com.music.spotui.ui.look.rememberFluidMotion
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -69,11 +72,17 @@ fun ImmersiveFeedbackHost(modifier: Modifier = Modifier) {
     }
 
     val message = Feedback.current
+    val fluid = rememberFluidMotion()
+    val accessibility = if (fluid) LocalAccessibilityManager.current else null
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(message) {
         val m = message ?: return@LaunchedEffect
         if (m.kind == Feedback.Kind.ERROR) haptic.performHapticFeedback(HapticFeedbackType.Reject)
-        delay(m.showMs)
+        // Android's longer "Time to take action" also applies to the local Undo cards.
+        val recommended = if (m.action != null) accessibility?.calculateRecommendedTimeoutMillis(
+            m.showMs, containsText = true, containsControls = true,
+        ) else null
+        delay(maxOf(m.showMs, recommended ?: 0L))
         Feedback.done(m)
     }
 
@@ -84,8 +93,13 @@ fun ImmersiveFeedbackHost(modifier: Modifier = Modifier) {
         AnimatedContent(
             targetState = message,
             transitionSpec = {
-                (slideInVertically(spring(dampingRatio = 0.82f, stiffness = 500f)) { it / 2 } + fadeIn())
-                    .togetherWith(slideOutVertically { it / 2 } + fadeOut())
+                if (fluid) {
+                    (slideInVertically(tween(235)) { it / 3 } + fadeIn(tween(165)))
+                        .togetherWith(slideOutVertically(tween(160)) { it / 4 } + fadeOut(tween(125)))
+                } else {
+                    (slideInVertically(spring(dampingRatio = 0.82f, stiffness = 500f)) { it / 2 } + fadeIn())
+                        .togetherWith(slideOutVertically { it / 2 } + fadeOut())
+                }
             },
             label = "feedback",
         ) { m ->

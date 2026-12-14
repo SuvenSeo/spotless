@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.referentialEqualityPolicy
 import com.music.spotui.ui.components.movePreview
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.music.spotui.ui.look.rememberFluidMotion
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -52,8 +54,16 @@ internal class LibraryMoves(
 
 /** A new filter, sort, folder or refresh cancels the old pointerInput, not a drop of stale rows. */
 @Composable
-internal fun rememberLibraryMoves(entries: List<LibraryEntry>, level: String?, pinned: Int) =
-    remember(entries, level, pinned, LibraryOrder.sort) { LibraryMoves(entries, level, pinned) }
+internal fun rememberLibraryMoves(entries: List<LibraryEntry>, level: String?, pinned: Int): LibraryMoves {
+    val fluid = rememberFluidMotion()
+    val app = LocalContext.current.applicationContext
+    return remember(entries, level, pinned, LibraryOrder.sort, fluid, app) {
+        if (!fluid) LibraryMoves(entries, level, pinned)
+        else LibraryMoves(entries, level, pinned) { at, keys ->
+            showLocalUndo(app, R.string.fluid_library_moved, saveOrderWithUndo(at, keys))
+        }
+    }
+}
 
 @Composable
 internal fun Modifier.libraryMoveActions(moves: LibraryMoves, index: Int, key: String, dragging: Boolean): Modifier {

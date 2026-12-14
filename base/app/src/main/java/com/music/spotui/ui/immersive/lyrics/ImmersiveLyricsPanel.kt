@@ -735,14 +735,19 @@ private fun PanelRow(
     var pressAt by remember { mutableStateOf(Offset.Zero) }
     var pressWidth by remember { mutableStateOf(0) }
     val density = LocalDensity.current
+    val fluid = !listeningFocus && !browsing && synced && com.music.spotui.ui.look.rememberFluidMotion()
     val scale = animateFloatAsState(
         targetValue = when {
             reduceMotion || listeningFocus -> 1f
             pressed -> PRESSED_SCALE
             isActive || !synced -> 1f
+            fluid -> 0.928f
             else -> INACTIVE_SCALE
         },
-        animationSpec = tween(
+        // Scale only. The focus clock, scrolling, seek targets and first-word illumination are untouched.
+        animationSpec = if (fluid) androidx.compose.animation.core.spring(
+            dampingRatio = 1f, stiffness = if (pressed) 1250f else 420f, visibilityThreshold = 0.0005f,
+        ) else tween(
             durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS,
             easing = LYRIC_EASING,
         ),

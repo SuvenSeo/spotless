@@ -27,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LongState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +47,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -71,6 +74,8 @@ import androidx.lifecycle.compose.currentStateAsState
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.AppFont
 import com.music.spotui.ui.components.pressable
+import com.music.spotui.ui.immersive.screens.SpotlessHomeGreen
+import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.theme.SpotlessBodyFont
 import com.music.spotui.ui.theme.families
@@ -98,6 +103,7 @@ fun WelcomeScreen(visible: Boolean = true, onLogin: () -> Unit) {
         reduced = reduced,
         onLogin = onLogin,
         onAbout = { aboutOpen = true },
+        fluid = rememberFluidMotion() && visible && !aboutOpen,
     )
     if (aboutOpen) {
         AlertDialog(
@@ -130,16 +136,44 @@ fun WelcomeScreen(visible: Boolean = true, onLogin: () -> Unit) {
  * the host, so its real window is tested on signed Android rather than in a JVM shadow.
  */
 @Composable
-internal fun WelcomePhoneContent(animate: Boolean, reduced: Boolean, onLogin: () -> Unit, onAbout: () -> Unit) {
+internal fun WelcomePhoneContent(
+    animate: Boolean,
+    reduced: Boolean,
+    onLogin: () -> Unit,
+    onAbout: () -> Unit,
+    fluid: Boolean = false,
+) {
+    val elapsed = remember { mutableLongStateOf(0L) }
+    // Anchor motion to showing the screen, never the variable time of IO completion.
+    // The first decoded frame lands at the same phase as an already cached atlas.
+    LaunchedEffect(animate) {
+        if (!animate) return@LaunchedEffect
+        val alreadyVisibleFor = elapsed.longValue
+        val start = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { elapsed.longValue = alreadyVisibleFor + (it - start) }
+        }
+    }
+
+    // Reuse the marquee's visible time: no second clock, no replay after About or sign-in.
+    // Release the controls layer after the single entrance. Nothing delays or gates either tap.
+    val reveal = fluid && !reduced
+    val entering = reveal && remember { derivedStateOf { elapsed.longValue < WelcomeRevealNanos } }.value
+    val controls = if (!entering) Modifier else Modifier.graphicsLayer {
+        val progress = welcomeArrival(elapsed.longValue)
+        alpha = .55f + progress * .45f
+        translationY = 4.dp.toPx() * (1f - progress)
+    }
     Box(Modifier.fillMaxSize().background(WelcomeBase)) {
         WelcomeArtwork(
-            animate = animate,
+            elapsed = elapsed,
+            fluid = reveal,
             modifier = Modifier.fillMaxSize(),
         )
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp)) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(Alignment.BottomCenter).then(controls)
                     .widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                     .padding(top = 22.dp, bottom = 22.dp),
             ) {
@@ -294,20 +328,8 @@ internal fun welcomeMotionActive(visible: Boolean, reduced: Boolean, aboutOpen: 
     visible && !reduced && !aboutOpen && resumed
 
 @Composable
-private fun WelcomeArtwork(animate: Boolean, modifier: Modifier) {
+private fun WelcomeArtwork(elapsed: LongState, fluid: Boolean, modifier: Modifier) {
     val atlas = com.music.spotui.ui.components.rememberArrivalArtwork(R.drawable.welcome_artwork_atlas).value
-    val elapsed = remember { mutableLongStateOf(0L) }
-    // Anchor motion to showing the screen, never the variable time of IO completion.
-    // The first decoded frame lands at the same phase as an already cached atlas.
-    LaunchedEffect(animate) {
-        if (!animate) return@LaunchedEffect
-        val alreadyVisibleFor = elapsed.longValue
-        val start = withFrameNanos { it }
-        while (true) {
-            withFrameNanos { elapsed.longValue = alreadyVisibleFor + (it - start) }
-        }
-    }
-
     Box(modifier.drawWithCache {
         val gap = 7.dp.toPx()
         val leftGutter = size.width * 0.075f
@@ -333,6 +355,11 @@ private fun WelcomeArtwork(animate: Boolean, modifier: Modifier) {
             center = Offset(size.width * 0.96f, size.height * 1.03f),
             radius = (size.width * .97f).coerceAtLeast(1f),
         )
+        val band = (size.height * .055f).coerceAtLeast(1f)
+        val glint = if (fluid) Brush.verticalGradient(
+            colors = listOf(Color.Transparent, SpotlessHomeGreen.copy(alpha = .035f), Color.Transparent),
+            startY = 0f, endY = band,
+        ) else null
         onDrawBehind {
             if (colWidth <= 0f || coverHeight <= 0f) return@onDrawBehind
             val elapsedNanos = elapsed.longValue
@@ -352,6 +379,18 @@ private fun WelcomeArtwork(animate: Boolean, modifier: Modifier) {
                             }
                         }
                     }
+                }
+            }
+            // The band passes once, behind the scrim, not across the buttons or text.
+            if (glint != null && atlas != null) {
+                val position = welcomeGlintPosition(elapsedNanos)
+                if (position in 0f..1f) {
+                    translate(top = (size.height * .64f + band) * position - band) {
+                        drawRect(glint, size = androidx.compose.ui.geometry.Size(size.width, band))
+                    }
+                }
+                if (elapsedNanos < WelcomeRevealNanos) {
+                    drawRect(WelcomeBase, alpha = .65f * (1f - welcomeArrival(elapsedNanos)))
                 }
             }
             drawRect(scrim)

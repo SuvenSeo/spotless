@@ -82,6 +82,40 @@ class ApertureOpticsTest {
         }
     }
 
+    @Test fun horizontalJoinUsesOnlyTheFacingRimsAndLeavesTheSharpPrintAlone() {
+        val n = ApertureOptics.EDGE
+        val width = ApertureOptics.JOIN
+        val left = IntArray(2 * n) { if (it < n) 0xFF00FF00.toInt() else 0xFF800000.toInt() }
+        val right = IntArray(2 * n) { if (it < n) 0xFF000080.toInt() else 0xFF00FF00.toInt() }
+        val join = ApertureOptics.blendRims(left, right)
+        assertEquals(width * n, join.size)
+        assertEquals(0xFF400040.toInt(), join[width / 2])
+        for (y in 0 until n) {
+            assertEquals(0, join[y * width] ushr 24)
+            assertEquals(0, join[(y + 1) * width - 1] ushr 24)
+            for (x in 0 until width) {
+                val color = join[y * width + x]
+                assertEquals(0, green(color))
+                assertEquals(red(color), blue(join[(y + 1) * width - 1 - x]))
+                if (y > 0) assertTrue((join[(y - 1) * width + x] ushr 24) - (color ushr 24) in 0..11)
+                if (y == n - 1) assertEquals(0, color ushr 24)
+            }
+        }
+    }
+
+    @Test fun joinFollowsCancelledPeeksAndVanishesAtRestAndOnOtherPages() {
+        for (t in listOf(-1f, 0f, 1f, 2f)) assertEquals(0f, ApertureOptics.joinStrength(t), 0f)
+        for (t in listOf(.10f, .381f, .5f, .9f)) assertEquals(1f, ApertureOptics.joinStrength(t), .00001f)
+        var previous = 0f
+        for (i in 0..500) {
+            val travel = i / 1000f
+            val value = ApertureOptics.joinStrength(travel)
+            assertTrue(value in previous..1f)
+            assertEquals(value, ApertureOptics.joinStrength(1f - travel), .00001f)
+            previous = value
+        }
+    }
+
     private fun red(pixel: Int) = (pixel ushr 16) and 255
     private fun green(pixel: Int) = (pixel ushr 8) and 255
     private fun blue(pixel: Int) = pixel and 255

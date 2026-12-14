@@ -1,11 +1,14 @@
 package com.music.spotui.ui.immersive.motion
 
 import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,17 +36,31 @@ internal class AlbumArtworkCoordinator(
     val visit = mutableStateOf<AlbumArtworkVisit?>(null)
 }
 
+internal val LocalFluidNavigation = compositionLocalOf { false }
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+private val fluidArtworkBounds = BoundsTransform { _, _ ->
+    tween(FluidPage.DURATION_MS, easing = ImmersiveMotion.Pages.fluidCurve)
+}
+
 private val LocalAlbumArtworkCoordinator = staticCompositionLocalOf<AlbumArtworkCoordinator?> { null }
 
 /** Always keep the host in place, even when disabled, so changing this setting cannot reset navigation. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-internal fun ImmersiveAlbumCoverHost(enabled: Boolean, content: @Composable () -> Unit) {
+internal fun ImmersiveAlbumCoverHost(
+    enabled: Boolean,
+    fluid: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val latestEnabled = rememberUpdatedState(enabled)
     SharedTransitionLayout {
         val sharedScope = this
         val coordinator = remember(sharedScope) { AlbumArtworkCoordinator(sharedScope, latestEnabled) }
-        CompositionLocalProvider(LocalAlbumArtworkCoordinator provides coordinator) { content() }
+        CompositionLocalProvider(
+            LocalAlbumArtworkCoordinator provides coordinator,
+            LocalFluidNavigation provides (enabled && fluid),
+        ) { content() }
     }
 }
 
@@ -110,8 +127,11 @@ private fun artworkElement(
     page: AlbumArtworkPage,
     key: AlbumArtworkKey,
 ): Modifier = with(coordinator.transition) {
-    Modifier.sharedElement(
-        sharedContentState = rememberSharedContentState(key),
-        animatedVisibilityScope = page.visibility,
-    )
+    // Keep the original per-card token, even when the same album appears twice in a shelf.
+    val state = rememberSharedContentState(key)
+    if (LocalFluidNavigation.current) {
+        Modifier.sharedElement(state, page.visibility, boundsTransform = fluidArtworkBounds)
+    } else {
+        Modifier.sharedElement(state, page.visibility)
+    }
 }

@@ -4,7 +4,13 @@
  */
 package com.music.spotui.ui.immersive.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.focus.onFocusChanged
+import com.music.spotui.ui.look.rememberFluidMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -61,9 +67,16 @@ fun ImmersiveSearchField(
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val fluid = rememberFluidMotion()
+    val focus = if (fluid) remember { mutableStateOf(false) } else null
+    val rim = if (focus != null) {
+        val opacity = animateFloatAsState(if (focus.value) 0.52f else 0f, tween(185), label = "searchFocus")
+        Modifier.border(1.dp, Immersive.Accent.copy(alpha = opacity.value), Immersive.Button)
+    } else Modifier
     // Both ways of saying "search this" do the same two things, so they are written once here.
     val submit = {
         onSubmit()
+        if (fluid) keyboardController?.hide()
         focusManager.clearFocus()
     }
     Row(
@@ -74,6 +87,7 @@ fun ImmersiveSearchField(
             // instead of clipping the hint and the query (Dynamic Type).
             .heightIn(min = 46.dp)
             .background(Immersive.Raised, Immersive.Button)
+            .then(rim)
             // Asymmetric: the magnifier is a button and wants a real touch target, so it is given
             // the room by pulling the field's own start padding in.
             .padding(start = 8.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
@@ -110,6 +124,7 @@ fun ImmersiveSearchField(
                 keyboardActions = KeyboardActions(onSearch = { submit() }),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (focus == null) Modifier else Modifier.onFocusChanged { focus.value = it.hasFocus })
                     .focusRequester(focusRequester),
             )
         }

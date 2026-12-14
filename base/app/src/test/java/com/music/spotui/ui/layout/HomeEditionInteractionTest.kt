@@ -7,12 +7,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.Density
 import androidx.navigation.compose.rememberNavController
 import com.music.spotui.data.DataSaver
@@ -21,6 +25,7 @@ import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import com.music.spotui.data.local.ListenHistory
+import com.music.spotui.data.preferences.FluidMotionPref
 import com.music.spotui.data.preferences.HomeHeader
 import com.music.spotui.data.preferences.HomeHeaderPref
 import com.music.spotui.data.preferences.HomeLayout
@@ -46,6 +51,47 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = app.myspoti.MyspotiApplication::class)
 class HomeEditionInteractionTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test fun fluidApertureRetainsPagerGesturesAndGlassRailFiltersWithoutPlaying() {
+        val app = RuntimeEnvironment.getApplication()
+        val original = HomeLayoutPref.current
+        val header = HomeHeaderPref.current
+        val offline = DataSaver.offline
+        val intent = SongPlayer.playbackIntentVersion
+        val albums = List(2) { HomeItem.Album("id$it", "Record $it", "", "Artist") }
+        val feed = Response.Success(HomeFeedModel(sections = listOf(HomeSection("Albums", albums))))
+        val facet = mutableStateOf("")
+        try {
+            DataSaver.setOfflineMode(true)
+            FluidMotionPref.set(app, true)
+            HomeLayoutPref.set(app, HomeLayout.APERTURE)
+            HomeHeaderPref.set(app, HomeHeader.GLASS_RAIL)
+            rule.setContent {
+                val nav = rememberNavController()
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    LayoutChecks.host {
+                        ImmersiveHomeContent(nav, feed, facet.value, null, emptyList(), { facet.value = it }, {},
+                            editionLibrary = HomeEditionLibrary())
+                    }
+                }
+            }
+            val pager = rule.onNodeWithTag("home_aperture")
+            pager.performTouchInput { swipeLeft() }
+            rule.onNodeWithTag("home_edition_play_spotify:album:id1").assertIsDisplayed()
+            pager.performTouchInput { swipeRight() }
+            rule.onNodeWithTag("home_edition_play_spotify:album:id0").assertIsDisplayed()
+            rule.onNodeWithTag("home_header_filter_music-chip").performClick().assertIsSelected()
+            rule.onNodeWithTag("home_header_filter_all").performClick().assertIsSelected()
+            rule.runOnIdle { assertEquals(intent, SongPlayer.playbackIntentVersion) }
+        } finally {
+            rule.runOnUiThread {
+                FluidMotionPref.set(app, false)
+                HomeLayoutPref.set(app, original)
+                HomeHeaderPref.set(app, header)
+                DataSaver.setOfflineMode(offline)
+            }
+        }
+    }
 
     @Test fun apertureKeepsSharpArtBelowAllMeasuredHeadersAndFillsTheWidth() {
         val app = RuntimeEnvironment.getApplication()

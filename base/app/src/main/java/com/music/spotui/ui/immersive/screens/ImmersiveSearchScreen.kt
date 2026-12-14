@@ -8,6 +8,11 @@ package com.music.spotui.ui.immersive.screens
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import android.content.Context
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.runtime.rememberCoroutineScope
+import com.music.spotui.ui.look.rememberFluidMotion
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -123,6 +128,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ImmersiveSearchScreen(navController: NavController) {
     val vm: SearchViewModel = viewModel()
+    val fluid = rememberFluidMotion()
     val results by vm.results.collectAsState()
     val data = (results as? Response.Success)?.data ?: SearchResults()
     val context = LocalContext.current
@@ -137,6 +143,18 @@ fun ImmersiveSearchScreen(navController: NavController) {
     // The queries themselves (not the items opened from them): kept in the same store, shown
     // under "Recent searches" while the field is focused and empty.
     var queries by remember { mutableStateOf(loadRecentQueries(context)) }
+    if (fluid) {
+        // A root Undo card can outlive this route. Read its result even if Search has since
+        // been re-created; the card itself holds no Activity, field or screen callback.
+        androidx.compose.runtime.DisposableEffect(context) {
+            val prefs = queryPrefs(context)
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == QUERY_KEY || key == null) queries = loadRecentQueries(context)
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+    }
     val recordQuery: (String) -> Unit = { typed ->
         if (typed.isNotBlank()) queries = addRecentQuery(context, typed)
     }
@@ -159,6 +177,14 @@ fun ImmersiveSearchScreen(navController: NavController) {
     // Re-tapping the Search tab focuses the field and scrolls to the top; no query is re-run.
     val listState = rememberLazyListState()
     val fieldFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    // Never animate the live field or key a second copy of it by query. Keep IME, selection
+    // and focus in one place and move only the hits after an explicit submit/filter change.
+    fun returnToHits() {
+        if (fluid && listState.firstVisibleItemIndex > 1) {
+            scope.launch { listState.animateScrollToItem(1) }
+        }
+    }
     LaunchedEffect(Unit) {
         TabReselect.search.collectLatest {
             runCatching { fieldFocus.requestFocus() }
@@ -250,7 +276,9 @@ fun ImmersiveSearchScreen(navController: NavController) {
             ) {
                 immersiveLargeTitle(title)
                 stickyHeader(key = "search:field") {
-                    Column(Modifier.fillMaxWidth().background(Immersive.Page).padding(top = 4.dp, bottom = 6.dp)) {
+                    Column(Modifier.fillMaxWidth().background(Immersive.Page)
+                        .then(if (fluid) Modifier.animateContentSize(tween(200)) else Modifier)
+                        .padding(top = 4.dp, bottom = 6.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter),
@@ -261,6 +289,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
                                 onSubmit = {
                                     search(text)
                                     recordQuery(text)
+                                    returnToHits()
                                 },
                                 focusRequester = fieldFocus,
                                 placeholder = stringResource(R.string.search_header_field_hint),
@@ -280,6 +309,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
                                     ImmersiveChip(stringResource(f.label), selected = on) {
                                         vm.filter = if (on && f != SearchFilter.Top) SearchFilter.Top else f
                                         search(text)
+                                        returnToHits()
                                     }
                                 }
                             }
@@ -291,8 +321,17 @@ fun ImmersiveSearchScreen(navController: NavController) {
                     if (searchFocused && queries.isNotEmpty()) {
                         recentQueries(
                             queries = queries,
+                            fluid = fluid,
                             onRun = { query -> search(query) },
-                            onRemove = { query -> queries = removeRecentQuery(context, query) },
+                            onRemove = { query ->
+                                if (!fluid) queries = removeRecentQuery(context, query)
+                                else {
+                                    val app = context.applicationContext
+                                    val (remaining, undo) = removeQueryWithUndo(app, query)
+                                    queries = remaining
+                                    if (undo != null) showLocalUndo(app, R.string.fluid_query_removed, undo)
+                                }
+                            },
                             onClear = { queries = clearRecentQueries(context) },
                         )
                     }
@@ -339,6 +378,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
                     }
                     searchResults(
                         data = data,
+                        fluid = fluid,
                         filter = filter,
                         profiles = profiles,
                         text = text,
@@ -418,6 +458,20 @@ private fun removeRecentQuery(context: Context, query: String): List<String> {
     return kept
 }
 
+/** Only the typed history on this phone. Never undo an account-wide Clear, or resurrect
+ * records after a new search, a separate Clear (null rather than "[]") or a profile switch. */
+internal fun removeQueryWithUndo(context: Context, query: String): Pair<List<String>, LocalUndo?> {
+    val prefs = queryPrefs(context)
+    val before = loadRecentQueries(context)
+    if (query !in before) return before to null
+    val kept = removeRecentQuery(context, query)
+    val after = prefs.getString(QUERY_KEY, null)
+    return kept to LocalUndo(
+        unchanged = { after != null && prefs.getString(QUERY_KEY, null) == after },
+        restore = { saveQueries(context, before) },
+    )
+}
+
 private fun clearRecentQueries(context: Context): List<String> {
     queryPrefs(context).edit().remove(QUERY_KEY).apply()
     return emptyList()
@@ -471,6 +525,7 @@ private fun openRecent(item: RecentItem, navController: NavController, vm: Searc
 /** The typed queries: a "Recent searches" heading with "Clear", a row per query, tap to run it again. */
 private fun LazyListScope.recentQueries(
     queries: List<String>,
+    fluid: Boolean,
     onRun: (String) -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
@@ -497,7 +552,7 @@ private fun LazyListScope.recentQueries(
     }
     items(queries, key = { "query:$it" }, contentType = { "query" }) { query ->
         Row(
-            modifier = Modifier
+            modifier = searchPlacement(fluid)
                 .fillMaxWidth()
                 .clickable(role = Role.Button, onClick = { onRun(query) })
                 .padding(start = Immersive.Gutter, end = 8.dp, top = 4.dp, bottom = 4.dp),
@@ -607,15 +662,26 @@ private fun ImmersiveVoiceSearchButton(onClick: () -> Unit) {
 
 /** A hairline between rows of a section, starting clear of the cover. */
 @Composable
-private fun RowDivider() {
+private fun RowDivider(modifier: Modifier = Modifier) {
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(start = ImmersiveRowDividerInset)
             .height(0.5.dp)
             .background(Immersive.Separator),
     )
 }
+
+// Compose moves existing keyed hits instead of crossfading two interactive lists.
+// No per-row coroutine, replay on normal scroll, or delay before an action works.
+private val HitEnter = tween<Float>(180)
+private val HitExit = tween<Float>(100)
+private val HitMove = tween<androidx.compose.ui.unit.IntOffset>(230)
+
+private fun LazyItemScope.searchPlacement(fluid: Boolean): Modifier =
+    if (!fluid) Modifier else Modifier.animateItem(
+        fadeInSpec = HitEnter, placementSpec = HitMove, fadeOutSpec = HitExit,
+    )
 
 /**
  * The results for the typed query: with Top, the top result then a section per kind; with one
@@ -624,6 +690,7 @@ private fun RowDivider() {
  */
 private fun LazyListScope.searchResults(
     data: SearchResults,
+    fluid: Boolean,
     filter: SearchFilter,
     profiles: List<MediaCard>,
     text: String,
@@ -685,6 +752,7 @@ private fun LazyListScope.searchResults(
         items(profiles.size, key = { "profile:${profiles[it].uri}" }, contentType = { "profile" }) { i ->
             val card = profiles[i]
             ImmersiveListRow(
+                modifier = searchPlacement(fluid),
                 title = card.title,
                 subtitle = stringResource(R.string.recently_played_user_profile),
                 imageUrl = card.images.firstOrNull()?.url,
@@ -697,8 +765,10 @@ private fun LazyListScope.searchResults(
 
     // The All response carries its best song as a promoted card.
     if (top && songs.isNotEmpty()) {
-        item(key = "search:top-result", contentType = "top-result") {
+        val topKey = if (fluid) "search:top-result:${songs.first().id}" else "search:top-result"
+        item(key = topKey, contentType = "top-result") {
             TopResultCard(
+                modifier = searchPlacement(fluid),
                 song = songs.first(),
                 onPlay = { onSong(songs.first()) },
                 onMore = { onSongMore(songs.first()) },
@@ -706,47 +776,50 @@ private fun LazyListScope.searchResults(
         }
     }
     fun title(res: Int): @Composable () -> String = { stringResource(res) }
-    section("songs", sectioned, title(R.string.assisted_curation_search_filter_songs), songs.size) { range ->
+    section("songs", sectioned, fluid, title(R.string.assisted_curation_search_filter_songs), songs.size) { range ->
         val keys = uniqueKeys(songs.map { "song:${it.id}" })
         items(keys.size, key = { keys[range.first + it] }, contentType = { "song" }) { n ->
             val song = songs[range.first + n]
-            SongResultRow(song, currentSongId, playing, onClick = { onSong(song) }, onMore = { onSongMore(song) })
-            if (n < range.count() - 1) RowDivider()
+            SongResultRow(song, currentSongId, playing, modifier = searchPlacement(fluid), onClick = { onSong(song) }, onMore = { onSongMore(song) })
+            if (n < range.count() - 1) RowDivider(searchPlacement(fluid))
         }
     }
-    section("artists", sectioned, title(R.string.assisted_curation_search_filter_artists), artists.size) { range ->
+    section("artists", sectioned, fluid, title(R.string.assisted_curation_search_filter_artists), artists.size) { range ->
         val keys = uniqueKeys(artists.map { "artist:${it.id.ifBlank { it.name }}" })
         items(keys.size, key = { keys[range.first + it] }, contentType = { "artist" }) { n ->
             val artist = artists[range.first + n]
             ImmersiveListRow(
+                modifier = searchPlacement(fluid),
                 title = artist.name,
                 subtitle = stringResource(R.string.artist_subtitle),
                 imageUrl = artist.coverUri,
                 round = true,
                 onClick = { onArtist(artist) },
             )
-            if (n < range.count() - 1) RowDivider()
+            if (n < range.count() - 1) RowDivider(searchPlacement(fluid))
         }
     }
-    section("albums", sectioned, title(R.string.assisted_curation_search_filter_albums), albums.size) { range ->
+    section("albums", sectioned, fluid, title(R.string.assisted_curation_search_filter_albums), albums.size) { range ->
         val keys = uniqueKeys(albums.map { "album:${it.spotifyId.ifBlank { it.name }}" })
         items(keys.size, key = { keys[range.first + it] }, contentType = { "album" }) { n ->
             val album = albums[range.first + n]
             ImmersiveListRow(
+                modifier = searchPlacement(fluid),
                 title = album.name,
                 subtitle = stringResource(R.string.album) + " • ${album.artists}",
                 imageUrl = album.coverUri,
                 round = false,
                 onClick = { onAlbum(album) },
             )
-            if (n < range.count() - 1) RowDivider()
+            if (n < range.count() - 1) RowDivider(searchPlacement(fluid))
         }
     }
-    section("playlists", sectioned, title(R.string.assisted_curation_search_filter_playlists), playlists.size) { range ->
+    section("playlists", sectioned, fluid, title(R.string.assisted_curation_search_filter_playlists), playlists.size) { range ->
         val keys = uniqueKeys(playlists.map { "playlist:${it.spotifyId.ifBlank { it.name }}" })
         items(keys.size, key = { keys[range.first + it] }, contentType = { "playlist" }) { n ->
             val playlist = playlists[range.first + n]
             ImmersiveListRow(
+                modifier = searchPlacement(fluid),
                 title = playlist.name,
                 subtitle = stringResource(R.string.assisted_curation_search_playlist) +
                     (if (playlist.subtitle.isNotBlank()) " • ${playlist.subtitle}" else ""),
@@ -754,30 +827,31 @@ private fun LazyListScope.searchResults(
                 round = false,
                 onClick = { onPlaylist(playlist) },
             )
-            if (n < range.count() - 1) RowDivider()
+            if (n < range.count() - 1) RowDivider(searchPlacement(fluid))
         }
     }
     // Podcasts: shows (open their page) then individual episodes (play).
-    section("shows", sectioned, title(R.string.assisted_curation_search_filter_podcasts), shows.size) { range ->
+    section("shows", sectioned, fluid, title(R.string.assisted_curation_search_filter_podcasts), shows.size) { range ->
         val keys = uniqueKeys(shows.map { "show:${it.id.ifBlank { it.name }}" })
         items(keys.size, key = { keys[range.first + it] }, contentType = { "show" }) { n ->
             val show = shows[range.first + n]
             ImmersiveListRow(
+                modifier = searchPlacement(fluid),
                 title = show.name,
                 subtitle = stringResource(R.string.album_type_podcast) + (if (show.publisher.isNotBlank()) " • ${show.publisher}" else ""),
                 imageUrl = show.coverUri,
                 round = false,
                 onClick = { onShow(show) },
             )
-            if (n < range.count() - 1) RowDivider()
+            if (n < range.count() - 1) RowDivider(searchPlacement(fluid))
         }
     }
-    section("episodes", sectioned, title(R.string.assisted_curation_search_filter_episodes), episodes.size) { range ->
+    section("episodes", sectioned, fluid, title(R.string.assisted_curation_search_filter_episodes), episodes.size) { range ->
         val keys = uniqueKeys(episodes.map { "episode:${it.id}" })
         items(keys.size, key = { keys[range.first + it] }, contentType = { "episode" }) { n ->
             val ep = episodes[range.first + n]
-            SongResultRow(ep, currentSongId, playing, onClick = { onSong(ep) }, onMore = { onSongMore(ep) })
-            if (n < range.count() - 1) RowDivider()
+            SongResultRow(ep, currentSongId, playing, modifier = searchPlacement(fluid), onClick = { onSong(ep) }, onMore = { onSongMore(ep) })
+            if (n < range.count() - 1) RowDivider(searchPlacement(fluid))
         }
     }
     // What extensions add for this search (search.provide), under Spotify's results.
@@ -794,12 +868,13 @@ private fun LazyListScope.searchResults(
 private fun LazyListScope.section(
     id: String,
     titled: Boolean,
+    fluid: Boolean,
     title: @Composable () -> String,
     count: Int,
     rows: LazyListScope.(IntRange) -> Unit,
 ) {
     if (count == 0) return
-    if (titled) item(key = "section:$id", contentType = "section-header") { SectionHeader(title()) }
+    if (titled) item(key = "section:$id", contentType = "section-header") { SectionHeader(title(), modifier = searchPlacement(fluid)) }
     rows(0 until count)
 }
 
@@ -809,6 +884,7 @@ private fun SongResultRow(
     song: SongsModel,
     currentSongId: () -> Int,
     playing: () -> Boolean,
+    modifier: Modifier,
     onClick: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -816,7 +892,7 @@ private fun SongResultRow(
     // answer flipped, not every result on the page.
     val current by remember(song.id) { derivedStateOf { song.id == currentSongId() } }
     val playingNow by remember(song.id) { derivedStateOf { song.id == currentSongId() && playing() } }
-    SwipeToQueue(song) {
+    SwipeToQueue(song, modifier = modifier) {
         ImmersiveSongRow(
             song = song,
             playing = playingNow,
@@ -831,9 +907,9 @@ private fun SongResultRow(
 
 /** The best song for the query, promoted: a big cover, the title, and Play / more. */
 @Composable
-private fun TopResultCard(song: SongsModel, onPlay: () -> Unit, onMore: () -> Unit) {
+private fun TopResultCard(song: SongsModel, onPlay: () -> Unit, onMore: () -> Unit, modifier: Modifier) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Immersive.Gutter)
             .padding(top = 18.dp, bottom = 8.dp),

@@ -19,6 +19,38 @@ internal object ApertureOptics {
     // Zero slope at each end keeps the original pixels continuous even on bright covers.
     private fun smooth(t: Float): Float = t * t * (3f - 2f * t)
 
+    /** A narrow join between two already-softened edges. First EDGE entries are the
+     * left rim, the second EDGE entries the right. Never read the full artwork here. */
+    const val JOIN = 33
+
+    fun blendRims(leftPage: IntArray, rightPage: IntArray): IntArray {
+        require(leftPage.size == 2 * EDGE && rightPage.size == 2 * EDGE)
+        val join = IntArray(JOIN * EDGE)
+        for (x in 0 until JOIN) {
+            val t = x.toFloat() / (JOIN - 1)
+            val mix = smooth(t)
+            val strength = smooth(1f - abs(2f * t - 1f))
+            for (y in 0 until EDGE) {
+                val left = leftPage[EDGE + y]
+                val right = rightPage[y]
+                // Fade into the original feather before reaching the clear print.
+                val fade = smooth(((y - HEADER / 2f) / (EDGE - 1f - HEADER / 2f)).coerceIn(0f, 1f))
+                val alpha = (255f * strength * (1f - fade)).roundToInt()
+                fun channel(shift: Int): Int {
+                    val a = (left ushr shift) and 255
+                    val b = (right ushr shift) and 255
+                    return (a + (b - a) * mix).roundToInt()
+                }
+                join[y * JOIN + x] = (alpha shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+            }
+        }
+        return join
+    }
+
+    // Finger travel is the only input. Returning from a cancelled peek retraces the same curve.
+    fun joinStrength(travel: Float): Float =
+        smooth((minOf(travel, 1f - travel) / .10f).coerceIn(0f, 1f))
+
     fun render(pixels: IntArray, light: Boolean): IntArray {
         require(pixels.size == EDGE * EDGE)
         val result = IntArray(pixels.size)

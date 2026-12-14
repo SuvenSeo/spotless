@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fluid_no_network">இணைய இணைப்பு இல்லை</string>
+    <string name="fluid_offline_saved">இணைய இணைப்பு இல்லை · சேமித்த பாடல்கள் இங்கே உள்ளன</string>
+    <string name="fluid_network_returned">நெட்வொர்க் கிடைக்கிறது</string>
+</resources>

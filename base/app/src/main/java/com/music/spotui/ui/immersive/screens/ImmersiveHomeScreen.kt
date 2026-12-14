@@ -344,6 +344,10 @@ internal fun ImmersiveHomeContent(
             val artworkTop = if (bleed) apertureHeader?.plus(8.dp) ?: header else 0.dp
             // One sweep for every placeholder the feed draws while it loads (see ImmersiveSkeletonSweep).
             ImmersiveSkeletonSweep(active = home is Response.Loading) {
+                val feedArrival = com.music.spotui.ui.immersive.components.fluidFeedArrival(
+                    loading = home is Response.Loading && !offline && frontSession == null && frontRecents.isEmpty(),
+                    ready = edition == null && !feed?.sections.isNullOrEmpty(),
+                )
                 LazyColumn(
                     state = listState,
                     // The greeting is the floating header's own title and the facets have a bar of their
@@ -356,7 +360,7 @@ internal fun ImmersiveHomeContent(
                     // bars' glass refracts the same light the cards' glass does.
                     modifier = Modifier.fillMaxSize().then(if (homeGlass) Modifier else Modifier.immersiveHazeSource())
                         .drawBehind { if (edition == null && stageFrost == null) drawHomeWash(wash) }
-                        .immersiveChromeScroll()
+                        .immersiveChromeScroll().then(feedArrival)
                         .then(if (barScroll != null) Modifier.nestedScroll(barScroll) else Modifier)
                         .then(if (usableRows.isNotEmpty()) {
                             val tag = if (usableRows.any { it == "home:shortcuts" || it == "home:albums" || it.startsWith("home:section:") })

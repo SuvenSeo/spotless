@@ -4,6 +4,10 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.3
+
+- **Fluid Motion:** An optional Display setting makes navigation, Home scrolling, the player and everyday interactions flow more smoothly. Off by default; respects Android’s Remove animations setting.
+
 ## 15.0.2
 
 - **Home layout:** A switch in Settings → Display brings back the previous Home layout. Turn it off to return to the layout you were using.

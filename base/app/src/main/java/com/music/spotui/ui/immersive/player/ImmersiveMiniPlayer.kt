@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -121,6 +123,14 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         enter = ImmersiveMotion.miniPlayerEnter(reduceMotion, rise),
         exit = ImmersiveMotion.miniPlayerExit(reduceMotion, rise),
     ) {
+        val anchor = if (com.music.spotui.ui.look.rememberFluidMotion()) {
+            val measured = remember { FluidMiniAnchor() }
+            androidx.compose.runtime.DisposableEffect(measured) {
+                FluidMiniAnchor.current = measured
+                onDispose { if (FluidMiniAnchor.current === measured) FluidMiniAnchor.current = null }
+            }
+            measured
+        } else null
         Row(
             modifier = modifier
                 .semantics { testTagsAsResourceId = true }
@@ -130,14 +140,19 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 .heightIn(min = MINI_HEIGHT)
                 // Where the full player rises from and sinks back to; cleared with this capsule.
                 .miniPlayerAnchor()
-                .miniPlayerGestures()
+                .then(if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.bar = it.boundsInWindow() })
+                .miniPlayerGestures(anchor)
                 .immersiveBrowsingChromeSurface(shape, interactionSource = capsuleSource)
                 .clip(shape)
                 .clickable(interactionSource = capsuleSource, indication = null) { PlayerSheet.show() }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(ART_CORNER)).background(Immersive.Scrim.copy(alpha = 0.18f))) {
+            Box(
+                Modifier.size(40.dp)
+                    .then(if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.cover = it.boundsInWindow() })
+                    .clip(RoundedCornerShape(ART_CORNER)).background(Immersive.Scrim.copy(alpha = 0.18f)),
+            ) {
                 GlideImage(
                     model = cover.takeIf { it.isNotBlank() },
                     contentDescription = null,
@@ -224,15 +239,38 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
  * A swipe along the capsule changes track (past [TRACK_SWIPE_THRESHOLD]); a pull up opens the
  * player. A tap is left to the capsule's own click.
  */
-private fun Modifier.miniPlayerGestures(): Modifier = pointerInput(Unit) {
+private fun Modifier.miniPlayerGestures(anchor: FluidMiniAnchor?): Modifier = pointerInput(anchor) {
     val threshold = TRACK_SWIPE_THRESHOLD.toPx()
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val slopped = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
         val moved = slopped.position - down.position
         if (abs(moved.y) > abs(moved.x)) {
-            if (moved.y < 0f) PlayerSheet.show()
-            drag(slopped.id) { it.consume() }
+            val travel = PlayerSheet.miniTop
+            if (anchor != null && moved.y < 0f && travel > 0f && !PlayerSheet.open.value) {
+                val pull = FluidMiniAnchor.MiniPull(-moved.y)
+                anchor.opening = pull
+                val tracker = VelocityTracker()
+                tracker.addPointerInputChange(down)
+                tracker.addPointerInputChange(slopped)
+                PlayerSheet.show()
+                var finished = false
+                try {
+                    finished = drag(slopped.id) { change ->
+                        tracker.addPointerInputChange(change)
+                        pull.distance = (pull.distance - change.positionChange().y).coerceIn(0f, travel)
+                        change.consume()
+                    }
+                } finally {
+                    val velocity = if (finished) tracker.calculateVelocity().y else 0f
+                    if (!finished || !miniPullOpens(pull.distance, velocity, travel)) PlayerSheet.close()
+                    pull.velocity = velocity
+                    if (anchor.opening === pull) anchor.opening = null
+                }
+            } else {
+                if (moved.y < 0f) PlayerSheet.show()
+                drag(slopped.id) { it.consume() }
+            }
             return@awaitEachGesture
         }
         var dragged = moved.x

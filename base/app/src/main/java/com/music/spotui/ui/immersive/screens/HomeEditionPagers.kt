@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.screens
 
+import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -31,8 +32,10 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,8 +51,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -77,6 +82,7 @@ import com.music.spotui.ui.immersive.components.immersiveClickable
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 internal fun HomeItem.editionCredit(): String =
@@ -113,6 +119,7 @@ private fun PageMarks(pager: PagerState, reduced: Boolean, modifier: Modifier) {
 @Composable
 private fun ApertureCover(
     cover: String, top: Dp, overlap: Dp, frame: Modifier, artwork: (Dp) -> Modifier, continuity: Modifier,
+    rims: MutableMap<Int, IntArray>?, index: Int,
 ) {
     var ready by remember(cover) { mutableStateOf(false) }
     Box(frame.padding(top = top).clipToBounds().testTag("home_aperture_art").then(continuity)) {
@@ -134,19 +141,55 @@ private fun ApertureCover(
         }))
         return
     }
+    if (rims != null && sample.width == ApertureOptics.EDGE && sample.height == ApertureOptics.EDGE) DisposableEffect(rims, sample, index) {
+        // Only two columns of the 64px cache-only sample. Never retain Glide's pooled bitmap.
+        val n = ApertureOptics.EDGE
+        val rim = IntArray(2 * n)
+        sample.getPixels(rim, 0, 1, 0, 0, 1, n)
+        sample.getPixels(rim, n, 1, n - 1, 0, 1, n)
+        rims[index] = rim
+        onDispose { if (rims[index] === rim) rims.remove(index) }
+    }
     val image = remember(sample) { sample.asImageBitmap() }
     // Neighbouring bands share one pixel boundary and a matching row. The second band's
     // alpha is in the bitmap; no saveLayer, per-frame blur or whole-cover mask is required.
     Canvas(strip) {
-        val join = top.roundToPx()
-        val width = size.width.toInt()
-        val tail = size.height.toInt() - join
-        if (width <= 0 || join <= 0 || tail <= 0 || sample.isRecycled) return@Canvas
-        val split = ApertureOptics.HEADER
-        drawImage(image, srcOffset = IntOffset.Zero, srcSize = IntSize(image.width, split),
-            dstOffset = IntOffset.Zero, dstSize = IntSize(width, join))
-        drawImage(image, srcOffset = IntOffset(0, split), srcSize = IntSize(image.width, image.height - split),
-            dstOffset = IntOffset(0, join), dstSize = IntSize(width, tail))
+        if (!sample.isRecycled) drawApertureField(image, top, 0, size.width.toInt(), 1f)
+    }
+}
+
+// The optical strip and moving join use exactly the same integral seam at every density.
+private fun DrawScope.drawApertureField(image: ImageBitmap, top: Dp, x: Int, width: Int, opacity: Float) {
+    val join = top.roundToPx()
+    val tail = size.height.toInt() - join
+    if (width <= 0 || join <= 0 || tail <= 0) return
+    val split = ApertureOptics.HEADER
+    drawImage(image, srcOffset = IntOffset.Zero, srcSize = IntSize(image.width, split),
+        dstOffset = IntOffset(x, 0), dstSize = IntSize(width, join), alpha = opacity)
+    drawImage(image, srcOffset = IntOffset(0, split), srcSize = IntSize(image.width, image.height - split),
+        dstOffset = IntOffset(x, join), dstSize = IntSize(width, tail), alpha = opacity)
+}
+
+/** One small, stationary texture per adjacent pair, not a live screen blur or another
+ * background request. The pager still owns velocity, cancellation, focus and hit testing. */
+@Composable
+private fun ApertureJoins(pager: PagerState, rims: Map<Int, IntArray>, header: Dp, overlap: Dp) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    for (index in 0 until pager.pageCount - 1) {
+        val left = rims[if (rtl) index + 1 else index] ?: continue
+        val right = rims[if (rtl) index else index + 1] ?: continue
+        val texture = remember(left, right) {
+            Bitmap.createBitmap(ApertureOptics.blendRims(left, right), ApertureOptics.JOIN,
+                ApertureOptics.EDGE, Bitmap.Config.ARGB_8888).asImageBitmap()
+        }
+        Canvas(Modifier.fillMaxWidth().height(header + overlap).clipToBounds()) {
+            val travel = (pager.currentPage - index) + pager.currentPageOffsetFraction
+            val opacity = ApertureOptics.joinStrength(travel)
+            if (opacity == 0f) return@Canvas
+            val seam = size.width * if (rtl) travel else 1f - travel
+            val half = (size.width * .20f).roundToInt().coerceAtLeast(1)
+            drawApertureField(texture, header, seam.roundToInt() - half, 2 * half, opacity)
+        }
     }
 }
 
@@ -154,6 +197,8 @@ private fun ApertureCover(
 internal fun Aperture(edition: HomeEdition, header: Dp) {
     val pager = rememberEditionPager(edition)
     val items = edition.plan.feature
+    val rims = if (edition.fluid && header > 0.dp && items.size > 1)
+        remember(items, Immersive.light) { mutableStateMapOf<Int, IntArray>() } else null
     val ink = Immersive.OnArtwork
     val scrim = Immersive.Scrim
     val page = Immersive.Page
@@ -195,7 +240,7 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
                                 scaleY = scaleX
                             }
                         }
-                    }, continuity?.artworkModifier() ?: Modifier)
+                    }, continuity?.artworkModifier() ?: Modifier, rims, i)
                 Row(Modifier.fillMaxWidth().align(Alignment.BottomStart)
                     .padding(top = header + 76.dp).background(contrast)
                     .padding(horizontal = Immersive.Gutter).padding(top = 58.dp, bottom = 31.dp),
@@ -222,6 +267,7 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
                 }
             }
         }
+        if (rims != null) ApertureJoins(pager, rims, header, overlap)
         PageMarks(pager, edition.reduced, Modifier.align(Alignment.BottomCenter).padding(bottom = 11.dp))
     }
 }

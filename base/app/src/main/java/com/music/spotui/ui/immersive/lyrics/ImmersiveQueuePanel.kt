@@ -140,11 +140,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * to see. Bounded rather than the default spring so a track change settles at once.
  */
 private val QUEUE_ROW_MOTION = tween<IntOffset>(durationMillis = 200, easing = FastOutSlowInEasing)
+private val FLUID_QUEUE_MOTION = androidx.compose.animation.core.spring<IntOffset>(
+    dampingRatio = 0.93f, stiffness = 560f, visibilityThreshold = IntOffset(1, 1),
+)
+private val QUEUE_PRESS = com.music.spotui.ui.components.PressScaleIndication(0.975f) {
+    com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring()
+}
 
 /** Placement-only item motion; see [QUEUE_ROW_MOTION]. */
 @OptIn(ExperimentalFoundationApi::class)
-private fun LazyItemScope.queueMotion(reduce: Boolean): Modifier =
-    if (reduce) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = QUEUE_ROW_MOTION)
+private fun LazyItemScope.queueMotion(reduce: Boolean, fluid: Boolean): Modifier =
+    if (reduce) Modifier else Modifier.animateItem(
+        fadeInSpec = null, fadeOutSpec = null, placementSpec = if (fluid) FLUID_QUEUE_MOTION else QUEUE_ROW_MOTION,
+    )
 
 /**
  * The page of the list the queue is playing from — album, playlist, artist — as the app's own route
@@ -191,6 +199,7 @@ fun ImmersiveQueuePanel(
 ) {
     val queue by SongPlayer.engineQueue
     val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
+    val fluid = com.music.spotui.ui.look.rememberFluidMotion()
     // The clearer setlist queue, the default since the Labs switch went in 13.6.0.
     val editorial = true
     val song = Graph.currentSongState
@@ -421,7 +430,7 @@ fun ImmersiveQueuePanel(
                 item(key = "heading-now") {
                     QueueHeading(
                         title = stringResource(if (editorial) R.string.edition_queue_now else R.string.immersive_queue_now_playing),
-                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp).then(queueMotion(reduceMotion)),
+                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp).then(queueMotion(reduceMotion, fluid)),
                         editorial = editorial,
                     )
                 }
@@ -440,7 +449,7 @@ fun ImmersiveQueuePanel(
                         },
                         onLongClick = { menuSong = nowPlayingSong(playerViewModel) },
                         plate = if (editorial) Immersive.Text.copy(alpha = 0.06f) else null,
-                        modifier = queueMotion(reduceMotion).then(
+                        modifier = queueMotion(reduceMotion, fluid).then(
                             if (editorial) Modifier.clip(RoundedCornerShape(14.dp)).background(Immersive.Text.copy(alpha = 0.06f))
                             else Modifier,
                         ),
@@ -452,7 +461,7 @@ fun ImmersiveQueuePanel(
                 item(key = "heading-queued", contentType = "queue:heading") {
                     QueueHeading(
                         title = stringResource(if (editorial) R.string.edition_queue_your_queue else R.string.next_in_queue),
-                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion(reduceMotion)),
+                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion(reduceMotion, fluid)),
                         editorial = editorial,
                     ) {
                         Text(
@@ -474,7 +483,7 @@ fun ImmersiveQueuePanel(
             val rowItem: @Composable LazyItemScope.(String) -> Unit = rowItem@{ k ->
                 if (k == HEADING_NEXT) {
                     // A place the dragged row swaps with (it then changes part), never dragged itself.
-                    ReorderableItem(reorder, key = k, animateItemModifier = queueMotion(reduceMotion)) {
+                    ReorderableItem(reorder, key = k, animateItemModifier = queueMotion(reduceMotion, fluid)) {
                         QueueHeading(
                             title = when {
                                 editorial && setlist.firstOrNull()?.autoplay == true -> stringResource(R.string.queue_autoplay_heading)
@@ -512,7 +521,7 @@ fun ImmersiveQueuePanel(
                     return@rowItem
                 }
                 val row = byKey[k] ?: return@rowItem
-                ReorderableItem(reorder, key = k, animateItemModifier = queueMotion(reduceMotion)) { dragging ->
+                ReorderableItem(reorder, key = k, animateItemModifier = queueMotion(reduceMotion, fluid)) { dragging ->
                     QueueEntry(row, removed, next = k == nextKey, dragging, dimmed = reorder.isAnyItemDragging && !dragging,
                         moveEarlier = accessibilityMove(k, -1), moveLater = accessibilityMove(k, 1),
                         handle = Modifier.draggableHandle(onDragStarted = { onDragStarted(k) }, onDragStopped = { onDragStopped(k) }),
@@ -532,7 +541,7 @@ fun ImmersiveQueuePanel(
                     if (index != 0) item(key = run.headingKey(order), contentType = "queue:heading") {
                         QueueHeading(
                             title = stringResource(if (run.autoplay) R.string.queue_autoplay_heading else R.string.next_up),
-                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion(reduceMotion)),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion(reduceMotion, fluid)),
                             editorial = true,
                         )
                     }
@@ -548,7 +557,7 @@ fun ImmersiveQueuePanel(
                     item(key = "heading-autoplay", contentType = "queue:heading") {
                         QueueHeading(
                             title = stringResource(R.string.queue_autoplay_heading),
-                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion(reduceMotion)),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion(reduceMotion, fluid)),
                         )
                     }
                     items(
@@ -700,6 +709,12 @@ private fun QueueEntry(
     // Carried: a light veil, and the other rows faded, so the titles it passes over do not read
     // through it (seen in a recording, 04/11 19:10). An opaque dark card instead looked like a box
     // dragged along, and lingered after the drop (reported): both go in 160 ms.
+    val fluid = com.music.spotui.ui.look.rememberFluidMotion()
+    val lift = if (fluid) animateFloatAsState(
+        if (dragging) 1.025f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.92f, stiffness = 660f, visibilityThreshold = 0.0005f),
+        label = "queueLift",
+    ) else null
     val veil by animateColorAsState(if (dragging) CARRIED_ROW else Color.Transparent, tween(if (dragging) 90 else 160), label = "veil")
     val alpha by animateFloatAsState(if (dimmed) DIMMED_ALPHA else 1f, tween(160), label = "dim")
     SwipeToDismissBox(
@@ -709,7 +724,11 @@ private fun QueueEntry(
         // No swipe while the row is carried, or while rows are being picked.
         gesturesEnabled = !dragging && !selecting,
         modifier = Modifier
-            .graphicsLayer { this.alpha = alpha }
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = lift?.value ?: 1f
+                scaleY = scaleX
+            }
             .clip(RoundedCornerShape(14.dp))
             .background(veil),
         backgroundContent = {
@@ -761,7 +780,7 @@ private fun QueueEntry(
                 ) else Icon(
                     Icons.Rounded.DragHandle,
                     contentDescription = null,
-                    tint = Immersive.TextSecondary,
+                    tint = if (fluid && dragging) Immersive.AccentInk else Immersive.TextSecondary,
                     modifier = handle.size(40.dp).padding(8.dp),
                 )
             },
@@ -920,6 +939,7 @@ private fun QueueRow(
 ) {
     // What TalkBack says of the row that is playing, in place of the level meter's own name.
     val nowPlaying = stringResource(R.string.immersive_queue_now_playing)
+    val fluid = com.music.spotui.ui.look.rememberFluidMotion()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -927,7 +947,7 @@ private fun QueueRow(
             .clip(Immersive.CoverMedium)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+                indication = if (fluid) QUEUE_PRESS else null,
                 role = Role.Button,
                 onClick = onClick,
                 onLongClick = onLongClick,

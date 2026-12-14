@@ -123,6 +123,9 @@ import kotlin.math.roundToInt
  * reader follows without recomposing at all.
  */
 internal val LocalPlayerTint = staticCompositionLocalOf<State<Color>> { NoTint }
+internal val PlayerControlPress = com.music.spotui.ui.components.PressScaleIndication(0.86f) {
+    com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring()
+}
 
 private val NoTint = mutableStateOf(Color.White)
 
@@ -193,6 +196,8 @@ internal fun PlayerScrubber(
     ) {
         PlayerSeekBar(
             owner = scrub,
+            durationMs = state.durationMs,
+            format = format,
             value = {
                 frame.value // redraw each frame
                 scrub.shown(state.positionMs(), state.durationMs)
@@ -231,6 +236,8 @@ private fun TintedSpeedNote(modifier: Modifier = Modifier) {
 @Composable
 internal fun PlayerSeekBar(
     owner: PlayerScrub,
+    durationMs: Long,
+    format: (Long) -> String,
     value: () -> Float,
     onDrag: (Float) -> Unit,
     onRelease: () -> Unit,
@@ -307,6 +314,9 @@ internal fun PlayerSeekBar(
                 size = androidx.compose.ui.geometry.Size(tickWidth, tickHeight),
                 cornerRadius = corner,
             )
+        }
+        if (com.music.spotui.ui.look.rememberFluidMotion() && durationMs > 0L) {
+            androidx.compose.runtime.key(owner) { FluidSeekHint(owner, durationMs, format) }
         }
     }
 }
@@ -457,6 +467,8 @@ internal fun OriginalScrubber(
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f }) {
         PlayerSeekBar(
             owner = scrub,
+            durationMs = state.durationMs,
+            format = ::originalFormatTime,
             value = { frame.value; scrub.shown(state.positionMs(), state.durationMs) },
             onDrag = scrub::drag,
             onCancel = scrub::cancel,
@@ -519,6 +531,12 @@ internal fun CircleGlyph(
     onClick: () -> Unit,
     active: Boolean = false,
 ) {
+    val fluid = com.music.spotui.ui.look.rememberFluidMotion()
+    val emphasis = if (fluid) animateFloatAsState(
+        if (active) 1.08f else 1f,
+        com.music.spotui.ui.immersive.motion.ImmersiveMotion.releaseSpring(),
+        label = "playerFavorite",
+    ) else null
     val discAlpha = animateFloatAsState(
         targetValue = if (active) 0.34f else 0.18f,
         label = "glyphDisc",
@@ -532,7 +550,7 @@ internal fun CircleGlyph(
             .drawBehind { drawRect(tint.value.copy(alpha = discAlpha.value)) }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+                indication = if (fluid) PlayerControlPress else null,
             ) {
                 Haptics.click()
                 onClick()
@@ -548,7 +566,10 @@ internal fun CircleGlyph(
                 imageVector = glyph,
                 contentDescription = contentDescription,
                 tint = tint.value,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(19.dp).then(if (emphasis == null) Modifier else Modifier.graphicsLayer {
+                    scaleX = emphasis.value
+                    scaleY = emphasis.value
+                }),
             )
         }
     }

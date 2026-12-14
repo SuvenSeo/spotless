@@ -43,6 +43,32 @@ class WelcomeMobileTest {
     }
 
     @Test
+    fun fluidEntranceNeverBlocksEitherActionOrChangesTheirSize() {
+        compose.mainClock.autoAdvance = false
+        var logins = 0
+        var about = 0
+        compose.setContent {
+            WelcomePhoneContent(animate = true, reduced = false, onLogin = { logins++ }, onAbout = { about++ }, fluid = true)
+        }
+        compose.mainClock.advanceTimeBy(80)
+        val login = compose.onNodeWithText("Continue with Spotify")
+        val info = compose.onNodeWithText("What is Spotless?")
+        val loginSize = login.fetchSemanticsNode().boundsInRoot
+        val infoSize = info.fetchSemanticsNode().boundsInRoot
+        login.performSemanticsAction(SemanticsActions.OnClick)
+        info.performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(600)
+        assertEquals(loginSize.height, login.fetchSemanticsNode().boundsInRoot.height, 0.1f)
+        assertEquals(loginSize.width, login.fetchSemanticsNode().boundsInRoot.width, 0.1f)
+        assertEquals(infoSize.height, info.fetchSemanticsNode().boundsInRoot.height, 0.1f)
+        assertEquals(infoSize.width, info.fetchSemanticsNode().boundsInRoot.width, 0.1f)
+        compose.runOnIdle {
+            assertEquals(1, logins)
+            assertEquals(1, about)
+        }
+    }
+
+    @Test
     fun marqueeRunsOnlyWhenControlsAreVisibleAndMotionIsAllowed() {
         for (flags in 0..15) {
             val active = welcomeMotionActive(

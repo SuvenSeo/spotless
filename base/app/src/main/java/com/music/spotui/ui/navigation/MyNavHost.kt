@@ -14,6 +14,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,6 +29,9 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import com.music.spotui.ui.theme.AppBackground
 import com.music.spotui.ui.immersive.motion.AlbumArtworkPage
+import com.music.spotui.ui.immersive.motion.FluidPage
+import com.music.spotui.ui.immersive.motion.LocalFluidNavigation
+import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.immersive.motion.ImmersiveAlbumCoverHost
 import com.music.spotui.ui.immersive.motion.LocalAlbumArtworkPage
 import androidx.compose.runtime.Composable
@@ -63,7 +68,7 @@ fun MyNavHost(
     val immersive = isImmersive()
     val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
     com.music.spotui.ui.components.ArtistChooserHost()
-    ImmersiveAlbumCoverHost(immersive && !reduceMotion) {
+    ImmersiveAlbumCoverHost(immersive && !reduceMotion, fluid = immersive && rememberFluidMotion()) {
         MyNavHostContent(navHostController, modifier, immersive, reduceMotion)
     }
 }
@@ -81,6 +86,7 @@ private fun MyNavHostContent(
     // transitions keep the same lambdas, so a switch never rebuilds the graph (or the back stack).
     val immersiveState = androidx.compose.runtime.rememberUpdatedState(immersive)
     val reduceState = androidx.compose.runtime.rememberUpdatedState(reduceMotion)
+    val fluidState = androidx.compose.runtime.rememberUpdatedState(LocalFluidNavigation.current)
     // Tabs slide with the spring (the Labs switch that held it back went in 13.6.0).
     val springTabsState = androidx.compose.runtime.rememberUpdatedState(true)
 
@@ -92,10 +98,10 @@ private fun MyNavHostContent(
         // from the bottom (see navEnter). The fades put a page in an offscreen layer for
         // their 0.1-0.2 s: the owner's call, a page change read as a hard block without them.
         // The Immersive look pushes pages like a navigation stack (ImmersiveMotion.Pages).
-        enterTransition = { if (immersiveState.value) IPages.enter(reduceState.value, springTabsState.value)(this) else if (reduceState.value) EnterTransition.None else navEnter(initialState, targetState) },
-        exitTransition = { if (immersiveState.value) IPages.exit(reduceState.value, springTabsState.value)(this) else if (reduceState.value) ExitTransition.None else navExit(initialState, targetState) },
-        popEnterTransition = { if (immersiveState.value) IPages.popEnter(reduceState.value, springTabsState.value)(this) else if (reduceState.value) EnterTransition.None else navPopEnter(initialState, targetState) },
-        popExitTransition = { if (immersiveState.value) IPages.popExit(reduceState.value, springTabsState.value)(this) else if (reduceState.value) ExitTransition.None else navPopExit(initialState, targetState) },
+        enterTransition = { if (immersiveState.value) IPages.enter(reduceState.value, springTabsState.value, fluidState.value)(this) else if (reduceState.value) EnterTransition.None else navEnter(initialState, targetState) },
+        exitTransition = { if (immersiveState.value) IPages.exit(reduceState.value, springTabsState.value, fluidState.value)(this) else if (reduceState.value) ExitTransition.None else navExit(initialState, targetState) },
+        popEnterTransition = { if (immersiveState.value) IPages.popEnter(reduceState.value, springTabsState.value, fluidState.value)(this) else if (reduceState.value) EnterTransition.None else navPopEnter(initialState, targetState) },
+        popExitTransition = { if (immersiveState.value) IPages.popExit(reduceState.value, springTabsState.value, fluidState.value)(this) else if (reduceState.value) ExitTransition.None else navPopExit(initialState, targetState) },
     ){
         page(Routes.Home.route, tabHost = navHostController){
             if (isImmersive()) com.music.spotui.ui.immersive.screens.ImmersiveHomeScreen(navHostController) else HomeScreen(navHostController)
@@ -488,26 +494,38 @@ internal fun NavGraphBuilder.page(
     // The two sliding tabs must remain opaque, including the glass backdrop's recording.
     // A tab paired with a detail page still uses that page's existing fade. The latest
     // visible entries are the destination and the page directly underneath it.
-    val opaqueTabSlide = if (!springTabPage || tabHost == null) false else {
+    val switchingTabs = if (!springTabPage || tabHost == null) false else {
         val visible by tabHost.visibleEntries.collectAsState()
         val topTwo = visible.takeLast(2)
         topTwo.size == 2 && topTwo.any { it.id == entry.id } &&
             IPages.springTabStep(topTwo[0].destination.route, topTwo[1].destination.route) != 0
     }
-    val fade = if (!immersive || reduced || opaqueTabSlide) null else scope.transition.animateFloat(
+    val fluid = immersive && !reduced && LocalFluidNavigation.current
+    val tab = IPages.isSpringTab(route)
+    // Only read progress while drawing. This child transition is seekable by NavHost, unlike
+    // a launched animation; moving the finger back cannot leave a stale scale or alpha.
+    val away = if (!fluid) null else scope.transition.animateFloat(
+        transitionSpec = {
+            tween(if (switchingTabs) FluidPage.TAB_FADE_MS else FluidPage.DURATION_MS, easing = IPages.fluidCurve)
+        },
+        label = "fluidPageDistance",
+    ) { if (it == androidx.compose.animation.EnterExitState.Visible) 0f else 1f }
+    val fade = if (!immersive || reduced || switchingTabs || fluid) null else scope.transition.animateFloat(
         transitionSpec = {
             val ms = if (targetState == androidx.compose.animation.EnterExitState.Visible) IFade.enterMs else IFade.exitMs
             tween(ms)
         },
         label = "pageFade",
     ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
-    val alpha = androidx.compose.runtime.remember(fade) { { fade?.value ?: 1f } }
+    val sourceAlpha = androidx.compose.runtime.remember(fade, away, tab, switchingTabs) {
+        { if (away != null) FluidPage.alpha(away.value, tab, switchingTabs) else fade?.value ?: 1f }
+    }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPageSettled provides settled,
         LocalAlbumArtworkPage provides androidx.compose.runtime.remember(scope, entry.id) {
             AlbumArtworkPage(scope, entry.id, entry.destination.route)
         },
-        com.music.spotui.ui.immersive.shell.backdrop.backdrops.LocalBackdropSourceAlpha provides alpha,
+        com.music.spotui.ui.immersive.shell.backdrop.backdrops.LocalBackdropSourceAlpha provides sourceAlpha,
     ) {
         // Large windows: detail pages (album, playlist, artist, settings…) keep a readable width,
         // centred, instead of rows 2000 px wide; the tab pages and grids use the whole width
@@ -519,7 +537,16 @@ internal fun NavGraphBuilder.page(
             .graphicsLayer {
                 // A fraction of this page's own width: the whole page moves, edges and all.
                 translationX = if (legacySlide) slide.value * size.width else 0f
-                if (fade != null) this.alpha = fade.value
+                this.alpha = sourceAlpha()
+                if (away != null && !tab && away.value > 0f) {
+                    val fraction = away.value
+                    val radius = FluidPage.corner(fraction).dp
+                    scaleX = FluidPage.scale(fraction)
+                    scaleY = scaleX
+                    clip = true
+                    shape = RoundedCornerShape(radius)
+                    shadowElevation = radius.toPx() * .35f
+                }
             }
             .background(if (immersive) com.music.spotui.ui.immersive.Immersive.Page else AppBackground)) {
             Box(

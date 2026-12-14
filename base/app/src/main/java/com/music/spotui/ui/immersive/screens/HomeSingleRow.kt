@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,6 +70,7 @@ import app.myspoti.engine.R
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
+import com.music.spotui.ui.look.rememberFluidMotion
 
 /** Centre on the category button in either reading direction, without crossing the window edge. */
 private class FilterPosition(val gap: Int) : PopupPositionProvider {
@@ -93,7 +95,12 @@ internal fun SingleRowFilter(
     val label = choices[active].label
     val ruler = rememberTextMeasurer()
     var open by remember { mutableStateOf(false) }
-    val arrow = animateFloatAsState(if (open) 180f else 0f, if (reduced) snap() else tween(195),
+    val fluid = rememberFluidMotion() && !reduced
+    val arrow = animateFloatAsState(if (open) 180f else 0f, when {
+        reduced -> snap()
+        fluid -> spring(dampingRatio = 1f, stiffness = 525f)
+        else -> tween(195)
+    },
         label = "category disclosure")
     BoxWithConstraints(modifier.padding(end = 5.dp)) {
         val style = Immersive.BodyStrong.homeText().copy(fontSize = 15.sp, lineHeight = 20.sp)
@@ -132,7 +139,7 @@ internal fun SingleRowFilter(
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = Immersive.Text,
                         modifier = Modifier.size(19.dp).graphicsLayer { rotationZ = arrow.value })
                 }
-                FilterPopup(open, choices, active, reduced, onDismiss = { open = false }) { key ->
+                FilterPopup(open, choices, active, reduced, fluid, onDismiss = { open = false }) { key ->
                     open = false
                     select(key)
                 }
@@ -144,7 +151,7 @@ internal fun SingleRowFilter(
 
 @Composable
 private fun FilterPopup(
-    open: Boolean, choices: List<HeaderFilter>, active: Int, reduced: Boolean,
+    open: Boolean, choices: List<HeaderFilter>, active: Int, reduced: Boolean, fluid: Boolean,
     onDismiss: () -> Unit, select: (String) -> Unit,
 ) {
     val shown = remember { MutableTransitionState(false) }
@@ -158,7 +165,9 @@ private fun FilterPopup(
         AnimatedVisibility(
             visibleState = shown,
             enter = if (reduced) androidx.compose.animation.EnterTransition.None else
-                fadeIn(tween(135)) + scaleIn(tween(220), initialScale = .89f, transformOrigin = anchor),
+                fadeIn(tween(if (fluid) 100 else 135)) + scaleIn(
+                    if (fluid) spring(dampingRatio = .92f, stiffness = 525f) else tween(220),
+                    initialScale = if (fluid) .94f else .89f, transformOrigin = anchor),
             exit = if (reduced) androidx.compose.animation.ExitTransition.None else
                 fadeOut(tween(110)) + scaleOut(tween(125), targetScale = .94f, transformOrigin = anchor),
         ) {

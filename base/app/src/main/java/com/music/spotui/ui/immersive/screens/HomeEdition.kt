@@ -65,6 +65,7 @@ import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.components.arrivingRow
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.look.rememberReduceMotion
 import java.time.Instant
 import java.time.LocalDate
@@ -81,6 +82,7 @@ internal class HomeEdition(
     val days: List<Pair<LocalDate, List<ListenHistory.Listen>>>,
     val actions: HomeEditionActions,
     val reduced: Boolean,
+    val fluid: Boolean,
     val light: MutableState<String?>,
     val arrival: State<Float>,
 )
@@ -118,7 +120,7 @@ internal fun rememberHomeEdition(
             }
             HomeEdition(
                 plan, local, session, plays, days, rememberHomeEditionActions(nav, playing),
-                reduced, remember { mutableStateOf(null) }, arrival.asState(),
+                reduced, rememberFluidMotion(), remember { mutableStateOf(null) }, arrival.asState(),
             )
         }
     }
@@ -126,11 +128,15 @@ internal fun rememberHomeEdition(
 
 internal fun Modifier.editionArrival(edition: HomeEdition, step: Int = 0): Modifier {
     if (edition.reduced) return this
+    // The same single clock carries the caption, actions and staggered shelves. Shorten
+    // the stagger, not the user's scroll, so the first visible rows are already legible.
+    val delay = (if (edition.fluid) .036f else .055f) * step.coerceIn(0, 7)
+    val lift = if (edition.fluid) 10.dp else 15.dp
     return graphicsLayer {
-        val fraction = ((edition.arrival.value - .055f * step.coerceIn(0, 7)) / .60f).coerceIn(0f, 1f)
+        val fraction = ((edition.arrival.value - delay) / .60f).coerceIn(0f, 1f)
         val left = 1f - fraction
-        alpha = 1f - left * left
-        translationY = 15.dp.toPx() * left * left * left
+        alpha = 1f - (if (edition.fluid) .80f else 1f) * left * left
+        translationY = lift.toPx() * left * left * left
     }
 }
 

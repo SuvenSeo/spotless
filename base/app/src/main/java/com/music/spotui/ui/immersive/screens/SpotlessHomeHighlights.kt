@@ -1,5 +1,7 @@
 package com.music.spotui.ui.immersive.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,8 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -63,6 +67,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeAlbumCover
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
+import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.navigation.albumRoute
 import com.music.spotui.ui.theme.SpotlessBodyFont
 import com.music.spotui.ui.theme.families
@@ -159,27 +164,36 @@ internal fun SpotlessHomeFacets(
 
 @Composable
 private fun SpotlessHomeFacet(label: String, active: Boolean, click: () -> Unit) {
-    val selectedFill = Brush.verticalGradient(listOf(
+    val fluid = rememberFluidMotion()
+    val tint = if (fluid) animateFloatAsState(if (active) 1f else 0f,
+        spring(dampingRatio = 1f, stiffness = 710f), label = "home facet") else null
+    val selectedFill = remember { Brush.verticalGradient(listOf(
         androidx.compose.ui.graphics.lerp(SpotlessHomeGreen, Color.White, 0.44f),
         SpotlessHomeGreen,
         androidx.compose.ui.graphics.lerp(SpotlessHomeGreen, Color.Black, 0.17f),
-    ))
+    )) }
     Box(
         Modifier.heightIn(min = 48.dp).semantics { selected = active }
-            .immersiveClickable(role = Role.Button, onClick = click),
+            .immersiveClickable(role = Role.Button, onClick = click, pressedScale = if (fluid) .958f else .97f),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            (if (active) Modifier.clip(CircleShape).background(selectedFill)
+            (if (tint != null) Modifier.frontRowGlass(CircleShape).drawWithContent {
+                if (tint.value > 0f) drawRect(selectedFill, alpha = tint.value)
+                drawContent()
+            } else if (active) Modifier.clip(CircleShape).background(selectedFill)
                 .border(1.dp, Color.White.copy(alpha = .44f), CircleShape)
             else Modifier.frontRowGlass(CircleShape))
                 .heightIn(min = 35.dp).padding(horizontal = 13.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,
         ) {
+            val plain = Immersive.Text
+            val selectedInk = if (active) SpotlessHomeInk else plain
             Text(label, style = Immersive.Caption.homeText().copy(
-                color = if (active) SpotlessHomeInk else Immersive.Text,
-                fontWeight = FontWeight.Bold, fontSize = 13.sp,
-            ), maxLines = 1)
+                color = selectedInk, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+            ), color = ColorProducer {
+                if (tint == null) selectedInk else if (tint.value >= .48f) SpotlessHomeInk else plain
+            }, maxLines = 1)
         }
     }
 }

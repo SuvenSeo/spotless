@@ -121,7 +121,9 @@ class PreviousHomeLayoutTest {
             rule.onNodeWithText("One More Time").assertDoesNotExist()
             rule.onNodeWithText("Recently played album").assertDoesNotExist()
             rule.onNodeWithTag("home-v13-shortcuts").assertIsDisplayed()
-                .assert(hasAnyDescendant(hasText("Night Drive 8")))
+                .assert(hasAnyDescendant(hasText("Night Drive 7")))
+            // The tagged layout caps the grid at eight tiles, including Liked Songs.
+            rule.onNodeWithText("Night Drive 8").assertDoesNotExist()
             rule.onNodeWithText(context.getString(R.string.collection_liked_songs_title)).assertIsDisplayed()
             rule.onNodeWithText(front).assertDoesNotExist()
 

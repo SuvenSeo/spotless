@@ -9,6 +9,7 @@ import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import androidx.compose.foundation.background
 import com.music.spotui.ui.immersive.components.immersiveHeroCardWidth
 import com.music.spotui.ui.immersive.components.SectionHeader
+import com.music.spotui.ui.immersive.components.ImmersiveShelf
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
 import com.music.spotui.ui.immersive.components.ImmersiveLargeAlbumCard
 import com.music.spotui.ui.immersive.components.ImmersiveCover
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -145,7 +147,7 @@ fun ImmersiveHomeScreen(navController: NavController) {
     LaunchedEffect(Unit) { ProfileCache.ensure(context) }
     // The inbox's unread count, for the bell in the header (see MessageStore.init).
     LaunchedEffect(Unit) { com.music.spotui.data.local.MessageStore.init(context) }
-    val frontRow = frontRowForFacet(true, facet)
+    val frontRow = frontRowForFacet(HomeLayoutPref.current != HomeLayout.PREVIOUS, facet)
     var recentsRefresh by remember { mutableStateOf(0) }
     // An old feed is read again when Home shows again (see HomeViewModel.refreshIfStale).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -187,17 +189,18 @@ internal fun ImmersiveHomeContent(
     val context = LocalContext.current
     val feed = (home as? Response.Success)?.data
     val layout = HomeLayoutPref.current
-    val topBar = HomeHeaderPref.current
     val previous = layout == HomeLayout.PREVIOUS
-    val frontRow = frontRowForFacet(true, facet)
+    // The stock v13.0.1 Home used the fixed greeting header and no experimental
+    // Front Row or Home Glass. Keep modern preferences saved for the modern layouts.
+    val topBar = if (previous) HomeHeader.CURRENT else HomeHeaderPref.current
     // Home's artwork runs under glass controls when Transparency is Glass (Settings > Display).
-    val homeGlass = com.music.spotui.data.preferences.TransparencyPref.current == com.music.spotui.data.preferences.Transparency.GLASS
+    val homeGlass = !previous && com.music.spotui.data.preferences.TransparencyPref.current == com.music.spotui.data.preferences.Transparency.GLASS
     // Re-tapping the Home tab while on Home scrolls back to the top, as in the Classic screen.
     val listState = androidx.compose.runtime.key(layout) { rememberLazyListState() }
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     val scrollScope = rememberCoroutineScope()
     val speedThreshold = with(LocalDensity.current) { 550.dp.toPx() }
-    val hideBar = HideHomeBarPref.on && !reduce
+    val hideBar = !previous && HideHomeBarPref.on && !reduce
     val barScroll = remember(listState, topBar, hideBar, speedThreshold) {
         if (hideBar) HomeBarScroll(scrollScope, speedThreshold) else null
     }
@@ -252,7 +255,7 @@ internal fun ImmersiveHomeContent(
     val facetParent = com.music.spotui.data.entity.HomeSubChips.parentOf(facet) ?: facet
     // Names are display copy, not fetch identity. A refreshed shortcut may have the same name
     // and a different target, or the same target with a new title.
-    val renderedShortcuts = remember(gridSection, feed != null, likedName, facetParent, layout, frontRow) {
+    val renderedShortcuts = remember(gridSection, feed != null, likedName, facetParent, layout) {
         // A successful feed can start directly with a titled carousel. Keep Liked Songs
         // reachable there too, without inventing a ready feed while Home is loading.
         if (layout == HomeLayout.RECORD_DESK && layout.appliesTo(facetParent) && feed != null) {
@@ -260,10 +263,7 @@ internal fun ImmersiveHomeContent(
             val liked = homeShortcuts(tiles, likedName, facetParent).first()
             listOf(liked) + tiles.filterNot { it.isLikedTile }.take(6)
         } else if (!previous && feed != null) homeShortcuts(gridSection?.items.orEmpty(), likedName, facetParent)
-        else gridSection?.let {
-            val tiles = if (facetParent.isEmpty() || facetParent == "music-chip") it.items.withLikedFirst(likedName) else it.items
-            if (frontRow) tiles.take(6) else tiles
-        }
+        else gridSection?.items?.withLikedFirst(likedName)
     }
     val edition = rememberHomeEdition(layout, facetParent, navController, renderedShortcuts.orEmpty(),
         carousels, frontSession, playingContext, editionLibrary)
@@ -280,16 +280,16 @@ internal fun ImmersiveHomeContent(
         }
     }
     val shortcutTargets = remember(renderedShortcuts) { homePrefetchTargets(renderedShortcuts.orEmpty()) }
-    val prefetchAllowed = !frontRow || !DataSaver.active
+    val prefetchAllowed = if (previous) !DataSaver.active else !frontRowForFacet(true, facet) || !DataSaver.active
     LaunchedEffect(shortcutTargets, prefetchAllowed) {
         if (prefetchAllowed && shortcutTargets.isNotEmpty()) ContextViewModel.prefetchSoon(shortcutTargets)
     }
 
-    val usableRows = remember(frontSession != null, frontRecents.isNotEmpty(), renderedShortcuts, highlights, edition != null) {
+    val usableRows = remember(previous, frontSession != null, frontRecents.isNotEmpty(), renderedShortcuts, highlights, edition != null) {
         buildSet {
             if (edition != null) add(EDITION_KEY)
-            if (frontSession != null || highlights.front.isNotEmpty()) add(FRONT_ROW_HERO_KEY)
-            if (frontRecents.isNotEmpty()) add(FRONT_ROW_RECENTS_KEY)
+            if (!previous && (frontSession != null || highlights.front.isNotEmpty())) add(FRONT_ROW_HERO_KEY)
+            if (!previous && frontRecents.isNotEmpty()) add(FRONT_ROW_RECENTS_KEY)
             if (!renderedShortcuts.isNullOrEmpty()) add("home:shortcuts")
             if (highlights.albums.isNotEmpty()) add("home:albums")
             highlights.remaining.forEachIndexed { i, section ->
@@ -311,7 +311,7 @@ internal fun ImmersiveHomeContent(
     // Measured in Home's own window, after safe insets and large-type wrapping. Do not
     // key this on the scroll fraction: moving the glass must never remeasure the pager.
     var apertureHeader by remember(density, topBar, layout) { mutableStateOf<Dp?>(null) }
-    var facetsHeight by remember(density) { mutableStateOf(54.dp) }
+    var facetsHeight by remember(density, previous) { mutableStateOf(if (previous) homeFacetsHeight(false) else 54.dp) }
     var topBarHeight by remember(density, topBar) { mutableStateOf(estimatedHomeBarHeight(topBar)) }
     // What the cards' glass refracts (see HomeCardGlass): one recording for the whole page, drawn
     // in the place and the light of the page's own wash below, and never moving, so scrolling the
@@ -368,20 +368,6 @@ internal fun ImmersiveHomeContent(
                             Modifier.semantics { testTagsAsResourceId = true }.testTag(tag)
                         } else Modifier),
                 ) {
-                    if (previous && frontSession != null) {
-                        item(key = FRONT_ROW_HERO_KEY, contentType = FRONT_ROW_HERO_KEY) {
-                            val session = frontSession
-                            val open = { if (currentFrontRowSession()?.uri == session.uri) PlayerSheet.show() }
-                            val toggle = { toggleFrontRowSession(session) }
-                            if (homeGlass) FrontRowGlassContinueCard(session, stageFrost, { artReady.value = true }, open, toggle)
-                            else FrontRowContinueCard(session, open, toggle)
-                        }
-                    }
-                    if (previous && frontRecents.isNotEmpty()) {
-                        item(key = FRONT_ROW_RECENTS_KEY, contentType = FRONT_ROW_RECENTS_KEY) {
-                            FrontRowRecents(navController, frontRecents) { onHomeItemClick(navController, it) }
-                        }
-                    }
                     // Offline: what plays from the phone comes first, the feed (if any was kept) after it.
                     if (offline && hasDownloads) {
                         item(key = "home:downloads", contentType = "home:downloads") {
@@ -395,8 +381,7 @@ internal fun ImmersiveHomeContent(
                     } else if (!renderedShortcuts.isNullOrEmpty()) {
                         item(key = "home:shortcuts", contentType = "home:shortcuts") {
                             if (!previous) HomeShortcutRail(navController, renderedShortcuts, playingContext)
-                            else if (frontRow) ShortcutGrid(navController, renderedShortcuts, playingContext, compact = true)
-                            else Box(arrivingRow()) {
+                            else Box(arrivingRow().testTag("home-v13-shortcuts")) {
                                 HomeCardGlass(atmosphere) { ShortcutGrid(navController, renderedShortcuts, playingContext) }
                             }
                         }
@@ -433,7 +418,7 @@ internal fun ImmersiveHomeContent(
                                 item(key = "home:section:$index:${section.title}", contentType = "home:section") {
                                     Box(arrivingRow()) {
                                         HomeCardGlass(atmosphere) {
-                                            if (previous && frontSession == null && index == 0 && section.items.none { it is HomeItem.Artist })
+                                            if (previous && index == 0 && section.items.none { it is HomeItem.Artist })
                                                 HeroSection(navController, section, playingContext)
                                             else ShelfSection(navController, section, playingContext, previousLayout = previous)
                                         }
@@ -531,7 +516,8 @@ internal fun ImmersiveHomeContent(
                     homeGlass = homeGlass,
                     spotlight = !previous,
                     modifier = Modifier.align(Alignment.TopCenter),
-                    onBarHeightChanged = { px -> facetsHeight = with(density) { px.toDp() } },
+                    onBarHeightChanged = if (previous && density.fontScale <= 1f) null
+                    else ({ px -> facetsHeight = with(density) { px.toDp() } }),
                 )
             }
         }
@@ -797,7 +783,7 @@ internal fun ShelfSection(
     compact: Boolean = false, previousLayout: Boolean = false,
 ) {
     val keys = remember(section.items) { homeItemKeys(section.items) }
-    HomeShelf(title = section.title, gap = if (compact) 10.dp else 14.dp) {
+    val cards: LazyListScope.() -> Unit = {
         items(section.items.size, key = { keys[it] }, contentType = { section.items[it].cardKind() }) { i ->
             val item = section.items[i]
             val hint = remember(item) { { prefetchHomeItem(item) } }
@@ -828,6 +814,8 @@ internal fun ShelfSection(
             )
         }
     }
+    if (previousLayout) ImmersiveShelf(title = section.title, content = cards)
+    else HomeShelf(title = section.title, gap = if (compact) 10.dp else 14.dp, content = cards)
 }
 
 /** The two-column shortcuts the web home starts with: a small cover and a name on a raised tile. */

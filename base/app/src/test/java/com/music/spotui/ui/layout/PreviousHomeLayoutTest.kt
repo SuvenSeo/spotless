@@ -14,6 +14,8 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -63,11 +65,11 @@ class PreviousHomeLayoutTest {
         val context = RuntimeEnvironment.getApplication()
         assertFalse(PreviousHomeLayoutPref.read(context))
         val settings = mutableStateOf(false)
-        val album = HomeItem.Album("fixture", "Night Drive", "", "Fixture artist")
+        val shortcuts = (1..8).map { HomeItem.Album("fixture-$it", "Night Drive $it", "", "Fixture artist") }
         val recents = listOf(HomeItem.Album("recent", "Recently played album", "", "Fixture artist"))
         val lead = HomeItem.Album("discovery", "Afterglow", "", "Fixture artist")
         val feed = Response.Success(HomeFeedModel("Good evening", listOf(
-            HomeSection("", listOf(album)),
+            HomeSection("", shortcuts),
             HomeSection("Made for you", listOf(lead)),
         )))
         val session = FrontRowSession("spotify:track:fixture", "One More Time", "Daft Punk", "", false)
@@ -114,8 +116,13 @@ class PreviousHomeLayoutTest {
 
             goHome()
             rule.onNodeWithText("Good evening").assertIsDisplayed()
-            rule.onNodeWithText("One More Time").assertIsDisplayed()
-            rule.onNodeWithText("Recently played album").assertIsDisplayed()
+            // The original 13.0.1 default had no experimental Continue/Recents
+            // sections, even when a track and playback history are available.
+            rule.onNodeWithText("One More Time").assertDoesNotExist()
+            rule.onNodeWithText("Recently played album").assertDoesNotExist()
+            rule.onNodeWithTag("home-v13-shortcuts").assertIsDisplayed()
+                .assert(hasAnyDescendant(hasText("Night Drive 8")))
+            rule.onNodeWithText(context.getString(R.string.collection_liked_songs_title)).assertIsDisplayed()
             rule.onNodeWithText(front).assertDoesNotExist()
 
             openDisplay()

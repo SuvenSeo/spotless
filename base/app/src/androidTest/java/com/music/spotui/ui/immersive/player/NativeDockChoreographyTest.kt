@@ -62,8 +62,25 @@ class NativeDockChoreographyTest {
             bounds("spotless_player") == null && bounds("spotless_mini_player") != null
     }
 
+    private var settledHandleY: Float? = null
+
     private fun opened() = waitFor("settled, only full player covering") {
-        state { PlayerSheet.open.value && PlayerSheet.covering.value } && bounds("Close player") != null
+        val handleY = bounds("Close player")?.exactCenterY()
+        val baseline = settledHandleY
+        val windowHeight = i.targetContext.resources.displayMetrics.heightPixels
+        // A reverse keeps the accessibility cover flag until the player docks. It does not
+        // mean the Close control has returned to its resting position yet.
+        val atRest = handleY != null && if (baseline == null) handleY < windowHeight * .12f
+            else kotlin.math.abs(handleY - baseline) <= 2f
+        val open = state { PlayerSheet.open.value && PlayerSheet.covering.value } && atRest
+        if (open && baseline == null) settledHandleY = handleY
+        open
+    }
+
+    private fun tapVisibleClose() {
+        val handle = checkNotNull(bounds("Close player"))
+        log("close-target y=${handle.exactCenterY()} baseline=$settledHandleY")
+        tap(handle.exactCenterX(), handle.exactCenterY())
     }
 
     private fun event(down: Long, action: Int, x: Float, y: Float) {
@@ -154,7 +171,7 @@ class NativeDockChoreographyTest {
             evidence("down-held")
         }
         opened(); SystemClock.sleep(500)
-        log("tap-handle-close"); tap(hx, hy); closed(); SystemClock.sleep(450)
+        log("tap-handle-close"); tapVisibleClose(); closed(); SystemClock.sleep(450)
         log("drag-up-reverse"); pull(x, y, 0f, -travel * .29f, true) {
             check(state { PlayerSheet.open.value }) { "Upward pull never opened the actual overlay" }
             evidence("up-held")
@@ -188,7 +205,7 @@ class NativeDockChoreographyTest {
         check(state { !PlayerSheet.open.value }) { "Back did not target the full player" }
         log("reopen-down ${SystemClock.uptimeMillis() - backAt}ms after Back")
         tap(x, y); opened(); SystemClock.sleep(450)
-        log("final-close"); tap(hx, hy); closed(); SystemClock.sleep(450)
+        log("final-close"); tapVisibleClose(); closed(); SystemClock.sleep(450)
         log("DONE")
     }
 }

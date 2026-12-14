@@ -1,0 +1,55 @@
+name: Native Spotless player motion stress
+on:
+  push:
+    branches: [verify/spotless-fluid-player-stress]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-35;google_apis;x86_64"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Assemble debug preview only
+        working-directory: base
+        run: ./gradlew :app:assembleDebug -Pabis=arm64-v8a
+      - name: Start the Android 15 emulator
+        run: |
+          set -euo pipefail
+          mkdir -p motion-artifacts
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          printf 'no\n' | avdmanager create avd -n preview -d pixel_6 --force -k 'system-images;android-35;google_apis;x86_64'
+          nohup emulator -avd preview -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
+          timeout 300 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
+          adb install "$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          adb shell wm size 640x1280
+          adb shell wm density 240
+          adb shell input keyevent 82
+          for key in animator_duration_scale transition_animation_scale window_animation_scale; do
+            adb shell settings put global "$key" 1
+            test "$(adb shell settings get global "$key" | tr -d '\r')" = 1
+          done
+          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
+          adb shell cmd overlay list | tee motion-artifacts/overlays.txt
+      - name: Stress native player and pane interrupts
+        run: python3 tools/stress_native_player_motion.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fluid-player-stress
+          path: motion-artifacts/
+          retention-days: 7
+          if-no-files-found: error

@@ -103,7 +103,9 @@ fun WelcomeScreen(visible: Boolean = true, onLogin: () -> Unit) {
         reduced = reduced,
         onLogin = onLogin,
         onAbout = { aboutOpen = true },
-        fluid = rememberFluidMotion() && visible && !aboutOpen,
+        // Pause the existing frame behind About/login; changing the reveal flag here
+        // used to snap the controls bright and then dim them again on early dismissal.
+        fluid = rememberFluidMotion(),
     )
     if (aboutOpen) {
         AlertDialog(

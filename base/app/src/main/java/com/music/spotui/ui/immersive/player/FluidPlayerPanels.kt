@@ -18,6 +18,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -31,6 +33,14 @@ import androidx.compose.ui.Modifier
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.look.rememberReduceMotion
+
+/** Keep an exiting pane's selection from intercepting Back over the active one. */
+internal val LocalPlayerPanelActive = compositionLocalOf { true }
+
+/** The same pane can close and reopen during one swipe; its numeric ID is not a session key. */
+private class PanelOwner {
+    var gesture: Any? = null
+}
 
 /**
  * Only drive the real header, never a second player. Back previews the sleeve without disposing
@@ -49,9 +59,14 @@ internal fun rememberPlayerPanelCollapse(panel: Int, onClose: () -> Unit): State
     val motion = remember { Animatable(target) }
     var held by remember { mutableFloatStateOf(Float.NaN) }
     var release by remember { mutableIntStateOf(0) }
-    val current by rememberUpdatedState(panel)
+    val owner = remember(panel) { PanelOwner() }
+    val current by rememberUpdatedState(owner)
+    val close by rememberUpdatedState(onClose)
     val reveal = remember { derivedStateOf { if (held.isNaN()) motion.value else held } }
-    LaunchedEffect(target, release) {
+    // Lyrics and Queue both target 1. A switch still has to release an interrupted Back
+    // preview, or even a fully entered panel can be stuck below the visibility threshold.
+    LaunchedEffect(owner, release) {
+        if (owner.gesture != null) return@LaunchedEffect
         if (!held.isNaN()) {
             motion.snapTo(held)
             held = Float.NaN
@@ -60,15 +75,20 @@ internal fun rememberPlayerPanelCollapse(panel: Int, onClose: () -> Unit): State
     }
     PredictiveBackHandler(enabled = panel != 0) { progress ->
         val start = reveal.value
-        val owner = current
+        val gesture = Any()
+        owner.gesture = gesture
+        fun ownsPreview() = current === owner && owner.gesture === gesture
         try {
             progress.collect { event ->
-                if (current == owner) held = start * (1f - 0.84f * event.progress.coerceIn(0f, 1f))
+                if (ownsPreview()) held = start * (1f - 0.84f * event.progress.coerceIn(0f, 1f))
             }
-            if (current == owner) onClose()
+            if (ownsPreview()) close()
         } finally {
-            // On a cancelled gesture the target is unchanged. Resume from this frame, not from 1.
-            if (!held.isNaN()) release++
+            // Never let a late cancel/commit clear a newer gesture. Resume from the held frame.
+            if (ownsPreview()) {
+                owner.gesture = null
+                release++
+            }
         }
     }
     return reveal
@@ -82,10 +102,14 @@ internal fun PlayerPanelTransition(
     label: String,
     content: @Composable (Int) -> Unit,
 ) {
+    val current by rememberUpdatedState(targetState)
+    val layer: @Composable (Int) -> Unit = { shown ->
+        CompositionLocalProvider(LocalPlayerPanelActive provides (shown == current)) { content(shown) }
+    }
     if (!rememberFluidMotion()) {
         Crossfade(
             targetState = targetState, modifier = modifier,
-            animationSpec = ImmersiveMotion.panelFadeSpec(), label = label, content = content,
+            animationSpec = ImmersiveMotion.panelFadeSpec(), label = label, content = layer,
         )
         return
     }
@@ -102,5 +126,5 @@ internal fun PlayerPanelTransition(
                 else slideOutVertically(tween(175)) { it / 16 }
             (enter + fadeIn(tween(185))) togetherWith (exit + fadeOut(tween(140)))
         },
-    ) { shown -> content(shown) }
+    ) { shown -> layer(shown) }
 }

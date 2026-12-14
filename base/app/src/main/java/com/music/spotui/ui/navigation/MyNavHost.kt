@@ -491,14 +491,18 @@ internal fun NavGraphBuilder.page(
             }
         }
     }
-    // The two sliding tabs must remain opaque, including the glass backdrop's recording.
-    // A tab paired with a detail page still uses that page's existing fade. The latest
-    // visible entries are the destination and the page directly underneath it.
+    // An interrupted tab switch can leave three or more entries visible. An older
+    // outgoing tab must keep fading to zero, not switch to the 71%-opaque detail
+    // backdrop just because another tab arrived. Pair each with its own successor.
     val switchingTabs = if (!springTabPage || tabHost == null) false else {
         val visible by tabHost.visibleEntries.collectAsState()
-        val topTwo = visible.takeLast(2)
-        topTwo.size == 2 && topTwo.any { it.id == entry.id } &&
-            IPages.springTabStep(topTwo[0].destination.route, topTwo[1].destination.route) != 0
+        val index = visible.indexOfFirst { it.id == entry.id }
+        val peer = when {
+            index < 0 -> null
+            index < visible.lastIndex -> visible[index + 1]
+            else -> visible.getOrNull(index - 1)
+        }
+        peer != null && IPages.springTabStep(route, peer.destination.route) != 0
     }
     val fluid = immersive && !reduced && LocalFluidNavigation.current
     val tab = IPages.isSpringTab(route)

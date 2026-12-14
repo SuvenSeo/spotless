@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.screens
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -129,9 +128,8 @@ internal fun AlternateHomeHeader(
         HomeHeader.UNDERLINE -> "home_header_underline"
         else -> "home_header_single_row"
     }
-    val entrance = remember(style, reduced) { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(entrance) {
-        if (!reduced) entrance.animateTo(1f, tween(270, easing = FastOutSlowInEasing))
+    val entrance = androidx.compose.runtime.key(style) {
+        rememberHomeArrival(reduced, 270, FastOutSlowInEasing)
     }
     // Catch taps on unoccupied glass. A visible header must never forward a click to the
     // full-bleed album underneath it. Its actions and horizontal gestures still own their input.

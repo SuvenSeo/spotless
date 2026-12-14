@@ -27,11 +27,15 @@ import kotlin.math.roundToInt
 internal class HomeBarScroll(
     private val scope: CoroutineScope,
     private val decisiveVelocity: Float,
+    initiallyHidden: Boolean = false,
 ) : NestedScrollConnection {
-    private var fraction by mutableFloatStateOf(0f)
+    private var fraction by mutableFloatStateOf(if (initiallyHidden) 1f else 0f)
     private var measuredHeight = 0
     private var settling: Job? = null
-    private var destination = 0f
+    private var destination = fraction
+
+    // Save only a settled endpoint, never the animator, scroll scope or a half-hidden header.
+    fun restoreHidden(): Boolean = if (settling?.isActive == true) destination == 1f else fraction >= .5f
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         if (source == NestedScrollSource.UserInput) {

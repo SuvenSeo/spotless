@@ -4,6 +4,8 @@ import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import com.music.spotui.data.preferences.TransitionPref
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -126,7 +128,7 @@ private val DownloadChoices = listOf(
  * Settings of the Immersive look, replacing the Classic `SettingsScreen`: the same preferences
  * and actions (every switch writes through the same stores) as iOS-style inset groups, one page
  * per category and one for each choice (quality, language, look...). A pushed page slides in on a
- * spring and back leaves it; with "reduce motion" they cross-fade.
+ * spring and back leaves it; with "reduce motion" pages switch immediately.
  */
 @Composable
 fun ImmersiveSettingsScreen(navController: NavController) {
@@ -145,15 +147,19 @@ fun ImmersiveSettingsScreen(navController: NavController) {
     androidx.compose.runtime.LaunchedEffect(page) { if (page == SettingsPage.Root) revealAll = false }
     val reduce = rememberReduceMotion()
     var pushing by remember { mutableStateOf(true) }
-    val pop: () -> Unit = { pushing = false; stack.removeAt(stack.lastIndex) }
-    BackHandler(enabled = stack.isNotEmpty(), onBack = pop)
-    val open: (SettingsPage) -> Unit = { pushing = true; stack += it }
-    val back: () -> Unit = { if (stack.isNotEmpty()) pop() else navController.popBackStack() }
+    // AnimatedContent keeps the outgoing page alive. An event from an old page (or a
+    // second Back before recomposition) must not push a duplicate or pop a different page.
+    fun pop(from: SettingsPage) {
+        if (stack.lastOrNull() != from) return
+        pushing = false
+        stack.removeAt(stack.lastIndex)
+    }
+    BackHandler(enabled = page != SettingsPage.Root) { pop(page) }
     AnimatedContent(
         targetState = page,
         transitionSpec = {
             when {
-                reduce -> fadeIn(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.FADE_MS)) togetherWith fadeOut(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.FADE_MS))
+                reduce -> EnterTransition.None togetherWith ExitTransition.None
                 !pushing ->
                     (slideInHorizontally(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS)) { -it / 3 } + fadeIn(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS))) togetherWith
                         (slideOutHorizontally(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS)) { it } + fadeOut(tween(160)))
@@ -164,6 +170,17 @@ fun ImmersiveSettingsScreen(navController: NavController) {
         },
         label = "settings pages",
     ) { p ->
+        val open: (SettingsPage) -> Unit = { next ->
+            if ((stack.lastOrNull() ?: SettingsPage.Root) == p && next != p) {
+                pushing = true
+                stack += next
+            }
+        }
+        val back: () -> Unit = {
+            if (p != SettingsPage.Root) pop(p)
+            else if (stack.isEmpty() && navController.currentDestination?.route ==
+                com.music.spotui.ui.navigation.Routes.Settings.route) navController.popBackStack()
+        }
         val pendingTitle = if (manifestRows == null) when (p) {
             SettingsPage.Playback -> R.string.settings_section_playback
             SettingsPage.Sources -> R.string.settings_sources_tab

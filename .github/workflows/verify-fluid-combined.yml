@@ -1,0 +1,172 @@
+name: Verify combined Fluid Motion candidate
+on:
+  push:
+    branches: [verify/spotless-fluid-combined]
+concurrency:
+  group: spotless-fluid-combined
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-30;google_apis;x86_64"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Assemble debug and instrumented tests only
+        working-directory: base
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=arm64-v8a -PappVersionName=15.0.5 -PappVersionCode=15005
+      - name: Boot Android emulator without a Spotify account
+        run: |
+          set -euo pipefail
+          mkdir -p motion-artifacts
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          printf 'no\n' | avdmanager create avd -n navstress --force -k 'system-images;android-30;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd navstress -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
+          timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { cat motion-artifacts/emulator.log; exit 1; }
+          adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
+          adb install "$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          adb install -t "$(find base/app/build/outputs/apk/androidTest/debug -name '*.apk' -print -quit)"
+          adb shell wm size 640x1280
+          adb shell wm density 240
+          adb shell input keyevent 82
+          adb shell cmd connectivity airplane-mode enable || true
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell pm list instrumentation
+      - name: Exercise motion ON and OFF at 1x, then Android Remove animations
+        run: |
+          set -euo pipefail
+          status=0
+          for profile in on off reduced compact; do
+            scale=1
+            mode="$profile"
+            compact=false
+            suite=com.music.spotui.ui.navigation.FluidNavStressTest
+            expected=8
+            if [[ "$profile" == compact ]]; then
+              mode=on
+              compact=true
+              expected=1
+              suite="$suite#allHomeLayoutsScrollAndReturn"
+              adb shell wm density 320
+              adb shell settings put system font_scale 1.30
+            fi
+            if [[ "$mode" == reduced ]]; then scale=0; fi
+            for key in animator_duration_scale transition_animation_scale window_animation_scale; do
+              adb shell settings put global "$key" "$scale"
+              adb shell settings get global "$key"
+            done
+            adb logcat -c
+            adb shell getprop ro.product.model
+            timeout 420 adb shell am instrument -w -r -e mode "$mode" -e compact "$compact" -e class "$suite" app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee "motion-artifacts/$profile.txt" || status=1
+            adb logcat -d -s NavStress:I AndroidRuntime:E TestRunner:E | tee "motion-artifacts/$profile-log.txt"
+            grep -qE "^OK \($expected tests?\)" "motion-artifacts/$profile.txt" || status=1
+            grep -q "NavStress: PASS $mode PREVIOUS SINGLE_ROW" "motion-artifacts/$profile-log.txt" || status=1
+          done
+          mkdir -p motion-artifacts/screenshots
+          adb shell run-as app.spotless.music.dev ls files/nav-evidence | tr -d '\r' | while read -r name; do
+            [[ "$name" =~ ^[a-zA-Z0-9_-]+[.]png$ ]] || continue
+            adb exec-out run-as app.spotless.music.dev cat "files/nav-evidence/$name" </dev/null > "motion-artifacts/screenshots/$name"
+          done
+          test -s motion-artifacts/screenshots/on-scrolled-after-back.png
+          exit "$status"
+      - name: Exercise feedback, reconnect, arrival, Search and Library on Android
+        if: always()
+        run: |
+          set -euo pipefail
+          adb shell wm density 240
+          adb shell settings put system font_scale 1
+          for key in animator_duration_scale transition_animation_scale window_animation_scale; do adb shell settings put global "$key" 1; done
+          timeout 420 adb shell am instrument -w -e class com.music.spotui.ui.FluidUxStressTest app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee motion-artifacts/ux-combined.txt
+          grep -qE '^OK \(13 tests\)' motion-artifacts/ux-combined.txt
+          for scale in 0.5 0; do
+            adb shell settings put global animator_duration_scale "$scale"
+            timeout 120 adb shell am instrument -w -e class 'com.music.spotui.ui.FluidUxStressTest#honorsAndroidAnimationScaleAndLivePreference' app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee "motion-artifacts/ux-scale-$scale.txt"
+            grep -qE '^OK \(1 test\)' "motion-artifacts/ux-scale-$scale.txt"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fluid-combined-android
+          path: motion-artifacts/
+          retention-days: 7
+          if-no-files-found: warn
+
+  panels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch and verify the Android unit test runtime
+        working-directory: base
+        run: |
+          set -euo pipefail
+          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
+          dest="$HOME/.m2/repository/$coord"
+          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          mkdir -p "$dest"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
+               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
+              mv "$dest/$jar.part" "$dest/$jar"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified Android unit test runtime"
+          exit 1
+
+      - name: Verify back ownership, cancellation, controls, scroll and short displays
+        working-directory: base
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          ./gradlew :app:testDebugUnitTest --continue \
+            --tests '*FullBleedPanelEntryTest' --tests '*FullBleedControlLayoutTest' \
+            --tests '*PlayerTouchShieldTest' --tests '*FluidPlayer*' \
+            --tests '*LyricsListeningFocus*' --tests '*ImmersiveLyricClockTest' \
+            --tests '*QueueDragMathTest' --tests '*QueueSetlistTest' \
+            --tests '*FeedbackTest' --tests '*FluidMotionSwitchTest'
+      - name: Report exact player failures
+        working-directory: base
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              report=ET.parse(path).getroot()
+              print('PANEL-REPORT',report.attrib)
+              for case in report.iter('testcase'):
+                  fail=case.find('failure')
+                  if fail is not None: print('PANEL-FAIL',case.attrib['name'],(fail.text or '')[:1700])
+              for line in (report.findtext('system-out') or '').splitlines():
+                  if 'PANEL-GEOMETRY' in line: print(line)
+          PY

@@ -181,7 +181,7 @@ internal fun ImmersiveHomeFacets(
             val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
             subs.forEachIndexed { i, (id, label) ->
                 // Slides out of the picked chip the first time it shows.
-                val shown = androidx.compose.runtime.remember(id, reduceMotion, homeGlass) { androidx.compose.animation.core.MutableTransitionState(homeGlass && reduceMotion).apply { targetState = true } }
+                val shown = androidx.compose.runtime.remember(id, reduceMotion, homeGlass) { androidx.compose.animation.core.MutableTransitionState(reduceMotion).apply { targetState = true } }
                 androidx.compose.animation.AnimatedVisibility(
                     visibleState = shown,
                     enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start) + androidx.compose.animation.fadeIn(),

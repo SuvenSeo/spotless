@@ -187,8 +187,11 @@ fun ImmersiveLyricsPanel(
     val selecting by vm.selecting.collectAsState()
     val picked by vm.picked.collectAsState()
     // Back and closing the panel end the picking before anything else.
-    androidx.activity.compose.BackHandler(enabled = selecting) { vm.stopSelecting() }
-    DisposableEffect(vm) { onDispose { vm.stopSelecting() } }
+    val activePane = com.music.spotui.ui.immersive.player.LocalPlayerPanelActive.current
+    androidx.activity.compose.BackHandler(enabled = activePane && selecting) { vm.stopSelecting() }
+    // The old list remains composed for the exit fade. Release its selection at handoff,
+    // not at eventual disposal (which may be after a fresh selection in the new pane).
+    DisposableEffect(vm, activePane) { onDispose { if (activePane) vm.stopSelecting() } }
 
     when (val current = state) {
         is LyricsViewModel.State.Loading -> LyricsSkeleton(

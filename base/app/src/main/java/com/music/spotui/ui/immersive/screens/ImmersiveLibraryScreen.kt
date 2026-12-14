@@ -767,7 +767,7 @@ private fun LibraryEntryRow(entry: LibraryEntry, onMenu: () -> Unit, modifier: M
 /** The grid layout: square covers with the name and creator underneath, artists as circles. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryGrid(
+internal fun LibraryGrid(
     gridState: LazyGridState,
     header: @Composable () -> Unit,
     entries: List<LibraryEntry>,

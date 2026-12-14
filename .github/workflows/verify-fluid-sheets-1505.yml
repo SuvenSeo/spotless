@@ -1,0 +1,71 @@
+name: Verify Spotless player panels
+
+on:
+  push:
+    branches: [verify/spotless-fluid-sheets-1505]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: base
+
+jobs:
+  panels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch and verify the Android unit test runtime
+        run: |
+          set -euo pipefail
+          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
+          dest="$HOME/.m2/repository/$coord"
+          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          mkdir -p "$dest"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
+               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
+              mv "$dest/$jar.part" "$dest/$jar"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified Android unit test runtime"
+          exit 1
+
+      - name: Verify back ownership, cancellation, controls, scroll and short displays
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          ./gradlew :app:testDebugUnitTest --continue \
+            --tests '*FullBleedPanelEntryTest' --tests '*FullBleedControlLayoutTest' \
+            --tests '*PlayerTouchShieldTest' --tests '*FluidPlayer*'
+      - name: Report exact player failures
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              report=ET.parse(path).getroot()
+              print('PANEL-REPORT',report.attrib)
+              for case in report.iter('testcase'):
+                  fail=case.find('failure')
+                  if fail is not None: print('PANEL-FAIL',case.attrib['name'],(fail.text or '')[:1700])
+              for line in (report.findtext('system-out') or '').splitlines():
+                  if 'PANEL-GEOMETRY' in line: print(line)
+          PY

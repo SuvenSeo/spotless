@@ -116,7 +116,7 @@ class NativeDockChoreographyTest {
     private fun recordReady() {
         log("READY")
         if (args.getString("capture") == "1") waitFor("host recording ready", 15_000) {
-            shell("test -f $ready && echo yes").trim() == "yes"
+            shell("cat $ready").trim() == "yes"
         }
         SystemClock.sleep(500)
     }

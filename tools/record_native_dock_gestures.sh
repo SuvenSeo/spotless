@@ -42,7 +42,8 @@ done
 adb shell screenrecord --bit-rate 12000000 --time-limit 25 "$remote" > "$out/screenrecord.log" 2>&1 &
 recpid=$!
 sleep .55
-adb shell "touch '$gate'"
+adb shell "printf yes > '$gate'"
+adb shell "cat '$gate'" | grep -Fx yes
 status=0; wait "$testpid" || status=$?
 remote_rec=$(adb shell pidof screenrecord | tr -d '\r' || true)
 if [[ "$remote_rec" =~ ^[0-9]+$ ]]; then adb shell kill -2 "$remote_rec" || true; fi

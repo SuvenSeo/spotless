@@ -56,6 +56,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.snapshotFlow
@@ -201,8 +203,18 @@ internal fun ImmersiveHomeContent(
     val scrollScope = rememberCoroutineScope()
     val speedThreshold = with(LocalDensity.current) { 550.dp.toPx() }
     val hideBar = !previous && HideHomeBarPref.on && !reduce
-    val barScroll = remember(listState, topBar, hideBar, speedThreshold) {
-        if (hideBar) HomeBarScroll(scrollScope, speedThreshold) else null
+    // LazyListState restores its viewport when returning from an album or another tab.
+    // Restore the matching header with it, not a fresh visible bar over the scrolled feed.
+    val barScroll = if (!hideBar) null else androidx.compose.runtime.key(layout, topBar) {
+        val saver = remember(scrollScope, speedThreshold) {
+            Saver<HomeBarScroll, Boolean>(
+                save = { it.restoreHidden() },
+                restore = { hidden -> HomeBarScroll(scrollScope, speedThreshold, initiallyHidden = hidden) },
+            )
+        }
+        rememberSaveable(listState, speedThreshold, saver = saver) {
+            HomeBarScroll(scrollScope, speedThreshold)
+        }
     }
     DisposableEffect(barScroll) {
         onDispose { barScroll?.cancel() }
@@ -210,7 +222,9 @@ internal fun ImmersiveHomeContent(
     LaunchedEffect(listState, barScroll) {
         if (barScroll != null) snapshotFlow { listState.isScrollInProgress to listState.canScrollBackward }.collect { (moving, canGoBack) ->
             if (!moving) {
-                if (!canGoBack) barScroll.showAtTop() else barScroll.finishDrag()
+                // A restored LazyListState does not know canScrollBackward until first measure.
+                if (!canGoBack && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0)
+                    barScroll.showAtTop() else barScroll.finishDrag()
             }
         }
     }

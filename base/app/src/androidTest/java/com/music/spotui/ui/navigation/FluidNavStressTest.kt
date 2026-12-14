@@ -33,7 +33,10 @@ import com.music.spotui.ui.immersive.motion.ImmersiveMotion.Pages
 import com.music.spotui.ui.immersive.pages.ImmersiveSettingsScreen
 import com.music.spotui.ui.immersive.screens.*
 import com.music.spotui.ui.immersive.shell.*
+import com.music.spotui.ui.immersive.shell.TabNavigation
+import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LocalBackdropSourceAlpha
 import com.music.spotui.ui.look.LocalLook
+import com.music.spotui.ui.look.LocalReduceMotion
 import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.theme.SpotuiTheme
@@ -56,6 +59,7 @@ class FluidNavStressTest {
     private var density = 0f
     private var actualMotion = false
     private var actualReduce = false
+    private var homeAlpha: () -> Float = { 1f }
 
     private fun show(start: Routes = Routes.Home) {
         check(app.packageName.endsWith(".dev"))
@@ -77,8 +81,10 @@ class FluidNavStressTest {
                 nav = rememberNavController()
                 density = LocalDensity.current.density
                 back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+                val systemReduced = rememberReduceMotion()
                 CompositionLocalProvider(
                     LocalLook provides Look.IMMERSIVE,
+                    LocalReduceMotion provides systemReduced,
                     LocalImmersiveBackdrop provides rememberImmersiveBackdrop(),
                     LocalImmersiveChrome provides rememberImmersiveChromeState(),
                     LocalImmersiveHaze provides rememberImmersiveHazeState(),
@@ -95,6 +101,7 @@ class FluidNavStressTest {
                             popExitTransition = Pages.popExit(actualReduce, true, actualMotion),
                         ) {
                             page(Routes.Home.route, tabHost = nav) {
+                                homeAlpha = LocalBackdropSourceAlpha.current
                                 ImmersiveHomeContent(nav, feed, facet.value, null, emptyList(), { facet.value = it }, {},
                                     editionLibrary = HomeEditionLibrary())
                             }
@@ -140,6 +147,77 @@ class FluidNavStressTest {
         rule.onNodeWithText(display).assertIsDisplayed()
     }
 
+    @Test fun secondTapUsesCurrentTabWithoutNavigatingAgain() {
+        show()
+        val destinations = mutableListOf<String?>()
+        val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, target, _ ->
+            destinations.add(target.route)
+        }
+        rule.runOnIdle {
+            nav.addOnDestinationChangedListener(listener)
+            val click = tabs.onTabClick
+            click(Routes.Library)
+            click(Routes.Library)
+            nav.removeOnDestinationChangedListener(listener)
+        }
+        rule.runOnIdle {
+            assertEquals(listOf(Routes.Home.route, Routes.Library.route), destinations)
+            assertEquals(Routes.Library.route, tabs.selectedTab)
+        }
+    }
+
+    @Test fun repeatedSettingsBackCannotPopTwiceBeforeTheNextFrame() {
+        show()
+        rule.runOnIdle { nav.navigate(Routes.Settings.route) }
+        rule.onNodeWithText(app.getString(R.string.settings_section_display)).performClick()
+        rule.onNodeWithText(app.getString(R.string.settings_previous_home_layout_title)).assertIsDisplayed()
+        rule.runOnIdle {
+            back.onBackPressed()
+            back.onBackPressed()
+        }
+        rule.onNodeWithText(app.getString(R.string.settings_section_playback)).assertIsDisplayed()
+        rule.runOnIdle { assertEquals(Routes.Settings.route, nav.currentDestination?.route) }
+    }
+
+    @Test fun returningFromSettingsRestoresTheScrolledFeedAndItsHeader() {
+        show()
+        val bar = rule.onNodeWithTag("home_aperture_header", useUnmergedTree = true)
+        val list = rule.onNodeWithTag("sonnet_home_scroll")
+        fun offset() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        bar.assertIsDisplayed()
+        list.performTouchInput { swipeUp(startY = height * .82f, endY = height * .30f, durationMillis = 360) }
+        val previous = offset()
+        assertTrue(previous > 0f)
+        if (reduced) bar.assertIsDisplayed() else bar.assertIsNotDisplayed()
+        capture("scrolled")
+        rule.runOnIdle { nav.navigate(Routes.Settings.route) }
+        rule.onNodeWithText(app.getString(R.string.settings_section_display)).assertIsDisplayed()
+        rule.runOnIdle { back.onBackPressed() }
+        capture("scrolled-after-back")
+        assertEquals("Saved viewport", previous, offset(), .01f)
+        if (reduced) bar.assertIsDisplayed() else bar.assertIsNotDisplayed()
+        rule.runOnIdle { tabs.onTabClick(Routes.Home) }
+        bar.assertIsDisplayed()
+        assertEquals(0f, offset(), .01f)
+    }
+
+    @Test fun interruptAfterTheFadeDoesNotResurrectTheOutgoingPage() {
+        show()
+        if (!fluid) return
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.runOnUiThread { tabs.onTabClick(Routes.Library) }
+            rule.mainClock.advanceTimeBy(208)
+            val before = rule.runOnUiThread { homeAlpha() }
+            rule.runOnUiThread { tabs.onTabClick(Routes.Search) }
+            rule.mainClock.advanceTimeBy(32)
+            val after = rule.runOnUiThread { homeAlpha() }
+            Log.i("NavStress", "Outgoing Home alpha: $before -> $after")
+            assertTrue("Fading Home flashed back: $before -> $after", after <= before + .02f)
+        } finally { rule.mainClock.autoAdvance = true }
+        rule.runOnIdle { assertEquals(Routes.Search.route, nav.currentDestination?.route) }
+    }
+
     @Test fun allHomeLayoutsScrollAndReturn() {
         show()
         val intent = SongPlayer.playbackIntentVersion
@@ -169,7 +247,7 @@ class FluidNavStressTest {
                     rule.onNodeWithTag("home-v13-shortcuts").assertIsDisplayed()
                 }
                 if (layout == HomeLayout.APERTURE || header == HomeHeader.CURRENT) capture("$layout-$header")
-                list.performTouchInput { swipeUp() }
+                list.performTouchInput { swipeUp(startY = height * .82f, endY = height * .30f, durationMillis = 360) }
                 assertTrue("List failed to move: $layout $header", offset() > 0f)
                 rule.runOnIdle { tabs.onTabClick(Routes.Home) }
                 assertEquals("Return: $layout $header", 0f, offset(), .01f)

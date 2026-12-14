@@ -4,6 +4,8 @@ package com.music.spotui.ui.immersive.screens
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -35,6 +37,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +91,23 @@ internal class HomeEdition(
     val arrival: State<Float>,
 )
 
+// NavHost may re-compose Home underneath a predictive Back gesture. The returned page
+// should already look settled, not play a second entrance independent of the user's finger.
+// Save one marker per composed entry; the animator and artwork stay local to this visit.
+private val HomeArrivalSaver = Saver<Animatable<Float, AnimationVector1D>, Boolean>(
+    save = { true }, restore = { Animatable(1f) },
+)
+
+@Composable
+internal fun rememberHomeArrival(reduced: Boolean, duration: Int, easing: Easing): State<Float> {
+    val progress = rememberSaveable(saver = HomeArrivalSaver) { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(progress, reduced) {
+        if (reduced) progress.snapTo(1f)
+        else if (progress.value < 1f) progress.animateTo(1f, tween(duration, easing = easing))
+    }
+    return progress.asState()
+}
+
 @Composable
 internal fun rememberHomeEdition(
     layout: HomeLayout, parent: String, nav: NavController,
@@ -114,13 +135,10 @@ internal fun rememberHomeEdition(
             val reduced = rememberReduceMotion()
             // A single bounded timeline for the whole layout. Recycling a child during a fling
             // never restarts its animation. The clock is not read from composition on every frame.
-            val arrival = remember(reduced) { Animatable(if (reduced) 1f else 0f) }
-            LaunchedEffect(arrival) {
-                if (!reduced) arrival.animateTo(1f, tween(620, easing = LinearEasing))
-            }
+            val arrival = rememberHomeArrival(reduced, 620, LinearEasing)
             HomeEdition(
                 plan, local, session, plays, days, rememberHomeEditionActions(nav, playing),
-                reduced, rememberFluidMotion(), remember { mutableStateOf(null) }, arrival.asState(),
+                reduced, rememberFluidMotion(), remember { mutableStateOf(null) }, arrival,
             )
         }
     }

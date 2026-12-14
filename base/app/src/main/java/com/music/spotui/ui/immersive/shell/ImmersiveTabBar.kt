@@ -162,8 +162,12 @@ internal fun rememberTabNavigation(navController: NavController): TabNavigation 
 
     val onTabClick: (Routes) -> Unit = { item ->
         // Standard bottom-tab navigation: each tab keeps its state (no reload, scroll kept).
-        if (item.route == selectedTab) {
-            if (currentRoute == item.route) {
+        // A second tap can arrive before currentBackStackEntryAsState has recomposed.
+        // Read the live route, or that tap may re-navigate and reset the visible page.
+        val liveRoute = navController.currentDestination?.route
+        val liveTab = liveRoute?.takeIf { it in tabRoutes() } ?: selectedTab
+        if (item.route == liveTab) {
+            if (liveRoute == item.route) {
                 // Already on the tab's own page: nothing to reload, only the re-tap shortcut.
                 TabReselect.emit(item.route)
             } else if (!navController.popBackStack(item.route, inclusive = false)) {

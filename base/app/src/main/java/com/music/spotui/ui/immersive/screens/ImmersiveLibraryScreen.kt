@@ -345,12 +345,15 @@ fun ImmersiveLibraryScreen(navController: NavController) {
     }
 
     // Re-tap on the Library tab: an animated scroll back to the top of the rows already loaded.
-    LaunchedEffect(showingGrid) {
+    val reduced = rememberReduceMotion()
+    LaunchedEffect(showingGrid, reduced) {
         TabReselect.library.collectLatest {
             if (showingGrid) {
-                if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) gridState.animateScrollToItem(0)
+                if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) {
+                    if (reduced) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
+                }
             } else if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
-                listState.animateScrollToItem(0)
+                if (reduced) listState.scrollToItem(0) else listState.animateScrollToItem(0)
             }
         }
     }

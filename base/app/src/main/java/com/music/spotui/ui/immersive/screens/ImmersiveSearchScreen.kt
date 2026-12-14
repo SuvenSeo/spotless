@@ -185,11 +185,12 @@ fun ImmersiveSearchScreen(navController: NavController) {
             scope.launch { listState.animateScrollToItem(1) }
         }
     }
-    LaunchedEffect(Unit) {
+    val reduced = com.music.spotui.ui.look.rememberReduceMotion()
+    LaunchedEffect(reduced) {
         TabReselect.search.collectLatest {
             runCatching { fieldFocus.requestFocus() }
             if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
-                listState.animateScrollToItem(0)
+                if (reduced) listState.scrollToItem(0) else listState.animateScrollToItem(0)
             }
         }
     }

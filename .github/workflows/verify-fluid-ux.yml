@@ -1,4 +1,4 @@
-name: Fluid Motion API 30 multilingual reflow (debug)
+name: Fluid Motion API 34 final glass and multilingual reflow (debug)
 on:
   push:
     branches: [verify/spotless-fluid-ux]
@@ -18,18 +18,20 @@ jobs:
           java-version: "21"
       - uses: android-actions/setup-android@v4
         with:
-          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-30;google_apis;x86_64"
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-34;google_apis;x86_64"
       - uses: gradle/actions/setup-gradle@v6
       - name: Compile the app and UI tests
         working-directory: base
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=arm64-v8a -PappVersionName=15.0.5 -PappVersionCode=15005
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=arm64-v8a,x86_64 -PappVersionName=15.0.5 -PappVersionCode=15005
       - name: Exercise actual Android gestures and transitions
         run: |
           set -euo pipefail
           sudo chmod a+rw /dev/kvm
-          printf 'no\n' | avdmanager create avd -n preview --force -k 'system-images;android-30;google_apis;x86_64'
+          printf 'no\n' | avdmanager create avd -n preview --force -k 'system-images;android-34;google_apis;x86_64'
           nohup "$ANDROID_HOME/emulator/emulator" -avd preview -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
           timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { cat emulator.log; exit 1; }
+          adb shell getprop ro.build.version.sdk
+          adb shell getprop ro.product.cpu.abilist
           adb shell wm size 640x1280
           adb shell wm density 240
           adb shell input keyevent 82
@@ -37,9 +39,9 @@ jobs:
           adb install -r -t "$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
           adb install -r -t "$(find base/app/build/outputs/apk/androidTest/debug -name '*.apk' -print -quit)"
           adb shell pm list instrumentation
-          adb shell am instrument -w -e class com.music.spotui.ui.FluidUxStressTest app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee ui-tests.txt
+          adb shell am instrument -w -e class com.music.spotui.ui.FluidGlassStressTest,com.music.spotui.ui.FluidUxStressTest app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee ui-tests.txt
           result=0
-          grep -q 'OK (15 tests)' ui-tests.txt || { adb logcat -d -s AndroidRuntime:E TestRunner:E | tail -160; result=1; }
+          grep -q 'OK (16 tests)' ui-tests.txt || { adb logcat -d -s AndroidRuntime:E TestRunner:E | tail -160; result=1; }
           for scale in 0.5 0.2 0; do
             adb shell settings put global animator_duration_scale "$scale"
             adb shell settings get global animator_duration_scale

@@ -154,7 +154,8 @@ private fun FilterPopup(
     open: Boolean, choices: List<HeaderFilter>, active: Int, reduced: Boolean, fluid: Boolean,
     onDismiss: () -> Unit, select: (String) -> Unit,
 ) {
-    val shown = remember { MutableTransitionState(false) }
+    // Do not revive a closed popup after toggling Android Remove animations.
+    val shown = remember(reduced) { MutableTransitionState(reduced && open) }
     shown.targetState = open
     if (!open && (reduced || shown.isIdle)) return
     val gap = with(LocalDensity.current) { 8.dp.roundToPx() }

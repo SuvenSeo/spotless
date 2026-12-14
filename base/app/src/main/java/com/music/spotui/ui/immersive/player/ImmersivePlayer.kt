@@ -90,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.RectangleShape
@@ -372,6 +373,8 @@ private fun AppleMusicPlayer(
 
     // The song's Canvas, in the top cover area only, never behind the credits.
     val dock = LocalFluidPlayerDock.current
+    val continuity = dock?.continuousDock == true
+    fun heroAlpha() = dock?.heroOpacity(state.fallbackCoverUrl) ?: 1f
     val canvas = rememberPlayerCanvas(state, panel == Panel.NONE)
     val canvasOpen = canvas.open
     LaunchedEffect(Unit) { com.music.spotui.di.SongPlayer.refreshLikedIfStale() }
@@ -381,12 +384,19 @@ private fun AppleMusicPlayer(
     val sheetDrag = if (panel == Panel.NONE) Modifier.dragToClose() else Modifier
     val statusBar = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     BoxWithConstraints(modifier.fillMaxSize().then(sheetDrag)) {
+        // The normal 64 + 92 + 64 dp transport and both gutters need 268 dp. Without
+        // a compact treatment Row clips Next first, and the fixed bottom spacer leaves a
+        // strip of cover on short windows. Never change these dimensions as a pane moves.
+        val compact = maxHeight < 600.dp || maxWidth < 268.dp
+        val gutter = if (maxWidth < 280.dp) 14.dp else PLAYER_GUTTER
         val extendedArt = true
         // The artwork and title share an anchor; the compact screen/font-size limit below still
         // reserves the title's room when the screen is short.
         val expandedHeight = maxHeight * (APPLE_COVER_SHARE - 0.018f) + if (extendedArt) 12.dp else 0.dp
         AppleCoverBackground(
-            palette, sleeveUrl, Modifier.fillMaxSize(),
+            palette, sleeveUrl, Modifier.fillMaxSize().then(
+                if (continuity) Modifier.graphicsLayer { alpha = dock?.backgroundOpacity() ?: 1f } else Modifier,
+            ),
             coverShare = expandedHeight / maxHeight.coerceAtLeast(1.dp),
         )
         CompositionLocalProvider(LocalPlayerTint provides tint) {
@@ -401,7 +411,7 @@ private fun AppleMusicPlayer(
                     }
                     val fullArtHeight = minOf(expandedHeight, (maxHeight - headerHeight).coerceAtLeast(1.dp))
                     val headerTop = statusBar + ORIGINAL_DISMISS_STRIP + ORIGINAL_ART_BOX_TOP_PAD
-                    val contentWidth = minOf((maxWidth - PLAYER_GUTTER * 2).coerceAtLeast(1.dp), PLAYER_MAX_WIDTH)
+                    val contentWidth = minOf((maxWidth - gutter * 2).coerceAtLeast(1.dp), PLAYER_MAX_WIDTH)
                     val left = (maxWidth - contentWidth) / 2
                     fun p() = collapse.value.coerceIn(0f, 1f)
                     val scrolls by remember(collapse) { derivedStateOf { collapse.value < 0.01f } }
@@ -414,7 +424,9 @@ private fun AppleMusicPlayer(
                             .graphicsLayer { alpha = ((p() - 0.6f) / 0.4f).coerceIn(0f, 1f) },
                         label = "fullBleedInlinePanel",
                     ) { shown ->
-                        val inset = PaddingValues(start = left, end = left, top = 12.dp, bottom = 12.dp)
+                        // Both lists already own a 20 dp gutter. Do not double it on small windows.
+                        val side = if (maxWidth < 320.dp) 0.dp else left
+                        val inset = PaddingValues(start = side, end = side, top = 12.dp, bottom = 12.dp)
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize().testTag("fullBleedInlineLyrics"), inset, blend = state.blend)
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize().testTag("fullBleedInlineQueue"), inset, state, actions)
@@ -446,25 +458,33 @@ private fun AppleMusicPlayer(
                                 pressedScale = 0.97f, onClick = { panel = Panel.NONE },
                             ) else Modifier),
                     ) {
-                        Box(Modifier.fillMaxSize().appleCoverArtworkFade(extended = extendedArt) {
-                            (1f - p()) * (dock?.let { playerBlend(it.expansion(), 0.15f, 0.75f) } ?: 1f)
-                        }) {
+                        Box(
+                            Modifier.fillMaxSize().appleCoverArtworkFade(extended = extendedArt) {
+                                (1f - p()) * (dock?.let { playerBlend(it.expansion(), 0.15f, 0.75f) } ?: 1f)
+                            }.then(if (continuity && dock != null) Modifier.drawWithContent {
+                                with(dock) { drawContinuityArtwork(state.fallbackCoverUrl) }
+                                drawContent()
+                            } else Modifier),
+                        ) {
                             GlideImage(
                                 model = sleeveUrl.takeIf { it.isNotBlank() },
                                 contentDescription = stringResource(R.string.fullbleed_artwork_description),
                                 contentScale = ContentScale.Crop,
                                 transition = CrossFade,
-                                loading = placeholder(R.drawable.placeholder),
-                                failure = placeholder(R.drawable.placeholder),
-                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvasOpen.value },
+                                loading = if (continuity) null else placeholder(R.drawable.placeholder),
+                                failure = if (continuity) null else placeholder(R.drawable.placeholder),
+                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (1f - canvasOpen.value) * heroAlpha() },
                                 requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
                             )
                             PlayerCanvasFrame(
                                 canvas = canvas,
                                 playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
-                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value },
+                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value * heroAlpha() },
                             )
-                            com.music.spotui.ui.components.SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
+                            com.music.spotui.ui.components.SongBlendCover(
+                                state.blend,
+                                Modifier.fillMaxSize().then(if (continuity) Modifier.graphicsLayer { alpha = heroAlpha() } else Modifier),
+                            ) { it.override(COVER_DECODE_PX) }
                         }
                         if (Immersive.light) Box(
                             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp)
@@ -526,8 +546,9 @@ private fun AppleMusicPlayer(
                 }
 
                 Column(
-                    Modifier.widthIn(max = PLAYER_MAX_WIDTH + PLAYER_GUTTER * 2).fillMaxWidth()
-                        .align(Alignment.CenterHorizontally).padding(horizontal = PLAYER_GUTTER),
+                    Modifier.widthIn(max = PLAYER_MAX_WIDTH + gutter * 2).fillMaxWidth()
+                        .align(Alignment.CenterHorizontally).padding(horizontal = gutter)
+                        .then(if (continuity) Modifier.graphicsLayer { alpha = dock?.controlsOpacity() ?: 1f } else Modifier),
                 ) {
                     OriginalControlsBlock(
                         state = state, actions = actions, volume = volume, lyricsOpen = lyricsOpen, queueOpen = queueOpen,
@@ -535,7 +556,7 @@ private fun AppleMusicPlayer(
                         onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
                         onToggleQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
                         onOpenDevices = { showDevices = true },
-                        fullBleed = true,
+                        fullBleed = true, compact = compact,
                         onSource = { showQuality = true },
                         onSourceLong = { showNerd = true },
                     )
@@ -1804,6 +1825,7 @@ private fun OriginalControlsBlock(
     onToggleQueue: () -> Unit,
     onOpenDevices: () -> Unit,
     fullBleed: Boolean = false,
+    compact: Boolean = false,
     onSource: () -> Unit = {},
     onSourceLong: () -> Unit = {},
 ) {
@@ -1821,7 +1843,7 @@ private fun OriginalControlsBlock(
         onPlayPause = actions.playPause,
         onNext = actions.next,
         hold = rememberPlayerHoldSeek(state, actions.seekTo),
-        appleSkipIcons = fullBleed,
+        appleSkipIcons = fullBleed, compact = compact,
     )
     Spacer(Modifier.height(if (fullBleed) 4.dp else if (showVolume) 12.dp else 4.dp))
     if (showVolume) {
@@ -1856,7 +1878,7 @@ private fun OriginalControlsBlock(
     com.music.spotui.extensions.MirrorIndicator()
     com.music.spotui.extensions.ExtensionPlayerButtons(extTrack)
     // Keep the polished Full Bleed controls away from the gesture area, on the same page.
-    Spacer(Modifier.height(if (fullBleed) 38.dp else 18.dp))
+    Spacer(Modifier.height(if (compact) 8.dp else if (fullBleed) 38.dp else 18.dp))
 }
 
 /**

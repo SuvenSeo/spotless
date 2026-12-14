@@ -4,6 +4,14 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.6
+
+- **Mini-player:** With Fluid Motion on, the artwork expands into Full Bleed Now Playing and folds back into the bar without a blank handoff. Pull slowly, reverse mid-gesture, or press Back.
+- **Navigation:** Fixed duplicate Settings pages, quick tab switches, and scroll position when returning to Home.
+- **Lyrics and Queue:** Fixed interrupted pane transitions and Back while selecting songs. Lyric emphasis respects Android’s Remove animations setting without changing lyric timing.
+- **Compact layouts:** Improved player controls and large text on narrow screens. Liked Songs now has a cover fallback when its image is unavailable offline.
+- **Feedback:** Fixed slow dismiss swipes, double-tapped Undo or Retry, and the Offline banner disappearing when the connection changes again.
+
 ## 15.0.5
 
 - **Original Home:** The Previous Home switch now restores the original 13.0.1 greeting, full two-column shortcuts and large lead carousel. Turn it off to return to your selected layout.

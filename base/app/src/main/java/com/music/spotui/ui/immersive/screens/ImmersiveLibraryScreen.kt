@@ -345,12 +345,15 @@ fun ImmersiveLibraryScreen(navController: NavController) {
     }
 
     // Re-tap on the Library tab: an animated scroll back to the top of the rows already loaded.
-    LaunchedEffect(showingGrid) {
+    val reduced = rememberReduceMotion()
+    LaunchedEffect(showingGrid, reduced) {
         TabReselect.library.collectLatest {
             if (showingGrid) {
-                if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) gridState.animateScrollToItem(0)
+                if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) {
+                    if (reduced) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
+                }
             } else if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
-                listState.animateScrollToItem(0)
+                if (reduced) listState.scrollToItem(0) else listState.animateScrollToItem(0)
             }
         }
     }
@@ -570,6 +573,7 @@ internal fun LibraryList(
     val reduce = rememberReduceMotion()
     val fluid = rememberFluidMotion()
     val moves = rememberLibraryMoves(entries, reorderLevel, pinned)
+    val dragMotion = rememberLibraryDragMotion(fluid, reorderLevel)
     val rows by moves.rows
     var dragKey by remember(moves) { mutableStateOf<String?>(null) }
     var dragOffset by remember(moves) { mutableStateOf(0f) }
@@ -597,7 +601,10 @@ internal fun LibraryList(
     }
 
     fun finish(completed: Boolean = false) {
-        if (dragKey != null) moves.finish(completed)
+        dragKey?.let { key ->
+            dragMotion?.release(key, Offset(0f, dragOffset))
+            moves.finish(completed)
+        }
         dragKey = null
         dragOffset = 0f
     }
@@ -661,8 +668,12 @@ internal fun LibraryList(
                         )
                         .zIndex(if (dragged) 1f else 0f)
                         .graphicsLayer {
-                            translationY = if (dragged) dragOffset else 0f
-                            if (dragged && !reduce) { scaleX = 1.03f; scaleY = 1.03f }
+                            if (dragMotion != null) {
+                                dragMotion.apply(this, key, if (dragged) Offset(0f, dragOffset) else null, .03f)
+                            } else {
+                                translationY = if (dragged) dragOffset else 0f
+                                if (dragged && !reduce) { scaleX = 1.03f; scaleY = 1.03f }
+                            }
                         }
                         .background(if (dragged) Immersive.Raised else androidx.compose.ui.graphics.Color.Transparent, Immersive.CoverMedium)
                         .libraryMoveActions(moves, index, key, dragKey != null)
@@ -675,6 +686,7 @@ internal fun LibraryList(
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            dragMotion?.hold(key)
                                             dragKey = key
                                             dragOffset = 0f
                                         },
@@ -767,7 +779,7 @@ private fun LibraryEntryRow(entry: LibraryEntry, onMenu: () -> Unit, modifier: M
 /** The grid layout: square covers with the name and creator underneath, artists as circles. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryGrid(
+internal fun LibraryGrid(
     gridState: LazyGridState,
     header: @Composable () -> Unit,
     entries: List<LibraryEntry>,
@@ -788,6 +800,7 @@ private fun LibraryGrid(
     val reduce = rememberReduceMotion()
     val fluid = rememberFluidMotion()
     val moves = rememberLibraryMoves(entries, reorderLevel, pinned)
+    val dragMotion = rememberLibraryDragMotion(fluid, reorderLevel)
     val rows by moves.rows
     var dragKey by remember(moves) { mutableStateOf<String?>(null) }
     var dragOffset by remember(moves) { mutableStateOf(Offset.Zero) }
@@ -817,7 +830,10 @@ private fun LibraryGrid(
     }
 
     fun finish(completed: Boolean = false) {
-        if (dragKey != null) moves.finish(completed)
+        dragKey?.let { key ->
+            dragMotion?.release(key, dragOffset)
+            moves.finish(completed)
+        }
         dragKey = null
         dragOffset = Offset.Zero
     }
@@ -887,9 +903,13 @@ private fun LibraryGrid(
                     )
                     .zIndex(if (dragged) 1f else 0f)
                     .graphicsLayer {
-                        translationX = if (dragged) dragOffset.x else 0f
-                        translationY = if (dragged) dragOffset.y else 0f
-                        if (dragged && !reduce) { scaleX = 1.06f; scaleY = 1.06f }
+                        if (dragMotion != null) {
+                            dragMotion.apply(this, key, if (dragged) dragOffset else null, .06f)
+                        } else {
+                            translationX = if (dragged) dragOffset.x else 0f
+                            translationY = if (dragged) dragOffset.y else 0f
+                            if (dragged && !reduce) { scaleX = 1.06f; scaleY = 1.06f }
+                        }
                     }
                     .libraryMoveActions(moves, index, key, dragKey != null)
                     .pressHint { prefetchLibraryEntry(entry) }
@@ -900,6 +920,7 @@ private fun LibraryGrid(
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        dragMotion?.hold(key)
                                         dragKey = key
                                         dragOffset = Offset.Zero
                                     },

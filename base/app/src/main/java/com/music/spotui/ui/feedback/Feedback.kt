@@ -101,6 +101,15 @@ object Feedback {
         current = waiting.removeFirstOrNull()
     }
 
+    /** A click can already be in the input queue when a card times out or is replaced.
+     * Take it off screen before running the action, so even a re-entrant click is harmless. */
+    internal fun performAction(message: Message) {
+        if (current !== message) return
+        val action = message.action ?: return
+        done(message)
+        action.run()
+    }
+
     /** The look changed or the app left the screen: what was waiting is dropped, as a toast would have gone. */
     internal fun clear() {
         waiting.clear()

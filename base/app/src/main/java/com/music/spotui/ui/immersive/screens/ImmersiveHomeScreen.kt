@@ -7,6 +7,8 @@ package com.music.spotui.ui.immersive.screens
 
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import com.music.spotui.ui.immersive.components.immersiveHeroCardWidth
 import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.ImmersiveShelf
@@ -56,6 +58,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.snapshotFlow
@@ -201,8 +205,18 @@ internal fun ImmersiveHomeContent(
     val scrollScope = rememberCoroutineScope()
     val speedThreshold = with(LocalDensity.current) { 550.dp.toPx() }
     val hideBar = !previous && HideHomeBarPref.on && !reduce
-    val barScroll = remember(listState, topBar, hideBar, speedThreshold) {
-        if (hideBar) HomeBarScroll(scrollScope, speedThreshold) else null
+    // LazyListState restores its viewport when returning from an album or another tab.
+    // Restore the matching header with it, not a fresh visible bar over the scrolled feed.
+    val barScroll = if (!hideBar) null else androidx.compose.runtime.key(layout, topBar) {
+        val saver = remember(scrollScope, speedThreshold) {
+            Saver<HomeBarScroll, Boolean>(
+                save = { it.restoreHidden() },
+                restore = { hidden -> HomeBarScroll(scrollScope, speedThreshold, initiallyHidden = hidden) },
+            )
+        }
+        rememberSaveable(listState, speedThreshold, saver = saver) {
+            HomeBarScroll(scrollScope, speedThreshold)
+        }
     }
     DisposableEffect(barScroll) {
         onDispose { barScroll?.cancel() }
@@ -210,7 +224,9 @@ internal fun ImmersiveHomeContent(
     LaunchedEffect(listState, barScroll) {
         if (barScroll != null) snapshotFlow { listState.isScrollInProgress to listState.canScrollBackward }.collect { (moving, canGoBack) ->
             if (!moving) {
-                if (!canGoBack) barScroll.showAtTop() else barScroll.finishDrag()
+                // A restored LazyListState does not know canScrollBackward until first measure.
+                if (!canGoBack && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0)
+                    barScroll.showAtTop() else barScroll.finishDrag()
             }
         }
     }
@@ -462,8 +478,18 @@ internal fun ImmersiveHomeContent(
                 )
             } else {
                 // The greeting, the bell and the profile disc on floating glass; the feed scrolls under it.
-                ImmersiveFloatingHeader(title, collapse = collapse, titleContent = if (previous) null else {
-                    { HomeBrandTitle(title, Modifier.weight(1f)) }
+                ImmersiveFloatingHeader(title, collapse = collapse, titleContent = when {
+                    !previous -> ({ HomeBrandTitle(title, Modifier.weight(1f)) })
+                    density.fontScale <= 1f -> null // Keep the original 13.0.1 title at normal scale.
+                    else -> ({
+                        // Size only this greeting to the width left by the three actions.
+                        // Normal-size headings and every touch target keep their original geometry.
+                        BasicText(
+                            title, Modifier.weight(1f), style = Immersive.Title, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(16.sp, 22.sp, .5.sp),
+                        )
+                    })
                 }) {
                     // Friend activity, out of the tab bar: beside the profile, as Spotify has it.
                     com.music.spotui.ui.immersive.shell.ImmersiveBarAction(
@@ -827,11 +853,18 @@ private fun ShortcutGrid(navController: NavController, items: List<HomeItem>, pl
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         // Large windows: more tiles per row (two on phones).
-        val cols = com.music.spotui.ui.components.windowSize().columns(2, 280.dp)
+        val window = com.music.spotui.ui.components.windowSize()
+        val density = LocalDensity.current
+        val half = (window.widthDp.dp - Immersive.Gutter * 2 - gap) / 2
+        // Keep at least four em of text for short words. At large text sizes reclaim
+        // only the artwork inset first; use a full row if even that would split a word.
+        val textRoom = with(density) { 15.sp.toDp() * 4 }
+        val narrow = !window.large && !compact && density.fontScale > 1f && half < 72.dp + textRoom
+        val cols = if (narrow && half < 56.dp + textRoom) 1 else window.columns(2, 280.dp)
         items.chunked(cols).forEach { rowItems ->
             Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
                 rowItems.forEach { item ->
-                    ShortcutTile(item, navController, playingContext, Modifier.weight(1f), compact)
+                    ShortcutTile(item, navController, playingContext, Modifier.weight(1f), compact, narrow && cols == 2)
                 }
                 repeat(cols - rowItems.size) { Box(Modifier.weight(1f)) }
             }
@@ -841,7 +874,10 @@ private fun ShortcutGrid(navController: NavController, items: List<HomeItem>, pl
 
 /** A tile restart scope of its own: a change must not invalidate the whole shortcut grid. */
 @Composable
-private fun ShortcutTile(item: HomeItem, navController: NavController, playingContext: State<String>, modifier: Modifier, compact: Boolean) {
+private fun ShortcutTile(
+    item: HomeItem, navController: NavController, playingContext: State<String>,
+    modifier: Modifier, compact: Boolean, narrow: Boolean,
+) {
     val playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value
     val hint = remember(item, compact) { { if (!compact || !DataSaver.active) prefetchHomeItem(item) } }
     val album = item as? HomeItem.Album
@@ -862,7 +898,7 @@ private fun ShortcutTile(item: HomeItem, navController: NavController, playingCo
             url = item.imageUrl,
             // Inset, so the plate's rim runs all the way round it instead of
             // vanishing under the cover at the tile's own edge.
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).size(if (compact) 38.dp else 48.dp)
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).size(if (compact) 38.dp else if (narrow) 40.dp else 48.dp)
                 .then(continuity?.artworkModifier() ?: Modifier),
             shape = Immersive.CoverSmall,
             border = false,
@@ -876,7 +912,7 @@ private fun ShortcutTile(item: HomeItem, navController: NavController, playingCo
             ),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp).weight(1f),
+            modifier = Modifier.padding(horizontal = if (narrow) 6.dp else 10.dp).weight(1f),
         )
     }
 }

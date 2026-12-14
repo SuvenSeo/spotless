@@ -4,7 +4,10 @@ package com.music.spotui.ui.navigation
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.util.Log
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
@@ -152,8 +155,8 @@ class FluidNavStressTest {
         Log.i("NavStress", "mode=$mode actualReduce=$actualReduce actualMotion=$actualMotion")
     }
 
-    private fun capture(name: String) {
-        rule.waitForIdle()
+    private fun capture(name: String, idle: Boolean = true) {
+        if (idle) rule.waitForIdle()
         val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         val dir = File(app.filesDir, "nav-evidence").apply { mkdirs() }
         val profile = if (compact) "compact" else mode
@@ -350,5 +353,85 @@ class FluidNavStressTest {
         route(Routes.Home)
         rule.onNodeWithTag("sonnet_home_scroll").assertIsDisplayed()
         rule.runOnIdle { assertEquals(intent, SongPlayer.playbackIntentVersion) }
+        if (InstrumentationRegistry.getArguments().getString("systemBack") == "true") verifySystemEdgeBack()
+    }
+
+    /** Sends actual touchscreen events through Android's input dispatcher, not BackEventCompat. */
+    private fun verifySystemEdgeBack() {
+        check(android.os.Build.VERSION.SDK_INT >= 34)
+        val gestureMode = Settings.Secure.getInt(app.contentResolver, "navigation_mode", -1)
+        val predictive = Settings.Global.getInt(app.contentResolver, "enable_back_animation", -1)
+        Log.i("NavStress", "System gesture setup: mode=$gestureMode predictive=$predictive")
+        assertEquals(2, gestureMode)
+        val size = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        val width = size.width
+        val y = size.height * .54f
+        size.recycle()
+        val display = app.getString(R.string.settings_section_display)
+        val originalId = rule.runOnIdle { nav.currentBackStackEntry?.id }
+        val intent = SongPlayer.playbackIntentVersion
+        for (side in listOf("left", "right")) {
+            rule.runOnIdle { nav.navigate(Routes.Settings.route) }
+            rule.onNodeWithText(display).assertIsDisplayed()
+            val settingsId = rule.runOnIdle { nav.currentBackStackEntry?.id }
+            val prefix = "system-$side"
+            capture("$prefix-before")
+            for (cancel in listOf(true, false)) {
+                val started = SystemClock.uptimeMillis()
+                fun send(action: Int, progress: Float) {
+                    val distance = 2f + (width - 4f) * progress
+                    val x = if (side == "left") distance else width - distance
+                    val event = MotionEvent.obtain(started, SystemClock.uptimeMillis(), action, x, y, 0)
+                    event.source = InputDevice.SOURCE_TOUCHSCREEN
+                    try { check(instrumentation.uiAutomation.injectInputEvent(event, true)) }
+                    finally { event.recycle() }
+                }
+                send(MotionEvent.ACTION_DOWN, 0f)
+                try {
+                    for (n in 1..14) {
+                        SystemClock.sleep(16)
+                        send(MotionEvent.ACTION_MOVE, n * .035f)
+                    }
+                    // Keep the pointer down for a compositor frame while the prior destination peeks.
+                    SystemClock.sleep(80)
+                    if (cancel) capture("$prefix-peek", idle = false)
+                    val visible = rule.runOnUiThread {
+                        assertEquals(settingsId, nav.currentBackStackEntry?.id)
+                        nav.visibleEntries.value.map { it.destination.route }
+                    }
+                    Log.i("NavStress", "System $side cancel=$cancel during gesture: $visible")
+                    if (cancel) {
+                        // Reverse to the edge and lift the finger, just like a canceled Back.
+                        for (n in 13 downTo 0) {
+                            SystemClock.sleep(16)
+                            send(MotionEvent.ACTION_MOVE, n * .035f)
+                        }
+                    } else {
+                        for (n in 15..20) {
+                            SystemClock.sleep(16)
+                            send(MotionEvent.ACTION_MOVE, n * .035f)
+                        }
+                    }
+                } finally {
+                    send(MotionEvent.ACTION_UP, if (cancel) 0f else .70f)
+                }
+                // The system, not Compose, owns the time between lift and Back delivery.
+                if (cancel) SystemClock.sleep(475)
+                if (cancel) {
+                    rule.runOnIdle { assertEquals(settingsId, nav.currentBackStackEntry?.id) }
+                    rule.onNodeWithText(display).assertIsDisplayed()
+                    capture("$prefix-canceled")
+                } else {
+                    rule.waitUntil(4_000) { rule.runOnUiThread { nav.currentBackStackEntry?.id == originalId } }
+                    rule.onNodeWithTag("sonnet_home_scroll").assertIsDisplayed()
+                    rule.runOnIdle {
+                        assertEquals(listOf(Routes.Home.route), nav.visibleEntries.value.map { it.destination.route })
+                        assertEquals(intent, SongPlayer.playbackIntentVersion)
+                    }
+                    capture("$prefix-committed")
+                }
+                Log.i("NavStress", "PASS system edge $mode $side cancel=$cancel")
+            }
+        }
     }
 }

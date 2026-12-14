@@ -328,6 +328,11 @@ class FluidNavStressTest {
 
     @Test fun interruptedTabsAndGestureBackLeaveOneHome() {
         show()
+        if (InstrumentationRegistry.getArguments().getString("edgeOnly") == "true") {
+            capture("home")
+            verifySystemEdgeBack()
+            return
+        }
         fun route(target: Routes) = rule.runOnIdle {
             assertEquals(target.route, nav.currentDestination?.route)
             assertEquals(target.route, tabs.selectedTab)
@@ -378,10 +383,8 @@ class FluidNavStressTest {
     /** Sends actual touchscreen events through Android's input dispatcher, not BackEventCompat. */
     private fun verifySystemEdgeBack() {
         check(android.os.Build.VERSION.SDK_INT >= 34)
-        val gestureMode = Settings.Secure.getInt(app.contentResolver, "navigation_mode", -1)
-        val predictive = Settings.Global.getInt(app.contentResolver, "enable_back_animation", -1)
-        Log.i("NavStress", "System gesture setup: mode=$gestureMode predictive=$predictive")
-        assertEquals(2, gestureMode)
+        // The CI shell checks the two private OS settings before launching this test.
+        Log.i("NavStress", "System gesture setup: mode=$mode")
         val size = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         val width = size.width
         val y = size.height * .54f

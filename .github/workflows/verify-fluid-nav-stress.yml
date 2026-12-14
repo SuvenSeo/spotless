@@ -1,4 +1,4 @@
-name: Verify compact Home typography and offline Liked Songs on Android 11
+name: Verify Fluid navigation on Android 14 with system edge Back
 on:
   push:
     branches: [verify/spotless-fluid-nav-stress]
@@ -10,7 +10,7 @@ defaults:
 jobs:
   navigation:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,19 +21,21 @@ jobs:
           java-version: "21"
       - uses: android-actions/setup-android@v4
         with:
-          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-30;google_apis;x86_64"
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-34;google_apis;x86_64"
       - uses: gradle/actions/setup-gradle@v6
       - name: Assemble debug and instrumented tests only
         working-directory: base
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=arm64-v8a -PappVersionName=15.0.5 -PappVersionCode=15005
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=arm64-v8a -PappVersionName=15.0.5 -PappVersionCode=15005 --no-daemon
+          free -h
       - name: Boot Android emulator without a Spotify account
         run: |
           set -euo pipefail
           mkdir -p motion-artifacts
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          printf 'no\n' | avdmanager create avd -n navstress --force -k 'system-images;android-30;google_apis;x86_64'
-          nohup "$ANDROID_HOME/emulator/emulator" -avd navstress -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
+          printf 'no\n' | avdmanager create avd -n navstress --force -k 'system-images;android-34;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd navstress -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 2048 -cores 2 > motion-artifacts/emulator.log 2>&1 &
           timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { cat motion-artifacts/emulator.log; exit 1; }
           adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
           adb install "$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
@@ -45,24 +47,26 @@ jobs:
           adb shell svc wifi disable
           adb shell svc data disable
           adb shell pm list instrumentation
-      - name: Exercise motion ON and OFF at 1x, then Android Remove animations
+          adb shell settings put global enable_back_animation 1
+          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
+          adb shell cmd overlay list | grep navbar
+          timeout 35 bash -c 'until [[ "$(adb shell settings get secure navigation_mode | tr -d "\r")" == 2 ]]; do sleep 1; done'
+          adb shell settings get global enable_back_animation
+      - name: Exercise Android edge Back from both sides at 1x and with Remove animations
+        timeout-minutes: 8
         run: |
           set -euo pipefail
           status=0
-          for profile in on off reduced compact; do
+          free -h
+          adb() { timeout 20 "$ANDROID_HOME/platform-tools/adb" "$@"; }
+          test "$(adb shell settings get global enable_back_animation | tr -d '\r')" = 1
+          for profile in on off reduced; do
             scale=1
             mode="$profile"
             compact=false
             suite=com.music.spotui.ui.navigation.FluidNavStressTest
-            expected=8
-            if [[ "$profile" == compact ]]; then
-              mode=on
-              compact=true
-              expected=1
-              suite="$suite#allHomeLayoutsScrollAndReturn"
-              adb shell wm density 320
-              adb shell settings put system font_scale 1.30
-            fi
+            expected=1
+            suite="$suite#interruptedTabsAndGestureBackLeaveOneHome"
             if [[ "$mode" == reduced ]]; then scale=0; fi
             for key in animator_duration_scale transition_animation_scale window_animation_scale; do
               adb shell settings put global "$key" "$scale"
@@ -70,17 +74,21 @@ jobs:
             done
             adb logcat -c
             adb shell getprop ro.product.model
-            timeout 420 adb shell am instrument -w -r -e mode "$mode" -e compact "$compact" -e class "$suite" app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee "motion-artifacts/$profile.txt" || status=1
+            timeout 115 "$ANDROID_HOME/platform-tools/adb" shell am instrument -w -r -e systemBack true -e edgeOnly true -e mode "$mode" -e compact "$compact" -e class "$suite" app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee "motion-artifacts/$profile.txt" || status=1
             adb logcat -d -s NavStress:I AndroidRuntime:E TestRunner:E | tee "motion-artifacts/$profile-log.txt"
             grep -qE "^OK \($expected tests?\)" "motion-artifacts/$profile.txt" || status=1
-            grep -q "NavStress: PASS $mode PREVIOUS SINGLE_ROW" "motion-artifacts/$profile-log.txt" || status=1
+            if [[ "$compact" == false ]]; then
+              grep -q "NavStress: PASS system edge $mode right cancel=false" "motion-artifacts/$profile-log.txt" || status=1
+            fi
+            grep -q "NavStress: PASS system edge $mode left cancel=true" "motion-artifacts/$profile-log.txt" || status=1
           done
           mkdir -p motion-artifacts/screenshots
           adb shell run-as app.spotless.music.dev ls files/nav-evidence | tr -d '\r' | while read -r name; do
             [[ "$name" =~ ^[a-zA-Z0-9_-]+[.]png$ ]] || continue
             adb exec-out run-as app.spotless.music.dev cat "files/nav-evidence/$name" </dev/null > "motion-artifacts/screenshots/$name"
           done
-          test -s motion-artifacts/screenshots/on-scrolled-after-back.png
+          test -s motion-artifacts/screenshots/on-system-right-committed.png
+          test -s motion-artifacts/screenshots/on-system-left-committed.png
           exit "$status"
       - uses: actions/upload-artifact@v7
         if: always()

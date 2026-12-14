@@ -174,7 +174,8 @@ class SpotlessUpdateSheetTest {
                 val installedLabel = "${app.getString(R.string.app_name)} ${BuildConfig.VERSION_NAME}  ·  " +
                     app.getString(R.string.spotless_update_installed)
                 rule.onNodeWithText(installedLabel).assertIsDisplayed()
-                rule.onNodeWithText(notes.first().let { it.title.ifBlank { it.detail } }).assertIsDisplayed()
+                // The sheet and a note may have the same heading; assert the shipped note text.
+                rule.onNodeWithText(notes.first().let { it.detail.ifBlank { it.title } }).assertIsDisplayed()
                 if (BuildConfig.VERSION_NAME == "14.1.9") {
                     rule.onNodeWithText("Home top bar").assertIsDisplayed()
                     rule.onNodeWithText("About").assertIsDisplayed()

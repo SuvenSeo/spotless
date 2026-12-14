@@ -1,4 +1,4 @@
-name: Verify Fluid navigation on Android 14 with system edge Back
+name: Verify compact Home typography and offline Liked Songs on Android 11
 on:
   push:
     branches: [verify/spotless-fluid-nav-stress]
@@ -21,7 +21,7 @@ jobs:
           java-version: "21"
       - uses: android-actions/setup-android@v4
         with:
-          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-34;google_apis;x86_64"
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-30;google_apis;x86_64"
       - uses: gradle/actions/setup-gradle@v6
       - name: Assemble debug and instrumented tests only
         working-directory: base
@@ -32,7 +32,7 @@ jobs:
           mkdir -p motion-artifacts
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          printf 'no\n' | avdmanager create avd -n navstress --force -k 'system-images;android-34;google_apis;x86_64'
+          printf 'no\n' | avdmanager create avd -n navstress --force -k 'system-images;android-30;google_apis;x86_64'
           nohup "$ANDROID_HOME/emulator/emulator" -avd navstress -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
           timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { cat motion-artifacts/emulator.log; exit 1; }
           adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
@@ -45,11 +45,6 @@ jobs:
           adb shell svc wifi disable
           adb shell svc data disable
           adb shell pm list instrumentation
-          adb shell settings put global enable_back_animation 1
-          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
-          adb shell cmd overlay list | grep navbar
-          timeout 35 bash -c 'until [[ "$(adb shell settings get secure navigation_mode | tr -d "\r")" == 2 ]]; do sleep 1; done'
-          adb shell settings get global enable_back_animation
       - name: Exercise motion ON and OFF at 1x, then Android Remove animations
         run: |
           set -euo pipefail
@@ -75,12 +70,9 @@ jobs:
             done
             adb logcat -c
             adb shell getprop ro.product.model
-            timeout 420 adb shell am instrument -w -r -e systemBack true -e mode "$mode" -e compact "$compact" -e class "$suite" app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee "motion-artifacts/$profile.txt" || status=1
+            timeout 420 adb shell am instrument -w -r -e mode "$mode" -e compact "$compact" -e class "$suite" app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee "motion-artifacts/$profile.txt" || status=1
             adb logcat -d -s NavStress:I AndroidRuntime:E TestRunner:E | tee "motion-artifacts/$profile-log.txt"
             grep -qE "^OK \($expected tests?\)" "motion-artifacts/$profile.txt" || status=1
-            if [[ "$compact" == false ]]; then
-              grep -q "NavStress: PASS system edge $mode right cancel=false" "motion-artifacts/$profile-log.txt" || status=1
-            fi
             grep -q "NavStress: PASS $mode PREVIOUS SINGLE_ROW" "motion-artifacts/$profile-log.txt" || status=1
           done
           mkdir -p motion-artifacts/screenshots
@@ -88,7 +80,6 @@ jobs:
             [[ "$name" =~ ^[a-zA-Z0-9_-]+[.]png$ ]] || continue
             adb exec-out run-as app.spotless.music.dev cat "files/nav-evidence/$name" </dev/null > "motion-artifacts/screenshots/$name"
           done
-          test -s motion-artifacts/screenshots/on-system-right-committed.png
           test -s motion-artifacts/screenshots/on-scrolled-after-back.png
           exit "$status"
       - uses: actions/upload-artifact@v7

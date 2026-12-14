@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -268,6 +269,23 @@ class FluidNavStressTest {
         rule.onNodeWithTag("home_header_filter_all").performClick().assertIsSelected()
     }
 
+    private fun assertCompactPreviousTypography() {
+        fun layout(text: String): TextLayoutResult {
+            val out = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(
+                SemanticsActions.GetTextLayoutResult,
+            ) { action -> check(action(out)) }
+            return out.single()
+        }
+        val title = layout("Good evening")
+        val record = layout("Record 0.0")
+        val firstLine = "Record 0.0".take(record.getLineEnd(0, visibleEnd = true))
+        Log.i("NavStress", "Compact greeting: ellipsis=${title.isLineEllipsized(0)}, first line: $firstLine")
+        assertFalse("Clipped greeting", title.isLineEllipsized(0))
+        assertFalse("Short shortcut label ellipsized", record.isLineEllipsized(record.lineCount - 1))
+        assertTrue("Broke a short word: $firstLine", firstLine.startsWith("Record"))
+    }
+
     @Test fun allHomeLayoutsScrollAndReturn() {
         show()
         val intent = SongPlayer.playbackIntentVersion
@@ -297,6 +315,7 @@ class FluidNavStressTest {
                     rule.onNodeWithTag("home-v13-shortcuts").assertIsDisplayed()
                 }
                 if (layout == HomeLayout.APERTURE || header == HomeHeader.CURRENT) capture("$layout-$header")
+                if (compact && layout == HomeLayout.PREVIOUS && header == HomeHeader.CURRENT) assertCompactPreviousTypography()
                 list.performTouchInput { swipeUp(startY = height * .82f, endY = height * .30f, durationMillis = 360) }
                 assertTrue("List failed to move: $layout $header", offset() > 0f)
                 rule.runOnIdle { tabs.onTabClick(Routes.Home) }

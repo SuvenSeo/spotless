@@ -171,8 +171,9 @@ class SpotlessUpdateSheetTest {
                 row.assertIsDisplayed().assertHasClickAction().performClick()
                 available.assertDoesNotExist()
                 rule.onNodeWithText(app.getString(R.string.about_notices)).assertDoesNotExist()
-                rule.onNodeWithText(BuildConfig.VERSION_NAME, substring = true).assertIsDisplayed()
-                rule.onNodeWithText(app.getString(R.string.spotless_update_installed), substring = true).assertIsDisplayed()
+                val installedLabel = "${app.getString(R.string.app_name)} ${BuildConfig.VERSION_NAME}  ·  " +
+                    app.getString(R.string.spotless_update_installed)
+                rule.onNodeWithText(installedLabel).assertIsDisplayed()
                 rule.onNodeWithText(notes.first().let { it.title.ifBlank { it.detail } }).assertIsDisplayed()
                 if (BuildConfig.VERSION_NAME == "14.1.9") {
                     rule.onNodeWithText("Home top bar").assertIsDisplayed()

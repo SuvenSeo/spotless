@@ -59,4 +59,26 @@ class FeedbackTest {
         Feedback.show(app, "Removed", action = Feedback.Action("Undo") {})
         assertEquals("Removed", Feedback.current?.text)
     }
+
+    @Test fun interruptedActionsCannotRunAfterReplacementTimeoutOrFirstClick() {
+        later()
+        Feedback.hosts = 1
+        val calls = mutableListOf<String>()
+        fun send(label: String): Feedback.Message {
+            Feedback.show(app, "Same caption", action = Feedback.Action(label) { calls.add(label) })
+            return requireNotNull(Feedback.current)
+        }
+        val replaced = send("Old")
+        val expired = send("Expired")
+        Feedback.performAction(replaced)
+        assertEquals(expired, Feedback.current)
+        Feedback.done(expired)
+        val newest = send("New")
+        Feedback.show(app, "Queued")
+        Feedback.performAction(expired)
+        Feedback.performAction(newest)
+        Feedback.performAction(newest)
+        assertEquals(listOf("New"), calls)
+        assertEquals("Queued", Feedback.current?.text)
+    }
 }

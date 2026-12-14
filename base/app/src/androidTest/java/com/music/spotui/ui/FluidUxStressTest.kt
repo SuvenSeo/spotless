@@ -1,8 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui
 
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
@@ -11,14 +16,26 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
@@ -28,12 +45,20 @@ import app.myspoti.engine.R
 import com.music.spotui.data.entity.LibraryEntry
 import com.music.spotui.data.local.LibraryOrder
 import com.music.spotui.data.preferences.FluidMotionPref
+import com.music.spotui.data.preferences.GlassIntensity
+import com.music.spotui.data.preferences.GlassIntensityPref
+import com.music.spotui.data.preferences.ThemeMode
+import com.music.spotui.data.preferences.ThemeModePref
 import com.music.spotui.data.preferences.Transparency
 import com.music.spotui.data.preferences.TransparencyPref
+import com.music.spotui.ui.components.pressScale
+import com.music.spotui.ui.components.pressable
 import com.music.spotui.ui.feedback.Feedback
 import com.music.spotui.ui.feedback.ImmersiveFeedbackHost
+import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ConnectionCue
 import com.music.spotui.ui.immersive.components.FluidConnectionPill
+import com.music.spotui.ui.immersive.components.ImmersiveSearchField
 import com.music.spotui.ui.immersive.components.fluidFeedArrival
 import com.music.spotui.ui.immersive.screens.LibraryGrid
 import com.music.spotui.ui.immersive.screens.LibraryList
@@ -45,6 +70,7 @@ import com.music.spotui.ui.immersive.shell.rememberImmersiveChromeState
 import com.music.spotui.ui.immersive.shell.rememberImmersiveHazeState
 import com.music.spotui.ui.look.LocalReduceMotion
 import com.music.spotui.ui.look.rememberFluidMotion
+import com.music.spotui.ui.screens.WelcomeScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -70,12 +96,16 @@ class FluidUxStressTest {
     private var oldSort = LibraryOrder.Sort.CUSTOM
     private var oldSurface = Transparency.GLASS
     private var oldOrder = emptyList<String>()
+    private var oldTheme = ThemeMode.DARK
+    private var oldIntensity = GlassIntensity.BALANCED
 
     @Before fun start() {
         rule.runOnUiThread {
             oldSort = LibraryOrder.sort
             oldFluid = FluidMotionPref.on
             oldSurface = TransparencyPref.current
+            oldTheme = ThemeModePref.mode
+            oldIntensity = GlassIntensityPref.level
             oldOrder = LibraryOrder.custom(level)
             FluidMotionPref.set(context, true)
             LibraryOrder.saveCustom(level, emptyList())
@@ -88,18 +118,20 @@ class FluidUxStressTest {
             Feedback.clear()
             FluidMotionPref.set(context, oldFluid)
             TransparencyPref.set(context, oldSurface)
+            ThemeModePref.set(context, oldTheme)
+            GlassIntensityPref.set(context, oldIntensity)
             LibraryOrder.saveCustom(level, oldOrder)
             LibraryOrder.choose(oldSort)
         }
     }
 
-    private fun host(content: @Composable () -> Unit) {
+    private fun host(systemPolicy: Boolean = false, content: @Composable () -> Unit) {
         rule.setContent {
             CompositionLocalProvider(
                 LocalImmersiveHaze provides rememberImmersiveHazeState(),
                 LocalImmersiveBackdrop provides rememberImmersiveBackdrop(),
                 LocalImmersiveChrome provides rememberImmersiveChromeState(),
-                LocalReduceMotion provides reduced.value,
+                LocalReduceMotion provides (if (systemPolicy) null else reduced.value),
                 LocalHapticFeedback provides feedback,
             ) {
                 Box(Modifier.fillMaxSize()) {
@@ -109,6 +141,19 @@ class FluidUxStressTest {
             }
         }
         rule.runOnIdle { assertTrue(Feedback.cardsOn) }
+    }
+
+    @Test fun honorsAndroidAnimationScaleAndLivePreference() {
+        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        host(systemPolicy = true) {
+            Text(if (rememberFluidMotion()) "Enhanced" else "Baseline")
+        }
+        repeat(4) {
+            rule.runOnIdle { FluidMotionPref.set(context, false) }
+            rule.onNodeWithText("Baseline").assertIsDisplayed()
+            rule.runOnIdle { FluidMotionPref.set(context, true) }
+            rule.onNodeWithText(if (scale == 0f) "Baseline" else "Enhanced").assertIsDisplayed()
+        }
     }
 
     @Test fun outgoingAndRepeatedActionsCannotFire() {
@@ -209,6 +254,145 @@ class FluidUxStressTest {
             showLoading(false, 32)
             assertEquals(end, top(), 0.5f)
         }
+    }
+
+
+    @Test fun pressMatchesItsOwnReleaseAndYieldsToReducedMotion() {
+        val source = MutableInteractionSource()
+        host {
+            Box(Modifier.size(80.dp).testTag("press").background(Color.Black)
+                .pressScale(source, .6f).background(Color.White))
+        }
+        val first = PressInteraction.Press(Offset.Zero)
+        val second = PressInteraction.Press(Offset(1f, 1f))
+        fun isPressed(): Boolean {
+            val pixels = rule.onNodeWithTag("press").captureToImage().toPixelMap()
+            assertTrue(pixels[pixels.width / 2, pixels.height / 2].red > .9f)
+            return pixels[pixels.width / 12, pixels.height / 2].red < .1f
+        }
+        rule.runOnIdle { source.tryEmit(first) }
+        assertTrue(isPressed())
+        rule.runOnIdle {
+            source.tryEmit(second)
+            source.tryEmit(PressInteraction.Cancel(first))
+        }
+        rule.mainClock.advanceTimeBy(650)
+        assertTrue(isPressed())
+        rule.runOnIdle { reduced.value = true }
+        assertTrue(!isPressed())
+        rule.runOnIdle { source.tryEmit(PressInteraction.Release(second)) }
+        rule.runOnIdle { source.tryEmit(first) }
+        assertTrue(!isPressed())
+        rule.runOnIdle { source.tryEmit(PressInteraction.Cancel(first)) }
+        rule.runOnIdle { reduced.value = false }
+        assertTrue(!isPressed())
+    }
+
+    @Test fun disabledControlsCannotTriggerAHintOrClick() {
+        var touches = 0
+        host {
+            Text("Unavailable", modifier = Modifier.pressable(enabled = false, onPressHint = { touches++ }) { touches++ })
+        }
+        rule.onNodeWithText("Unavailable").performTouchInput { down(center); up() }
+        rule.runOnIdle { assertEquals(0, touches) }
+    }
+
+    @Test fun searchFocusAndClearSurviveAppearanceChanges() {
+        val query = mutableStateOf("")
+        var submitted = 0
+        host {
+            ImmersiveSearchField(query.value, { query.value = it }, { submitted++ })
+        }
+        val field = rule.onNode(hasSetTextAction())
+        repeat(6) { index ->
+            field.performClick().performTextInput("abc")
+            rule.runOnIdle {
+                ThemeModePref.set(context, if (index % 2 == 0) ThemeMode.LIGHT else ThemeMode.DARK)
+                TransparencyPref.set(context, Transparency.entries[index % 3])
+                FluidMotionPref.set(context, index % 3 != 1)
+                reduced.value = index % 3 == 2
+            }
+            field.assertIsFocused()
+            rule.onNodeWithContentDescription(context.getString(R.string.immersive_shell_search_clear)).performClick()
+            field.assertIsFocused().performTextInput("new")
+            field.performImeAction().assertIsNotFocused()
+            rule.runOnIdle {
+                assertEquals("new", query.value)
+                assertEquals(index + 1, submitted)
+                query.value = ""
+            }
+        }
+    }
+
+    @Test fun earlyLoginDoesNotJumpOrReplayTheWelcomeEntrance() {
+        rule.mainClock.autoAdvance = false
+        val visible = mutableStateOf(true)
+        var taps = 0
+        host { WelcomeScreen(visible = visible.value) { taps++; visible.value = false } }
+        rule.mainClock.advanceTimeBy(64)
+        val button = rule.onNodeWithText(context.getString(R.string.welcome_intro_continue))
+        val atPress = button.fetchSemanticsNode().boundsInRoot.top
+        button.performClick()
+        rule.mainClock.advanceTimeBy(64)
+        val onPause = button.fetchSemanticsNode().boundsInRoot.top
+        assertEquals(1, taps)
+        assertEquals(atPress, onPause, 1.25f)
+        rule.mainClock.advanceTimeBy(900)
+        assertEquals(onPause, button.fetchSemanticsNode().boundsInRoot.top, 0.5f)
+        rule.runOnUiThread { visible.value = true }
+        rule.mainClock.advanceTimeBy(800)
+        val settled = button.fetchSemanticsNode().boundsInRoot.top
+        assertTrue(settled < onPause)
+        button.performClick()
+        rule.mainClock.advanceTimeBy(64)
+        rule.runOnUiThread { visible.value = true }
+        rule.mainClock.advanceTimeBy(160)
+        assertEquals(2, taps)
+        assertEquals(settled, button.fetchSemanticsNode().boundsInRoot.top, 0.5f)
+    }
+
+    @Test fun aSolidFeedbackCardIsOpaqueOnBothThemes() {
+        host { Box(Modifier.fillMaxSize().background(Color.Magenta)) }
+        rule.runOnIdle {
+            Feedback.show(context, "Example", action = Feedback.Action("Save") {})
+        }
+        for (theme in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+            rule.runOnIdle {
+                ThemeModePref.set(context, theme)
+                TransparencyPref.set(context, Transparency.SOLID)
+            }
+            val bounds = rule.onNodeWithText("Example").fetchSemanticsNode().boundsInRoot
+            val pixels = rule.onRoot().captureToImage().toPixelMap()
+            val x = bounds.left.toInt() - with(rule.density) { 6.dp.roundToPx() }
+            val ink = pixels[x, bounds.center.y.toInt()]
+            assertEquals(Immersive.Raised.red, ink.red, .02f)
+            assertEquals(Immersive.Raised.green, ink.green, .02f)
+            assertEquals(Immersive.Raised.blue, ink.blue, .02f)
+        }
+    }
+
+    @Test fun releasingBetweenRowsReturnsToTheSlotWithoutASnap() {
+        val entries = List(6) { LibraryEntry("id$it", "Row $it", "", "", true, folderUri = "test:$it") }
+        host {
+            LibraryList(rememberLazyListState(), {}, false, entries, emptyList(), false, {}, rememberNavController(), level, 1, {})
+        }
+        val held = rule.onNodeWithText("Row 2")
+        fun y() = held.fetchSemanticsNode().boundsInRoot.center.y
+        val initial = y()
+        rule.mainClock.autoAdvance = false
+        held.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(800)
+        held.performTouchInput { advanceEventTime(800); moveBy(Offset(0f, 18.dp.toPx())) }
+        rule.mainClock.advanceTimeBy(48)
+        val lifted = y()
+        assertTrue("Finger did not lift the row: $initial -> $lifted", lifted > initial + 4f)
+        held.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(48)
+        val landing = y()
+        assertTrue("Release snapped from $lifted to $landing (target $initial)", landing > initial && landing < lifted)
+        rule.mainClock.advanceTimeBy(350)
+        assertEquals(initial, y(), .5f)
+        assertEquals(LibraryOrder.Sort.ALPHABETICAL, LibraryOrder.sort)
     }
 
     @Test fun dragList() = exerciseLibrary(false)

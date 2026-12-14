@@ -1,6 +1,8 @@
 package com.music.spotui.ui.immersive.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -58,6 +60,7 @@ import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.screens.SpotlessHomeGreen
 import com.music.spotui.ui.immersive.shell.ImmersiveHeaderContentHeight
 import com.music.spotui.ui.look.rememberFluidMotion
+import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.PlayerSheet
 
 /**
@@ -77,10 +80,11 @@ fun OfflinePill(modifier: Modifier = Modifier) {
         }
         return
     }
+    val reduce = rememberReduceMotion()
     AnimatedVisibility(
         visible = Connection.offline,
-        enter = fadeIn() + slideInVertically { -it / 2 },
-        exit = fadeOut() + slideOutVertically { -it / 2 },
+        enter = if (reduce) EnterTransition.None else fadeIn() + slideInVertically { -it / 2 },
+        exit = if (reduce) ExitTransition.None else fadeOut() + slideOutVertically { -it / 2 },
         modifier = modifier,
     ) {
         Row(
@@ -109,9 +113,18 @@ fun OfflinePill(modifier: Modifier = Modifier) {
 internal fun FluidConnectionPill(cue: ConnectionCue, modifier: Modifier = Modifier) {
     val progress = remember { Animatable(0f) }
     var label by remember { mutableStateOf(ConnectionCue.NONE) }
+    var previous by remember { mutableStateOf(ConnectionCue.NONE) }
     val visible by remember { derivedStateOf { progress.value > 0f } }
     LaunchedEffect(cue) {
-        val returned = showNetworkReturn(label, progress.value == 1f, cue)
+        // The fading label can lag behind the actual network or policy. A transient
+        // Offline mode/Data Saver change must not masquerade as a recovery.
+        val returned = showNetworkReturn(previous, label == ConnectionCue.LOST && progress.value == 1f, cue)
+        previous = cue
+        if (cue != ConnectionCue.NONE && label == cue && progress.value > 0f) {
+            // Reversing an exit: carry on from this frame, don't vanish, delay and enter again.
+            progress.animateTo(1f, tween(180, easing = LinearOutSlowInEasing))
+            return@LaunchedEffect
+        }
         if (label == ConnectionCue.AVAILABLE) progress.snapTo(0f)
         else if (progress.value > 0f) progress.animateTo(0f, tween(150))
         label = if (returned) ConnectionCue.AVAILABLE else cue

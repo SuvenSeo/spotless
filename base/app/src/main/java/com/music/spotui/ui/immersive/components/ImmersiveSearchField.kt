@@ -7,7 +7,6 @@ package com.music.spotui.ui.immersive.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.focus.onFocusChanged
 import com.music.spotui.ui.look.rememberFluidMotion
@@ -34,9 +33,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -68,10 +73,24 @@ fun ImmersiveSearchField(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val fluid = rememberFluidMotion()
-    val focus = if (fluid) remember { mutableStateOf(false) } else null
-    val rim = if (focus != null) {
+    // Keep the focus target and observer stable if the system motion setting changes
+    // during an edit. The rim redraws, not the text field or its IME, on each frame.
+    val focus = remember { mutableStateOf(false) }
+    val rim = if (fluid) {
         val opacity = animateFloatAsState(if (focus.value) 0.52f else 0f, tween(185), label = "searchFocus")
-        Modifier.border(1.dp, Immersive.Accent.copy(alpha = opacity.value), Immersive.Button)
+        val accent = Immersive.Accent
+        Modifier.drawWithCache {
+            val outline = Immersive.Button.createOutline(size, layoutDirection, this)
+            val edge = Path().apply { addOutline(outline) }
+            val stroke = Stroke(2f * 1.dp.toPx())
+            onDrawWithContent {
+                drawContent()
+                val alpha = opacity.value
+                if (alpha > 0f) clipPath(edge) {
+                    drawOutline(outline, accent.copy(alpha = alpha), style = stroke)
+                }
+            }
+        }
     } else Modifier
     // Both ways of saying "search this" do the same two things, so they are written once here.
     val submit = {
@@ -124,7 +143,7 @@ fun ImmersiveSearchField(
                 keyboardActions = KeyboardActions(onSearch = { submit() }),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (focus == null) Modifier else Modifier.onFocusChanged { focus.value = it.hasFocus })
+                    .onFocusChanged { focus.value = it.hasFocus }
                     .focusRequester(focusRequester),
             )
         }

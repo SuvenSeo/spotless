@@ -39,3 +39,9 @@ jobs:
           adb shell pm list instrumentation
           adb shell am instrument -w -e class com.music.spotui.ui.FluidUxStressTest app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee ui-tests.txt
           grep -q 'OK (' ui-tests.txt || { adb logcat -d -s AndroidRuntime:E TestRunner:E | tail -160; exit 1; }
+          for scale in 0.5 0; do
+            adb shell settings put global animator_duration_scale "$scale"
+            adb shell settings get global animator_duration_scale
+            adb shell am instrument -w -e class 'com.music.spotui.ui.FluidUxStressTest#honorsAndroidAnimationScaleAndLivePreference' app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee scale-tests.txt
+            grep -q 'OK (' scale-tests.txt
+          done

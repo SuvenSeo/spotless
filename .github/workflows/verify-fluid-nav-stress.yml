@@ -49,19 +49,38 @@ jobs:
         run: |
           set -euo pipefail
           status=0
-          for mode in on off reduced; do
+          for profile in on off reduced compact; do
             scale=1
+            mode="$profile"
+            compact=false
+            suite=com.music.spotui.ui.navigation.FluidNavStressTest
+            expected=8
+            if [[ "$profile" == compact ]]; then
+              mode=on
+              compact=true
+              expected=1
+              suite="$suite#allHomeLayoutsScrollAndReturn"
+              adb shell wm density 320
+              adb shell settings put system font_scale 1.30
+            fi
             if [[ "$mode" == reduced ]]; then scale=0; fi
             for key in animator_duration_scale transition_animation_scale window_animation_scale; do
               adb shell settings put global "$key" "$scale"
               adb shell settings get global "$key"
             done
             adb logcat -c
-            timeout 420 adb shell am instrument -w -r -e mode "$mode" -e class com.music.spotui.ui.navigation.FluidNavStressTest app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee "motion-artifacts/$mode.txt" || status=1
-            adb logcat -d -s NavStress:I AndroidRuntime:E TestRunner:E | tee "motion-artifacts/$mode-log.txt"
-            grep -qE '^OK \([3-9] tests\)' "motion-artifacts/$mode.txt" || status=1
+            adb shell getprop ro.product.model
+            timeout 420 adb shell am instrument -w -r -e mode "$mode" -e compact "$compact" -e class "$suite" app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee "motion-artifacts/$profile.txt" || status=1
+            adb logcat -d -s NavStress:I AndroidRuntime:E TestRunner:E | tee "motion-artifacts/$profile-log.txt"
+            grep -qE "^OK \($expected tests?\)" "motion-artifacts/$profile.txt" || status=1
+            grep -q "NavStress: PASS $mode PREVIOUS SINGLE_ROW" "motion-artifacts/$profile-log.txt" || status=1
           done
-          adb pull /sdcard/Android/data/app.spotless.music.dev/files/ motion-artifacts/screenshots/
+          mkdir -p motion-artifacts/screenshots
+          adb shell run-as app.spotless.music.dev ls files/nav-evidence | tr -d '\r' | while read -r name; do
+            [[ "$name" =~ ^[a-zA-Z0-9_-]+[.]png$ ]] || continue
+            adb exec-out run-as app.spotless.music.dev cat "files/nav-evidence/$name" </dev/null > "motion-artifacts/screenshots/$name"
+          done
+          test -s motion-artifacts/screenshots/on-scrolled-after-back.png
           exit "$status"
       - uses: actions/upload-artifact@v7
         if: always()

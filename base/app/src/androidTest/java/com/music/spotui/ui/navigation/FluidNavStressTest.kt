@@ -2,6 +2,8 @@
 package com.music.spotui.ui.navigation
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.provider.Settings
 import android.util.Log
 import androidx.activity.BackEventCompat
@@ -42,6 +44,8 @@ import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.theme.SpotuiTheme
 import java.io.File
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -50,7 +54,8 @@ class FluidNavStressTest {
     @get:Rule val rule = createComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = instrumentation.targetContext
-    private val mode = InstrumentationRegistry.getArguments().getString("mode") ?: "on"
+    private val mode = InstrumentationRegistry.getArguments().getString("mode").orEmpty()
+    private val compact = InstrumentationRegistry.getArguments().getString("compact") == "true"
     private val reduced = mode == "reduced"
     private val fluid = mode == "on"
     private lateinit var nav: NavHostController
@@ -61,12 +66,37 @@ class FluidNavStressTest {
     private var actualReduce = false
     private var homeAlpha: () -> Float = { 1f }
 
+    // Never alter preferences on a normal phone or on an unrelated connected test run.
+    @Before fun requireDedicatedEmulator() {
+        assumeTrue(mode in setOf("on", "off", "reduced"))
+        assumeTrue(app.packageName.endsWith(".dev"))
+        assumeTrue(android.os.Build.HARDWARE in setOf("ranchu", "goldfish") || android.os.Build.MODEL.contains("sdk", ignoreCase = true))
+    }
+
+    private fun fixtureCover(index: Int): String {
+        val file = File(app.cacheDir, "nav-fixture-$index.png")
+        if (!file.exists()) {
+            val colors = intArrayOf(0xffd05967.toInt(), 0xff305c84.toInt(), 0xffe2b447.toInt(), 0xff4b8b6c.toInt())
+            val bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(colors[index % colors.size])
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.color = 0xffffefa8.toInt()
+            canvas.drawCircle(165f + index * 46f, 160f, 96f, paint)
+            paint.color = 0xff162642.toInt()
+            canvas.drawRect(0f, 214f + index * 16, 512f, 512f, paint)
+            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            bitmap.recycle()
+        }
+        return file.toURI().toString()
+    }
+
     private fun show(start: Routes = Routes.Home) {
-        check(app.packageName.endsWith(".dev"))
+        val covers = List(4) { fixtureCover(it) }
         val facet = mutableStateOf("")
         val feed = Response.Success(HomeFeedModel("Good evening", List(18) { group ->
             HomeSection(if (group == 0) "" else "Shelf $group", List(8) { index ->
-                HomeItem.Album("fixture-$group-$index", "Record $group.$index", "", "Artist")
+                HomeItem.Album("fixture-$group-$index", "Record $group.$index", covers[index % 4], "Artist")
             })
         }))
         rule.runOnUiThread {
@@ -125,7 +155,9 @@ class FluidNavStressTest {
     private fun capture(name: String) {
         rule.waitForIdle()
         val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        File(app.getExternalFilesDir(null), "$mode-$name.png").outputStream().use {
+        val dir = File(app.filesDir, "nav-evidence").apply { mkdirs() }
+        val profile = if (compact) "compact" else mode
+        File(dir, "$profile-$name.png").outputStream().use {
             check(screen.compress(Bitmap.CompressFormat.PNG, 100, it))
         }
         screen.recycle()
@@ -216,6 +248,21 @@ class FluidNavStressTest {
             assertTrue("Fading Home flashed back: $before -> $after", after <= before + .02f)
         } finally { rule.mainClock.autoAdvance = true }
         rule.runOnIdle { assertEquals(Routes.Search.route, nav.currentDestination?.route) }
+    }
+
+    @Test fun singleRowPopupClosesWithSelectionAndWhenTheHeaderChanges() {
+        show()
+        rule.runOnIdle { HomeHeaderPref.set(app, HomeHeader.SINGLE_ROW) }
+        val button = rule.onNodeWithTag("home_header_select")
+        button.assertIsDisplayed().performClick()
+        rule.onNodeWithTag("home_header_menu").assertIsDisplayed()
+        rule.onNodeWithTag("home_header_filter_music-chip").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("home_header_menu").assertDoesNotExist()
+        button.performClick()
+        rule.onNodeWithTag("home_header_filter_music-chip").assertIsSelected()
+        rule.runOnIdle { HomeHeaderPref.set(app, HomeHeader.GLASS_RAIL) }
+        rule.onNodeWithTag("home_header_menu").assertDoesNotExist()
+        rule.onNodeWithTag("home_header_filter_all").performClick().assertIsSelected()
     }
 
     @Test fun allHomeLayoutsScrollAndReturn() {

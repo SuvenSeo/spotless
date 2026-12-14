@@ -54,9 +54,10 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_dynamic_color_title, R.string.settings_dynamic_color_detail, "Display"),
         SettingsEntry(R.string.settings_system_font_title, R.string.settings_system_font_detail, "Display"),
         SettingsEntry(R.string.settings_transparency_title, R.string.settings_transparency_detail, "Display"),
-        // A single result, whether the query names a style or the old switch.
+        SettingsEntry(R.string.settings_previous_home_layout_title, R.string.settings_previous_home_layout_detail, "Display"),
+        // Individual styles lead to the layout picker.
         SettingsEntry(R.string.settings_home_layout_title, 0, "HomeLayout", listOf(
-            R.string.settings_home_screen_section, R.string.settings_previous_home_layout_title,
+            R.string.settings_home_screen_section,
             R.string.settings_home_layout_current, R.string.settings_home_layout_aperture,
             R.string.settings_home_layout_record_desk, R.string.settings_home_layout_rewind,
             R.string.settings_home_layout_prism, R.string.settings_home_layout_listening_room,

@@ -23,11 +23,11 @@ class HomeLayoutPrefTest {
 
     @After fun reset() {
         HomeLayoutPref.set(app, HomeLayout.CURRENT)
-        store.edit().remove("home_layout").remove("previous_home_layout").commit()
+        store.edit().remove("home_layout").remove("previous_home_layout").remove("home_layout_last_modern").commit()
     }
 
     @Test fun newInstallAndBothLegacySwitchStatesStayPut() {
-        store.edit().remove("home_layout").remove("previous_home_layout").commit()
+        store.edit().remove("home_layout").remove("previous_home_layout").remove("home_layout_last_modern").commit()
         assertEquals(HomeLayout.CURRENT, HomeLayoutPref.read(app))
         store.edit().putBoolean("previous_home_layout", false).commit()
         assertEquals(HomeLayout.CURRENT, HomeLayoutPref.read(app))
@@ -52,10 +52,29 @@ class HomeLayoutPrefTest {
             assertEquals(layout == HomeLayout.PREVIOUS, PreviousHomeLayoutPref.read(app))
         }
         PreviousHomeLayoutPref.set(app, false)
-        assertEquals(HomeLayout.CURRENT, HomeLayoutPref.current)
+        assertEquals(HomeLayout.LISTENING_ROOM, HomeLayoutPref.current)
         PreviousHomeLayoutPref.set(app, true)
         assertTrue(PreviousHomeLayoutPref.on)
         assertEquals(HomeLayout.PREVIOUS, HomeLayoutPref.read(app))
+    }
+
+    @Test fun switchRestoresTheLayoutFromBeforeUpgrade() {
+        HomeLayoutPref.set(app, HomeLayout.APERTURE)
+        store.edit().remove("home_layout_last_modern").commit()
+        PreviousHomeLayoutPref.set(app, false)
+        assertEquals(HomeLayout.APERTURE, HomeLayoutPref.read(app))
+        PreviousHomeLayoutPref.set(app, true)
+        PreviousHomeLayoutPref.set(app, true)
+        assertEquals(HomeLayout.PREVIOUS, HomeLayoutPref.read(app))
+        PreviousHomeLayoutPref.set(app, false)
+        assertEquals(HomeLayout.APERTURE, HomeLayoutPref.read(app))
+    }
+
+    @Test fun legacyPreviousWithoutAValidPriorChoiceFallsBackToCurrent() {
+        HomeLayoutPref.set(app, HomeLayout.PREVIOUS)
+        store.edit().putString("home_layout_last_modern", "PREVIOUS").commit()
+        PreviousHomeLayoutPref.set(app, false)
+        assertEquals(HomeLayout.CURRENT, HomeLayoutPref.read(app))
     }
 
     @Test fun unknownOrMalformedImportsDoNotBreakHome() {
@@ -67,12 +86,16 @@ class HomeLayoutPrefTest {
         assertEquals(HomeLayout.CURRENT, HomeLayoutPref.read(app))
     }
 
-    @Test fun settingsSearchFindsPickerByStyleNameAndFormerSwitchTitle() {
-        val titles = HomeLayout.entries.map { it.homeTitleRes } + R.string.settings_previous_home_layout_title
+    @Test fun settingsSearchFindsPickerByStyleAndSwitchUnderDisplay() {
+        val titles = HomeLayout.entries.map { it.homeTitleRes }
         titles.forEach { id ->
             val hits = SettingsSearch.search(SettingsSearch.immersive, app.getString(id)) { app.getString(it) }
                 .filter { it.place == "HomeLayout" }
             assertEquals(listOf(R.string.settings_home_layout_title), hits.map { it.title })
         }
+        val switchTitle = R.string.settings_previous_home_layout_title
+        val switch = SettingsSearch.search(SettingsSearch.immersive, app.getString(switchTitle)) { app.getString(it) }
+            .single { it.title == switchTitle }
+        assertEquals("Display", switch.place)
     }
 }

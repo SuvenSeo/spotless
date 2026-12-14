@@ -540,6 +540,7 @@ enum class HomeLayout { CURRENT, APERTURE, RECORD_DESK, REWIND, PRISM, LISTENING
 object HomeLayoutPref {
     private const val KEY = "home_layout"
     private const val PREVIOUS_KEY = "previous_home_layout"
+    private const val LAST_MODERN_KEY = "home_layout_last_modern"
 
     var current by androidx.compose.runtime.mutableStateOf(read(com.music.spotui.di.Graph.app))
         private set
@@ -554,22 +555,33 @@ object HomeLayoutPref {
     }
 
     fun set(context: Context, layout: HomeLayout) {
-        prefs(context).edit()
+        val store = prefs(context)
+        val editor = store.edit()
             .putString(KEY, layout.name)
             .putBoolean(PREVIOUS_KEY, layout == HomeLayout.PREVIOUS)
-            .apply()
+        // Remember the layout visible right before entering Previous, even on a 15.0.1 upgrade.
+        val lastModern = if (layout == HomeLayout.PREVIOUS) read(context) else layout
+        if (lastModern != HomeLayout.PREVIOUS) editor.putString(LAST_MODERN_KEY, lastModern.name)
+        editor.apply()
         current = layout
+    }
+    internal fun setPrevious(context: Context, enabled: Boolean) {
+        if (enabled == (current == HomeLayout.PREVIOUS)) return
+        val saved = prefs(context).all[LAST_MODERN_KEY]
+        val restore = HomeLayout.entries.firstOrNull { it != HomeLayout.PREVIOUS && it.name == saved }
+            ?: HomeLayout.CURRENT
+        set(context, if (enabled) HomeLayout.PREVIOUS else restore)
     }
 }
 
-/** Bridge for callers of the former two-way switch. No independent state to get out of sync. */
+/** Picker and switch share a single selected layout. */
 object PreviousHomeLayoutPref {
     val on: Boolean get() = HomeLayoutPref.current == HomeLayout.PREVIOUS
 
     internal fun read(context: Context): Boolean = HomeLayoutPref.read(context) == HomeLayout.PREVIOUS
 
     fun set(context: Context, value: Boolean) {
-        HomeLayoutPref.set(context, if (value) HomeLayout.PREVIOUS else HomeLayout.CURRENT)
+        HomeLayoutPref.setPrevious(context, value)
     }
 }
 

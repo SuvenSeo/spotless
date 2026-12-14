@@ -163,8 +163,16 @@ class NativeDockChoreographyTest {
         log("drag-up-open"); pull(x, y, 0f, -travel * .46f, false) { check(state { PlayerSheet.open.value }) }
         opened(); SystemClock.sleep(450)
         log("drag-down-close")
-        pull(hx, hy, 0f, travel * .62f, false)
-        closed(); SystemClock.sleep(400)
+        val handleNow = checkNotNull(bounds("Close player"))
+        log("down-close start x=${handleNow.exactCenterX()} y=${handleNow.exactCenterY()} rest=$travel")
+        pull(handleNow.exactCenterX(), handleNow.exactCenterY(), 0f, travel * .62f, false) {
+            evidence("down-close-held")
+        }
+        try { closed() } catch (error: IllegalStateException) {
+            log("down-close failed open=${state { PlayerSheet.open.value }} covering=${state { PlayerSheet.covering.value }} mini=${bounds("spotless_mini_player")} player=${bounds("spotless_player")}")
+            evidence("down-close-failure")
+            throw error
+        }; SystemClock.sleep(400)
         tap(x, y); opened(); SystemClock.sleep(400)
         if (args.getString("edge") == "1") {
             log("android-edge-cancel")

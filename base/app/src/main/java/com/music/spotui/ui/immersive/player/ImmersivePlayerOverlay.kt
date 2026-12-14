@@ -216,6 +216,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                     else -> from > restPx() / 2f
                 }
                 // Avoid a large fling overshooting the sheet and rebounding at the endpoint.
+                android.util.Log.i("SpotlessMotionCapture", "release distance=$from travel=${restPx()} velocity=$velocity close=$close")
                 val speed = if (fluid) velocity.coerceIn(-12f * from, 12f * (restPx() - from).coerceAtLeast(0f)) else velocity
                 releaseSheet(speed, close)
             }

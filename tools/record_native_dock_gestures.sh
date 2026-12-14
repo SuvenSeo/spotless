@@ -20,7 +20,13 @@ params=(-w -e class com.music.spotui.ui.immersive.player.NativeDockChoreographyT
 if [[ "${CAPTURE_COLD:-0}" = 1 ]]; then
   adb shell pm clear "$pkg" | grep -Fx Success
 else
-  adb shell am instrument "${params[@]}" -e capture 0 "$runner" | tee "$out/gesture-no-record.log"
+  adb logcat -c
+  adb shell am instrument "${params[@]}" -e capture 0 "$runner" | tee "$out/gesture-no-record.log" || true
+  adb logcat -d -s SpotlessMotionCapture:I '*:S' > "$out/gesture-no-record-trace.txt"
+  for name in down-close-held down-close-failure; do
+    adb exec-out run-as "$pkg" cat "files/motion-evidence/$name.png" > "$out/$name.png" || true
+    if ! file "$out/$name.png" | grep -q 'PNG image'; then rm -f "$out/$name.png"; fi
+  done
   grep -q 'OK (1 test)' "$out/gesture-no-record.log"
   for name in open closed down-held up-held; do
     adb exec-out run-as "$pkg" cat "files/motion-evidence/$name.png" > "$out/$name.png"

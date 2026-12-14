@@ -1,0 +1,70 @@
+name: Record mini-player reference on native x86 Android 14
+on:
+  push:
+    branches: [verify/spotless-mini-reference]
+concurrency:
+  group: spotless-mini-reference
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-34;google_apis;x86_64"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Assemble debug preview only
+        working-directory: base
+        run: ./gradlew :app:assembleDebug -Pabis=x86_64 -PappVersionName=15.0.4 -PappVersionCode=15004
+      - name: Start the native x86 Android 14 runner
+        run: |
+          set -euo pipefail
+          mkdir -p motion-artifacts
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          printf 'no\n' | avdmanager create avd -n preview --force -k 'system-images;android-34;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd preview -cores 4 -memory 4096 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
+          timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { cat motion-artifacts/emulator.log; exit 1; }
+          adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
+          apk="$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -F "package: name='app.spotless.music.dev'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -Fx "native-code: 'x86_64'"
+          adb install "$apk"
+          adb shell getprop ro.build.version.sdk | grep -x 34
+          adb shell wm size 640x1280
+          adb shell wm density 240
+          { adb shell wm size; adb shell wm density; } | tee motion-artifacts/display.txt
+          adb shell input keyevent 82
+          for key in animator_duration_scale transition_animation_scale window_animation_scale; do
+            adb shell settings put global "$key" 1
+            test "$(adb shell settings get global "$key" | tr -d '\r')" = 1
+          done
+          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
+          adb shell cmd overlay list | tee motion-artifacts/overlays.txt
+      - name: Measure the rejected reference without ARM translation
+        run: |
+          set -euo pipefail
+          sed -e 's/for variant in 1 2; do/for variant in 2; do/' -e 's/Android 11 emulator/Android 14 x86_64 emulator/' tools/capture_native_mini_preview.sh > /tmp/mini-reference.sh
+          adb shell dumpsys gfxinfo app.spotless.music.dev reset >/dev/null || true
+          bash /tmp/mini-reference.sh
+          adb shell dumpsys gfxinfo app.spotless.music.dev framestats > motion-artifacts/reference-frame-times.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mini-x86-reference
+          path: motion-artifacts/
+          retention-days: 7
+          if-no-files-found: error

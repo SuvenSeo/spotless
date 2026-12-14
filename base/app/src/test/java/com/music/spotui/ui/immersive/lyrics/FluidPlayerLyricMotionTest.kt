@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -70,7 +70,7 @@ class FluidPlayerLyricMotionTest {
             rule.mainClock.autoAdvance = false
             rule.setContent {
                 val vm: LyricsViewModel = viewModel()
-                remember(vm) {
+                LaunchedEffect(vm) {
                     fixture = vm.state as MutableStateFlow<LyricsViewModel.State>
                     fixture.value = LyricsViewModel.State.Loaded(lyrics)
                 }

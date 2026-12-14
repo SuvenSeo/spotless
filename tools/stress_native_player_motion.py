@@ -94,6 +94,8 @@ def mode_run(name, scale, enabled):
             inputs(touch(coords(queue, "Back to player")))
             player = snap(name + "-queue-return", opened)
             inputs(touch(coords(player, "Lyrics")), "sleep 0.10", touch(coords(player, "Up next")), "sleep 0.10", "input keyevent 4")
+            snap(name + "-rapid-back", opened)
+            inputs("input keyevent 4")
         else:
             inputs(touch(coords(player,"Close player")))
         snap(f"{name}-redock-{n}", closed)

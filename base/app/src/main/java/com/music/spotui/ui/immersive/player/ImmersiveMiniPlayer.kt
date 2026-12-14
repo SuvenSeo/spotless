@@ -123,7 +123,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         enter = ImmersiveMotion.miniPlayerEnter(reduceMotion, rise),
         exit = ImmersiveMotion.miniPlayerExit(reduceMotion, rise),
     ) {
-        val anchor = if (com.music.spotui.ui.look.rememberFluidMotion()) {
+        val previewDock = LocalMiniDockPreview.current != 0 && !reduceMotion
+        val anchor = if (com.music.spotui.ui.look.rememberFluidMotion() || previewDock) {
             val measured = remember { FluidMiniAnchor() }
             androidx.compose.runtime.DisposableEffect(measured) {
                 FluidMiniAnchor.current = measured
@@ -151,6 +152,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             Box(
                 Modifier.size(40.dp)
                     .then(if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.cover = it.boundsInWindow() })
+                    .then(if (previewDock && anchor != null) Modifier.graphicsLayer { alpha = anchor.previewOpacity?.invoke() ?: 1f } else Modifier)
                     .clip(RoundedCornerShape(ART_CORNER)).background(Immersive.Scrim.copy(alpha = 0.18f)),
             ) {
                 GlideImage(
@@ -166,7 +168,9 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 com.music.spotui.ui.components.SongBlendCover(blend, Modifier.size(40.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).graphicsLayer { alpha = blend?.wordsAlpha() ?: 1f }) {
+            Column(Modifier.weight(1f).graphicsLayer {
+                alpha = (blend?.wordsAlpha() ?: 1f) * (if (previewDock) anchor?.previewOpacity?.invoke() ?: 1f else 1f)
+            }) {
                 Text(
                     text = if (adPlaying) stringResource(R.string.immersive_player_ad) else title,
                     // Title and artist set close, as the official mini player: the default line heights left a gap.

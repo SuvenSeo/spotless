@@ -71,7 +71,8 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     }
     val open = PlayerSheet.open.value
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
-    val fluid = com.music.spotui.ui.look.rememberFluidMotion()
+    val preview = LocalMiniDockPreview.current
+    val fluid = com.music.spotui.ui.look.rememberFluidMotion() || (preview != 0 && !reduce)
     var heightPx by remember { mutableIntStateOf(0) }
     // How far down the sheet is (px): 0 open, the rest place away when it is down.
     val offset = remember { Animatable(0f) }
@@ -93,9 +94,17 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         val pull = entering ?: return offset.value
         return (restPx() - pull.distance).coerceIn(0f, restPx())
     }
-    val dock = if (fluid) remember {
-        FluidPlayerDock { 1f - sheetY() / restPx().coerceAtLeast(1f) }
+    val dock = if (fluid) remember(preview) {
+        FluidPlayerDock(preview) { 1f - sheetY() / restPx().coerceAtLeast(1f) }
     } else null
+    var paintedAnchor by remember { mutableStateOf<FluidMiniAnchor?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { paintedAnchor?.previewOpacity = null }
+    }
+    fun motionSpec() = if (reduce || preview == 0) slideSpec(reduce) else
+        androidx.compose.animation.core.spring<Float>(
+            dampingRatio = 1f, stiffness = if (preview == 1) 250f else 360f, visibilityThreshold = 0.5f,
+        )
 
     // One owner for every spring, including a cancelled back or a drag during entry. A
     // second animateTo could cancel opening before it hid the underlying tabs from TalkBack.
@@ -121,6 +130,11 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                 snapshotFlow { heightPx }.first { it > 0 }
                 PlayerSheet.restPx = PlayerSheet.miniTop.takeIf { it > 0f && it < heightPx } ?: heightPx.toFloat()
                 dock?.capture(restPx(), heightPx)
+                if (preview != 0 && dock?.hasAnchor() == true) {
+                    val anchor = FluidMiniAnchor.current
+                    paintedAnchor = anchor
+                    anchor?.previewOpacity = { 1f - playerBlend(dock.expansion(), 0f, 0.22f) }
+                }
                 offset.snapTo(restPx())
                 entering = pull
                 primed = true
@@ -133,7 +147,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                     velocity = speed.coerceIn(-12f * offset.value, 0f)
                 }
             }
-            offset.animateTo(0f, slideSpec(reduce), initialVelocity = velocity)
+            offset.animateTo(0f, motionSpec(), initialVelocity = velocity)
             if (PlayerSheet.open.value && held.isNaN()) {
                 settled.value = true
                 PlayerSheet.covering.value = true
@@ -141,9 +155,11 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         } else if (shown) {
             settled.value = false
             PlayerSheet.covering.value = false
-            offset.animateTo(restPx(), slideSpec(reduce), initialVelocity = velocity.coerceAtLeast(0f))
+            offset.animateTo(restPx(), motionSpec(), initialVelocity = velocity.coerceAtLeast(0f))
             // A closed sheet is exactly closed, whatever a finger or a cancelled animation left.
             offset.snapTo(restPx())
+            paintedAnchor?.previewOpacity = null
+            paintedAnchor = null
             shown = false
             primed = false
             held = Float.NaN

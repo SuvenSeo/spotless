@@ -26,6 +26,7 @@ internal class FluidMiniAnchor {
     var bar = Rect.Zero
     var cover = Rect.Zero
     var opening: MiniPull? = null
+    var previewOpacity by mutableStateOf<(() -> Float)?>(null)
 
     /** Owned by the mini until UP/CANCEL, observed by the sheet only for this opening. */
     class MiniPull(distancePx: Float) {
@@ -43,10 +44,12 @@ private data class DockClip(val rect: Rect, val radius: Float) : Shape {
         Outline.Rounded(RoundRect(rect, CornerRadius(radius)))
 }
 
+// Preview variants are only selected by the debug capture Activity. Zero preserves the existing player.
+internal val LocalMiniDockPreview = staticCompositionLocalOf { 0 }
 internal val LocalFluidPlayerDock = staticCompositionLocalOf<FluidPlayerDock?> { null }
 
 /** Freeze the *actual* bar and sleeve once. A moving bottom rail must not steer a finger-held player. */
-internal class FluidPlayerDock(private val fraction: () -> Float) {
+internal class FluidPlayerDock(private val preview: Int = 0, private val fraction: () -> Float) {
     private var capsule by mutableStateOf(Rect.Zero)
     private var sleeve by mutableStateOf(Rect.Zero)
     var scrubLift by mutableStateOf<State<Float>?>(null)
@@ -61,6 +64,8 @@ internal class FluidPlayerDock(private val fraction: () -> Float) {
         sleeve = if (valid) art else Rect.Zero
     }
 
+    fun hasAnchor(): Boolean = !capsule.isEmpty
+
     fun expansion(): Float = if (capsule.isEmpty) 1f else fraction().coerceIn(0f, 1f)
 
     /** The background grows from the glass capsule. It covers the mini instead of flying a copy over it. */
@@ -74,7 +79,7 @@ internal class FluidPlayerDock(private val fraction: () -> Float) {
             val frame = Rect(bar.left * edge, 0f, lerp(bar.right, size.width, t), lerp(bar.height, size.height, t))
             shape = DockClip(frame, bar.height * 0.5f * (1f - t * t * t))
         }
-        alpha = playerBlend(t, 0f, 0.10f)
+        alpha = playerBlend(t, 0f, if (preview == 1) 0.19f else if (preview == 2) 0.25f else 0.10f)
         true
     }
 
@@ -102,7 +107,12 @@ internal class FluidPlayerDock(private val fraction: () -> Float) {
      * no second image racing the real one, and the same geometry for slide, drag and predictive back.
      */
     fun placeSleeve(layer: GraphicsLayerScope, left: Float, top: Float) = with(layer) {
-        val t = playerBlend(expansion(), 0f, 0.90f)
+        val progress = expansion()
+        val t = when (preview) {
+            1 -> progress
+            2 -> playerBlend(progress, 0.06f, 0.94f)
+            else -> playerBlend(progress, 0f, 0.90f)
+        }
         if (t >= 1f || size.minDimension <= 0f) return@with
         val art = sleeve
         val w = lerp(art.width, size.width, t)
@@ -111,7 +121,16 @@ internal class FluidPlayerDock(private val fraction: () -> Float) {
         scaleX = zoom
         scaleY = zoom
         translationX = (art.center.x - left - size.width * 0.5f) * (1f - t)
-        translationY = (art.center.y - capsule.top - top - size.height * 0.5f) * (1f - t)
+        translationY = if (preview == 0) {
+            (art.center.y - capsule.top - top - size.height * 0.5f) * (1f - t)
+        } else {
+            // Calculate one cover trajectory in window coordinates, then subtract the
+            // sheet's movement. No second vertical ease added by its parent layer.
+            val sheetTop = capsule.top * (1f - progress)
+            val destination = top + size.height * 0.5f
+            val center = lerp(art.center.y, destination, t).coerceAtLeast(sheetTop + h * 0.5f)
+            center - sheetTop - destination
+        }
         val dx = (size.width - w / zoom) * 0.5f
         val dy = (size.height - h / zoom) * 0.5f
         shape = DockClip(Rect(dx, dy, size.width - dx, size.height - dy), 8.dp.toPx() * (1f - t) / zoom)

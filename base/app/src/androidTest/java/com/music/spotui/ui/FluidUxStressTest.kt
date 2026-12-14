@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -23,6 +24,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -80,9 +82,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Offline fixtures only: no signed-in session, network playback or device hardware required. */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class FluidUxStressTest {
-    @get:Rule val rule = createComposeRule()
+    private val timing = object : MotionDurationScale {
+        override var scaleFactor = 1f
+    }
+    @get:Rule val rule = createComposeRule(effectContext = timing)
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val level = "test:fluidUX"
     private val reduced = mutableStateOf(false)
@@ -231,6 +237,30 @@ class FluidUxStressTest {
         rule.onNodeWithText(available).assertDoesNotExist()
     }
 
+    @Test fun fastAnimationsDoNotShortenNetworkDebounceOrReadingTime() {
+        timing.scaleFactor = .2f
+        val cue = mutableStateOf(ConnectionCue.NONE)
+        val offline = context.getString(R.string.fluid_no_network)
+        val available = context.getString(R.string.fluid_network_returned)
+        host { FluidConnectionPill(cue.value) }
+        rule.mainClock.autoAdvance = false
+        fun step(next: ConnectionCue, ms: Long) {
+            rule.runOnUiThread { cue.value = next }
+            rule.mainClock.advanceTimeBy(ms)
+            rule.waitForIdle()
+        }
+        step(ConnectionCue.LOST, 128)
+        rule.onNodeWithText(offline).assertDoesNotExist()
+        step(ConnectionCue.NONE, 320)
+        rule.onNodeWithText(available).assertDoesNotExist()
+        step(ConnectionCue.LOST, 500)
+        rule.onNodeWithText(offline).assertIsDisplayed()
+        step(ConnectionCue.NONE, 560)
+        rule.onNodeWithText(available).assertIsDisplayed()
+        step(ConnectionCue.NONE, 1000)
+        rule.onNodeWithText(available).assertDoesNotExist()
+    }
+
     @Test fun feedArrivalSettlesAndDoesNotReplayAcrossRefresh() {
         val loading = mutableStateOf(true)
         host {
@@ -315,7 +345,8 @@ class FluidUxStressTest {
             field.assertIsFocused()
             rule.onNodeWithContentDescription(context.getString(R.string.immersive_shell_search_clear)).performClick()
             field.assertIsFocused().performTextInput("new")
-            field.performImeAction().assertIsNotFocused()
+            field.performImeAction()
+            field.assertIsNotFocused()
             rule.runOnIdle {
                 assertEquals("new", query.value)
                 assertEquals(index + 1, submitted)

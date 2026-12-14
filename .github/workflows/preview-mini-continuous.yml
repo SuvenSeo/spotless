@@ -28,7 +28,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Assemble debug preview only
         working-directory: base
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=x86_64 -PappVersionName=15.0.5 -PappVersionCode=15005
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          f=Path("app/build.gradle.kts")
+          s=f.read_text()
+          line='    packaging { jniLibs { excludes += listOf("lib/x86/**", "lib/x86_64/**") } }'
+          assert s.count(line)==1, "release ABI policy changed"
+          f.write_text(s.replace(line, "    // x86 libraries included only in this temporary emulator workspace."))
+          PY
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=x86_64 -PappVersionName=15.0.5 -PappVersionCode=15005
       - name: Start the native x86 Android 14 runner
         run: |
           set -euo pipefail

@@ -24,7 +24,7 @@ jobs:
           java-version: "21"
       - uses: android-actions/setup-android@v4
         with:
-          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-34;google_apis;x86_64"
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-30;google_apis;x86_64"
       - uses: gradle/actions/setup-gradle@v6
       - name: Assemble debug preview only
         working-directory: base
@@ -39,14 +39,14 @@ jobs:
           f.write_text(s.replace(line, "    // x86 libraries included only in this temporary emulator workspace."))
           PY
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=x86_64 -PappVersionName=15.0.5 -PappVersionCode=15005
-      - name: Start the native x86 Android 14 runner
+      - name: Start the native x86 Android 11 runner
         run: |
           set -euo pipefail
           mkdir -p motion-artifacts
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          printf 'no\n' | avdmanager create avd -n preview --force -k 'system-images;android-34;google_apis;x86_64'
-          nohup "$ANDROID_HOME/emulator/emulator" -avd preview -cores 4 -memory 4096 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
+          printf 'no\n' | avdmanager create avd -n preview --force -k 'system-images;android-30;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd preview -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
           timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { cat motion-artifacts/emulator.log; exit 1; }
           adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
           apk="$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
@@ -56,7 +56,7 @@ jobs:
           adb shell dumpsys package app.spotless.music.dev | grep -F 'primaryCpuAbi=x86_64'
           adb install -t "$(find base/app/build/outputs/apk/androidTest/debug -name '*.apk' -print -quit)"
           adb shell pm list instrumentation | grep -F 'app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner'
-          adb shell getprop ro.build.version.sdk | grep -x 34
+          adb shell getprop ro.build.version.sdk | grep -x 30
           adb shell wm size 640x1280
           adb shell wm density 240
           { adb shell wm size; adb shell wm density; } | tee motion-artifacts/display.txt

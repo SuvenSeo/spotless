@@ -40,8 +40,9 @@ jobs:
           apk="$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -F "package: name='app.spotless.music.dev'"
           adb install "$apk"
-          adb shell wm size 1080x2340
-          adb shell wm density 405
+          adb shell wm size 640x1280
+          adb shell wm density 240
+          { adb shell wm size; adb shell wm density; } | tee motion-artifacts/display.txt
           adb shell input keyevent 82
           for key in animator_duration_scale transition_animation_scale window_animation_scale; do
             adb shell settings put global "$key" 1

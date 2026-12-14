@@ -62,24 +62,38 @@ class NativeDockChoreographyTest {
             bounds("spotless_player") == null && bounds("spotless_mini_player") != null
     }
 
-    private var settledHandleY: Float? = null
-
-    private fun opened() = waitFor("settled, only full player covering") {
-        val handleY = bounds("Close player")?.exactCenterY()
-        val baseline = settledHandleY
-        val windowHeight = i.targetContext.resources.displayMetrics.heightPixels
-        // A reverse keeps the accessibility cover flag until the player docks. It does not
-        // mean the Close control has returned to its resting position yet.
-        val atRest = handleY != null && if (baseline == null) handleY < windowHeight * .12f
-            else kotlin.math.abs(handleY - baseline) <= 2f
-        val open = state { PlayerSheet.open.value && PlayerSheet.covering.value } && atRest
-        if (open && baseline == null) settledHandleY = handleY
-        open
+    private fun opened() {
+        var lastY: Float? = null
+        var stableSince = 0L
+        var summary = ""
+        try {
+            waitFor("settled, only full player covering") {
+                val handleY = bounds("Close player")?.exactCenterY()
+                val top = bounds("spotless_player")?.top
+                val open = state { PlayerSheet.open.value && PlayerSheet.covering.value }
+                val windowHeight = i.targetContext.resources.displayMetrics.heightPixels
+                val now = SystemClock.uptimeMillis()
+                // System insets can change between gestures. Measure the visible panel and its
+                // handle now instead of comparing against a prior open's screen-space position.
+                val ready = handleY != null && top != null && top < windowHeight * .10f &&
+                    handleY < windowHeight * .15f && open
+                if (!ready || lastY == null || kotlin.math.abs((handleY ?: 0f) - (lastY ?: 0f)) > 2f) {
+                    stableSince = now
+                }
+                lastY = handleY
+                summary = "open=$open top=$top y=$handleY held=${state { PlayerSheet.open.value }} display=$windowHeight"
+                ready && now - stableSince >= 120L
+            }
+        } catch (error: IllegalStateException) {
+            log("open did not settle $summary")
+            throw error
+        }
+        log("settled $summary")
     }
 
     private fun tapVisibleClose() {
         val handle = checkNotNull(bounds("Close player"))
-        log("close-target y=${handle.exactCenterY()} baseline=$settledHandleY")
+        log("close-target x=${handle.exactCenterX()} y=${handle.exactCenterY()}")
         tap(handle.exactCenterX(), handle.exactCenterY())
     }
 
@@ -158,15 +172,16 @@ class NativeDockChoreographyTest {
         }
         tap(x, y); opened()
         evidence("open")
-        val handle = checkNotNull(bounds("Close player"))
-        val hx = handle.exactCenterX()
-        val hy = handle.exactCenterY()
         back(); closed()
         evidence("closed")
         recordReady()
         log("tap-open"); tap(x, y); opened(); SystemClock.sleep(450)
         log("drag-down-reverse")
-        pull(hx, hy, 0f, travel * .30f, true) {
+        val reversalHandle = checkNotNull(bounds("Close player"))
+        pull(reversalHandle.exactCenterX(), reversalHandle.exactCenterY(), 0f, travel * .30f, true) {
+            val heldTop = checkNotNull(bounds("spotless_player")).top
+            log("held reversal: start=${reversalHandle.exactCenterY()} panelTop=$heldTop")
+            check(heldTop > travel * .08f) { "Downward gesture did not move the full player" }
             check(state { PlayerSheet.open.value })
             evidence("down-held")
         }

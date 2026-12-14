@@ -90,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.RectangleShape
@@ -372,6 +373,8 @@ private fun AppleMusicPlayer(
 
     // The song's Canvas, in the top cover area only, never behind the credits.
     val dock = LocalFluidPlayerDock.current
+    val continuity = dock?.continuityPreview == true
+    fun heroAlpha() = dock?.heroOpacity(state.fallbackCoverUrl) ?: 1f
     val canvas = rememberPlayerCanvas(state, panel == Panel.NONE)
     val canvasOpen = canvas.open
     LaunchedEffect(Unit) { com.music.spotui.di.SongPlayer.refreshLikedIfStale() }
@@ -391,7 +394,9 @@ private fun AppleMusicPlayer(
         // reserves the title's room when the screen is short.
         val expandedHeight = maxHeight * (APPLE_COVER_SHARE - 0.018f) + if (extendedArt) 12.dp else 0.dp
         AppleCoverBackground(
-            palette, sleeveUrl, Modifier.fillMaxSize(),
+            palette, sleeveUrl, Modifier.fillMaxSize().then(
+                if (continuity) Modifier.graphicsLayer { alpha = dock?.backgroundOpacity() ?: 1f } else Modifier,
+            ),
             coverShare = expandedHeight / maxHeight.coerceAtLeast(1.dp),
         )
         CompositionLocalProvider(LocalPlayerTint provides tint) {
@@ -453,25 +458,33 @@ private fun AppleMusicPlayer(
                                 pressedScale = 0.97f, onClick = { panel = Panel.NONE },
                             ) else Modifier),
                     ) {
-                        Box(Modifier.fillMaxSize().appleCoverArtworkFade(extended = extendedArt) {
-                            (1f - p()) * (dock?.let { playerBlend(it.expansion(), 0.15f, 0.75f) } ?: 1f)
-                        }) {
+                        Box(
+                            Modifier.fillMaxSize().appleCoverArtworkFade(extended = extendedArt) {
+                                (1f - p()) * (dock?.let { playerBlend(it.expansion(), 0.15f, 0.75f) } ?: 1f)
+                            }.then(if (continuity && dock != null) Modifier.drawWithContent {
+                                with(dock) { drawContinuityArtwork(state.fallbackCoverUrl) }
+                                drawContent()
+                            } else Modifier),
+                        ) {
                             GlideImage(
                                 model = sleeveUrl.takeIf { it.isNotBlank() },
                                 contentDescription = stringResource(R.string.fullbleed_artwork_description),
                                 contentScale = ContentScale.Crop,
                                 transition = CrossFade,
-                                loading = placeholder(R.drawable.placeholder),
-                                failure = placeholder(R.drawable.placeholder),
-                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvasOpen.value },
+                                loading = if (continuity) null else placeholder(R.drawable.placeholder),
+                                failure = if (continuity) null else placeholder(R.drawable.placeholder),
+                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (1f - canvasOpen.value) * heroAlpha() },
                                 requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
                             )
                             PlayerCanvasFrame(
                                 canvas = canvas,
                                 playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
-                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value },
+                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value * heroAlpha() },
                             )
-                            com.music.spotui.ui.components.SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
+                            com.music.spotui.ui.components.SongBlendCover(
+                                state.blend,
+                                Modifier.fillMaxSize().then(if (continuity) Modifier.graphicsLayer { alpha = heroAlpha() } else Modifier),
+                            ) { it.override(COVER_DECODE_PX) }
                         }
                         if (Immersive.light) Box(
                             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp)
@@ -534,7 +547,8 @@ private fun AppleMusicPlayer(
 
                 Column(
                     Modifier.widthIn(max = PLAYER_MAX_WIDTH + gutter * 2).fillMaxWidth()
-                        .align(Alignment.CenterHorizontally).padding(horizontal = gutter),
+                        .align(Alignment.CenterHorizontally).padding(horizontal = gutter)
+                        .then(if (continuity) Modifier.graphicsLayer { alpha = dock?.controlsOpacity() ?: 1f } else Modifier),
                 ) {
                     OriginalControlsBlock(
                         state = state, actions = actions, volume = volume, lyricsOpen = lyricsOpen, queueOpen = queueOpen,

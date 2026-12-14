@@ -36,12 +36,15 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -123,7 +126,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         enter = ImmersiveMotion.miniPlayerEnter(reduceMotion, rise),
         exit = ImmersiveMotion.miniPlayerExit(reduceMotion, rise),
     ) {
-        val anchor = if (com.music.spotui.ui.look.rememberFluidMotion()) {
+        val continuity = LocalMiniPlayerContinuityPreview.current && !reduceMotion
+        val anchor = if (com.music.spotui.ui.look.rememberFluidMotion() || continuity) {
             val measured = remember { FluidMiniAnchor() }
             androidx.compose.runtime.DisposableEffect(measured) {
                 FluidMiniAnchor.current = measured
@@ -131,6 +135,19 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             }
             measured
         } else null
+        val artworkFrame = if (continuity && anchor != null) rememberGraphicsLayer() else null
+        if (anchor != null && artworkFrame != null) {
+            SideEffect {
+                anchor.previewArtwork = artworkFrame
+                anchor.previewModel = cover
+            }
+            DisposableEffect(anchor, artworkFrame) {
+                onDispose {
+                    anchor.previewOwner = null
+                    anchor.previewArtwork = null
+                }
+            }
+        }
         Row(
             modifier = modifier
                 .semantics { testTagsAsResourceId = true }
@@ -151,7 +168,9 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             Box(
                 Modifier.size(40.dp)
                     .then(if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.cover = it.boundsInWindow() })
-                    .clip(RoundedCornerShape(ART_CORNER)).background(Immersive.Scrim.copy(alpha = 0.18f)),
+                    .clip(RoundedCornerShape(ART_CORNER))
+                    .then(if (anchor != null && artworkFrame != null) Modifier.recordMiniArtwork(anchor, artworkFrame) else Modifier)
+                    .background(Immersive.Scrim.copy(alpha = 0.18f)),
             ) {
                 GlideImage(
                     model = cover.takeIf { it.isNotBlank() },
@@ -166,7 +185,9 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 com.music.spotui.ui.components.SongBlendCover(blend, Modifier.size(40.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).graphicsLayer { alpha = blend?.wordsAlpha() ?: 1f }) {
+            Column(Modifier.weight(1f).graphicsLayer {
+                alpha = (blend?.wordsAlpha() ?: 1f) * (anchor?.previewTextAlpha() ?: 1f)
+            }) {
                 Text(
                     text = if (adPlaying) stringResource(R.string.immersive_player_ad) else title,
                     // Title and artist set close, as the official mini player: the default line heights left a gap.

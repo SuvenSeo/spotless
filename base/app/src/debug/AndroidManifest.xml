@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <!-- Native motion fixture. Preview build only; only the ADB shell can start it. -->
+        <activity android:name="com.music.spotui.ui.immersive.player.MiniDockPreviewActivity"
+            android:exported="true" android:permission="android.permission.DUMP" />
         <!-- Debug builds only: tools/playback_test.py drives the player through it. DUMP is held
              by the adb shell, not by other apps. -->
         <receiver

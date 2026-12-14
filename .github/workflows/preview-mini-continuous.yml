@@ -1,0 +1,92 @@
+name: Record rebuilt Spotless mini-player on native Android
+on:
+  push:
+    branches: [verify/spotless-1506-native]
+concurrency:
+  group: spotless-1506-native
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-30;google_apis;x86_64"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Assemble debug preview only
+        working-directory: base
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          f=Path("app/build.gradle.kts")
+          s=f.read_text()
+          line='    packaging { jniLibs { excludes += listOf("lib/x86/**", "lib/x86_64/**") } }'
+          assert s.count(line)==1, "release ABI policy changed"
+          f.write_text(s.replace(line, "    // x86 libraries included only in this temporary emulator workspace."))
+          PY
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=x86_64 -PappVersionName=15.0.6 -PappVersionCode=15006
+      - name: Start the native x86 Android 11 runner
+        run: |
+          set -euo pipefail
+          mkdir -p motion-artifacts
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          printf 'no\n' | avdmanager create avd -n preview --force -k 'system-images;android-30;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd preview -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
+          timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { cat motion-artifacts/emulator.log; exit 1; }
+          adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
+          apk="$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -F "package: name='app.spotless.music.dev'"
+          unzip -Z1 "$apk" | grep -E '^lib/x86_64/[^/]+[.]so$' | tee motion-artifacts/x86-libraries.txt
+          adb install "$apk"
+          adb shell dumpsys package app.spotless.music.dev | grep -F 'primaryCpuAbi=x86_64'
+          adb install -t "$(find base/app/build/outputs/apk/androidTest/debug -name '*.apk' -print -quit)"
+          adb shell pm list instrumentation | grep -F 'app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner'
+          adb shell getprop ro.build.version.sdk | grep -x 30
+          adb shell wm size 640x1280
+          adb shell wm density 240
+          { adb shell wm size; adb shell wm density; } | tee motion-artifacts/display.txt
+          adb shell input keyevent 82
+          for key in animator_duration_scale transition_animation_scale window_animation_scale; do
+            adb shell settings put global "$key" 1
+            test "$(adb shell settings get global "$key" | tr -d '\r')" = 1
+          done
+          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
+          adb shell cmd overlay list | tee motion-artifacts/overlays.txt
+      - name: Record untouched cold open and verify input-led motion
+        run: |
+          set -euo pipefail
+          CAPTURE_COLD=1 VARIANT=3 bash tools/record_native_dock_gestures.sh motion-artifacts/cold
+          adb shell dumpsys gfxinfo app.spotless.music.dev reset >/dev/null || true
+          VARIANT=3 bash tools/record_native_dock_gestures.sh motion-artifacts/interaction
+          adb shell dumpsys gfxinfo app.spotless.music.dev framestats > motion-artifacts/interaction-frame-times.txt
+          runner=app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner
+          cls=com.music.spotui.ui.immersive.player.NativeDockChoreographyTest
+          adb shell pm clear app.spotless.music.dev
+          adb shell am instrument -w -e class "$cls" -e cold 1 -e variant 0 "$runner" | tee motion-artifacts/default-off.txt
+          grep -q 'OK (1 test)' motion-artifacts/default-off.txt
+          adb shell settings put global animator_duration_scale 0
+          adb shell am instrument -w -e class "$cls" -e cold 1 -e variant 3 "$runner" | tee motion-artifacts/remove-animations.txt
+          grep -q 'OK (1 test)' motion-artifacts/remove-animations.txt
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mini-continuous-native
+          path: motion-artifacts/
+          retention-days: 7
+          if-no-files-found: error

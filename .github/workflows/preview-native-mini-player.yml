@@ -22,20 +22,20 @@ jobs:
           java-version: "21"
       - uses: android-actions/setup-android@v4
         with:
-          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-35;google_apis;x86_64"
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-30;google_apis;x86_64"
       - uses: gradle/actions/setup-gradle@v6
       - name: Assemble debug preview only
         working-directory: base
         run: ./gradlew :app:assembleDebug -Pabis=arm64-v8a -PappVersionName=15.0.4 -PappVersionCode=15004
-      - name: Start the Android 15 emulator
+      - name: Start the verified Android 11 runner image
         run: |
           set -euo pipefail
           mkdir -p motion-artifacts
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          printf 'no\n' | avdmanager create avd -n preview -d pixel_6 --force -k 'system-images;android-35;google_apis;x86_64'
-          nohup emulator -avd preview -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
-          timeout 300 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          printf 'no\n' | avdmanager create avd -n preview --force -k 'system-images;android-30;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd preview -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
+          timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { cat motion-artifacts/emulator.log; exit 1; }
           adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
           apk="$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -F "package: name='app.spotless.music.dev'"

@@ -381,6 +381,11 @@ private fun AppleMusicPlayer(
     val sheetDrag = if (panel == Panel.NONE) Modifier.dragToClose() else Modifier
     val statusBar = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     BoxWithConstraints(modifier.fillMaxSize().then(sheetDrag)) {
+        // The normal 64 + 92 + 64 dp transport and both gutters need 268 dp. Without
+        // a compact treatment Row clips Next first, and the fixed bottom spacer leaves a
+        // strip of cover on short windows. Never change these dimensions as a pane moves.
+        val compact = maxHeight < 600.dp || maxWidth < 268.dp
+        val gutter = if (maxWidth < 280.dp) 14.dp else PLAYER_GUTTER
         val extendedArt = true
         // The artwork and title share an anchor; the compact screen/font-size limit below still
         // reserves the title's room when the screen is short.
@@ -401,7 +406,7 @@ private fun AppleMusicPlayer(
                     }
                     val fullArtHeight = minOf(expandedHeight, (maxHeight - headerHeight).coerceAtLeast(1.dp))
                     val headerTop = statusBar + ORIGINAL_DISMISS_STRIP + ORIGINAL_ART_BOX_TOP_PAD
-                    val contentWidth = minOf((maxWidth - PLAYER_GUTTER * 2).coerceAtLeast(1.dp), PLAYER_MAX_WIDTH)
+                    val contentWidth = minOf((maxWidth - gutter * 2).coerceAtLeast(1.dp), PLAYER_MAX_WIDTH)
                     val left = (maxWidth - contentWidth) / 2
                     fun p() = collapse.value.coerceIn(0f, 1f)
                     val scrolls by remember(collapse) { derivedStateOf { collapse.value < 0.01f } }
@@ -414,7 +419,9 @@ private fun AppleMusicPlayer(
                             .graphicsLayer { alpha = ((p() - 0.6f) / 0.4f).coerceIn(0f, 1f) },
                         label = "fullBleedInlinePanel",
                     ) { shown ->
-                        val inset = PaddingValues(start = left, end = left, top = 12.dp, bottom = 12.dp)
+                        // Both lists already own a 20 dp gutter. Do not double it on small windows.
+                        val side = if (maxWidth < 320.dp) 0.dp else left
+                        val inset = PaddingValues(start = side, end = side, top = 12.dp, bottom = 12.dp)
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize().testTag("fullBleedInlineLyrics"), inset, blend = state.blend)
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize().testTag("fullBleedInlineQueue"), inset, state, actions)
@@ -526,8 +533,8 @@ private fun AppleMusicPlayer(
                 }
 
                 Column(
-                    Modifier.widthIn(max = PLAYER_MAX_WIDTH + PLAYER_GUTTER * 2).fillMaxWidth()
-                        .align(Alignment.CenterHorizontally).padding(horizontal = PLAYER_GUTTER),
+                    Modifier.widthIn(max = PLAYER_MAX_WIDTH + gutter * 2).fillMaxWidth()
+                        .align(Alignment.CenterHorizontally).padding(horizontal = gutter),
                 ) {
                     OriginalControlsBlock(
                         state = state, actions = actions, volume = volume, lyricsOpen = lyricsOpen, queueOpen = queueOpen,
@@ -535,7 +542,7 @@ private fun AppleMusicPlayer(
                         onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
                         onToggleQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
                         onOpenDevices = { showDevices = true },
-                        fullBleed = true,
+                        fullBleed = true, compact = compact,
                         onSource = { showQuality = true },
                         onSourceLong = { showNerd = true },
                     )
@@ -1804,6 +1811,7 @@ private fun OriginalControlsBlock(
     onToggleQueue: () -> Unit,
     onOpenDevices: () -> Unit,
     fullBleed: Boolean = false,
+    compact: Boolean = false,
     onSource: () -> Unit = {},
     onSourceLong: () -> Unit = {},
 ) {
@@ -1821,7 +1829,7 @@ private fun OriginalControlsBlock(
         onPlayPause = actions.playPause,
         onNext = actions.next,
         hold = rememberPlayerHoldSeek(state, actions.seekTo),
-        appleSkipIcons = fullBleed,
+        appleSkipIcons = fullBleed, compact = compact,
     )
     Spacer(Modifier.height(if (fullBleed) 4.dp else if (showVolume) 12.dp else 4.dp))
     if (showVolume) {
@@ -1856,7 +1864,7 @@ private fun OriginalControlsBlock(
     com.music.spotui.extensions.MirrorIndicator()
     com.music.spotui.extensions.ExtensionPlayerButtons(extTrack)
     // Keep the polished Full Bleed controls away from the gesture area, on the same page.
-    Spacer(Modifier.height(if (fullBleed) 38.dp else 18.dp))
+    Spacer(Modifier.height(if (compact) 8.dp else if (fullBleed) 38.dp else 18.dp))
 }
 
 /**

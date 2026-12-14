@@ -215,8 +215,13 @@ fun ImmersiveQueuePanel(
     // Rows swiped away, hidden at once: the queue takes a moment to report the removal.
     val removed = remember { mutableStateListOf<String>() }
     // Select songs: rows are ticked instead of played, and a bar at the foot acts on all of them.
-    var selecting by remember { mutableStateOf(false) }
-    val picked = remember { mutableStateListOf<String>() }
+    val activePane = com.music.spotui.ui.immersive.player.LocalPlayerPanelActive.current
+    var selecting by remember(activePane) { mutableStateOf(false) }
+    val picked = remember(activePane) { mutableStateListOf<String>() }
+    androidx.activity.compose.BackHandler(enabled = activePane && selecting) {
+        picked.clear()
+        selecting = false
+    }
     val live = remember(queue) { queueRows(queue) }
     val liveKeys = remember(live) { live.mapTo(HashSet()) { it.key } }
     LaunchedEffect(queue) {

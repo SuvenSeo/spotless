@@ -625,9 +625,11 @@ internal fun OriginalTransportRow(
     /** The press-and-hold on the skip glyphs: a tap still skips, a hold winds the song. */
     hold: PlayerHoldSeek? = null,
     appleSkipIcons: Boolean = false,
+    compact: Boolean = false,
 ) {
-    val playSize = 88.dp
-    val playTouch = 92.dp
+    val playSize = if (compact) 68.dp else 88.dp
+    val playTouch = if (compact) 72.dp else 92.dp
+    val skipTouch = if (compact) 56.dp else ORIGINAL_SKIP_TOUCH_SIZE
     Row(
         modifier = Modifier.fillMaxWidth(),
         // SpaceAround, not SpaceEvenly: the outer margins take half a gap.
@@ -637,8 +639,8 @@ internal fun OriginalTransportRow(
         OriginalTransportGlyph(
             icon = if (appleSkipIcons) Icons.Rounded.FastRewind else Icons.Rounded.SkipPrevious,
             contentDescription = stringResource(R.string.immersive_player_previous),
-            size = 64.dp,
-            touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
+            size = skipTouch,
+            touchSize = skipTouch,
             heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onPrevious,
             hold = hold,
@@ -669,8 +671,8 @@ internal fun OriginalTransportRow(
         OriginalTransportGlyph(
             icon = if (appleSkipIcons) Icons.Rounded.FastForward else Icons.Rounded.SkipNext,
             contentDescription = stringResource(R.string.immersive_player_next),
-            size = 64.dp,
-            touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
+            size = skipTouch,
+            touchSize = skipTouch,
             heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onNext,
             hold = hold,

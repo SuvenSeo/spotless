@@ -15,6 +15,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
@@ -83,6 +85,7 @@ class FullBleedPanelEntryTest {
     private val repeatMode = androidx.compose.runtime.mutableIntStateOf(ImmersiveRepeat.OFF)
     private val seeks = mutableListOf<Long>()
     private val occurrence = androidx.compose.runtime.mutableStateOf("first")
+    private lateinit var lyricsFixture: LyricsViewModel
     private lateinit var lyricState: MutableStateFlow<LyricsViewModel.State>
     private var savedQueue: SongPlayer.EngineQueue? = null
     private val queueState get() = SongPlayer.engineQueue as MutableState<SongPlayer.EngineQueue>
@@ -95,6 +98,7 @@ class FullBleedPanelEntryTest {
     private fun show(
         reduce: Boolean, screenshots: Boolean = false, buffering: Boolean = false,
         requested: Boolean = false, touchShield: Boolean = false, longQueue: Boolean = false, longLyrics: Boolean = false, initialShot: String = "closed", darkArtwork: Boolean = false,
+        fontScale: Float? = null,
     ) {
         PlayerStylePref.set(RuntimeEnvironment.getApplication(), PlayerStyle.FULL_BLEED)
         val cover = if (screenshots) testSleeve(darkArtwork) else ""
@@ -112,6 +116,7 @@ class FullBleedPanelEntryTest {
             val lyricsVm: LyricsViewModel = viewModel()
             // Populate the real lyric panel's view model with made-up lines. No network or account.
             remember(lyricsVm) {
+                lyricsFixture = lyricsVm
                 lyricState = lyricsVm.state as MutableStateFlow<LyricsViewModel.State>
                 lyricState.value = LyricsViewModel.State.Loaded(
                     Lyrics(
@@ -128,7 +133,11 @@ class FullBleedPanelEntryTest {
                     ),
                 )
             }
-            CompositionLocalProvider(LocalReduceMotion provides reduce) {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalReduceMotion provides reduce,
+                LocalDensity provides (fontScale?.let { Density(density.density, it) } ?: density),
+            ) {
                 // The exact entry the music overlay renders, with deterministic track metadata.
                 ImmersivePlayer(
                     state = ImmersivePlayerState(
@@ -578,12 +587,14 @@ class FullBleedPanelEntryTest {
     }
 
 
-    private inline fun withPanelFixture(fluid: Boolean, reduce: Boolean, test: () -> Unit) {
+    private inline fun withPanelFixture(
+        fluid: Boolean, reduce: Boolean, fontScale: Float? = null, test: () -> Unit,
+    ) {
         val app = RuntimeEnvironment.getApplication()
         val was = FluidMotionPref.on
         try {
             FluidMotionPref.set(app, fluid)
-            show(reduce, touchShield = true, longQueue = true, longLyrics = true)
+            show(reduce, touchShield = true, longQueue = true, longLyrics = true, fontScale = fontScale)
             test()
             assertEquals("Panel navigation must not dismiss the player", 0, sheetCloses)
             assertEquals("Panel navigation must not trigger playback", 0, transportTaps)
@@ -651,18 +662,74 @@ class FullBleedPanelEntryTest {
     @Test fun fluidQueueBackExitsSelectionBeforeThePane() = verifySelectionBack(true, false)
     @Test fun reducedQueueBackExitsSelectionBeforeThePane() = verifySelectionBack(true, true)
 
+    @Test fun outgoingSelectionDoesNotStealBackDuringTheTransition() = withPanelFixture(true, false) {
+        val queue = rule.onNodeWithTag("fullBleedInlineQueue")
+        val lyrics = rule.onNodeWithTag("fullBleedInlineLyrics")
+        control(R.string.immersive_player_lyrics).performClick()
+        draw(650)
+        rule.runOnUiThread { lyricsFixture.startSelecting(0) }
+        draw(80)
+        assertTrue(lyricsFixture.selecting.value)
+        control(R.string.immersive_player_queue).performClick()
+        draw(32)
+        assertTrue("Exiting lyrics must release selection immediately", !lyricsFixture.selecting.value)
+        rule.runOnUiThread { back.onBackPressed() }
+        draw(650)
+        queue.assertDoesNotExist()
+        lyrics.assertDoesNotExist()
+        control(R.string.immersive_player_queue).performClick()
+        draw(650)
+        control(R.string.immersive_queue_select).performClick()
+        draw(80)
+        control(R.string.immersive_player_lyrics).performClick()
+        draw(32)
+        rule.runOnUiThread { back.onBackPressed() }
+        draw(650)
+        queue.assertDoesNotExist()
+        lyrics.assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h600dp-xxhdpi")
+    fun scaledCreditsStayBetweenArtworkAndTransportDuringRepeatedInterruptions() =
+        withPanelFixture(true, false, fontScale = 1.4f) {
+            val header = rule.onNodeWithTag("fullBleedTitleHeader")
+            val seek = control(R.string.playback_seek_description).bounds()
+            val anchor = control(R.string.immersive_player_play).bounds().center
+            val start = header.bounds().top
+            repeat(4) { step ->
+                control(R.string.immersive_player_lyrics).performClick()
+                draw(32L + 16L * step)
+                assertTrue(header.bounds().bottom <= seek.top + 1f)
+                control(R.string.immersive_player_queue).performClick()
+                draw(112L - 16L * step)
+                assertTrue(header.bounds().bottom <= seek.top + 1f)
+                control(R.string.immersive_player_return).performClick()
+                draw(48)
+                assertEquals(anchor, control(R.string.immersive_player_play).bounds().center)
+            }
+            draw(750)
+            assertEquals(start, header.bounds().top, 1f)
+            rule.onNodeWithTag("fullBleedInlineQueue").assertDoesNotExist()
+            rule.onNodeWithTag("fullBleedInlineLyrics").assertDoesNotExist()
+        }
+
     @Test @Config(qualifiers = "w253dp-h506dp-xxhdpi")
     fun compactPlayerReservesArtworkAndRoomToScroll() = withPanelFixture(true, false) {
         val root = rule.onRoot().bounds()
         val header = rule.onNodeWithTag("fullBleedTitleHeader").bounds()
         val seek = control(R.string.playback_seek_description).bounds()
-        val art = control(R.string.fullbleed_artwork_description).bounds()
+        // At rest the credits are positioned exactly at the bottom of the cover. Using
+        // this anchor avoids relying on the optional placeholder's image semantics.
+        val artHeight = header.top - root.top
+        val previous = control(R.string.immersive_player_previous).bounds()
+        val next = control(R.string.immersive_player_next).bounds()
         control(R.string.immersive_player_queue).performClick()
         draw(700)
         val queue = rule.onNodeWithTag("fullBleedInlineQueue").bounds()
-        println("PANEL-GEOMETRY root=$root art=$art header=$header seek=$seek queue=$queue")
+        println("PANEL-GEOMETRY root=$root artHeight=$artHeight header=$header seek=$seek queue=$queue")
+        assertEquals("Next must not be squeezed by Previous and Play", previous.width, next.width, 1f)
         assertTrue("The credit cannot overlap the slider", header.bottom <= seek.top + 1f)
-        assertTrue("Avoid a thin strip of cover on compact screens: $art", art.height >= root.width * .68f)
+        assertTrue("Avoid a thin strip of cover on compact screens: $artHeight", artHeight >= root.width * .68f)
         assertTrue("The queue must retain room to scroll: $queue", queue.height >= root.width * .45f)
         control(R.string.immersive_player_play).assertIsDisplayed()
         control(R.string.immersive_player_queue_close).assertIsDisplayed()

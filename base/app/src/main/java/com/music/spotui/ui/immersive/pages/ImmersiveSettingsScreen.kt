@@ -1070,6 +1070,17 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
             }
         }
         if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
+            immersiveGroup("fluid-motion") {
+                row {
+                    val fluidMotion = com.music.spotui.data.preferences.FluidMotionPref
+                    ImmersiveSwitchRow(
+                        stringResource(R.string.settings_fluid_motion_title),
+                        checked = fluidMotion.on,
+                        onChecked = { fluidMotion.set(ctx, it) },
+                        detail = stringResource(R.string.settings_fluid_motion_detail),
+                    )
+                }
+            }
             immersiveGroup("home-screen", headerRes = R.string.settings_home_screen_section) {
                 row {
                     val previousHome = com.music.spotui.data.preferences.PreviousHomeLayoutPref

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="settings_fluid_motion_title">Fluid Motion</string>
+    <string name="settings_fluid_motion_detail">Smoother Back gestures, scrolling, player and screen transitions. Respects Android’s Remove animations setting.</string>
+</resources>

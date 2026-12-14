@@ -1,0 +1,72 @@
+name: Verify Fluid navigation on Android
+on:
+  push:
+    branches: [verify/spotless-fluid-nav-stress]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-30;google_apis;x86_64"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Assemble debug and instrumented tests only
+        working-directory: base
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=arm64-v8a -PappVersionName=15.0.5 -PappVersionCode=15005
+      - name: Boot Android emulator without a Spotify account
+        run: |
+          set -euo pipefail
+          mkdir -p motion-artifacts
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          printf 'no\n' | avdmanager create avd -n navstress --force -k 'system-images;android-30;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd navstress -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
+          timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { cat motion-artifacts/emulator.log; exit 1; }
+          adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
+          adb install "$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          adb install -t "$(find base/app/build/outputs/apk/androidTest/debug -name '*.apk' -print -quit)"
+          adb shell wm size 640x1280
+          adb shell wm density 240
+          adb shell input keyevent 82
+          adb shell cmd connectivity airplane-mode enable || true
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell pm list instrumentation
+      - name: Exercise motion ON and OFF at 1x, then Android Remove animations
+        run: |
+          set -euo pipefail
+          status=0
+          for mode in on off reduced; do
+            scale=1
+            if [[ "$mode" == reduced ]]; then scale=0; fi
+            for key in animator_duration_scale transition_animation_scale window_animation_scale; do
+              adb shell settings put global "$key" "$scale"
+              adb shell settings get global "$key"
+            done
+            adb logcat -c
+            timeout 420 adb shell am instrument -w -r -e mode "$mode" -e class com.music.spotui.ui.navigation.FluidNavStressTest app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner | tee "motion-artifacts/$mode.txt" || status=1
+            adb logcat -d -s NavStress:I AndroidRuntime:E TestRunner:E | tee "motion-artifacts/$mode-log.txt"
+            grep -qE '^OK \([3-9] tests\)' "motion-artifacts/$mode.txt" || status=1
+          done
+          adb pull /sdcard/Android/data/app.spotless.music.dev/files/ motion-artifacts/screenshots/
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fluid-navigation
+          path: motion-artifacts/
+          retention-days: 7
+          if-no-files-found: warn

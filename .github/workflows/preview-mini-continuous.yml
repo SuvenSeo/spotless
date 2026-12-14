@@ -41,35 +41,7 @@ jobs:
           adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
           apk="$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -F "package: name='app.spotless.music.dev'"
-          unzip -Z1 "$apk" | grep -E '^lib/x86_64/[^/]+[.]so
-          adb install -t "$(find base/app/build/outputs/apk/androidTest/debug -name '*.apk' -print -quit)"
-          adb shell pm list instrumentation | grep -F 'app.spotless.music.dev.test/androidx.test.runner.AndroidJUnitRunner'
-          adb shell getprop ro.build.version.sdk | grep -x 34
-          adb shell wm size 640x1280
-          adb shell wm density 240
-          { adb shell wm size; adb shell wm density; } | tee motion-artifacts/display.txt
-          adb shell input keyevent 82
-          for key in animator_duration_scale transition_animation_scale window_animation_scale; do
-            adb shell settings put global "$key" 1
-            test "$(adb shell settings get global "$key" | tr -d '\r')" = 1
-          done
-          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
-          adb shell cmd overlay list | tee motion-artifacts/overlays.txt
-      - name: Record untouched cold open and verify input-led motion
-        run: |
-          set -euo pipefail
-          CAPTURE_COLD=1 VARIANT=3 bash tools/record_native_dock_gestures.sh motion-artifacts/cold
-          adb shell dumpsys gfxinfo app.spotless.music.dev reset >/dev/null || true
-          VARIANT=3 bash tools/record_native_dock_gestures.sh motion-artifacts/interaction
-          adb shell dumpsys gfxinfo app.spotless.music.dev framestats > motion-artifacts/interaction-frame-times.txt
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: mini-continuous-native
-          path: motion-artifacts/
-          retention-days: 7
-          if-no-files-found: error
- | tee motion-artifacts/x86-libraries.txt
+          unzip -Z1 "$apk" | grep -E '^lib/x86_64/[^/]+[.]so$' | tee motion-artifacts/x86-libraries.txt
           adb install "$apk"
           adb shell dumpsys package app.spotless.music.dev | grep -F 'primaryCpuAbi=x86_64'
           adb install -t "$(find base/app/build/outputs/apk/androidTest/debug -name '*.apk' -print -quit)"

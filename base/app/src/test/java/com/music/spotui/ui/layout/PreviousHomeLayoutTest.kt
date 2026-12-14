@@ -10,6 +10,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -71,6 +73,7 @@ class PreviousHomeLayoutTest {
         val session = FrontRowSession("spotify:track:fixture", "One More Time", "Daft Punk", "", false)
         val opening = context.getString(R.string.settings_section_display)
         val picker = context.getString(R.string.settings_home_layout_title)
+        val legacySwitch = context.getString(R.string.settings_previous_home_layout_title)
         val title = context.getString(R.string.app_name)
         val front = context.getString(R.string.spotless_home_front_row)
         rule.setContent {
@@ -84,7 +87,6 @@ class PreviousHomeLayoutTest {
         fun openDisplay() {
             rule.runOnIdle { settings.value = true }
             rule.onNodeWithText(opening).performClick()
-            rule.onNodeWithText(picker).performClick()
         }
         fun goHome() = rule.runOnIdle { settings.value = false }
 
@@ -94,6 +96,17 @@ class PreviousHomeLayoutTest {
             rule.onNodeWithText("Good evening").assertDoesNotExist()
 
             openDisplay()
+            rule.onNodeWithText(legacySwitch).assertIsOff().performClick().assertIsOn()
+            rule.onNodeWithText(picker).performClick()
+            scrollTo(HomeLayout.PREVIOUS)
+            option(HomeLayout.PREVIOUS).assertIsSelected()
+
+            goHome()
+            rule.onNodeWithText("Good evening").assertIsDisplayed()
+
+            openDisplay()
+            rule.onNodeWithText(legacySwitch).assertIsOn().performClick().assertIsOff()
+            rule.onNodeWithText(picker).performClick()
             option(HomeLayout.CURRENT).assertIsSelected()
             scrollTo(HomeLayout.PREVIOUS)
             option(HomeLayout.PREVIOUS).assertIsNotSelected().performClick().assertIsSelected()
@@ -106,6 +119,8 @@ class PreviousHomeLayoutTest {
             rule.onNodeWithText(front).assertDoesNotExist()
 
             openDisplay()
+            rule.onNodeWithText(legacySwitch).assertIsOn()
+            rule.onNodeWithText(picker).performClick()
             scrollTo(HomeLayout.PREVIOUS)
             option(HomeLayout.PREVIOUS).assertIsSelected()
             scrollTo(HomeLayout.CURRENT)

@@ -4,6 +4,10 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.2
+
+- **Home layout:** A switch in Settings → Display brings back the previous Home layout. Turn it off to return to the layout you were using.
+
 ## 15.0.1
 
 - **Aperture:** Album colours now bleed softly behind the glass header and blend into the sharp cover, without the dark strip between them.

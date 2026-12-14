@@ -1072,6 +1072,15 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
         if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
             immersiveGroup("home-screen", headerRes = R.string.settings_home_screen_section) {
                 row {
+                    val previousHome = com.music.spotui.data.preferences.PreviousHomeLayoutPref
+                    ImmersiveSwitchRow(
+                        stringResource(R.string.settings_previous_home_layout_title),
+                        checked = previousHome.on,
+                        onChecked = { previousHome.set(ctx, it) },
+                        detail = stringResource(R.string.settings_previous_home_layout_detail),
+                    )
+                }
+                row {
                     ImmersiveGroupRow(
                         title = stringResource(R.string.settings_home_layout_title),
                         detail = stringResource(HomeLayoutPref.current.homeTitleRes),

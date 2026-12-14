@@ -59,6 +59,9 @@ class FluidPlayerLyricMotionTest {
             return peak
         }
         fun frame(ms: Long) {
+            // Drain recomposition/layout before sampling the draw-only graphics layer.
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
             rule.mainClock.advanceTimeBy(ms)
             rule.onRoot().captureToImage()
         }
@@ -85,12 +88,15 @@ class FluidPlayerLyricMotionTest {
             assertEquals(first.width, next.width, 1f)
             val position = currentLyricsPosition()
             rule.runOnUiThread { FluidMotionPref.set(app, true) }
-            frame(96)
-            val mid = bounds(1).width
+            val widths = List(8) {
+                frame(32)
+                bounds(1).width
+            }
             frame(640)
             val settled = bounds(1)
-            println("PANEL-GEOMETRY lyrics start=$next mid=$mid settled=$settled ink=$bright after=${ink(1)}")
-            assertTrue("No snap or dead spring: $next → $mid → $settled", mid < next.width && mid > settled.width)
+            println("PANEL-GEOMETRY lyrics start=$next samples=$widths settled=$settled ink=$bright after=${ink(1)}")
+            assertTrue("No snap or dead spring: $widths", widths.any { it < next.width - 1f && it > settled.width + 1f })
+            assertTrue("No bounce on lyrics: $widths", widths.zipWithNext().all { (a, b) -> b <= a + .5f })
             assertEquals(next.width * .928f, settled.width, 2f)
             assertEquals(next.center.y, settled.center.y, 2f)
             assertEquals(bright, ink(1), .035f)

@@ -2,6 +2,9 @@ name: Native mini-player motion preview
 on:
   push:
     branches: [verify/spotless-native-mini-dock]
+concurrency:
+  group: spotless-native-mini-preview
+  cancel-in-progress: true
 permissions:
   contents: read
 defaults:
@@ -23,7 +26,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Assemble debug preview only
         working-directory: base
-        run: ./gradlew :app:assembleDebug -Pabis=arm64-v8a
+        run: ./gradlew :app:assembleDebug -Pabis=arm64-v8a -PappVersionName=15.0.4 -PappVersionCode=15004
       - name: Start the Android 15 emulator
         run: |
           set -euo pipefail
@@ -34,7 +37,9 @@ jobs:
           nohup emulator -avd preview -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > motion-artifacts/emulator.log 2>&1 &
           timeout 300 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
           adb shell getprop ro.product.cpu.abilist | tee motion-artifacts/abis.txt
-          adb install "$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          apk="$(find base/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -F "package: name='app.spotless.music.dev'"
+          adb install "$apk"
           adb shell wm size 1080x2340
           adb shell wm density 405
           adb shell input keyevent 82

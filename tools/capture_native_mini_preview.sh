@@ -69,5 +69,5 @@ PY
   wait_state closed "$out/variant-$variant-after-reopen.xml"
   wait "$record_pid"
   adb pull "$clip" "$out/spotless-native-variant-$variant.mp4"
-  ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of default=nw=1 "$out/spotless-native-variant-$variant.mp4"
+  test -s "$out/spotless-native-variant-$variant.mp4"
 done

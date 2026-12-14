@@ -54,7 +54,9 @@ jobs:
         run: |
           ./gradlew :app:testDebugUnitTest --continue \
             --tests '*FullBleedPanelEntryTest' --tests '*FullBleedControlLayoutTest' \
-            --tests '*PlayerTouchShieldTest' --tests '*FluidPlayer*'
+            --tests '*PlayerTouchShieldTest' --tests '*FluidPlayer*' \
+            --tests '*LyricsListeningFocus*' --tests '*ImmersiveLyricClockTest' \
+            --tests '*QueueDragMathTest' --tests '*QueueSetlistTest'
       - name: Report exact player failures
         if: always()
         run: |

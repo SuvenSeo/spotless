@@ -327,8 +327,28 @@ internal sealed class ReceiverWindow : Window
     {
         var item=new Button {Content=title,FontSize=14,FontWeight=FontWeights.SemiBold,
             Padding=new Thickness(13,8,13,8),Margin=new Thickness(0,4,6,4),MinHeight=37,
-            Foreground=primary?Brushes.White:Ink,Background=primary?Ink:Warm,
+            Background=primary?Ink:Warm,
             BorderThickness=new Thickness(0),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center};
+        // The default WPF theme paints a very light hover/disabled fill, even on a dark
+        // primary action. Do not leave the label white when the theme changes that fill.
+        if(!SystemParameters.HighContrast)
+        {
+            var style=new Style(typeof(Button));
+            style.Setters.Add(new Setter(ForegroundProperty,primary?Brushes.White:Ink));
+            foreach(var property in new[]{IsMouseOverProperty,ButtonBase.IsPressedProperty})
+            {
+                var active=new Trigger {Property=property,Value=true};
+                active.Setters.Add(new Setter(ForegroundProperty,Ink));
+                active.Setters.Add(new Setter(BackgroundProperty,Warm));
+                style.Triggers.Add(active);
+            }
+            var disabled=new Trigger {Property=IsEnabledProperty,Value=false};
+            disabled.Setters.Add(new Setter(ForegroundProperty,Mute));
+            disabled.Setters.Add(new Setter(BackgroundProperty,Paper));
+            style.Triggers.Add(disabled);
+            item.Style=style;
+        }
+        else item.ClearValue(BackgroundProperty);
         AutomationProperties.SetAutomationId(item,id);
         return item;
     }

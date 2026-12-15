@@ -61,6 +61,12 @@ internal static class WindowTests
         await Wait(()=>shift.IsEnabled&&next.IsEnabled&&seek.IsEnabled,"active with cover");
         Check(shift.Content.ToString()=="Pause"&&art.Source==synthetic&&heading.Text=="Synthetic song","track details");
         Check(loads==1&&Find<Button>(window,"OpenSpotify").Visibility==Visibility.Visible,"artwork & link");
+        Check(!play.IsEnabled && !queue.IsEnabled,"empty link disables both actions");
+        if(!SystemParameters.HighContrast)
+        {
+            Check(play.Foreground is SolidColorBrush off && off.Color.R<130 && off.Color.G<130 && off.Color.B<130,"legible disabled primary label");
+            Check(play.Foreground==queue.Foreground,"disabled actions use one consistent ink");
+        }
         Save(window,"active");
         Invoke(shift);await peer.Expect("pause");await peer.Send(Ack);
         await Wait(()=>Find<TextBlock>(window,"Notice").Text.Contains("Waiting for playback"),"ack feedback");

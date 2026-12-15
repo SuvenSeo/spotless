@@ -116,38 +116,29 @@ try {
     $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$name)
     return $picker.FindFirst([Windows.Automation.TreeScope]::Descendants,$filter)
   }
-  $all=$picker.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
-  foreach($c in $all) {
-    if($c.Current.ControlType.ProgrammaticName -match 'Edit|Button|ListItem|ComboBox' -or $c.Current.Name -match 'Select Folder|Folder:'){
-      Write-Host "Picker: $($c.Current.ControlType.ProgrammaticName) $($c.Current.Name) $($c.Current.AutomationId) $($c.Current.AccessKey)"
-    }
+  $row=FindPick 'Spotless Originals'
+  if(!$row -or $row.Current.ControlType -ne [Windows.Automation.ControlType]::ListItem){throw 'No test music directory'}
+  $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  Start-Sleep -Milliseconds 650
+  $confirm = $picker.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'1'))
+  if(!$confirm -or $confirm.Current.Name -ne 'Select Folder') {throw 'Unrecognized confirmation target'}
+  $confirmHW=[IntPtr]$confirm.Current.NativeWindowHandle
+  $bound=$confirm.Current.BoundingRectangle
+  Write-Host "Folder confirmation: $($confirm.Current.ControlType.ProgrammaticName) $($confirm.Current.Name) $confirmHW $bound"
+  if([CaptureBounds]::GetForegroundWindow() -ne $pickerHwnd){throw 'Picker lost foreground'}
+  if($confirmHW -ne [IntPtr]::Zero) {
+    $null=[CaptureBounds]::PostMessage($confirmHW,0x00F5,[IntPtr]::Zero,[IntPtr]::Zero)
   }
-  Add-Type -AssemblyName System.Windows.Forms
-  function PickKey($combo){
-    if([CaptureBounds]::GetForegroundWindow() -ne $pickerHwnd){throw 'Unexpected dialog; stopped'}
-    [System.Windows.Forms.SendKeys]::SendWait($combo)
-    Start-Sleep -Milliseconds 650
-  }
-  PickKey '%d'
-  PickKey $collection
-  PickKey '{ENTER}'
-  Start-Sleep -Milliseconds 1000
+  Start-Sleep -Milliseconds 1150
   if([CaptureBounds]::GetForegroundWindow() -eq $pickerHwnd){
-    PickKey '%s'
-    Start-Sleep -Milliseconds 950
+    $null=[CaptureBounds]::PostMessage($pickerHwnd,0x0111,[IntPtr]1,$confirmHW)
   }
+  Start-Sleep -Milliseconds 1900
   if([CaptureBounds]::GetForegroundWindow() -eq $pickerHwnd) {
-    PickKey '%n'
-    PickKey '^a'
-    PickKey $collection
-    PickKey '{ENTER}'
+    Write-Host 'Picker still open after confirmation'
+    $null=[CaptureBounds]::PostMessage($pickerHwnd,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)
+    Start-Sleep -Milliseconds 1300
   }
-  Start-Sleep -Milliseconds 2400
-  if([CaptureBounds]::GetForegroundWindow() -eq $pickerHwnd) {
-    Write-Host 'Picker did not respond to native keyboard confirmation'
-    PickKey '{ESC}'
-  }
-  if([CaptureBounds]::GetForegroundWindow() -ne $hw) {throw 'Picker did not return to Spotless'}
   $allImported=$true
   $titles=@('Blue Hour','First Light','Night Lines','Open Window','Soft Focus')
   foreach($title in $titles){
@@ -167,9 +158,10 @@ try {
     Write-Host 'Search surfaced the imported track.'
   }
   }
-  $null=Press 'Music sources' 2100
-  $null=Press 'Home' 1600
-  if([CaptureBounds]::GetForegroundWindow() -ne $hw){throw 'Capture lost foreground window'}
+  if([CaptureBounds]::GetForegroundWindow() -eq $hw) {
+    $null=Press 'Music sources' 2100
+    $null=Press 'Home' 1600
+  }
   if(!$recorder.HasExited){$recorder.StandardInput.WriteLine('q');$recorder.StandardInput.Flush()}
   if(!$recorder.WaitForExit(12000) -or $recorder.ExitCode -ne 0){throw 'Capture did not finish normally'}
   & $ff -hide_banner -loglevel error -y -i $raw -an -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p -movflags +faststart $out

@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.IO;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
@@ -24,6 +26,9 @@ internal static class Ui
     internal static readonly FontFamily BodyFont = new("ms-appx:///Assets/Ui/plus_jakarta_sans.ttf#Plus Jakarta Sans");
     internal static readonly FontFamily DisplayFont = new("ms-appx:///Assets/Ui/cal_sans.ttf#Cal Sans");
     internal static readonly GridLength Star = new(1, GridUnitType.Star), Auto = GridLength.Auto;
+    private static readonly Dictionary<string,SolidColorBrush> Brushes=new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string,Geometry> IconGeometries=new();
+    private static readonly Dictionary<(string File,int Width,long Version),WeakReference<BitmapImage>> CoverCache=new();
     internal static bool HighContrast { get; set; }
     internal static bool Motion { get; set; } = true;
 
@@ -33,7 +38,12 @@ internal static class Ui
         byte B(int at) => byte.Parse(s.AsSpan(at, 2), System.Globalization.NumberStyles.HexNumber);
         return s.Length == 8 ? Color.FromArgb(B(0), B(2), B(4), B(6)) : Color.FromArgb(255, B(0), B(2), B(4));
     }
-    public static SolidColorBrush Brush(string hex) => new(C(hex));
+    public static SolidColorBrush Brush(string hex)
+    {
+        if(Brushes.TryGetValue(hex,out var brush))return brush;
+        brush=new(C(hex));if(Brushes.Count<256)Brushes[hex]=brush;
+        return brush;
+    }
     public static SolidColorBrush Brush(Color c) => new(c);
     public static Color Mix(Color a, Color b, double p) => Color.FromArgb(255, (byte)(a.R+(b.R-a.R)*p),
         (byte)(a.G+(b.G-a.G)*p), (byte)(a.B+(b.B-a.B)*p));
@@ -87,11 +97,29 @@ internal static class Ui
         new() { Text=text.ToUpperInvariant(), Foreground=Brush(ink), FontFamily=BodyFont, FontSize=10,
                 FontWeight=new FontWeight { Weight=700 }, CharacterSpacing=160, VerticalAlignment=VerticalAlignment.Center };
     public static Border Card(Brush b, double radius, UIElement? child=null, string? edge=null, Thickness pad=default)
-        => new() { Background=b, CornerRadius=new CornerRadius(radius), Child=child, Padding=pad,
-             BorderThickness=edge is null ? new Thickness(0) : new Thickness(1), BorderBrush=edge is null ? null : Brush(edge) };
+    {
+        var frame=new Border{Background=b, CornerRadius=new CornerRadius(radius), Child=child, Padding=pad,
+            BorderThickness=edge is null?new Thickness(0):new Thickness(1),BorderBrush=edge is null?null:Brush(edge)};
+        if(radius>0&&child is Panel {Background:not null})
+        {
+            Microsoft.UI.Composition.CompositionRoundedRectangleGeometry? shape=null;
+            frame.SizeChanged+=(_,e)=>{
+                if(e.NewSize.Width<=1||e.NewSize.Height<=1)return;
+                if(shape is null)
+                {
+                    var v=ElementCompositionPreview.GetElementVisual(frame);
+                    shape=v.Compositor.CreateRoundedRectangleGeometry();
+                    shape.CornerRadius=new Vector2((float)radius);
+                    v.Clip=v.Compositor.CreateGeometricClip(shape);
+                }
+                shape.Size=new Vector2((float)e.NewSize.Width,(float)e.NewSize.Height);
+            };
+        }
+        return frame;
+    }
     public static Border Line(string fill=Fine) => new() { Height=1, Background=Brush(fill) };
     public static ScrollViewer Scroll(UIElement content, bool horizontal=false) =>
-        new() { Content=content, HorizontalScrollBarVisibility=horizontal?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled,
+        new() { Content=content,HorizontalContentAlignment=HorizontalAlignment.Stretch, HorizontalScrollBarVisibility=horizontal?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled,
             HorizontalScrollMode=horizontal?ScrollMode.Enabled:ScrollMode.Disabled,
             VerticalScrollMode=horizontal?ScrollMode.Disabled:ScrollMode.Enabled,
             VerticalScrollBarVisibility=horizontal?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto,
@@ -138,8 +166,20 @@ internal static class Ui
             try
             {
                 var uri = path.StartsWith("ms-appx:",StringComparison.Ordinal) ? new Uri(path) : new Uri(FilePath.GetFullPath(path));
-                if(uri.Scheme=="file" && !Spotless.Core.LocalFiles.TryFile(path,out _,16_000_000)) return Size(g,size,alt);
-                var bitmap = new BitmapImage { DecodePixelWidth=large?960:size==0?512:(int)Math.Clamp(size*1.8,64,640), UriSource=uri };
+                long version=0;
+                if(uri.Scheme=="file")
+                {
+                    if(!Spotless.Core.LocalFiles.TryFile(path,out var file,16_000_000))return Size(g,size,alt);
+                    version=file.LastWriteTimeUtc.Ticks;
+                }
+                int width=large?960:size==0?512:(int)Math.Clamp(size*1.8,64,640);
+                var key=(path,width,version);
+                if(!CoverCache.TryGetValue(key,out var weak)||!weak.TryGetTarget(out var bitmap))
+                {
+                    bitmap=new BitmapImage{DecodePixelWidth=width,UriSource=uri};
+                    if(CoverCache.Count>=512)CoverCache.Clear();
+                    CoverCache[key]=new WeakReference<BitmapImage>(bitmap);
+                }
                 var tile=Card(new ImageBrush { ImageSource=bitmap, Stretch=Stretch.UniformToFill },radius);
                 g.Children.Add(tile);
             }
@@ -156,7 +196,12 @@ internal static class Ui
     public static FrameworkElement Icon(string name,string fill=Ink,double size=20)
     {
         if (!Paths.TryGetValue(name, out var d)) d=Paths["dots"];
-        var glyph = (ShapePath)XamlReader.Load("<Path xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Data='"+d+"' />");
+        if(!IconGeometries.TryGetValue(name,out var geometry))
+        {
+            var parsed=(ShapePath)XamlReader.Load("<Path xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Data='"+d+"' />");
+            IconGeometries[name]=geometry=parsed.Data;
+        }
+        var glyph=new ShapePath {Data=geometry};
         glyph.Stroke=Brush(fill); glyph.StrokeLineJoin=PenLineJoin.Round;glyph.StrokeStartLineCap=PenLineCap.Round;
         glyph.StrokeEndLineCap=PenLineCap.Round;glyph.StrokeThickness=name is "dots" or "pause"?3.2:1.75;
         glyph.Stretch=Stretch.None;

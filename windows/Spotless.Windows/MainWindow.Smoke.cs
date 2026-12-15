@@ -34,10 +34,14 @@ public sealed partial class MainWindow
         var evidence = Path.Combine(root, "evidence");
         var restart = Environment.GetCommandLineArgs().Contains("--verify-restart", StringComparer.Ordinal);
         var report = Path.Combine(evidence, restart ? "restart.json" : "ui.json");
+        void Stage(string name) => File.AppendAllText(Path.Combine(evidence, "qa-phases.log"),
+            $"{DateTimeOffset.UtcNow:O} {name}{Environment.NewLine}");
         try
         {
             Directory.CreateDirectory(evidence);
+            Stage(restart ? "Waiting for restored XAML" : "Waiting for first XAML");
             await _ready.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            Stage("Library initialized");
             RequireUi(Shell.IsLoaded, "App did not load its XAML root.");
             if (restart)
             {
@@ -50,7 +54,9 @@ public sealed partial class MainWindow
                 return;
             }
             RequireUi(_tracks.Count == 0 && _state.Playlists.Count == 0, "CI requires a blank isolated test profile.");
+            Stage("Capture empty library");
             await CaptureAsync("empty", evidence);
+            Stage("Import demo");
             await LoadDemoAsync();
             RequireUi(_tracks.Count >= 5 && _state.Playlists.Count == 1 && Current != null,
                 "Demo import/playlist did not complete.");
@@ -72,6 +78,7 @@ public sealed partial class MainWindow
             var captures = new Dictionary<string, string>();
             foreach (var screen in screens)
             {
+                Stage("Navigate and capture: " + screen);
                 string? key = screen switch
                 {
                     "album" => first.Id, "artist" => first.Artist,
@@ -105,6 +112,7 @@ public sealed partial class MainWindow
             int transitions = 0;
             foreach (var (width, height) in new[] { (620, 750), (810, 780), (1040, 810), (1390, 915) })
             {
+                Stage($"Resize {width}x{height}");
                 AppWindow.Resize(new global::Windows.Graphics.SizeInt32(width, height));
                 await Task.Delay(240);
                 foreach (var screen in screens)
@@ -124,8 +132,10 @@ public sealed partial class MainWindow
                 ui = "passed", tracks = _tracks.Count, screens, transitions, captures,
                 capture = "Rendered WinUI XAML, not the desktop. Test animations disabled."
             }));
+            Stage("Windows decoder and transport");
             var audio = await AudioSelfTest.RunAsync(Path.Combine(root, "fixtures")).WaitAsync(TimeSpan.FromSeconds(120));
             await File.WriteAllTextAsync(Path.Combine(evidence, "audio.json"), audio);
+            Stage("Closing after audio test");
             Close();
         }
         catch (Exception ex)

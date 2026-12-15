@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         _lastProgress=-1;
         Shell.Children.Clear();
         Shell.RequestedTheme=ElementTheme.Light;
-        Shell.Background=Ui.Brush(Ui.HighContrast?"#272727":"#D3C8C3");
+        Shell.Background=Ui.Brush(Ui.HighContrast?"#272727":"#00FFFFFF");
         if(immersed) DrawStage();
         else DrawLibraryShell();
         _info = new InfoBar
@@ -60,9 +60,9 @@ public sealed partial class MainWindow
 
     private void DrawLibraryShell()
     {
-        SetCaption(immersed:false);
+        StartupTrace.Optional("chrome:library-colors",()=>SetCaption(immersed:false));
         var canvas=Ui.Rows(Ui.Star,Ui.Px(_layout>=2?104:91));
-        canvas.Background=Ui.Gradient(new Point(0,0),new Point(1,1),("#AD9C91",0),("#E5DBD0",.43),("#B5AEC0",.79),("#8F8B95",1));
+        canvas.Background=Ui.Gradient(new Point(0,0),new Point(1,1),("#E5AD9C91",0),("#EAE5DBD0",.43),("#E6B5AEC0",.79),("#E38F8B95",1));
         var centre=Ui.Grid(Ui.Px(_layout>=2?218:_layout==1?68:0),Ui.Star);
         centre.Margin=new Thickness(_layout>=2?20:8,_layout>=2?20:8,_layout>=2?20:8,0);
         var surround=Ui.Card(new AcrylicBrush{TintColor=Ui.C("#322D34"),TintOpacity=.88,TintLuminosityOpacity=.43,FallbackColor=Ui.C("#39343B")},
@@ -95,10 +95,16 @@ public sealed partial class MainWindow
 
     private void DrawStage()
     {
-        SetCaption(immersed:true);
+        StartupTrace.Optional("chrome:stage-colors",()=>SetCaption(immersed:true));
         var stage=Ui.Rows(Ui.Px(_screen=="mini"?48:84),Ui.Star,Ui.Px(_screen=="mini"?12:133));
         stage.Background=Ui.ArtGradient(Ui.C("#C77922"));
         if(Current is { } current) ApplyPalette(stage,current.ArtPath);
+        var dim=new RadialGradientBrush{Center=new Point(.48,.37),GradientOrigin=new Point(.48,.37),RadiusX=.66,RadiusY=.67};
+        dim.GradientStops.Add(new GradientStop{Color=Ui.C("#AF250F15"),Offset=0});
+        dim.GradientStops.Add(new GradientStop{Color=Ui.C("#3D1C0C12"),Offset=.64});
+        dim.GradientStops.Add(new GradientStop{Color=Ui.C("#00FFFFFF"),Offset=1});
+        var haze=new Grid{Background=dim,IsHitTestVisible=false};
+        Grid.SetRowSpan(haze,3);Ui.Put(stage,haze);
         Ui.Put(stage,Header(true));
         _motionFrame=new Grid();
         _motionFrame.Children.Add(_screen switch { "player"=>CoverFlow(),"lyrics"=>LyricsPage(),"queue"=>QueuePage(),_=>CompactPlayer() });
@@ -129,8 +135,10 @@ public sealed partial class MainWindow
     private Grid Header(bool immersed)
     {
         var foreground=immersed?Ui.White:Ui.Ink;
-        var h=Ui.Grid(Ui.Auto,Ui.Auto,Ui.Star,Ui.Px(_fullscreenPreview?16:150));
-        h.Margin=new Thickness(_layout>=2?24:8,immersed?0:4,0,0);
+        var exactStage=immersed&&_screen!="mini"&&_layout>=2;
+        var h=exactStage?Ui.Grid(Ui.Px(160),Ui.Star,Ui.Auto,Ui.Star,Ui.Px(160)):
+            Ui.Grid(Ui.Auto,Ui.Auto,Ui.Star,Ui.Px(_fullscreenPreview?16:150));
+        h.Margin=exactStage?new Thickness(30,0,30,0):new Thickness(_layout>=2?24:8,immersed?0:4,0,0);
         var left=Ui.HStack(5);Ui.Put(h,left);
         if(immersed)
         {
@@ -171,10 +179,16 @@ public sealed partial class MainWindow
             }
         }
         else if(_screen=="mini")tabs.Children.Add(Ui.IconButton("expand","Return to full player",CloseMini,Ui.White,size:38));
-        Ui.Put(h,tabs,1);
+        if(exactStage)
+        {
+            tabs.Margin=new Thickness(0);
+            var switcher=Ui.Card(Ui.Brush("#65170D0A"),27,tabs,"#22FFFFFF",new Thickness(3));
+            switcher.VerticalAlignment=VerticalAlignment.Center;Ui.Put(h,switcher,2);
+        }
+        else Ui.Put(h,tabs,1);
         var drag=new Grid { Background=Ui.Brush("#00FFFFFF"),HorizontalAlignment=HorizontalAlignment.Stretch };
-        Ui.Put(h,drag,2);
-        SetTitleBar(drag);
+        Ui.Put(h,drag,exactStage?3:2);
+        drag.Loaded+=(_,_)=>{if(!_closed&&ExtendsContentIntoTitleBar)StartupTrace.Optional("chrome:drag-region",()=>SetTitleBar(drag));};
         return h;
     }
 
@@ -351,8 +365,11 @@ public sealed partial class MainWindow
         }
         if(_elapsed is not null)_elapsed.Text=Clock(pos);
         if(_duration is not null)_duration.Text=Clock(dur);
-        if(_format is not null)_format.Text=opened&&!string.IsNullOrEmpty(_audio.Format)?_audio.Format=="Local"?"Local file":_audio.Format+" · Local":"Local file";
-        if(_scrub is not null && !_isSeeking)
+        if(_format is not null){
+            _format.Text=opened&&!string.IsNullOrEmpty(_audio.Format)&&_audio.Format!="Local"?_audio.Format+" · Local":"Local file";
+            if(opened&&!string.IsNullOrEmpty(_audio.SourceDetails))ToolTipService.SetToolTip(_format,_audio.SourceDetails);
+        }
+        if(_scrub is not null && !_isSeeking && !_audio.HasPendingSeek)
         {
             var p=dur>TimeSpan.Zero?Math.Clamp(pos.TotalMilliseconds/dur.TotalMilliseconds,0,1):0;
             _ticking=true;_scrub.IsEnabled=opened&&_audio.CanSeek;_scrub.Value=p*100;_ticking=false;DrawWave(p);
@@ -366,8 +383,8 @@ public sealed partial class MainWindow
         {
             var p=AppWindow.Position;var s=AppWindow.Size;
             _expanded=new global::Windows.Graphics.RectInt32(p.X,p.Y,s.Width,s.Height);
+            if(AppWindow.Presenter is OverlappedPresenter o){o.PreferredMinimumHeight=205;o.IsAlwaysOnTop=true;}
             AppWindow.Resize(new global::Windows.Graphics.SizeInt32(530,235));
-            if(AppWindow.Presenter is OverlappedPresenter o)o.IsAlwaysOnTop=true;
         }
         Navigate("mini");
     }
@@ -375,7 +392,7 @@ public sealed partial class MainWindow
 
     private void RestoreMiniWindow()
     {
-        if(AppWindow.Presenter is OverlappedPresenter o)o.IsAlwaysOnTop=false;
+        if(AppWindow.Presenter is OverlappedPresenter o){o.IsAlwaysOnTop=false;o.PreferredMinimumHeight=430;}
         if(_expanded is { } p){_expanded=null;AppWindow.MoveAndResize(p);}
     }
 }

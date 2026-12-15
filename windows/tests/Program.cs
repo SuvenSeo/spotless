@@ -65,6 +65,13 @@ void TestQueue()
     Check(restored.Current == q.Current && restored.Items.SequenceEqual(q.Items), "10k exact shuffle restore");
     restored.Shuffle = false;
     Check(restored.Items.SequenceEqual(original), "unshuffle");
+    q.Replace(["a", "b", "c", "d"], 3);
+    Check(q.Current?.TrackId == "d" && q.CurrentIndex == 0, "fresh shuffle starts at selected last track");
+    var heard = new HashSet<string> { q.Current!.TrackId };
+    while (q.Next(true) is { } played) Check(heard.Add(played.TrackId), "fresh shuffle visits once");
+    Check(heard.SetEquals(["a", "b", "c", "d"]), "fresh shuffle covers the whole list");
+    q.Shuffle = false;
+    Check(q.Items.Select(i => i.TrackId).SequenceEqual(["a", "b", "c", "d"]), "fresh shuffle restores natural order");
     var dup = new QueueItem(Guid.NewGuid(), "same");
     q.Restore(new QueueSnapshot
     {
@@ -214,7 +221,11 @@ async Task TestPersistence()
     await Expect<OperationCanceledException>(() => store.SaveAsync(restored, new CancellationToken(true)), "cancelled write");
     var main = Path.Combine(root, "library.json");
     File.WriteAllText(main, "{bad");
-    Check((await store.LoadAsync()).Favorites.Contains(audio), "primary corrupt, fallback readable");
+    var recovered = await store.LoadAsync();
+    Check(recovered.Favorites.Contains(audio), "primary corrupt, fallback readable");
+    await store.SaveAsync(recovered);
+    File.WriteAllText(main, "{bad");
+    Check((await new LibraryStore(root).LoadAsync()).Favorites.Contains(audio), "recovery save kept the good backup intact");
     File.WriteAllText(main + ".bak", "broken");
     await Expect<InvalidDataException>(() => store.LoadAsync(), "both corrupt, refuse destructive reset");
     Check(File.ReadAllText(main) == "{bad", "unreadable data preserved");

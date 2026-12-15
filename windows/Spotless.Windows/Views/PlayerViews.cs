@@ -123,10 +123,14 @@ public sealed partial class MainWindow
             drop.VerticalAlignment=VerticalAlignment.Center;drop.HorizontalAlignment=HorizontalAlignment.Center;
             drop.RenderTransformOrigin=new Point(.5,.51);
             var scale=distance==0?1:distance==1?.88:.76;
-            drop.RenderTransform=new CompositeTransform{ScaleX=scale,ScaleY=scale,TranslateX=offset*211,TranslateY=distance*9,Rotation=offset*3.1};
+            drop.RenderTransform=new CompositeTransform{ScaleX=scale,ScaleY=scale,TranslateX=offset*218,TranslateY=distance*9};
+            if(offset!=0)
+                drop.Projection=new PlaneProjection {RotationY=-Math.Sign(offset)*(distance==1?25:31),CenterOfRotationX=.5};
             drop.Opacity=distance==2?.89:1;
             carousel.Children.Add(drop);
         }
+        carousel.KeyDown+=async(_,e)=>{if(e.Key==global::Windows.System.VirtualKey.Left||e.Key==global::Windows.System.VirtualKey.Right)
+        {e.Handled=true;await AdvanceAsync(previous:e.Key==global::Windows.System.VirtualKey.Left);} };
         Ui.Put(wrap,new Viewbox{Stretch=Stretch.Uniform,Child=carousel,VerticalAlignment=VerticalAlignment.Center});
         _format=Ui.Text("Local file",11,"#FFF3EC");_format.HorizontalAlignment=HorizontalAlignment.Center;
         Ui.Put(wrap,_format,row:1);return wrap;
@@ -289,7 +293,7 @@ public sealed partial class MainWindow
         b.Height=62;Ui.Put(row,b);
         var grip=Ui.IconButton("grip","Reorder or remove",ink:Ui.White,size:37);
         grip.AllowDrop=true;grip.CanDrag=true;row.AllowDrop=true;
-        grip.DragStarting+=(_,e)=>{_queueDrag=item.Id;e.Data.SetText("Spotless queue item");};
+        grip.DragStarting+=(_,e)=>{_queueDrag=item.Id;e.Data.SetText("Spotless queue item");e.AllowedOperations=DataPackageOperation.Move;};
         grip.DropCompleted+=(_,_)=>_queueDrag=null;
         row.DragOver+=(_,e)=>{if(_queueDrag is not null){e.AcceptedOperation=DataPackageOperation.Move;e.Handled=true;}};
         row.Drop+=(_,e)=>

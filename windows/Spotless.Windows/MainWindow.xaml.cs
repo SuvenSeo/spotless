@@ -31,6 +31,8 @@ public sealed partial class MainWindow : Window
     private readonly SemaphoreSlim _saveLock = new(1,1);
     private readonly CancellationTokenSource _lifetime = new();
     private readonly List<Track> _tracks = new();
+    private IReadOnlyList<Album> _albums=Array.Empty<Album>();
+    private IReadOnlyList<Artist> _artists=Array.Empty<Artist>();
     private readonly Dictionary<string, Track> _trackIndex = new(StringComparer.OrdinalIgnoreCase);
     private readonly Stack<(string View,string? Key)> _back = new(), _forward = new();
     private LibraryState _state = new();
@@ -59,31 +61,46 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        StartupTrace.Mark("window:construct");
         InitializeComponent();
+        StartupTrace.Mark("window:xaml-ready");
         var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Spotless","Windows");
         if (_smoke && Environment.GetEnvironmentVariable("RUNNER_TEMP") is { Length:>0 } temp)
             profile=Path.Combine(temp,"SpotlessQA","profile");
         _store = new LibraryStore(profile);
+        StartupTrace.Mark("window:audio-init");
         _audio = new AudioEngine();
+        StartupTrace.Mark("window:audio-ready");
         _audio.Changed += OnAudioChanged;
         _audio.Ended += async () => await AdvanceAsync(automatic:true);
         _audio.NextRequested += async () => await AdvanceAsync();
         _audio.PreviousRequested += async () => await AdvanceAsync(previous:true);
 
-        var ui = new UISettings();
-        Ui.Motion = ui.AnimationsEnabled && !_smoke;
-        Ui.HighContrast = new AccessibilitySettings().HighContrast;
-        Title="Spotless";
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        StartupTrace.Mark("window:preferences");
+        StartupTrace.Optional("window:preferences",() =>
         {
-            // Give the app its own Windows caption controls and snap/resize affordances.
-            presenter.IsResizable = true;
-        }
-        AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1400,920));
+            Ui.Motion=new UISettings().AnimationsEnabled&&!_smoke;
+            Ui.HighContrast=new AccessibilitySettings().HighContrast;
+        });
+        Title="Spotless";
+        StartupTrace.Mark("window:presenter");
+        StartupTrace.Optional("window:presenter",()=>
+        {
+            if(AppWindow.Presenter is OverlappedPresenter presenter)
+            {
+                presenter.IsResizable=true;
+                presenter.PreferredMinimumWidth=426;presenter.PreferredMinimumHeight=430;
+            }
+            AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1400,920));
+        });
+        StartupTrace.Mark("window:icon");
         var icon=Path.Combine(AppContext.BaseDirectory,"Assets","Ui","Spotless.ico");
-        if(File.Exists(icon)) AppWindow.SetIcon(icon);
-        ExtendsContentIntoTitleBar = true;
-        SystemBackdrop = new MicaBackdrop { Kind=Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt };
+        if(File.Exists(icon))StartupTrace.Optional("window:icon",()=>AppWindow.SetIcon(icon));
+        StartupTrace.Mark("window:chrome");
+        StartupTrace.Optional("window:chrome",()=>ExtendsContentIntoTitleBar=AppWindowTitleBar.IsCustomizationSupported());
+        StartupTrace.Mark("window:mica");
+        StartupTrace.Optional("window:mica",()=>SystemBackdrop=new MicaBackdrop{Kind=Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt});
+        StartupTrace.Mark("window:droptarget");
         Shell.SizeChanged += (_,e) => ChangeLayout(e.NewSize.Width);
         Shell.AllowDrop = true;
         Shell.DragOver += (_,e) =>
@@ -105,8 +122,13 @@ public sealed partial class MainWindow : Window
             { Notice("Couldn’t open these files", "Try adding them from your Library.",InfoBarSeverity.Error); }
             finally { deferral.Complete(); }
         };
-        Shell.Loaded += async (_,_) => await InitializeLibraryAsync();
+        Shell.Loaded += async (_,_) =>
+        {
+            StartupTrace.Mark("window:loaded");
+            await InitializeLibraryAsync();
+        };
         AppWindow.Closing += OnClosing;
+        StartupTrace.Mark("window:timers");
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval=TimeSpan.FromMilliseconds(125);_timer.Tick+=(_,_)=>UpdatePlayhead();_timer.Start();
         _saveTimer=DispatcherQueue.CreateTimer();
@@ -119,8 +141,11 @@ public sealed partial class MainWindow : Window
             _lifetime.Cancel(); _lyricRequest?.Cancel();
             _timer.Stop(); _saveTimer.Stop(); _searchTimer.Stop(); _audio.Dispose();
         };
+        StartupTrace.Mark("window:keybindings");
         AddKeys();
+        StartupTrace.Mark("window:render");
         Rebuild();
+        StartupTrace.Mark("window:render-built");
         StartSmokeIfRequested();
     }
     private partial void StartSmokeIfRequested();
@@ -175,6 +200,7 @@ public sealed partial class MainWindow : Window
             _tracks.Clear();_trackIndex.Clear();
             foreach(var track in found.Values){_tracks.Add(track);_trackIndex[track.Id]=track;}
             _tracks.Sort((a,b)=>string.Compare(a.Title,b.Title,StringComparison.CurrentCultureIgnoreCase));
+            _albums=LibraryIndex.Albums(_tracks);_artists=LibraryIndex.Artists(_tracks);
             if(!_closed)Rebuild();
             if(showNotice) Notice(added==1?"1 track in your library":$"{added} tracks in your library",
                 skipped>0?$"Skipped {skipped} unreadable or unsupported item{(skipped==1?"":"s")}.":"Your music stays on this PC.",

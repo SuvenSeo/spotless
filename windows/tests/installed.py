@@ -13,6 +13,7 @@ CLIENT = 'Spotless.Windows.exe'
 EXPECTED = {CLIENT, 'Spotless.Windows.dll', 'Spotless.Core.dll', 'coreclr.dll', 'hostfxr.dll',
             'Microsoft.ui.xaml.dll', 'Microsoft.WindowsAppRuntime.dll', 'Assets/Spotless.ico',
             'Assets/Demo/demo.json'}
+EXPECTED_PRI = {'Spotless.Windows.pri', 'Microsoft.UI.pri', 'Microsoft.UI.Xaml.Controls.pri', 'Microsoft.WindowsAppRuntime.pri'}
 
 
 def require(condition: bool, message: str) -> None:
@@ -25,10 +26,58 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(file, 'sha256').hexdigest()
 
 
+def verify_resources(folder: Path, evidence: Path, stage: str) -> dict[str, dict]:
+    # A self-contained publish can contain the framework indexes but omit the
+    # application's own PRI. A successful compiler exit would not catch that.
+    rows = {}
+    for path in folder.rglob('*.pri'):
+        with path.open('rb') as data:
+            header = data.read(16)
+        rows[path.relative_to(folder).as_posix()] = dict(
+            size=path.stat().st_size, signature=header[:8].decode('ascii', 'replace'),
+            declared=int.from_bytes(header[12:16], 'little'), sha256=digest(path))
+    (evidence / f'pri-{stage}.json').write_text(json.dumps(rows, indent=2), encoding='utf-8')
+    print('Resource indexes', stage, json.dumps(rows), flush=True)
+    missing = {k.lower() for k in EXPECTED_PRI} - {k.lower() for k in rows}
+    require(not missing, f'{stage} missing PRI: ' + ', '.join(sorted(missing)))
+    for name, info in rows.items():
+        require(info['signature'].startswith('mrm_pri') and info['size'] == info['declared'] > 16,
+                f'{stage} invalid PRI: {name}')
+    return rows
+
+
+def startup_report(evidence: Path) -> None:
+    """Capture only the failing app's events on the disposable runner, never a dump or other apps."""
+    query = r"""
+    $ErrorActionPreference = 'Continue'
+    $ProgressPreference = 'SilentlyContinue'
+    $since = (Get-Date).AddMinutes(-5)
+    Write-Output "Interactive runner: $([Environment]::UserInteractive)"
+    Write-Output "OS: $([Environment]::OSVersion.Version)"
+    foreach ($dll in 'vcruntime140.dll','vcruntime140_1.dll','mfplat.dll','mf.dll') {
+        $binary = Get-Item -LiteralPath (Join-Path "$env:WINDIR\System32" $dll) -ErrorAction SilentlyContinue
+        Write-Output "$dll : $($binary.VersionInfo.FileVersion)"
+    }
+    Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1001,1026;StartTime=$since} -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -match 'Spotless[.]Windows' } |
+        Select-Object -First 6 -Property TimeCreated,ProviderName,Id,Message | Format-List | Out-String -Width 220
+    """
+    try:
+        diagnostic = subprocess.run(['pwsh', '-NoProfile', '-NonInteractive', '-Command', query],
+                                    capture_output=True, text=True, errors='replace', timeout=20)
+        (evidence / 'startup-events.log').write_text(diagnostic.stdout[:15000], encoding='utf-8')
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print('Event summary unavailable:', error)
+    for name in ('startup.log', 'startup-events.log', 'qa-phases.log', 'failure.txt'):
+        path = evidence / name
+        if path.exists():
+            print(name, path.read_text(encoding='utf-8', errors='replace')[:12000], flush=True)
+
+
 def manifest(folder: Path) -> dict[str, str]:
     rows = {}
     for path in folder.rglob('*'):
-        require(not path.is_symlink() and not path.is_junction(), 'Unexpected link: ' + path.name)
+        require(not path.is_symlink() and not getattr(path, 'is_junction', lambda: False)(), 'Unexpected link: ' + path.name)
         if not path.is_file() or path.suffix.lower() == '.pdb':
             continue
         require(path.suffix.lower() not in {'.pfx', '.key', '.pem', '.jks', '.keystore', '.apk', '.log', '.user'},
@@ -54,6 +103,7 @@ def install_check() -> None:
     songs = {p: digest(p) for p in fixtures.iterdir() if p.is_file()}
     staging.mkdir()
     expected = manifest(published)
+    indexes = verify_resources(published, evidence, 'publish')
 
     compiler = Path(os.environ['ProgramFiles(x86)']) / 'Inno Setup 6' / 'ISCC.exe'
     require(compiler.is_file(), 'Windows image is missing Inno Setup 6.')
@@ -77,10 +127,11 @@ def install_check() -> None:
         print('Running:', path.name, *args, flush=True)
         try:
             subprocess.run([str(path), *args], env=env, check=True, cwd=path.parent, timeout=timeout)
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            failure = evidence / 'failure.txt'
-            if failure.exists():
-                print(failure.read_text(encoding='utf-8')[:8000])
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            if isinstance(error, subprocess.CalledProcessError):
+                print(f'{path.name} returned 0x{error.returncode & 0xffffffff:08X}', flush=True)
+            if smoke:
+                startup_report(evidence)
             raise
 
     quiet = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-']
@@ -88,6 +139,8 @@ def install_check() -> None:
         run(setup, [*quiet, '/NOICONS', '/DIR=' + str(target),
                     '/LOG=' + str(evidence / f'install-{attempt}.log')], 240)
         installed = manifest(target)
+        require(verify_resources(target, evidence, f'install-{attempt}') == indexes,
+                'Resource indexes differ from publish output')
         require(all(installed.get(n) == sha for n, sha in expected.items()), 'Installed payload bytes differ from publish output')
         if attempt == 1:
             run(target / CLIENT, ['--smoke-test'], 200, smoke=True)

@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         layout.ColumnSpacing=_layout>=3?26:0;
         var feed=Ui.VStack(15);
         feed.Children.Add(Spotlight());
-        var artists=LibraryIndex.Artists(_tracks).Take(_layout>=3?5:4).ToArray();
+        var artists=_artists.Take(_layout>=3?5:4).ToArray();
         if(artists.Length>0)
         {
             var section=Heading("Artists in rotation","See all",()=>Navigate("artist"));
@@ -125,7 +125,7 @@ public sealed partial class MainWindow
 
     private FrameworkElement Spotlight()
     {
-        var groups=LibraryIndex.Albums(_tracks);
+        var groups=_albums;
         var popular=groups.OrderByDescending(a=>a.Tracks.Count).FirstOrDefault();
         var track=Current??popular?.Tracks.FirstOrDefault()??_tracks[0];
         var hero=Ui.Grid(Ui.Star,Ui.Px(_layout>=2?290:124));hero.Height=_layout>=2?234:214;
@@ -192,12 +192,12 @@ public sealed partial class MainWindow
         }
         else if(_showArtists)
         {
-            var artists=LibraryIndex.Artists(_tracks).Take(_limit).Select(a=>(a.Name,a.Tracks.Count+" tracks",a.ArtPath,(Action)(()=>Navigate("artist",a.Name))));
+            var artists=_artists.Take(_limit).Select(a=>(a.Name,a.Tracks.Count+" tracks",a.ArtPath,(Action)(()=>Navigate("artist",a.Name))));
             body.Children.Add(Gallery(artists,round:true));
         }
         else
         {
-            var albums=LibraryIndex.Albums(_tracks).Take(_limit).Select(a=>(a.Title,a.Artist+(a.Year>0?$" · {a.Year}":""),a.ArtPath,(Action)(()=>Navigate("album",a.Tracks[0].Id))));
+            var albums=_albums.Take(_limit).Select(a=>(a.Title,a.Artist+(a.Year>0?$" · {a.Year}":""),a.ArtPath,(Action)(()=>Navigate("album",a.Tracks[0].Id))));
             body.Children.Add(Gallery(albums));
         }
         if(_tracks.Count>_limit)body.Children.Add(Ui.Action("Show more",Ui.Text("Show more",14,bold:true),()=>{_limit+=70;Rebuild();}));
@@ -227,7 +227,7 @@ public sealed partial class MainWindow
 
     private FrameworkElement AlbumPage()
     {
-        var albums=LibraryIndex.Albums(_tracks);
+        var albums=_albums;
         var album=albums.FirstOrDefault(a=>a.Tracks.Any(t=>t.Id==_key))??albums.FirstOrDefault();
         if(album is null)return EmptyHome();
         var tracks=album.Tracks;
@@ -264,7 +264,7 @@ public sealed partial class MainWindow
 
     private FrameworkElement ArtistPage()
     {
-        var artists=LibraryIndex.Artists(_tracks);
+        var artists=_artists;
         var person=_key is null?null:artists.FirstOrDefault(a=>a.Name==_key);
         if(person is null)
         {
@@ -373,22 +373,25 @@ public sealed partial class MainWindow
     {
         var button=Ui.IconButton("dots","Track options",ink:ink,size:35);
         var fly=new MenuFlyout();
-        void Item(string text,Action run)
-        {
-            var item=new MenuFlyoutItem{Text=text};item.Click+=(_,_)=>run();fly.Items.Add(item);
-        }
-        Item(_state.Favorites.Contains(track.Id)?"Remove from Liked Songs":"Add to Liked Songs",()=>ToggleFavorite(track));
-        Item("Play next",()=>AddToQueue(track,true));Item("Add to queue",()=>AddToQueue(track,false));
-        var add=new MenuFlyoutSubItem{Text="Add to playlist"};
-        foreach(var p in _state.Playlists)
-        {
-            var dest=p;var item=new MenuFlyoutItem{Text=dest.Name};item.Click+=(_,_)=>{dest.TrackIds.Add(track.Id);SaveSoon();Notice("Added to "+dest.Name,track.Title);};add.Items.Add(item);
-        }
-        var create=new MenuFlyoutItem{Text="New playlist…"};create.Click+=async(_,_)=>await NewPlaylistAsync(track);add.Items.Add(create);
-        fly.Items.Add(add);
-        if(within is not null)Item("Remove from this playlist",()=>{within.TrackIds.Remove(track.Id);SaveSoon();Rebuild();});
-        Item("View album",()=>Navigate("album",track.Id));
-        Item("View artist",()=>Navigate("artist",track.Artist));
+        fly.Opening+=(_,_)=>{
+            fly.Items.Clear();
+            void Item(string text,Action run)
+            {
+                var item=new MenuFlyoutItem{Text=text};item.Click+=(_,_)=>run();fly.Items.Add(item);
+            }
+            Item(_state.Favorites.Contains(track.Id)?"Remove from Liked Songs":"Add to Liked Songs",()=>ToggleFavorite(track));
+            Item("Play next",()=>AddToQueue(track,true));Item("Add to queue",()=>AddToQueue(track,false));
+            var add=new MenuFlyoutSubItem{Text="Add to playlist"};
+            foreach(var p in _state.Playlists)
+            {
+                var dest=p;var item=new MenuFlyoutItem{Text=dest.Name};item.Click+=(_,_)=>{dest.TrackIds.Add(track.Id);SaveSoon();Notice("Added to "+dest.Name,track.Title);};add.Items.Add(item);
+            }
+            var create=new MenuFlyoutItem{Text="New playlist…"};create.Click+=async(_,_)=>await NewPlaylistAsync(track);add.Items.Add(create);
+            fly.Items.Add(add);
+            if(within is not null)Item("Remove from this playlist",()=>{within.TrackIds.Remove(track.Id);SaveSoon();Rebuild();});
+            Item("View album",()=>Navigate("album",track.Id));
+            Item("View artist",()=>Navigate("artist",track.Artist));
+        };
         button.Flyout=fly;return button;
     }
 

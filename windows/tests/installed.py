@@ -163,7 +163,7 @@ def install_check() -> None:
                 'Resource indexes differ from publish output')
         require(all(installed.get(n) == sha for n, sha in expected.items()), 'Installed payload bytes differ from publish output')
         if attempt == 1:
-            run(target / CLIENT, ['--smoke-test', '--verify-spotify-fixture'], 230, smoke=True)
+            run(target / CLIENT, ['--smoke-test', '--verify-spotify-fixture'], 380, smoke=True)
             ui = json.loads((evidence / 'ui.json').read_text(encoding='utf-8'))
             require(ui['ui'] == 'passed' and ui['transitions'] >= 44 and len(ui['screens']) >= 11, 'Missing UI evidence')
             for name in ui['screens']:

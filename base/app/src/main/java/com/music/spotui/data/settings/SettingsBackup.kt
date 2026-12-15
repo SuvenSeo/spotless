@@ -1,6 +1,7 @@
 package com.music.spotui.data.settings
 
 import android.content.Context
+import com.music.spotui.data.preferences.StudioLayoutPref
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -74,7 +75,11 @@ object SettingsBackup {
             val values = LinkedHashMap<String, Any>()
             for (key in file.keys()) {
                 if (KEEP_OUT.containsMatchIn(key)) continue
-                decodeValue(file.opt(key))?.let { values[key] = it }
+                val value = file.opt(key)
+                if (name == "settings_prefs" && key == StudioLayoutPref.KEY) {
+                    require(value is Boolean) { "invalid Studio layout setting" }
+                }
+                decodeValue(value)?.let { values[key] = it }
             }
             if (values.isNotEmpty()) edits[name] = values
         }
@@ -103,6 +108,9 @@ object SettingsBackup {
         }
         if (edits["settings_prefs"]?.containsKey("spotless_13_look") == true) {
             com.music.spotui.data.preferences.Spotless13LookPref.init(context)
+        }
+        if (edits["settings_prefs"]?.containsKey(StudioLayoutPref.KEY) == true) {
+            StudioLayoutPref.init(context)
         }
         if (automatic != null || seconds != null) {
             com.music.spotui.data.preferences.CrossfadePref.set(context, seconds ?: 0)

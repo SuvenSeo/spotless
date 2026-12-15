@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.immersive.studioMusicPlayerActive
 import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
 import com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LocalBackdropSourceAlpha
@@ -75,8 +76,9 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     val open = PlayerSheet.open.value
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     val fluid = com.music.spotui.ui.look.rememberFluidMotion()
+    val studioActive = studioMusicPlayerActive()
     val continuity = fluid && !reduce && !SongPlayer.isEpisode &&
-        immersiveFullBleedPlayer &&
+        (studioActive || immersiveFullBleedPlayer) &&
         !com.music.spotui.ui.components.windowSize().twoPane
     var heightPx by remember { mutableIntStateOf(0) }
     var widthPx by remember { mutableIntStateOf(0) }
@@ -284,7 +286,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                     ImmersivePodcastPlayer(navController)
                 } else {
                     val bridge = rememberImmersivePlayer(navController)
-                    ImmersivePlayer(bridge.state, bridge.actions, navController = navController)
+                    ImmersivePlayer(bridge.state, bridge.actions, navController = navController, studioActive = studioActive)
                 }
             }
         }

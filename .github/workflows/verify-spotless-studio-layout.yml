@@ -1,0 +1,75 @@
+name: Verify Spotless Studio layout
+on:
+  push:
+    branches: [verify/spotless-studio-layout]
+permissions:
+  contents: read
+concurrency:
+  group: spotless-studio-layout
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: base
+jobs:
+  android:
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify source boundary
+        working-directory: .
+        run: |
+          set -euo pipefail
+          base=3a2ecf941bb57efab431f087adf67ca3a21b7893
+          test "$GITHUB_REPOSITORY" = SuvenSeo/spotless
+          test "$GITHUB_REF" = refs/heads/verify/spotless-studio-layout
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$base" HEAD
+          test "$(git rev-parse "$base^{tree}")" = b951dd3e7aa2c6dfe0457e1368108734881baf0a
+          git diff --name-only --no-renames "$base" HEAD | awk '
+            /^(base\/app\/src\/(main|test)\/|\.github\/workflows\/verify-spotless-studio-layout\.yml$)/{next}
+            {print "Unexpected candidate path " $0; bad=1} END{exit bad}'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Fetch and verify the Android unit test runtime
+        run: |
+          set -euo pipefail
+          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
+          dest="$HOME/.m2/repository/$coord"
+          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          mkdir -p "$dest"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
+               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
+              mv "$dest/$jar.part" "$dest/$jar"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified Android unit test runtime"
+          exit 1
+
+      - name: Verify Studio and existing appearance behavior
+        env:
+          SPOTLESS_STUDIO_CAPTURE: "true"
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          ./gradlew :app:testDebugUnitTest             --tests '*Studio*' --tests '*Spotless13*' --tests '*FullScreenTest' --tests '*ArtistLikedSongsToggleTest' --tests '*PreviousHomeLayoutTest' --tests '*HomeLayoutPrefTest'             --tests '*HomeHeaderPrefTest' --tests '*FluidMotionSwitchTest' --tests '*SettingsBackupTest' --tests '*FullBleedPanelEntryTest'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: spotless-studio-layout-verification
+          path: |
+            base/app/build/test-results/testDebugUnitTest/
+            base/app/build/reports/tests/testDebugUnitTest/
+            base/app/build/reports/spotless-studio-visuals/
+          retention-days: 7

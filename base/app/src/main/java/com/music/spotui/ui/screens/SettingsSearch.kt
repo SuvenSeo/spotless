@@ -1,6 +1,7 @@
 package com.music.spotui.ui.screens
 
 import app.myspoti.engine.R
+import com.music.spotui.ui.immersive.StudioLayout
 
 /** One row Settings' search finds: its title, its description (0: none) and where it is ([place]). */
 internal class SettingsEntry(val title: Int, val detail: Int, val place: String, val aliases: List<Int> = emptyList())
@@ -12,7 +13,7 @@ internal class SettingsEntry(val title: Int, val detail: Int, val place: String,
  * Kept by hand with the pages: a row added to a page is added here too.
  */
 internal object SettingsSearch {
-    val immersive: List<SettingsEntry> = listOf(
+    val immersive: List<SettingsEntry> = listOfNotNull(
         SettingsEntry(R.string.settings_sources_tab, 0, "Sources"),
         // Previous names lead to the one switch in Playback, not to the retired options page.
         SettingsEntry(R.string.settings_smooth_transitions_title, R.string.settings_smooth_transitions_detail, "Playback", listOf(
@@ -51,6 +52,9 @@ internal object SettingsSearch {
         SettingsEntry(R.string.background_playback_title, 0, "Data"),
         SettingsEntry(R.string.settings_look_title, 0, "Display"),
         SettingsEntry(R.string.settings_spotless_13_look_title, R.string.settings_spotless_13_look_detail, "Display"),
+        if (StudioLayout.current.available) SettingsEntry(
+            R.string.settings_studio_layout_title, R.string.settings_studio_layout_detail, "Display",
+        ) else null,
         SettingsEntry(R.string.settings_appearance_title, R.string.settings_appearance_detail, "Display"),
         SettingsEntry(R.string.settings_dynamic_color_title, R.string.settings_dynamic_color_detail, "Display"),
         SettingsEntry(R.string.settings_system_font_title, R.string.settings_system_font_detail, "Display"),

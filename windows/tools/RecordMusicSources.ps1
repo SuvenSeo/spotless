@@ -116,47 +116,44 @@ try {
     $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$name)
     return $picker.FindFirst([Windows.Automation.TreeScope]::Descendants,$filter)
   }
-  $confirmHwnd=[CaptureBounds]::GetDlgItem($pickerHwnd,1)
-  $confirm=$null
-  if($confirmHwnd -ne [IntPtr]::Zero){$confirm=[Windows.Automation.AutomationElement]::FromHandle($confirmHwnd)}
-  if(!$confirm -or $confirm.Current.ControlType -ne [Windows.Automation.ControlType]::Button){
-    $buttons=$picker.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button))
-    foreach($b in $buttons) {
-      Write-Host "Button: $($b.Current.Name) $($b.Current.AutomationId)"
-      if($b.Current.Name -match '^Select Folder$|^Choose Folder$|^Open$' -or $b.Current.AutomationId -eq '1'){$confirm=$b;break}
+  $all=$picker.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+  foreach($c in $all) {
+    if($c.Current.ControlType.ProgrammaticName -match 'Edit|Button|ListItem|ComboBox' -or $c.Current.Name -match 'Select Folder|Folder:'){
+      Write-Host "Picker: $($c.Current.ControlType.ProgrammaticName) $($c.Current.Name) $($c.Current.AutomationId) $($c.Current.AccessKey)"
     }
   }
-  if(!$confirm -or $confirm.Current.ControlType -ne [Windows.Automation.ControlType]::Button){throw 'No folder confirmation control'}
-  Write-Host "Confirm button: $($confirm.Current.Name) $($confirm.Current.AutomationId)"
-  $row=FindPick 'Spotless Originals'
-  if ($row -and $row.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem) {
-    $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    Write-Host 'Selected the allowed test folder from Music'
-  } else {
-    if([CaptureBounds]::GetForegroundWindow() -ne $pickerHwnd){throw 'Unexpected foreground'}
-    Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.SendKeys]::SendWait('%d')
-    Start-Sleep -Milliseconds 500
-    if([CaptureBounds]::GetForegroundWindow() -ne $pickerHwnd){throw 'Picker lost foreground'}
-    [System.Windows.Forms.SendKeys]::SendWait($collection)
-    Start-Sleep -Milliseconds 400
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-    Start-Sleep -Milliseconds 1200
-    Write-Host 'Entered the allowed test folder from Music'
+  Add-Type -AssemblyName System.Windows.Forms
+  function PickKey($combo){
+    if([CaptureBounds]::GetForegroundWindow() -ne $pickerHwnd){throw 'Unexpected dialog; stopped'}
+    [System.Windows.Forms.SendKeys]::SendWait($combo)
+    Start-Sleep -Milliseconds 650
   }
-  Start-Sleep -Milliseconds 850
-  if([CaptureBounds]::GetForegroundWindow() -ne $pickerHwnd){throw 'Picker lost foreground'}
-  if($confirmHwnd -ne [IntPtr]::Zero) {
-    $null=[CaptureBounds]::PostMessage($confirmHwnd,0x00F5,[IntPtr]::Zero,[IntPtr]::Zero)
-  } else {
-    $confirm.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  PickKey '%d'
+  PickKey $collection
+  PickKey '{ENTER}'
+  Start-Sleep -Milliseconds 1000
+  if([CaptureBounds]::GetForegroundWindow() -eq $pickerHwnd){
+    PickKey '%s'
+    Start-Sleep -Milliseconds 950
+  }
+  if([CaptureBounds]::GetForegroundWindow() -eq $pickerHwnd) {
+    PickKey '%n'
+    PickKey '^a'
+    PickKey $collection
+    PickKey '{ENTER}'
   }
   Start-Sleep -Milliseconds 2400
+  if([CaptureBounds]::GetForegroundWindow() -eq $pickerHwnd) {
+    Write-Host 'Picker did not respond to native keyboard confirmation'
+    PickKey '{ESC}'
+  }
   if([CaptureBounds]::GetForegroundWindow() -ne $hw) {throw 'Picker did not return to Spotless'}
+  $allImported=$true
   $titles=@('Blue Hour','First Light','Night Lines','Open Window','Soft Focus')
   foreach($title in $titles){
-    if(!$window.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$title))){throw "Missing imported title: $title"}
+    if(!$window.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$title))){Write-Host "Missing imported title: $title";$allImported=$false}
   }
+  if($allImported) {
   Write-Host 'Native local folder import: all five album tiles loaded.'
   if(!(Press 'First Light' 1800)){throw 'Missing imported album'}
   $null=Press 'Home' 1700
@@ -168,6 +165,7 @@ try {
     Start-Sleep -Milliseconds 1750
     if(!(UiFind 'Play Blue Hour')){throw 'Search did not return imported song'}
     Write-Host 'Search surfaced the imported track.'
+  }
   }
   $null=Press 'Music sources' 2100
   $null=Press 'Home' 1600

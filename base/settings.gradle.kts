@@ -29,7 +29,8 @@ rootProject.name = "Myspoti"
 include(":app")
 include(":engine")
 include(":engine-desktop")
-include(":desktop")
+// Keep the legacy Linux prototype separate from any new Windows app.
+if (!System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) include(":desktop")
 include(":catalog")
 include(":pass")
 include(":api")

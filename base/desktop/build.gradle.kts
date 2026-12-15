@@ -1,4 +1,4 @@
-// The desktop app (Linux first, Windows from the same sources): a Compose Desktop window on the
+// Legacy Linux desktop prototype: a Compose Desktop window on the
 // neutral `:api`, with the account's Web Player driven in the user's own Chrome or Chromium over
 // the DevTools protocol (`:host-cdp`), as the integration tests do. No Android code.
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
@@ -28,8 +28,7 @@ dependencies {
     implementation(project(":catalog"))
     implementation("com.google.zxing:core:3.5.3")
     implementation(libs.serialization.json)
-    // -PwindowsTarget: the Skiko and Compose natives of Windows x64 instead of this machine's (the zip made on Linux).
-    implementation(if (findProperty("windowsTarget") != null) compose.desktop.windows_x64 else compose.desktop.currentOs)
+    implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(libs.coroutines.core)
     implementation(libs.coroutines.swing)
@@ -57,12 +56,6 @@ tasks.test {
     environment("XDG_DATA_HOME", layout.buildDirectory.dir("test-data").get().asFile.absolutePath)
 }
 
-// The portable Windows app's jars: ./gradlew :desktop:windowsAppLibs -PwindowsTarget (see packaging/make-windows.sh).
-tasks.register<Sync>("windowsAppLibs") {
-    from(tasks.jar); from(configurations.runtimeClasspath)
-    into(layout.buildDirectory.dir("windows/app"))
-}
-
 compose.desktop {
     application {
         mainClass = "app.myspoti.desktop.MainKt"
@@ -74,7 +67,7 @@ compose.desktop {
         // Our Java 17 runtime supports ZGC. Newer runtimes use its generational mode by default.
         jvmArgs += listOf("-Xms128m", "-Xmx1g", "-XX:SoftMaxHeapSize=384m", "-XX:+UseZGC", "-Xss512k")
         nativeDistributions {
-            targetFormats(TargetFormat.Deb, TargetFormat.AppImage, TargetFormat.Msi)
+            targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
             packageName = "myspoti"
             // The phone's version without its pre-release part (packages want x.y.z): -PappVersionName=2.4.0-beta.3 → 2.4.0.
             packageVersion = (findProperty("appVersionName") as String?)?.substringBefore('-')?.takeIf { it.matches(Regex("\\d+\\.\\d+\\.\\d+")) } ?: "2.4.0"
@@ -91,7 +84,6 @@ compose.desktop {
                 debMaintainer = "Myspoti <noreply@myspoti.invalid>"
                 shortcut = true
             }
-            windows { menuGroup = "Myspoti"; upgradeUuid = "6f1f2c0e-3d0b-4f0e-9a55-2b6f8d1c7a10" }
         }
     }
 }

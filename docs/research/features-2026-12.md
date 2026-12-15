@@ -268,7 +268,7 @@ tracks").
 
 ### 7. Kitchen Display — the desktop app as a companion screen
 
-**What.** The Windows app already plays (`desktop/Player.kt`, `Mpris.kt`). Add a second mode:
+**What.** Historical idea for the old desktop prototype, not a working Windows release:
 a full-screen "now playing" display — sleeve, word-timed lyrics, credits, a slow visualiser —
 that mirrors the **phone's** session over the LAN (the party server is the transport), with
 the phone as remote. QR pair, no account, no cloud.

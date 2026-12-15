@@ -28,6 +28,31 @@ internal sealed class SpotifyRuntimeWindow : Window
         Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") == "SuvenSeo/spotless" &&
         Environment.GetEnvironmentVariable("GITHUB_REF") == "refs/heads/work/spotless-sdk-capability-probe" &&
         Environment.GetCommandLineArgs().Contains("--probe-qa", StringComparer.Ordinal);
+    private const string LoadOnlyPage=Origin + "/qa-sdk-load.html";
+    private const string PublishedScript="https://sdk.scdn.co/spotify-player.js";
+    private static bool LoadOnly => CapabilityRunner &&
+        Environment.GetCommandLineArgs().Contains("--sdk-loader-only",StringComparer.Ordinal);
+    private int scriptStatus, blocked;
+    private void ReportScript(JsonElement o)
+    {
+        if (!LoadOnly) return;
+        var root=Environment.GetEnvironmentVariable("RUNNER_TEMP");
+        if (string.IsNullOrEmpty(root) || !Path.IsPathFullyQualified(root)) return;
+        var mode=TemporaryStandardProfile ? "temporary" : "private";
+        var status=Text(o,"status") switch {
+            "ready" => "ready", "partial" => "partial", "script-error" => "script-error",
+            "timeout" => "timeout", "policy-blocked" => "policy-blocked", _ => "invalid"
+        };
+        var result = new {
+            backend="WinUI WebView2", runtime=version, profile=mode, status, scriptStatus, blocked,
+            secure=Flag(o,"secure"), loaded=Flag(o,"loaded"), callback=Flag(o,"callback"),
+            constructorFound=Flag(o,"constructorFound"), methods=Flag(o,"methods"),
+            playerConstructed=false, connectCalled=false, spotifyLogin=false, mediaLicense=false, playbackTest=false
+        };
+        File.WriteAllText(Path.Combine(root,"spotless-load-"+mode+".json"), JsonSerializer.Serialize(result));
+        DispatcherQueue.TryEnqueue(() => Close());
+    }
+
     private static bool TemporaryStandardProfile => CapabilityRunner &&
         Environment.GetCommandLineArgs().Contains("--probe-standard-profile", StringComparer.Ordinal);
     private void ReportCapability(JsonElement o, bool secure)
@@ -120,6 +145,18 @@ internal sealed class SpotifyRuntimeWindow : Window
                 core.SetVirtualHostNameToFolderMapping(Attribution,
                     SpotifyPrivateBootstrap.AttributionDirectory, CoreWebView2HostResourceAccessKind.DenyCors);
 #endif
+#if !SPOTLESS_SPOTIFY_SDK_TRIAL && !SPOTLESS_SPOTIFY_TICKET_BUILD && !SPOTLESS_PERSONAL_SPOTIFY
+            if (LoadOnly)
+            {
+                expected=LoadOnlyPage;
+                core.PermissionRequested += (_, args) => args.State=CoreWebView2PermissionState.Deny;
+                core.FrameNavigationStarting += (_, args) => args.Cancel=true;
+                core.WebResourceResponseReceived += (_, args) =>
+                {
+                    if (args.Request.Uri==PublishedScript) scriptStatus=args.Response.StatusCode;
+                };
+            }
+#endif
             core.NavigationStarting += (_, args) => args.Cancel = args.Uri != expected;
             core.NewWindowRequested += async (_, args) =>
             {
@@ -138,6 +175,16 @@ internal sealed class SpotifyRuntimeWindow : Window
             core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All,CoreWebView2WebResourceRequestSourceKinds.All);
             core.WebResourceRequested += (_, args) =>
             {
+#if !SPOTLESS_SPOTIFY_SDK_TRIAL && !SPOTLESS_SPOTIFY_TICKET_BUILD && !SPOTLESS_PERSONAL_SPOTIFY
+                if (LoadOnly)
+                {
+                    if (args.Request.Uri==LoadOnlyPage ||
+                        (args.ResourceContext==CoreWebView2WebResourceContext.Script &&
+                            (args.Request.Uri==PublishedScript || args.Request.Uri==Origin+"/qa-sdk-load.js"))) return;
+                    blocked++;
+                }
+                else
+#endif
                 if (PermittedResource(args.Request.Uri)) return;
                 // Cancel navigation/fetches to non-Spotify origins. Do not intercept, alter or
                 // respond to any genuine Spotify license, auth, playback, or content request.
@@ -148,14 +195,14 @@ internal sealed class SpotifyRuntimeWindow : Window
                 if (!args.IsSuccess) Set("The diagnostics page couldn't load in this WebView2 runtime.");
             };
 #if !SPOTLESS_SPOTIFY_SDK_TRIAL && !SPOTLESS_SPOTIFY_TICKET_BUILD && !SPOTLESS_PERSONAL_SPOTIFY
-            if(CapabilityRunner) core.NavigationCompleted += async (_, args) =>
+            if(CapabilityRunner && !LoadOnly) core.NavigationCompleted += async (_, args) =>
             {
                 if (!args.IsSuccess || core.Source!=EmePage || open.IsCancellationRequested) return;
                 await core.ExecuteScriptAsync("document.getElementById('run').click()");
             };
 #endif
             core.WebMessageReceived += OnMessage;
-            core.Navigate(EmePage);
+            core.Navigate(expected);
             Set("Protected media capability only. No Spotify login or audio is performed.");
 #if SPOTLESS_SPOTIFY_SDK_TRIAL
             trialButton.IsEnabled = SpotifyPrivateBootstrap.SdkTrialEnabled &&
@@ -204,6 +251,13 @@ internal sealed class SpotifyRuntimeWindow : Window
             var o = parsed.RootElement;
             if (o.ValueKind != JsonValueKind.Object) return;
             string? kind = Text(o, "kind");
+#if !SPOTLESS_SPOTIFY_SDK_TRIAL && !SPOTLESS_SPOTIFY_TICKET_BUILD && !SPOTLESS_PERSONAL_SPOTIFY
+            if (LoadOnly && expected==LoadOnlyPage && kind=="sdk-load")
+            {
+                ReportScript(o);
+                return;
+            }
+#endif
             if (expected == EmePage && kind == "eme-result" &&
                 Flag(o, "secure") is { } secure && Flag(o, "widevine") is { } widevine && Flag(o, "playready") is { } playready)
             {

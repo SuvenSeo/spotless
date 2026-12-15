@@ -1,5 +1,5 @@
-# QA only. No account, SDK, Spotify HTTP API, media, license, installer, upload or release.
-name: Spotless Windows · local protected AAC capability
+# QA only. No account, player connection, Spotify Web API, media, license, installer, upload or release.
+name: Spotless Windows · protected AAC and SDK script load
 on:
   push:
     branches: [work/spotless-sdk-capability-probe]
@@ -42,10 +42,14 @@ jobs:
             '.github/workflows/spotless-sdk-capability-probe.yml',
             'windows/Spotless.Windows/SpotifyOfficial/SpotifyRuntimeWindow.cs',
             'windows/Spotless.Windows/Assets/SpotifyProbe/eme.js',
-            'windows/tests-sdk-capability/compare-edge.cjs')
+            'windows/tests-sdk-capability/compare-edge.cjs',
+            'windows/tests-sdk-capability/qa-sdk-load.html',
+            'windows/tests-sdk-capability/qa-sdk-load.js')
           $delta = @(git diff --name-only --no-renames $base HEAD)
-          if ($LASTEXITCODE -ne 0 -or $delta.Count -ne 4 -or @($delta | Where-Object {$_ -cnotin $allowed}).Count) { throw 'Unexpected files in capability branch' }
+          if ($LASTEXITCODE -ne 0 -or $delta.Count -ne 6 -or @($delta | Where-Object {$_ -cnotin $allowed}).Count) { throw 'Unexpected files in capability branch' }
           if (Test-Path "$env:LOCALAPPDATA/Spotless/PersonalSpotify") { throw 'Fresh runner required' }
+          node --check windows/tests-sdk-capability/qa-sdk-load.js
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid SDK loader' }
           node --check windows/tests-sdk-capability/compare-edge.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Invalid browser check' }
           node --check windows/Spotless.Windows/Assets/SpotifyProbe/eme.js
@@ -79,6 +83,25 @@ jobs:
             Write-Output "WEBVIEW2_RECEIPT $json"
             $r=$json | ConvertFrom-Json
             if ($r.profile -ne $mode -or !$r.secure -or $r.playbackTest -or $r.spotifyLogin -or $r.mediaLicense -or $r.runtime -eq 'unknown' -or 'invalid' -in @($r.clearKey,$r.widevine,$r.playReady)) { throw 'Invalid WebView2 result' }
+          }
+      - name: Load public SDK script without constructing or connecting a player
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir=Join-Path $env:RUNNER_TEMP 'spotless-eme-build'
+          foreach ($file in @('qa-sdk-load.html','qa-sdk-load.js')) {
+            Copy-Item "windows/tests-sdk-capability/$file" "$dir/Assets/SpotifyProbe/$file"
+          }
+          foreach ($mode in @('private','temporary')) {
+            $opts=@('--spotify-runtime-check','--probe-qa','--sdk-loader-only')
+            if ($mode -eq 'temporary') { $opts+='--probe-standard-profile' }
+            $p=Start-Process -FilePath "$dir/Spotless.Windows.exe" -ArgumentList $opts -WorkingDirectory "$dir" -PassThru
+            if (!$p.WaitForExit(65000)) { $p.Kill(); throw 'SDK load check timed out' }
+            if ($p.ExitCode -ne 0) { throw "SDK load check failed: $($p.ExitCode)" }
+            $json=Get-Content -Raw -LiteralPath "$env:RUNNER_TEMP/spotless-load-$mode.json"
+            Write-Output "SDK_LOAD_RECEIPT $json"
+            $r=$json | ConvertFrom-Json
+            if ($r.profile -ne $mode -or !$r.secure -or $r.playbackTest -or $r.spotifyLogin -or $r.mediaLicense -or $r.connectCalled -or $r.playerConstructed -or $r.status -eq 'invalid') { throw 'Invalid SDK load receipt' }
           }
       - name: Compare same local-only check in full Edge
         shell: pwsh

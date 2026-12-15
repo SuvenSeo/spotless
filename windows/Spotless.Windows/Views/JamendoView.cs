@@ -349,7 +349,11 @@ public sealed partial class MainWindow
         if (_jamLoading != null || _jamendo != null || _screen != "jamendo" || _closed || _closing) return;
         try
         {
+#if SPOTLESS_MUSIC_SOURCES_SMOKE
+            var client = _jamendoSmokeFactory?.Invoke(field.Password) ?? new JamendoSource(field.Password);
+#else
             var client = new JamendoSource(field.Password);
+#endif
             field.Password = "";
             await SearchJamendoAsync("",0,client);
         }
@@ -410,6 +414,7 @@ public sealed partial class MainWindow
     {
         if (_closed || _closing || _jamendo is not { } source || index < 0 || index >= queue.Count ||
             (!move && _screen != "jamendo") || (move && _jamOpening != null)) return false;
+        var before = _sourcePlayer;
         long intent = move ? _externalAudioIntent : ClaimExternalAudioIntent();
         _jamOpening?.Cancel();
         if (!move)
@@ -423,7 +428,7 @@ public sealed partial class MainWindow
         _jamOpeningTrack = current;
         _jamIsMove = move;
         bool Owner() => ReferenceEquals(work,_jamOpening) && ReferenceEquals(source,_jamendo) && !_closed && !_closing;
-        bool CanStart() => Owner() && IsExternalAudioIntentCurrent(intent) && !work.IsCancellationRequested && (move ? IsExternalAudioActive("Jamendo") : _screen == "jamendo");
+        bool CanStart() => Owner() && IsExternalAudioIntentCurrent(intent) && !work.IsCancellationRequested && (move ? IsExternalAudioMoveCurrent("Jamendo") : _screen == "jamendo");
         string status = "";
         JamendoStatus("Buffering " + current.Title + "…");
         MemoryStream? buffer = null;
@@ -456,6 +461,7 @@ public sealed partial class MainWindow
         {
             stream?.Dispose();
             buffer?.Dispose();
+            if (!move) RestorePriorSourceControls(intent,before);
             if (Owner())
             {
                 _jamOpening = null;

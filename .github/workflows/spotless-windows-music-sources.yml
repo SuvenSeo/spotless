@@ -108,7 +108,7 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP SpotlessQA
           $env:SPOTLESS_CI_SMOKE = '1'
           $p = Start-Process -FilePath "$dir/sources installed/Spotless.Windows.exe" -WorkingDirectory "$dir/sources installed" -ArgumentList '--smoke-test','--verify-music-sources' -PassThru
-          if (!$p.WaitForExit(145000)) { $p.Kill(); throw 'Sources test timed out' }
+          if (!$p.WaitForExit(235000)) { $p.Kill(); throw 'Sources test timed out' }
           Get-Content "$dir/evidence/music-sources.json"
           if ($p.ExitCode -ne 0 -or !(Test-Path "$dir/evidence/music-sources.json")) { throw "Sources test failed with $($p.ExitCode)" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

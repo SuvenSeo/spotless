@@ -35,6 +35,7 @@ public sealed class AudioEngine : IDisposable
     public bool IsLoading { get; private set; }
     public bool CanSeek { get; private set; }
     public bool WantsPlay => _current?.Intent.WantsPlay == true;
+    internal long IntentRevision => _current?.Intent.Revision ?? -1;
     internal bool IsOpen => _current?.Opened == true;
     public bool HasPendingSeek => _current?.Intent.PendingSeek.HasValue == true;
     public bool HasSystemControls => _current?.Controls?.Attached == true;

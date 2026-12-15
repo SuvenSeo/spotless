@@ -18,11 +18,17 @@ internal sealed class ExternalAudioWindow : Window
     private bool _refreshing, _moving, _closed;
     private (string Text, long Until)? _transient;
     internal string Provider => _provider;
+#if SPOTLESS_MUSIC_SOURCES_SMOKE
+    internal Func<bool,Task<bool>>? VerifyMoveRequest { get; private set; }
+#endif
     internal AudioEngine Audio { get; } = new();
 
     internal ExternalAudioWindow(string title, string artist, string provider, Uri? source, Uri? license,
         string? localLease, double volume, Func<bool,Task<bool>>? move)
     {
+#if SPOTLESS_MUSIC_SOURCES_SMOKE
+        VerifyMoveRequest=move;
+#endif
         Title = provider + " • Now Playing";
         _provider = provider;
         var panel = Ui.VStack(13);

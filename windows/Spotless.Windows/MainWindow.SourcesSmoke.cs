@@ -30,6 +30,20 @@ public sealed partial class MainWindow
                 var button = FindUi(Shell, "SpotlessSource"+source);
                 RequireUi(button is Button && button.ActualHeight >= 30, source + " missing from the sources page.");
             }
+            var nativeWidths=new List<double>();
+            foreach(var width in new[]{480,720,1035,1400})
+            {
+                AppWindow.Resize(new global::Windows.Graphics.SizeInt32(width, 650));
+                await Task.Delay(200);
+                RequireUi(VisibleUi<ScrollViewer>(Shell).Any(s=>s.ExtentHeight>0), "Sources scroll surface was unreachable.");
+                foreach(var id in new[]{"SpotlessSourceNavidrome","SpotlessSourceJamendo","SpotlessSourceYouTube"})
+                {
+                    var control=FindUi(Shell,id);
+                    RequireUi(control is Button && control.ActualWidth>=52 && control.ActualHeight>=30,
+                        id+" did not retain a reachable button.");
+                }
+                nativeWidths.Add(Shell.ActualWidth);
+            }
             Navigate("navidrome");
             await Task.Delay(120);
             RequireUi(VisibleUi<TextBlock>(Shell).Any(t=>t.Text.Contains("Navidrome", StringComparison.OrdinalIgnoreCase)),
@@ -84,7 +98,7 @@ public sealed partial class MainWindow
             RequireUi(_sourcePlayer is null, "The isolated source player did not close.");
             RequireUi(queueAtStart==JsonSerializer.Serialize(_queue.Snapshot()),"The local queue changed during external playback.");
             int rapidWindows=0;
-            for (int index=0; index<8; index++)
+            for (int index=0; index<24; index++)
             {
                 var memory = new InMemoryRandomAccessStream();
                 using (var writer = new DataWriter(memory))
@@ -100,10 +114,40 @@ public sealed partial class MainWindow
                 RequireUi(_sourcePlayer is null, "An interrupted source resurrected.");
                 rapidWindows++;
             }
+            bool pausedNextRejected;
+            bool failedNewSourceRetainedPriorControls;
+            {
+                var initial = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var releaseMove = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var shortWait = new MemoryStream(bytes,writable:false).AsRandomAccessStream();
+                var pendingSource = PlayExternalAudioAsync(shortWait,"audio/wav","Playback ownership","Fixture","Jamendo",
+                    move: async _ =>
+                    {
+                        initial.TrySetResult(IsExternalAudioMoveCurrent("Jamendo"));
+                        await releaseMove.Task;
+                        return IsExternalAudioMoveCurrent("Jamendo");
+                    });
+                RequireUi(_sourcePlayer is { Audio.IsLoading:true, VerifyMoveRequest:not null },"External intent was not pending.");
+                var prior = _sourcePlayer!;
+                long manual = ClaimExternalAudioIntent();
+                RequireUi(!await prior.VerifyMoveRequest!(false),"Old automatic advance overtook a newer manual request.");
+                RestorePriorSourceControls(manual,prior);
+                var move = prior.VerifyMoveRequest!(false);
+                failedNewSourceRetainedPriorControls=initial.Task.IsCompletedSuccessfully && initial.Task.Result;
+                RequireUi(failedNewSourceRetainedPriorControls,"Failed replacement disabled the older player's controls.");
+                prior.Audio.Pause();
+                RequireUi(!IsExternalAudioMoveCurrent("Jamendo"),"A pause did not invalidate pending Next.");
+                releaseMove.TrySetResult(true);
+                pausedNextRejected=!await move;
+                RequireUi(pausedNextRejected,"A delayed Next ignored pause ownership.");
+                StopExternalAudio();
+                await pendingSource;
+            }
+            var jamendoControls = await RunJamendoControlSmokeAsync(demoFlac,sample);
             var youtube = await ProbeYouTubeAsync();
-            var evidence = new { nativePages=3, spotifyAbsent=true, windowOpened=true, decoderOpened=opened,
-                decoderFormat=format, durationSeconds=seconds, decoderError=error, rapidWindows, sourceMime, navidrome, youtube,
-                audioRenderEndpoints, actualHardwarePlaybackVerified=false, liveAccountVerified=false };
+            var evidence = new { nativePages=3, nativeWidths, spotifyAbsent=true, windowOpened=true, decoderOpened=opened,
+                decoderFormat=format, durationSeconds=seconds, decoderError=error, rapidWindows, sourceMime, navidrome, jamendoControls, youtube,
+                audioRenderEndpoints, pausedNextRejected, failedNewSourceRetainedPriorControls, actualHardwarePlaybackVerified=false, liveAccountVerified=false };
             await File.WriteAllTextAsync(report,JsonSerializer.Serialize(evidence));
             await SaveAsync();
             Environment.Exit(0);

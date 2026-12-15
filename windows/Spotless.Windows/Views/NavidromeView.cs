@@ -320,12 +320,13 @@ public sealed partial class MainWindow
     {
         bool moving = selection != null;
         bool StillSelected() => !_closed && !_closing && ReferenceEquals(_navSession, session) &&
-            (moving ? ReferenceEquals(_navSelection, selection) && IsExternalAudioActive(NavProvider) : _screen == "navidrome");
+            (moving ? ReferenceEquals(_navSelection, selection) && IsExternalAudioMoveCurrent(NavProvider) : _screen == "navidrome");
         if (!StillSelected() || (moving && _navPlay != null && !_navMoving)) return false;
         CancelNavidromePlay();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _navPlay = request;
         _navMoving = moving;
+        var before = _sourcePlayer;
         long intent = moving ? _externalAudioIntent : ClaimExternalAudioIntent();
         bool Wanted() => !request.IsCancellationRequested && ReferenceEquals(request, _navPlay) && StillSelected() && IsExternalAudioIntentCurrent(intent);
         void Problem(string detail)
@@ -373,6 +374,7 @@ public sealed partial class MainWindow
         catch (Exception) { Problem("Couldn’t open this track. Try again."); return false; }
         finally
         {
+            if (!moving) RestorePriorSourceControls(intent,before);
             if (ReferenceEquals(_navPlay, request))
             {
                 _navPlay = null;

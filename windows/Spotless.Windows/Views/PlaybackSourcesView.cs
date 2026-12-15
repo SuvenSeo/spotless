@@ -10,11 +10,25 @@ namespace Spotless.Windows;
 public sealed partial class MainWindow
 {
     private ExternalAudioWindow? _sourcePlayer;
-    private long _externalAudioIntent;
+    private long _externalAudioIntent, _sourcePlayerIntent;
+    private sealed record MovePermission(ExternalAudioWindow Window,long Revision);
+    private MovePermission? _sourceMove;
+
+    private bool IsExternalAudioMoveCurrent(string provider) =>
+        _sourceMove is { } permission && ReferenceEquals(_sourcePlayer,permission.Window)
+        && permission.Window.Audio.IntentRevision==permission.Revision && IsExternalAudioActive(provider);
 
     private long ClaimExternalAudioIntent() => ++_externalAudioIntent;
     private bool IsExternalAudioIntentCurrent(long intent) =>
         !_closed && !_closing && intent == _externalAudioIntent;
+
+    private void RestorePriorSourceControls(long intent,ExternalAudioWindow? prior)
+    {
+        // A failed manual lookup must not leave the still-playing track's controls stale.
+        // Never decrement the global generation or restore a replaced player.
+        if (prior is not null && ReferenceEquals(_sourcePlayer,prior) && IsExternalAudioIntentCurrent(intent))
+            _sourcePlayerIntent=intent;
+    }
 
     private FrameworkElement PlaybackSourcesPage()
     {
@@ -101,14 +115,19 @@ public sealed partial class MainWindow
             StopYouTube();
             DetachAudioOutputs();
             if (_closed || _closing) return false;
-            var installedIntent = _externalAudioIntent;
-            Task<bool> MoveIfStillCurrent(bool previous) =>
-                ReferenceEquals(_sourcePlayer,player) && IsExternalAudioIntentCurrent(installedIntent)
-                    ? move!(previous) : Task.FromResult(false);
+            async Task<bool> MoveIfStillCurrent(bool previous)
+            {
+                if (player is null || !ReferenceEquals(_sourcePlayer,player) || !IsExternalAudioIntentCurrent(_sourcePlayerIntent))
+                    return false;
+                var permission = _sourceMove = new MovePermission(player,player.Audio.IntentRevision);
+                try { return await move!(previous); }
+                finally { if (ReferenceEquals(_sourceMove,permission)) _sourceMove=null; }
+            }
             player = new ExternalAudioWindow(title, subtitle, provider, providerPage, licensePage, localLease, _audio.Volume,
                 move is null ? null : MoveIfStillCurrent);
             localLease = null;
             _sourcePlayer = player;
+            _sourcePlayerIntent = _externalAudioIntent;
             player.Closed += (_,_) =>
             {
                 if (ReferenceEquals(_sourcePlayer,player)) { _sourcePlayer = null; ClaimExternalAudioIntent(); }

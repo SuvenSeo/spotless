@@ -116,6 +116,7 @@ public sealed partial class MainWindow
             var seconds = decoder.Duration.TotalSeconds;
             var decoderError = decoder.Error;
             if (opened) decoder.Pause();
+            var decodedOriginal = await DecodeNavidromeLeaseAsync(lease);
             RequireUi(!_audio.IsPlaying && _audio.Path.Length == 0, "Another player was left active.");
             Activate();
             await Click("NavidromeDisconnect");
@@ -125,7 +126,7 @@ public sealed partial class MainWindow
             await Until(() => !File.Exists(lease), "disconnect left a private audio buffer behind.");
             RequireUi(queue == JsonSerializer.Serialize(_queue.Snapshot()), "Navidrome changed the local queue.");
             return new { loopbackOnly = true, nativeConnect = true, unicodeSearch = true, stalePlayIgnored = true,
-                originalBytes = sample.Length, decoderOpened = opened, durationSeconds = seconds, decoderError,
+                originalBytes = sample.Length, decoderOpened = opened, durationSeconds = seconds, decoderError, decodedOriginal,
                 disconnected = true, bufferDeleted = true, localQueuePreserved = true };
         }
         finally

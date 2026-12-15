@@ -64,7 +64,12 @@ public sealed partial class MainWindow : Window
         StartupTrace.Mark("window:construct");
         InitializeComponent();
         StartupTrace.Mark("window:xaml-ready");
-        var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Spotless","Windows");
+#if SPOTLESS_SPOTIFY_TICKET_BUILD || SPOTLESS_PERSONAL_SPOTIFY
+        const string profileName = "Windows-PersonalTrial";
+#else
+        const string profileName = "Windows";
+#endif
+        var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Spotless",profileName);
         if (_smoke && Environment.GetEnvironmentVariable("RUNNER_TEMP") is { Length:>0 } temp)
             profile=Path.Combine(temp,"SpotlessQA","profile");
         _store = new LibraryStore(profile);

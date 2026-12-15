@@ -11,6 +11,7 @@ namespace Spotless.Windows.SpotifyOfficial;
 internal sealed class SpotifyAuthorization
 {
     internal const string RequestedScopes = "playlist-read-private playlist-read-collaborative";
+    internal const string TrialScopes = "streaming user-read-playback-state user-modify-playback-state";
     internal const string CallbackPath = "/callback";
     private const string Accounts = "https://accounts.spotify.com/authorize";
     private readonly string state;
@@ -21,9 +22,9 @@ internal sealed class SpotifyAuthorization
     internal string Verifier { get; }
     internal int Port => callback.Port;
 
-    internal SpotifyAuthorization(string clientId, int port)
+    internal SpotifyAuthorization(string clientId, int port, string scopes = RequestedScopes)
     {
-        if (port is < 1024 or > 65535 || !ValidClientId(clientId))
+        if (port is < 1024 or > 65535 || !ValidClientId(clientId) || scopes is not (RequestedScopes or TrialScopes))
             throw new ArgumentException("Spotify registration or redirect is not configured.");
         state = UrlToken(RandomNumberGenerator.GetBytes(32));
         Verifier = UrlToken(RandomNumberGenerator.GetBytes(64));
@@ -31,7 +32,7 @@ internal sealed class SpotifyAuthorization
         callback = new Uri("http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture) + CallbackPath);
         BrowserUri = new Uri(Accounts + "?response_type=code&client_id=" + clientId +
             "&redirect_uri=" + Uri.EscapeDataString(RedirectUri) + "&state=" + state +
-            "&scope=" + Uri.EscapeDataString(RequestedScopes) + "&code_challenge_method=S256&code_challenge=" + challenge);
+            "&scope=" + Uri.EscapeDataString(scopes) + "&code_challenge_method=S256&code_challenge=" + challenge);
     }
 
     internal static bool ValidClientId(string? value) =>
@@ -77,7 +78,7 @@ internal static class SpotifyBrowserPrompt
     private const int HeaderLimit = 8192;
 
     internal static async Task<(SpotifyAuthorization Request, string? Code, bool Denied)> RunAsync(
-        string clientId, CancellationToken caller)
+        string clientId, CancellationToken caller, string scopes = SpotifyAuthorization.RequestedScopes)
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(caller);
@@ -87,7 +88,7 @@ internal static class SpotifyBrowserPrompt
             caller.ThrowIfCancellationRequested();
             listener.Server.ExclusiveAddressUse = true;
             listener.Start(backlog: 3);
-            var request = new SpotifyAuthorization(clientId, ((IPEndPoint)listener.LocalEndpoint).Port);
+            var request = new SpotifyAuthorization(clientId, ((IPEndPoint)listener.LocalEndpoint).Port, scopes);
             // The only external navigation is the published OAuth domain, never an incoming redirect/link.
             using var process = Process.Start(new ProcessStartInfo(request.BrowserUri.AbsoluteUri) { UseShellExecute = true });
             while (true)

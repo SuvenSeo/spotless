@@ -31,14 +31,13 @@ public sealed partial class MainWindow
     private DateTimeOffset? _spotifyRetryAfter;
     private TextBox? _spotifySearchBox;
     private StackPanel? _spotifyBody;
-    private readonly string _spotifyAttributionFile=
-        Path.Combine(AppContext.BaseDirectory,"Assets","Spotify","ApprovedAttribution.png");
+    private static string SpotifyAttributionFile => SpotifyPrivateBootstrap.ApprovedAttributionFile;
 
     // Product registration is intentionally absent from the preview. The display layer
     // does not accept a pasted client configuration or keys. Only an approved release
     // can construct a configured official client and include Spotify's approved mark.
-    private SpotifyPlaylistClient SpotifyOfficialClient => _spotifyClient ??= SpotifyPlaylistClient.CreateUnconfigured();
-    private bool CanConnectSpotify => SpotifyOfficialClient.IsConfigured && File.Exists(_spotifyAttributionFile);
+    private SpotifyPlaylistClient SpotifyOfficialClient => _spotifyClient ??= SpotifyPrivateBootstrap.CreateLibraryClient();
+    private bool CanConnectSpotify => SpotifyOfficialClient.IsConfigured && File.Exists(SpotifyAttributionFile);
 
     private void OpenSpotifyLibrary()
     {
@@ -75,7 +74,7 @@ public sealed partial class MainWindow
         Ui.Put(heading,identity);
         if(CanConnectSpotify&&!_spotifyFixture)
         {
-            var brand=new Image{ Source=new BitmapImage(new Uri(_spotifyAttributionFile)), Width=88,
+            var brand=new Image{ Source=new BitmapImage(new Uri(SpotifyAttributionFile)), Width=88,
                 MaxHeight=32, Stretch=Stretch.Uniform, VerticalAlignment=VerticalAlignment.Center };
             AutomationProperties.SetName(brand,"Spotify");
             Ui.Put(heading,brand,1);

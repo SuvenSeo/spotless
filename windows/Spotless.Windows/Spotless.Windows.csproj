@@ -36,4 +36,5 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
   </ItemGroup>
+  <Import Project="SpotifyOfficial\PrivateSpotify.targets" />
 </Project>

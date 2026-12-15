@@ -1,0 +1,46 @@
+<Project>
+  <!-- No automatic file, environment, command-line switch or registry trigger in installed builds. -->
+  <PropertyGroup Condition="'$(SpotlessSpotifyPrivateBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);SPOTLESS_PERSONAL_SPOTIFY</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SpotlessSpotifyTicketBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);SPOTLESS_SPOTIFY_TICKET_BUILD</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SpotlessSpotifyRuntimeProbe)' == 'true' Or '$(SpotlessSpotifySdkTrial)' == 'true'">
+    <DefineConstants>$(DefineConstants);SPOTLESS_SPOTIFY_RUNTIME_PROBE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SpotlessSpotifySdkTrial)' == 'true'">
+    <DefineConstants>$(DefineConstants);SPOTLESS_SPOTIFY_SDK_TRIAL</DefineConstants>
+  </PropertyGroup>
+  <Target Name="ValidateSpotlessPrivateSpotifyInputs" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(SpotlessSpotifyTicketBuild)' == 'true' And '$(SpotlessSpotifyPrivateBuild)' == 'true'"
+           Text="Choose signed local tickets or a private embedded registration, not both." />
+    <Error Condition="'$(SpotlessSpotifyTicketBuild)' == 'true' And !Exists('$(SpotlessSpotifyTicketVerifierFile)')"
+           Text="Ticket-only build requires a public verification PEM, never a private key or Spotify client ID." />
+    <Error Condition="'$(SpotlessSpotifyPrivateBuild)' == 'true' And '$(SpotlessSpotifyPrivateUseCleared)' != 'true'"
+           Text="Verify the exact app identity, Personal registration, use and attribution before enabling private Spotify." />
+    <Error Condition="'$(SpotlessSpotifyPrivateBuild)' == 'true' And !Exists('$(SpotlessSpotifyPrivateRegistrationFile)')"
+           Text="Private Spotify requires its approved registration file from outside the project. No credentials may be committed." />
+    <Error Condition="'$(SpotlessSpotifyPrivateBuild)' == 'true' And !Exists('$(SpotlessSpotifyApprovedAttributionFile)')"
+           Text="Private Spotify requires Spotify's unmodified approved attribution asset." />
+    <Error Condition="'$(SpotlessSpotifySdkTrial)' == 'true' And '$(SpotlessSpotifyTicketBuild)' != 'true' And ('$(SpotlessSpotifyPrivateBuild)' != 'true' Or '$(SpotlessSpotifySdkUseCleared)' != 'true')"
+           Text="The private SDK experiment additionally requires approved streaming use and product configuration." />
+  </Target>
+  <ItemGroup Condition="'$(SpotlessSpotifyPrivateBuild)' == 'true'">
+    <EmbeddedResource Include="$(SpotlessSpotifyPrivateRegistrationFile)" LogicalName="spotless.private.spotify.personal.v1" />
+    <Content Include="$(SpotlessSpotifyApprovedAttributionFile)" Link="Assets\Spotify\ApprovedAttribution.png">
+      <TargetPath>Assets\Spotify\ApprovedAttribution.png</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(SpotlessSpotifyTicketBuild)' == 'true'">
+    <EmbeddedResource Include="$(SpotlessSpotifyTicketVerifierFile)" LogicalName="spotless.public.spotify.verifier.v1" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SpotlessSpotifyRuntimeProbe)' != 'true' And '$(SpotlessSpotifySdkTrial)' != 'true'">
+    <Content Remove="Assets\SpotifyProbe\**\*.*" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SpotlessSpotifySdkTrial)' != 'true'">
+    <Content Remove="Assets\SpotifyProbe\sdk.html;Assets\SpotifyProbe\sdk.js" />
+  </ItemGroup>
+</Project>

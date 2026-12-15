@@ -9,7 +9,7 @@ namespace Spotless.Windows;
 
 public partial class App : Application
 {
-    private MainWindow? _window;
+    private Window? _window;
     public App()
     {
         StartupTrace.Mark("app:construct");
@@ -31,6 +31,14 @@ public partial class App : Application
         StartupTrace.Mark("app:launch");
         try
         {
+#if SPOTLESS_SPOTIFY_RUNTIME_PROBE
+            if (Environment.GetCommandLineArgs().Contains("--spotify-runtime-check", StringComparer.Ordinal))
+            {
+                _window = new SpotifyOfficial.SpotifyRuntimeWindow();
+                _window.Activate();
+                return;
+            }
+#endif
             _window=new MainWindow();
             StartupTrace.Mark("app:window-constructed");
             _window.Activate();

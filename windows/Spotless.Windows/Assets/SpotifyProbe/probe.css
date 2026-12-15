@@ -1,0 +1,13 @@
+html {color-scheme:light; background:#f3f0e9; color:#17231b; font:16px system-ui,sans-serif}
+main {max-width:620px;margin:48px auto;padding:24px}
+.eyebrow {font-size:.75rem;letter-spacing:.13em;font-weight:700}
+h1 {font-size:2.25rem;line-height:1.07;margin:.5em 0}
+p {line-height:1.5}
+button {font:inherit;font-weight:650;background:#213c2f;color:#fff;border:0;border-radius:99px;padding:12px 20px;cursor:pointer}
+button:disabled {opacity:.45}
+button:focus-visible {outline:3px solid #876233;outline-offset:3px}
+code {padding:.15em;background:#e7e9e0}
+input {font:inherit;width:min(95%,420px);padding:.6em}
+section {margin-top:20px}
+section img {height:auto}
+a {color:#284a38}

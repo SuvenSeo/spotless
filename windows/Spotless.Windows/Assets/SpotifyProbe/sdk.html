@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://sdk.scdn.co; style-src 'self'; connect-src https://*.spotify.com wss://*.spotify.com https://*.scdn.co https://*.spotifycdn.com; frame-src https://*.spotify.com; media-src blob: https://*.spotify.com https://*.scdn.co https://*.spotifycdn.com; img-src https://i.scdn.co https://image-cdn-ak.spotifycdn.com https://spotless-attribution.invalid; base-uri 'none'; form-action 'none'">
+<title>Private SDK playback check</title><link rel="stylesheet" href="probe.css"></head><body><main>
+<p class="eyebrow">PRIVATE TEST · OFFICIAL SPOTIFY WEB PLAYBACK SDK</p>
+<h1>Play one track on this PC</h1>
+<p id="status" role="status" aria-live="polite">Waiting for the published Spotify player.</p>
+<button id="enable" disabled>Enable embedded audio</button>
+<p><label for="track">Spotify track link or URI</label><br>
+<input id="track" type="text" maxlength="160" placeholder="https://open.spotify.com/track/…" autocomplete="off" spellcheck="false"></p>
+<button id="prepare" disabled>Load track details</button>
+<section id="trackDetails" hidden aria-live="polite">
+<img id="cover" alt="Album cover" width="120">
+<h2 id="title"></h2><p id="artist"></p>
+<p><img id="brand" alt="Spotify" src="https://spotless-attribution.invalid/ApprovedAttribution.png" width="96"></p>
+<p><a id="openTrack" target="_blank" rel="noopener noreferrer">Open exact track in Spotify</a></p>
+<button id="play" disabled>Play here</button> <button id="hear" disabled>I hear this track</button>
+</section>
+<p>No audio quality claim is made. This test only checks whether Spotify’s SDK plays inside this window.</p>
+</main><script src="sdk.js"></script><script src="https://sdk.scdn.co/spotify-player.js" async></script></body></html>

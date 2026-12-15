@@ -31,7 +31,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun SwipeToRemove(key: Any, onRemove: () -> Unit, content: @Composable () -> Unit) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberSpotlessHapticFeedback()
     val scope = rememberCoroutineScope()
     val threshold = with(LocalDensity.current) { 120.dp.toPx() }
     val offset = remember(key) { Animatable(0f) }

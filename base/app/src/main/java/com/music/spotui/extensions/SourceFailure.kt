@@ -8,14 +8,16 @@ enum class SourceFailure(val label: String) {
     STARTING("source still starting"),
     INACTIVE("source not active"),
     COOLDOWN("source is temporarily cooling down"),
+    BUSY("source is busy with another lookup"),
     TIMEOUT("source did not respond in time"),
     TEMPORARY("source temporarily unreachable"),
     UNVERIFIED("source did not verify a playable stream"),
     SIGN_IN("source requires sign-in"),
     NO_FLAC("no FLAC was reported"),
-    INVALID_RESPONSE("source returned an unusable response");
+    INVALID_RESPONSE("source returned an unusable response"),
+    STREAM_FAILED("offered audio could not start");
 
-    /** No automatic Spotify handoff without an explicit, completed negative. */
+    /** A completed negative is the only evidence-based handoff; session backup is separate consent. */
     val confirmsFlacUnavailable: Boolean get() = this == NO_MATCH || this == NO_FLAC
 
     companion object {
@@ -25,18 +27,18 @@ enum class SourceFailure(val label: String) {
             "not-found" -> NO_MATCH
             "quality-unavailable", "quality_unavailable" -> NO_FLAC
             "sign-in" -> SIGN_IN
-            "rate-limited" -> COOLDOWN
+            "rate-limited", "server-down" -> COOLDOWN
             "unverified" -> UNVERIFIED
             "network" -> when {
                 detail?.startsWith("Unverified:", ignoreCase = true) == true -> UNVERIFIED
                 detail?.contains("timeout", true) == true || detail?.contains("timed out", true) == true -> TIMEOUT
                 else -> TEMPORARY
             }
-            "server-down" -> TEMPORARY
             "skipped" -> when {
                 detail?.startsWith("inactive:", true) == true -> INACTIVE
                 detail?.startsWith("set aside:", true) == true -> COOLDOWN
-                else -> TEMPORARY
+                detail?.startsWith("busy:", true) == true -> BUSY
+                else -> UNVERIFIED
             }
             else -> INVALID_RESPONSE
         }
@@ -46,7 +48,7 @@ enum class SourceFailure(val label: String) {
             failures.isEmpty() -> INACTIVE
             failures.all { it == NO_MATCH } -> NO_MATCH
             failures.all { it == NO_MATCH || it == NO_FLAC } -> NO_FLAC
-            else -> listOf(SIGN_IN, COOLDOWN, TIMEOUT, TEMPORARY, UNVERIFIED, INVALID_RESPONSE, STARTING, INACTIVE)
+            else -> listOf(SIGN_IN, COOLDOWN, TIMEOUT, TEMPORARY, BUSY, STARTING, UNVERIFIED, INVALID_RESPONSE, STREAM_FAILED, INACTIVE)
                 .firstOrNull { it in failures } ?: TEMPORARY
         }
     }

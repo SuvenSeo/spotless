@@ -32,11 +32,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -84,10 +82,8 @@ fun ImmersiveFeedbackHost(modifier: Modifier = Modifier) {
     val fluid = rememberFluidMotion()
     val reduce = rememberReduceMotion()
     val accessibility = LocalAccessibilityManager.current
-    val haptic = LocalHapticFeedback.current
     LaunchedEffect(message) {
         val m = message ?: return@LaunchedEffect
-        if (m.kind == Feedback.Kind.ERROR) haptic.performHapticFeedback(HapticFeedbackType.Reject)
         // Android's longer "Time to take action" also applies to the local Undo cards.
         val recommended = if (m.action != null) accessibility?.calculateRecommendedTimeoutMillis(
             m.showMs, containsText = true, containsControls = true,

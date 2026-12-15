@@ -63,7 +63,7 @@ class HomeTopBarTest {
         rule.setContent {
             LayoutChecks.host {
                 AlternateHomeHeader(header.value, "Spotless", false, selected.value, labels, true,
-                    { selected.value = it }, { 0f }, false, false, { actions += "friends" }, { actions += "inbox" },
+                    { selected.value = it }, { 0f }, false, { actions += "friends" }, { actions += "inbox" },
                     { actions += "profile" }, { height = it })
             }
         }
@@ -100,7 +100,7 @@ class HomeTopBarTest {
                     LocalReduceMotion provides true,
                 ) {
                     AlternateHomeHeader(header.value, "Spotless", false, selected.value, labels, true,
-                        { selected.value = it }, { 0f }, false, true, {}, {}, {}, {})
+                        { selected.value = it }, { 0f }, true, {}, {}, {}, {})
                 }
             }
         }

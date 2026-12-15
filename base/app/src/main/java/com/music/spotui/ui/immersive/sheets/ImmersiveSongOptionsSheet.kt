@@ -197,13 +197,11 @@ internal fun ImmersiveSongOptionsSheetCore(
         if (!isRadio) {
             ImmersiveSheetRow(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(R.string.context_menu_play_next), enabled = hasId) {
                 playerViewModel.playNext(song)
-                Haptics.confirm()
                 toast(context.getString(R.string.context_menu_play_next))
                 onDismiss()
             }
             ImmersiveSheetRow(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.context_menu_add_to_queue), enabled = hasId) {
                 playerViewModel.addToQueue(song)
-                Haptics.confirm()
                 toast(context.getString(R.string.snackbar_added_to_queue))
                 onDismiss()
             }

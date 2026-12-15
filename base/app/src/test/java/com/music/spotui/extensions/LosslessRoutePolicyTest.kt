@@ -31,13 +31,6 @@ class LosslessRoutePolicyTest {
         assertFalse(LosslessRoutePolicy.hasRecordingMetadata("Track", "Artist", 0))
     }
 
-    @Test fun flacOnlyRetriesOneEarlyConnectivityFailureButNotMissesOrRateLimits() {
-        assertTrue(LosslessRoutePolicy.retryEarlyLookup(true, SourceFailure.TEMPORARY, 7_000L))
-        assertFalse(LosslessRoutePolicy.retryEarlyLookup(true, SourceFailure.TEMPORARY, 13_000L))
-        assertFalse(LosslessRoutePolicy.retryEarlyLookup(false, SourceFailure.TEMPORARY, 7_000L))
-        for (reason in listOf(SourceFailure.COOLDOWN, SourceFailure.SIGN_IN, SourceFailure.NO_MATCH, SourceFailure.NO_FLAC))
-            assertFalse(LosslessRoutePolicy.retryEarlyLookup(true, reason, 200L))
-    }
     @Test fun repeatedTapsDoNotRestartLookupButDifferentSongAndDeliberatePauseStillWork() {
         assertTrue(LosslessRoutePolicy.ignoresRapidLookupToggle(true, true, 226))
         assertFalse(LosslessRoutePolicy.ignoresRapidLookupToggle(true, true, 800))

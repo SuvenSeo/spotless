@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -34,8 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -60,6 +61,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
@@ -90,19 +92,18 @@ private val BarControlSizeMinimized = 38.dp
 
 /**
  * The size of a top bar control right now: 44 dp, shrinking to small pills on a spring while the
- * chrome is minimized. Read by [ImmersiveBarAction]; a custom action in the bar can read it too.
+ * chrome is minimized. Pass its State to layout/draw, never read the value in composition.
  */
-val LocalBarControlSize = compositionLocalOf { BarControlSize }
+val LocalBarControlSize = compositionLocalOf<State<Dp>> { mutableStateOf(BarControlSize) }
 
 @Composable
-private fun rememberBarControlSize(): Dp {
+private fun rememberBarControlSize(): State<Dp> {
     val minimized = LocalImmersiveChrome.current?.minimized == true
-    val size by animateDpAsState(
+    return animateDpAsState(
         targetValue = if (minimized) BarControlSizeMinimized else BarControlSize,
         animationSpec = ImmersiveMotion.chromeSpring(rememberReduceMotion()),
         label = "immersiveBarControlSize",
     )
-    return size
 }
 
 /**
@@ -157,7 +158,6 @@ fun ImmersiveTopBar(
     hazeState: HazeState? = LocalImmersiveHaze.current,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val page = LocalImmersiveBackdrop.current
     val controlSize = rememberBarControlSize()
     val titleShown by remember(collapse) { derivedStateOf { collapse() >= 0.99f } }
     Box(modifier = modifier.fillMaxWidth().holdsTouches()) {
@@ -183,7 +183,7 @@ fun ImmersiveTopBar(
                                 .padding(start = Immersive.Gutter)
                                 // Taps around the disc count too, out to the screen edge and the bar's height.
                                 .wideClickable(horizontal = Immersive.Gutter, vertical = 12.dp, interactionSource = backSource, onClick = onBack)
-                                .size(controlSize)
+                                .barControlSquare(controlSize)
                                 .immersiveGlassSurface(CircleShape, hazeState, interactionSource = backSource),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -191,7 +191,7 @@ fun ImmersiveTopBar(
                                 Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                                 contentDescription = stringResource(R.string.immersive_shell_back),
                                 tint = Immersive.Text,
-                                modifier = Modifier.size(controlSize * 0.64f),
+                                modifier = Modifier.barControlSquare(controlSize, .64f),
                             )
                         }
                     }
@@ -318,12 +318,12 @@ fun ImmersiveBarAction(
     val size = LocalBarControlSize.current
     Box(
         modifier = modifier
-            .size(size)
+            .barControlSquare(size)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size * 0.5f))
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.barControlSquare(size, .5f))
     }
 }
 
@@ -336,12 +336,12 @@ fun ImmersiveBarAction(
 @Composable
 fun ImmersiveBell(unread: Int, contentDescription: String?, modifier: Modifier = Modifier) {
     val size = LocalBarControlSize.current
-    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.barControlSquare(size), contentAlignment = Alignment.Center) {
         Icon(
             Icons.Rounded.NotificationsNone,
             contentDescription = contentDescription,
             tint = Immersive.Text,
-            modifier = Modifier.size(size * 0.5f),
+            modifier = Modifier.barControlSquare(size, .5f),
         )
         if (unread > 0) {
             // Pinned to the bell glyph's top-right corner, not the tap box's, and at least as wide as
@@ -349,7 +349,10 @@ fun ImmersiveBell(unread: Int, contentDescription: String?, modifier: Modifier =
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .offset(x = size * 0.18f, y = -size * 0.18f)
+                    .offset {
+                        val d = size.value * .18f
+                        IntOffset(d.roundToPx(), (-d).roundToPx())
+                    }
                     .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Immersive.Accent)

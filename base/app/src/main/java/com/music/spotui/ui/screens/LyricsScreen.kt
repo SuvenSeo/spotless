@@ -517,7 +517,7 @@ fun LyricsScreen(
     val meaning = com.music.spotui.data.api.GeniusMeaning.current.value?.takeIf { it.first == trackId }?.second?.takeIf { genius }
     var meaningOpen by remember { mutableStateOf(false) }
     var noteOpen by remember { mutableStateOf<Int?>(null) }
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptics = com.music.spotui.di.rememberSpotlessHapticFeedback()
     val hintPrefs = remember { context.getSharedPreferences("lyrics", android.content.Context.MODE_PRIVATE) }
     var hintSeen by remember { mutableStateOf(hintPrefs.getBoolean("genius_hold_hint_seen", false)) }
     // Keyed on the setting too: turned on while open, the song on screen is looked up at once.

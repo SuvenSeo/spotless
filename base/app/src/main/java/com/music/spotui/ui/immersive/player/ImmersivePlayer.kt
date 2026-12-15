@@ -507,7 +507,7 @@ private fun AppleMusicPlayer(
                         }
                         if (Immersive.light) Box(
                             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp)
-                                .graphicsLayer { alpha = 1f - p() }
+                                .graphicsLayer { alpha = (1f - p()) * (dock?.controlsOpacity() ?: 1f) }
                                 .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.65f), Color.Transparent))),
                         )
                     }
@@ -560,6 +560,7 @@ private fun AppleMusicPlayer(
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         Box(Modifier.padding(top = 8.dp).size(width = 36.dp, height = 5.dp)
+                            .then(if (continuity) Modifier.graphicsLayer { alpha = dock?.controlsOpacity() ?: 1f } else Modifier)
                             .clip(CircleShape).background(Immersive.OnArtwork.copy(alpha = 0.32f)))
                     }
                 }
@@ -1821,6 +1822,7 @@ private fun RowScope.OriginalPlayerCredits(
         contentDescription = stringResource(if (state.liked) R.string.immersive_player_unlike else R.string.immersive_player_like),
         onClick = actions.toggleLike,
         active = state.liked,
+        feedback = false,
     )
     if (onMore != null) {
         Spacer(Modifier.width(8.dp))

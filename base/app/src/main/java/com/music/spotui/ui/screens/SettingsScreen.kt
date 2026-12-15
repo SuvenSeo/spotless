@@ -434,6 +434,7 @@ fun SettingsScreen(navController: NavController) {
             if (tab == TAB_LOOK) {
 
             Section(R.string.settings_section_display)
+            com.music.spotui.ui.components.HapticSettingsRow(immersive = false)
             ThemeModeRow()
             OptionRow(
                 label = stringResource(R.string.settings_amoled_theme),

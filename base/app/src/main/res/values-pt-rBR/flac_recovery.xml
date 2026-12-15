@@ -2,4 +2,6 @@
 <resources>
     <string name="flac_spotify_backup_session">Usar o Spotify como alternativa nesta sessão</string>
     <string name="spotify_backup_not_started">Não foi possível iniciar o Spotify. Sua fila foi mantida.</string>
+    <string name="flac_queue_paused_absent">Nenhuma fonte ativada encontrou FLAC para esta música. Sua fila foi mantida.</string>
+    <string name="flac_queue_paused_temporary">Uma fonte FLAC está temporariamente indisponível. Sua fila foi mantida. Toque em Reproduzir para tentar novamente.</string>
 </resources>

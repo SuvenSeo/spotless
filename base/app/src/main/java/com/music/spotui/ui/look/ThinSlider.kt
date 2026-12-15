@@ -123,7 +123,7 @@ fun ThinSlider(
 ) {
     var dragging by remember(gestureKey) { mutableStateOf(false) }
     val reduceMotion = rememberReduceMotion()
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptic = com.music.spotui.di.rememberSpotlessHapticFeedback()
     // The gesture loop below starts once; it calls the latest callbacks, not the first ones (a
     // seek computed with the song shown when the player opened went past a shorter song's end).
     val change by rememberUpdatedState(onValueChange)
@@ -171,7 +171,7 @@ fun ThinSlider(
             .pointerInput(gestureKey) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    var lastTick = 0f
+                    var lastTick = -1
                     var lastTickMs = down.uptimeMillis
                     if (size.width <= 0) return@awaitEachGesture
                     try {
@@ -193,22 +193,22 @@ fun ThinSlider(
                                 if (!dragging && crossedSlop) break
                                 pointer.consume()
                                 change(at)
-                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                if (!dragging) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 dragging = false
                                 finished?.invoke()
                                 break
                             }
                             if (dragging || horizontal) {
                                 pointer.consume()
+                                val segment = (at / TICK_STEP).toInt()
                                 if (!dragging) {
                                     dragging = true
-                                    lastTick = at
+                                    lastTick = segment
                                     lastTickMs = pointer.uptimeMillis
-                                    haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                                } else if (pointer.uptimeMillis - lastTickMs >= TICK_MIN_MS && kotlin.math.abs(at - lastTick) >= TICK_STEP) {
-                                    lastTick = at
+                                } else if (segment != lastTick && pointer.uptimeMillis - lastTickMs >= TICK_MIN_MS) {
+                                    lastTick = segment
                                     lastTickMs = pointer.uptimeMillis
-                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                                 }
                                 change(at)
                             } else {

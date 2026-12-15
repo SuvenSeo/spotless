@@ -93,6 +93,7 @@ internal fun ComponentActivity.installPhoneFullScreen(tv: Boolean = Tv.isTv(this
 internal fun FullScreenDialogEffect() {
     val activity = LocalActivity.current ?: return
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    com.music.spotui.di.RegisterSpotlessHapticWindow()
     val status = remember(window) { PhoneStatusBar(window) }
     val focused = LocalWindowInfo.current.isWindowFocused
     val hide = hideStatusBar

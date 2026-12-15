@@ -15,7 +15,7 @@ import androidx.compose.ui.util.lerp
 internal fun Modifier.recordMiniArtwork(anchor: FluidMiniAnchor, layer: GraphicsLayer): Modifier =
     drawWithContent {
         layer.record { this@drawWithContent.drawContent() }
-        if (anchor.movingDock?.hasMovingArtwork() != true) drawLayer(layer)
+        if (!anchor.artworkAway) drawLayer(layer)
     }
 
 /** Physical, edge-to-edge interpolation: the cover is inside the sheet at both endpoints. */

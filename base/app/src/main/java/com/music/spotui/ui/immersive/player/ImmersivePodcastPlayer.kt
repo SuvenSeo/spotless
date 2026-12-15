@@ -523,7 +523,6 @@ private fun TransportButton(icon: ImageVector, contentDescription: String, size:
         modifier = Modifier
             .size(touchSize)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                Haptics.click()
                 onClick()
             },
         contentAlignment = Alignment.Center,
@@ -710,6 +709,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
             contentDescription = stringResource(if (saved) R.string.immersive_player_unlike else R.string.immersive_player_like),
             onClick = { SongPlayer.setSaved(uri, !saved) },
             active = saved,
+            feedback = false,
         )
         Spacer(Modifier.width(8.dp))
         CircleGlyph(
@@ -970,7 +970,6 @@ private fun OriginalTransportButton(icon: ImageVector, contentDescription: Strin
         modifier = Modifier
             .size(touchSize)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                Haptics.click()
                 onClick()
             },
         contentAlignment = Alignment.Center,

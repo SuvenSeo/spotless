@@ -3,4 +3,6 @@
     <string name="flac_spotify_backup_session">इस सत्र में ज़रूरत पर Spotify चलाएँ</string>
     <string name="spotify_backup_not_started">Spotify शुरू नहीं हो सका। आपकी क्यू वहीं है।</string>
     <string name="flac_queue_paused">FLAC शुरू नहीं हो सका। आपकी क्यू वहीं है। फिर से कोशिश करने के लिए प्ले दबाएँ।</string>
+    <string name="flac_queue_paused_absent">किसी चालू स्रोत को इस गाने का FLAC नहीं मिला। आपकी क्यू वहीं है।</string>
+    <string name="flac_queue_paused_temporary">एक FLAC स्रोत अभी उपलब्ध नहीं है। आपकी क्यू वहीं है। फिर से कोशिश करने के लिए प्ले दबाएँ।</string>
 </resources>

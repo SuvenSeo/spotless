@@ -137,13 +137,13 @@ class PlaylistDrag(private val listState: LazyListState, private val haptic: Hap
         val uid = dragged ?: return
         dragged = null
         offset = 0f
-        haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
         // If the backing snapshot changed under the gesture, never submit the old destination.
         val move = order?.takeIf { originalRows === rows && originalIndex != heldIndex && it.getOrNull(heldIndex)?.rowUid == uid }
             ?.let { PlaylistReorder.RowMove(uid, it.getOrNull(heldIndex + 1)?.rowUid) }
         originalRows = null
         // Back where it was, or the page could not take it: the rows as the page has them.
         if (move == null || !onDrop(move)) order = null
+        else haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
     }
 
     private fun cancel() {
@@ -211,7 +211,7 @@ class PlaylistDrag(private val listState: LazyListState, private val haptic: Hap
 
 @Composable
 fun rememberPlaylistDrag(listState: LazyListState): PlaylistDrag {
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptic = com.music.spotui.di.rememberSpotlessHapticFeedback()
     val drag = remember(listState) { PlaylistDrag(listState, haptic) }
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     LaunchedEffect(drag, drag.dragged, density) { drag.autoScroll(density) }

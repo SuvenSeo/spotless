@@ -1156,6 +1156,7 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
             }
         }
         immersiveGroup("display") {
+            row { com.music.spotui.ui.components.HapticSettingsRow(immersive = true) }
             row {
                 val fullScreen = com.music.spotui.data.preferences.FullScreenPref
                 ImmersiveSwitchRow(

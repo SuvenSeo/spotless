@@ -12,7 +12,6 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.extensions.ExtensionAudio
-import com.music.spotui.extensions.NoAudioException
 
 /** The byte cache uses one namespace for each resolved stream representation. */
 @OptIn(UnstableApi::class)
@@ -54,7 +53,7 @@ object ExtStreamCache {
                 val id = uri.lastPathSegment.orEmpty()
                 // Subsequent Media3 range opens on this data source must use the same bytes.
                 cache?.takeIf { pinnedTrack == id } ?: run {
-                    val stream = ExtensionAudio.resolve(uri) ?: throw NoAudioException("no extension has usable audio")
+                    val stream = ExtensionAudio.resolveForPlayback(uri)
                     val resolved = ExtensionAudio.cacheRepresentation(id)?.takeIf { it.stream === stream }
                         ?: ExtensionAudio.CacheRepresentation(id, java.util.UUID.randomUUID().toString(), stream)
                     cached(context, resolved).createDataSource().also {

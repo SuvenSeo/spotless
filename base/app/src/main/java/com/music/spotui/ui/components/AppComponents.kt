@@ -274,7 +274,7 @@ fun MiniPlayer() {
     }
 
     Column(
-        modifier = Modifier.pressable(0.96f) { com.music.spotui.ui.navigation.PlayerSheet.show() }
+        modifier = Modifier.pressable(0.96f) { com.music.spotui.ui.navigation.PlayerSheet.showFromGesture() }
             // Where the full player rises from and sinks back to. Forgotten when this card leaves
             // the screen (a full-screen page, nothing playing): the player then closes off the
             // window's own foot instead of into a bar that is no longer there.

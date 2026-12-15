@@ -46,7 +46,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -115,7 +115,7 @@ fun SwipeRow(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberSpotlessHapticFeedback()
     val scope = rememberCoroutineScope()
     val threshold = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl

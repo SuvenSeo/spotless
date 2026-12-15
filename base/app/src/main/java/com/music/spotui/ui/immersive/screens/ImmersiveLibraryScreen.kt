@@ -77,7 +77,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -566,7 +566,7 @@ internal fun LibraryList(
     emptyText: String? = null,
     errorText: String? = null,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberSpotlessHapticFeedback()
     val density = LocalDensity.current
     // The rows as shown, moved live under the finger; saved when the finger lifts. One state
     // for the screen's life: the drag gestures hold on to it.
@@ -793,7 +793,7 @@ internal fun LibraryGrid(
     emptyText: String? = null,
     errorText: String? = null,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberSpotlessHapticFeedback()
     val density = LocalDensity.current
     // Same as the list view, in two dimensions: the tile follows the finger and takes the place
     // of the tile its centre is over.

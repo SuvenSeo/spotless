@@ -338,10 +338,7 @@ private fun TransportGlyph(
             .clip(CircleShape)
             .then(if (disc) Modifier.background(Color.White) else Modifier)
             // Press feedback on the transport: the glyph takes the finger's press and springs back.
-            .immersiveClickable(pressedScale = 0.88f, onClick = {
-                Haptics.click()
-                onClick()
-            }),
+            .immersiveClickable(pressedScale = 0.88f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         GlyphSwap(icon) { glyph ->
@@ -408,10 +405,7 @@ fun StarAction(liked: Boolean, onClick: () -> Unit, size: Dp = 25.dp) {
         modifier = Modifier
             .size(size + 14.dp)
             .clip(CircleShape)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                Haptics.click()
-                onClick()
-            },
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

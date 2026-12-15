@@ -33,18 +33,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -75,11 +74,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
 import com.music.spotui.data.entity.HomeItem
-import com.music.spotui.di.Haptics
+import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -89,11 +87,8 @@ internal fun HomeItem.editionCredit(): String =
     if (this is HomeItem.Album) artists.ifBlank { subtitle } else cardSubtitle()
 
 @Composable
-private fun rememberEditionPager(edition: HomeEdition): PagerState {
-    val pager = rememberPagerState { edition.plan.feature.size }
-    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { Haptics.click() } }
-    return pager
-}
+private fun rememberEditionPager(edition: HomeEdition): PagerState =
+    rememberPagerState { edition.plan.feature.size }
 
 /** Continuous progress follows the finger; the pager itself owns gesture/accessibility actions. */
 @Composable
@@ -114,8 +109,8 @@ private fun PageMarks(pager: PagerState, reduced: Boolean, modifier: Modifier) {
     }
 }
 
-/** The only sharp request stays below the measured glass. Extend just its cache-only,
- * softened color up into the header, never the face, lettering or a second full-size decode. */
+/** One sharp cover plus its small, cache-only edge continuation. Same square, crop and
+ * artwork origin as before; the top can carry the cover color without hiding its lettering. */
 @Composable
 private fun ApertureCover(
     cover: String, top: Dp, overlap: Dp, frame: Modifier, artwork: (Dp) -> Modifier, continuity: Modifier,
@@ -193,6 +188,27 @@ private fun ApertureJoins(pager: PagerState, rims: Map<Int, IntArray>, header: D
     }
 }
 
+/** One contrast ramp across the physical cover join, not a full-width glass plate.
+ * Cached stops scale with the measured header and never depend on the scroll frame. */
+@Composable
+internal fun ApertureHeaderVeil(header: Dp, tail: Dp) {
+    if (header <= 0.dp || tail <= 0.dp || SolidSurfacesPref.on) return
+    val light = Immersive.light
+    val tone = if (light) Color.White else Color.Black
+    Box(Modifier.fillMaxWidth().height(header + tail).drawWithCache {
+        val h = header.roundToPx().toFloat()
+        val remaining = (size.height - h).coerceAtLeast(0f)
+        val n = 16
+        val stops = Array(2 * n + 1) { i ->
+            val y = if (i <= n) h * i / n else h + remaining * (i - n) / n
+            y.div(size.height.coerceAtLeast(1f)).coerceIn(0f, 1f) to
+                tone.copy(alpha = ApertureOptics.veilAlpha(y, h, remaining, light))
+        }
+        val veil = Brush.verticalGradient(*stops)
+        onDrawBehind { drawRect(veil) }
+    })
+}
+
 @Composable
 internal fun Aperture(edition: HomeEdition, header: Dp) {
     val pager = rememberEditionPager(edition)
@@ -268,6 +284,7 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
             }
         }
         if (rims != null) ApertureJoins(pager, rims, header, overlap)
+        ApertureHeaderVeil(header, maxWidth * ApertureOptics.VEIL_TAIL)
         PageMarks(pager, edition.reduced, Modifier.align(Alignment.BottomCenter).padding(bottom = 11.dp))
     }
 }

@@ -17,6 +17,7 @@ import android.os.VibratorManager
  * phase itself. Buzzes are coalesced: a late frame buzzes once, never a burst.
  */
 class BeatHaptics(context: Context) {
+    private val appContext = context.applicationContext
     private val vibrator: Vibrator? =
         if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java)?.defaultVibrator
         else @Suppress("DEPRECATION") context.getSystemService(Vibrator::class.java)
@@ -45,6 +46,10 @@ class BeatHaptics(context: Context) {
     }
 
     private fun buzz(vibrator: Vibrator, level: Float) {
+        // Show mode remains separately opt-in. App Off and Android Off take precedence.
+        if (com.music.spotui.data.preferences.HapticModePref.mode == com.music.spotui.data.preferences.HapticMode.OFF ||
+            !com.music.spotui.di.Haptics.systemOn(appContext)
+        ) return
         val amplitude = (90 + 150 * level.coerceIn(0f, 1f)).toInt().coerceIn(1, 255)
         runCatching {
             if (vibrator.hasAmplitudeControl()) vibrator.vibrate(VibrationEffect.createOneShot(BUZZ_MS, amplitude))

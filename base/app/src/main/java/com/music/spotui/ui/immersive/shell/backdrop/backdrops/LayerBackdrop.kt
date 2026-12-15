@@ -118,13 +118,9 @@ class LayerBackdrop internal constructor(
         return largest
     }
 
-    /** Whether [c] sits inside one of the recorded pages (it would then draw itself into itself). */
-    internal fun isInsideSource(c: LayoutCoordinates): Boolean = sources.any { s ->
-        var n: LayoutCoordinates? = c
-        var inside = false
-        while (n != null) { if (n === s.coordinates) { inside = true; break }; n = n.parentCoordinates }
-        inside
-    }
+    /** The same ancestor walk guards against drawing a page into itself and locates the window. */
+    internal fun surfaceRoot(c: LayoutCoordinates): LayoutCoordinates? =
+        outsideSourceRoot(c, sources, { it.parentCoordinates }, { it.coordinates })
 
     /**
      * Draws every attached page's recording, oldest first, each at its page's current position

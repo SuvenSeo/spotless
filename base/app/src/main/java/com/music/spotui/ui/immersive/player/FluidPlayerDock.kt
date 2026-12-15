@@ -2,11 +2,13 @@
 package com.music.spotui.ui.immersive.player
 
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -23,16 +25,22 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 
+private const val MINI_TEXT_END = 0.18f
+
 /** Live only while the mini is attached. No bitmap, Activity or layout node survives the hand-off. */
 internal class FluidMiniAnchor {
     var bar = Rect.Zero
     var cover = Rect.Zero
     var opening: MiniPull? = null
-    var previewArtwork: GraphicsLayer? = null
-    var previewModel: String = ""
+    var previewArtwork by mutableStateOf<GraphicsLayer?>(null)
+    var previewModel by mutableStateOf("")
     var movingDock by mutableStateOf<FluidPlayerDock?>(null)
 
-    fun dockedTextAlpha(): Float = movingDock?.let { 1f - playerBlend(it.expansion(), 0f, 0.18f) } ?: 1f
+    // The mini records only its content changes and visibility edges, not the entire
+    // flight. The moving full-size artwork still follows the continuous fraction.
+    val artworkAway by derivedStateOf(structuralEqualityPolicy()) { movingDock?.hasMovingArtwork() == true }
+
+    fun dockedTextAlpha(): Float = movingDock?.let { 1f - playerBlend(it.expansion(), 0f, MINI_TEXT_END) } ?: 1f
 
     /** Owned by the mini until UP/CANCEL, observed by the sheet only for this opening. */
     class MiniPull(distancePx: Float) {
@@ -70,12 +78,15 @@ internal class FluidPlayerDock(
         capturedMini?.let { if (it.movingDock === this) it.movingDock = null }
     }
 
-    fun usingContinuity(): Boolean = !capsule.isEmpty && capturedMini?.previewArtwork != null
+    fun usingContinuity(): Boolean = !capsule.isEmpty && capturedMini?.previewArtwork?.isReleased == false
     fun hasMovingArtwork(): Boolean = usingContinuity() && expansion() > 0f
     fun backgroundOpacity(): Float = if (usingContinuity()) playerBlend(expansion(), 0f, 0.30f) else 1f
     fun controlsOpacity(): Float = if (usingContinuity()) playerBlend(expansion(), 0.42f, 0.87f) else 1f
+    // A 40 dp thumbnail is already several times its original size by mid-flight.
+    // Let the sharp layer take over sooner; the real mini remains underneath if
+    // the full image is still decoding or unavailable.
     fun heroOpacity(model: String): Float =
-        if (usingContinuity() && capturedMini?.previewModel == model) playerBlend(expansion(), 0.18f, 0.75f) else 1f
+        if (usingContinuity() && capturedMini?.previewModel == model) playerBlend(expansion(), 0.04f, 0.38f) else 1f
 
     fun ContentDrawScope.drawContinuityArtwork(model: String) {
         val owner = capturedMini ?: return
@@ -86,7 +97,19 @@ internal class FluidPlayerDock(
         drawMiniArtwork(frame, dockSleeveCrop(size, displayed).bounds)
     }
 
-    fun capture(rest: Float, height: Int) {
+    // Keep the outgoing mini title clear of the moving art. Reuse the measured
+    // overlay width, not another per-frame window lookup in the title layer.
+    private var sheetWidth = 0
+    fun outgoingTextShift(): Float {
+        if (!usingContinuity()) return 0f
+        val t = expansion()
+        if (t <= 0f || t >= MINI_TEXT_END) return 0f
+        return if (sleeve.center.x > capsule.center.x) -sleeve.left * t
+        else (sheetWidth - sleeve.right).coerceAtLeast(0f) * t
+    }
+
+    fun capture(rest: Float, height: Int, width: Int) {
+        sheetWidth = width
         val anchor = FluidMiniAnchor.current
         val bar = anchor?.bar ?: Rect.Zero
         val art = anchor?.cover ?: Rect.Zero
@@ -94,10 +117,13 @@ internal class FluidPlayerDock(
             bar.bottom <= height + 1f && bar.contains(art.center)
         capsule = if (valid) bar else Rect.Zero
         sleeve = if (valid) art else Rect.Zero
-        endHandoff()
-        capturedMini = anchor?.takeIf { owner ->
-            valid && continuousDock &&
+        val next = anchor?.takeIf { owner ->
+            valid && continuousDock && owner.previewArtwork?.isReleased == false &&
                 owner.previewArtwork?.size?.let { it.width > 0 && it.height > 0 } == true
+        }
+        if (capturedMini !== next) {
+            endHandoff()
+            capturedMini = next
         }
     }
 
@@ -128,21 +154,31 @@ internal class FluidPlayerDock(
         true
     }
 
-    /** Keep the real credits beside the docked sleeve, then move below it as it expands. */
+    /** The title leaves the real mini, then appears under the same expanding sleeve. */
     fun placeCredits(layer: GraphicsLayerScope, left: Float, top: Float, inPanel: Boolean) = with(layer) {
         val t = expansion()
         translationY = 0f
         if (t < 1f) {
             val x = playerBlend(t, 0.05f, 0.65f)
-            val y = if (usingContinuity()) t else maxOf(t, playerBlend(t, 0f, 0.90f))
-            val titleX = if (sleeve.center.x <= capsule.center.x) sleeve.right + 10.dp.toPx() else capsule.left + 10.dp.toPx()
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-            translationX = (titleX - left) * (1f - x)
-            translationY = (capsule.height * 0.5f - top - size.height * 0.5f) * (1f - y)
             scaleX = lerp(0.72f, 1f, x)
             scaleY = scaleX
+            if (usingContinuity() && !inPanel) {
+                // The previous centre-to-centre path cut across the lower edge of
+                // artwork, especially with larger text. Align both *edges* instead.
+                val atEnd = sleeve.center.x > capsule.center.x
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (atEnd) 1f else 0f, 0f)
+                val shift = if (atEnd) sleeve.right - left - size.width else sleeve.left - left
+                translationX = shift * (1f - x)
+                translationY = (sleeve.bottom - capsule.top - top) * (1f - t)
+            } else {
+                val y = if (usingContinuity()) t else maxOf(t, playerBlend(t, 0f, 0.90f))
+                val titleX = if (sleeve.center.x <= capsule.center.x) sleeve.right + 10.dp.toPx() else capsule.left + 10.dp.toPx()
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                translationX = (titleX - left) * (1f - x)
+                translationY = (capsule.height * 0.5f - top - size.height * 0.5f) * (1f - y)
+            }
         }
-        if (usingContinuity()) alpha = playerBlend(t, 0.03f, 0.29f)
+        if (usingContinuity()) alpha = playerBlend(t, 0.09f, 0.34f)
         // Make room for the floating clock without moving the touch targets below it.
         if (!inPanel) translationY -= minOf(45.dp.toPx(), top) * (scrubLift?.value ?: 0f)
     }

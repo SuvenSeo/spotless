@@ -124,6 +124,8 @@ import com.music.spotui.ui.immersive.shell.immersiveAlbumShelfSurface
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.LocalBarControlSize
+import com.music.spotui.ui.immersive.shell.barControlSquare
+import com.music.spotui.ui.immersive.shell.barControlWidth
 import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveHeaderContentPadding
 import com.music.spotui.ui.immersive.shell.rememberTopBarCollapse
@@ -482,7 +484,7 @@ internal fun ImmersiveHomeContent(
                 AlternateHomeHeader(
                     style = topBar, title = title, previous = previous, facet = facet, labels = facetLabels,
                     podcasts = Features.PODCASTS, select = selectFacet, collapse = collapse,
-                    artwork = edition?.plan?.fullBleed == true, reduced = reduce,
+                    reduced = reduce,
                     friends = { navController.navigate(Routes.Friends.route) },
                     inbox = { navController.navigate(Routes.Messages.route) },
                     profile = { showProfile = true },
@@ -509,14 +511,14 @@ internal fun ImmersiveHomeContent(
                         contentDescription = stringResource(R.string.friends_title),
                         onClick = { navController.navigate(com.music.spotui.ui.navigation.Routes.Friends.route) },
                     )
-                    val size = LocalBarControlSize.current
+                    val controlSize = LocalBarControlSize.current
                     // The inbox, left of the profile disc: the unread count rides on the bell, and nothing
                     // does when there is nothing to read.
                     val unread = com.music.spotui.data.local.MessageStore.unreadCount()
                     Box(
                         Modifier
                             .height(ImmersiveHeaderContentHeight)
-                            .width(size)
+                            .barControlWidth(controlSize)
                             .immersiveClickable(onClick = { navController.navigate(Routes.Messages.route) }),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -532,12 +534,12 @@ internal fun ImmersiveHomeContent(
                     Box(
                         Modifier
                             .height(ImmersiveHeaderContentHeight)
-                            .width(size + 20.dp)
+                            .barControlWidth(controlSize, extra = 20.dp)
                             .immersiveClickable(onClick = { showProfile = true }),
                         contentAlignment = Alignment.CenterEnd,
                     ) {
                         Box(
-                            Modifier.size(size).graphicsLayer { scaleX = size / 44.dp; scaleY = scaleX },
+                            Modifier.barControlSquare(controlSize).graphicsLayer { scaleX = controlSize.value / 44.dp; scaleY = scaleX },
                             contentAlignment = Alignment.Center,
                         ) {
                             ProfileDisc(onClick = null)

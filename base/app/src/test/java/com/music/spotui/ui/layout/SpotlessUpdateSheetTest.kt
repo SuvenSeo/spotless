@@ -154,6 +154,7 @@ class SpotlessUpdateSheetTest {
             val notes = updateNotes(UpdateChecker.cleanNotes(BuildConfig.INSTALLED_RELEASE_NOTES))
             when (BuildConfig.VERSION_NAME) {
                 "14.1.9" -> assertEquals(listOf("Home top bar", "About"), notes.map { it.title })
+                "15.0.10" -> assertEquals(listOf("Lossless recovery", "Fluid Motion", "Aperture Home", "Haptics"), notes.map { it.title })
                 "15.0.9" -> assertEquals(listOf("Keep the queue playing"), notes.map { it.title })
                 "15.0.8" -> assertEquals(listOf("Studio layout", "Your previous look stays saved"), notes.map { it.title })
                 "15.0.7" -> assertEquals(listOf("Spotless 13 look", "Your settings stay put"), notes.map { it.title })

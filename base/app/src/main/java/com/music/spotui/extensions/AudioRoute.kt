@@ -89,12 +89,12 @@ object AudioRoute {
             open(first)
         } catch (e: IOException) {
             val code = refusal(e, status) ?: throw e
-            val again = ask(true) ?: throw NoAudioException("the extension's address was refused (HTTP $code), and it gave no other", e)
+            val again = ask(true) ?: throw NoAudioException("the extension's address was refused (HTTP $code), and it gave no other", e, SourceFailure.STREAM_FAILED)
             try {
                 open(again)
             } catch (e2: IOException) {
                 val code2 = refusal(e2, status) ?: throw e2
-                throw NoAudioException("the extension's address was refused again (HTTP $code2)", e2)
+                throw NoAudioException("the extension's address was refused again (HTTP $code2)", e2, SourceFailure.STREAM_FAILED)
             }
         }
     }
@@ -110,12 +110,19 @@ object AudioRoute {
     fun shufflePick(songs: List<SongsModel>, random: kotlin.random.Random = kotlin.random.Random.Default): SongsModel? =
         songs.filter { it.spotifyTrackId.isNotBlank() && it.playable }.randomOrNull(random)
 
-    /** True when [e] or one of its causes says no extension gave usable audio ([NoAudioException]). */
-    fun isNoAudio(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(8).any { it is NoAudioException }
+    /** Evidence from this exact media open, not a shared flag keyed by song id. */
+    fun failureOf(e: Throwable?): SourceFailure? =
+        generateSequence(e) { it.cause }.take(8).filterIsInstance<NoAudioException>().firstOrNull()?.reason
+
+    fun isNoAudio(e: Throwable?): Boolean = failureOf(e) != null
 }
 
-/** No extension gave audio for the song, or the address it gave was refused twice: Spotify plays it. */
-class NoAudioException(message: String, cause: Throwable? = null) : IOException(message, cause)
+/** The lookup or initial open did not produce usable audio; only an explicit miss proves absence. */
+class NoAudioException(
+    message: String,
+    cause: Throwable? = null,
+    val reason: SourceFailure = SourceFailure.UNVERIFIED,
+) : IOException(message, cause)
 
 /**
  * The songs no extension had audio for, so they are not asked again for [keepMs] (a queue that

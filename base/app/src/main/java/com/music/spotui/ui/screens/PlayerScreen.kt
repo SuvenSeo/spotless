@@ -530,7 +530,7 @@ private fun FullBleedPlayerScreen(navController: NavController) {
                 .statusBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
-            PlayerCloseChevron { com.music.spotui.ui.navigation.PlayerSheet.close() }
+            PlayerCloseChevron { com.music.spotui.ui.navigation.PlayerSheet.closeFromGesture() }
         }
         // ---- The foot: the words, the bar, the transport, the volume and the row ----
         Box(
@@ -1503,7 +1503,7 @@ private fun OriginalPlayerScreen(navController: NavController) {
     // Buffer the clip as soon as it is known for the track on screen.
     LaunchedEffect(mv.state.value, remote, audioBuffering, displayedTrackId) { if (videoReady && !audioBuffering) mv.warm() }
     // Pulled down from the top, the player closes, like the back button (issue #4).
-    val pullToClose = com.music.spotui.ui.components.rememberPullToDismiss { com.music.spotui.ui.navigation.PlayerSheet.close() }
+    val pullToClose = com.music.spotui.ui.components.rememberPullToDismiss { com.music.spotui.ui.navigation.PlayerSheet.closeFromGesture() }
     pullToClose.enabled = !showLyrics && !mv.fullscreen.value
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier
@@ -2018,7 +2018,7 @@ fun PlayerTopBar(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
-                       com.music.spotui.ui.navigation.PlayerSheet.close()
+                       com.music.spotui.ui.navigation.PlayerSheet.closeFromGesture()
             },
             // Official chevron: wide and thin (the old drawable was a short, heavy one).
             imageVector = PlayerIcons.chevronDown,

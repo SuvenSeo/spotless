@@ -402,7 +402,6 @@ private fun ArtistOverviewContent(
                         onClick = {
                             val on = !(SongPlayer.library["spotify:artist:${overview.id}"] ?: following)
                             following = on
-                            com.music.spotui.di.Haptics.toggle(on)
                             SongPlayer.setSaved("spotify:artist:${overview.id}", on)
                         },
                         tint = if (isFollowing) Immersive.AccentInk else Immersive.Text,

@@ -259,7 +259,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
                 vm.goToArtist(SongPlayer.currentTrackId, vm.currentSongSinger.value) { route -> navController.navigate(route) }
             },
             openArtistRef = { a -> navController.navigate(com.music.spotui.ui.components.ArtistChooser.routeOf(a)) },
-            close = { PlayerSheet.close() },
+            close = PlayerSheet::closeFromGesture,
         )
     }
     return ImmersivePlayerBridge(state, actions)

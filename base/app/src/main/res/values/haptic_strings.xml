@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="settings_haptics_title" tools:ignore="MissingTranslation">Haptic feedback</string>
+    <string name="settings_haptics_detail" tools:ignore="MissingTranslation">Feel taps and gestures across Spotless. Uses your phone’s vibration settings.</string>
+    <string name="settings_haptics_subtle" tools:ignore="MissingTranslation">Subtle</string>
+    <string name="settings_haptics_crisp" tools:ignore="MissingTranslation">Crisp</string>
+</resources>

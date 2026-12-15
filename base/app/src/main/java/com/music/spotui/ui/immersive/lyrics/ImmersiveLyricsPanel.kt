@@ -466,7 +466,7 @@ private fun BoxScope.LyricsList(
         meaning?.let { com.music.spotui.ui.components.notesByLine(it, rows.map { r -> r.text }) }.orEmpty()
     }
     var noteOpen by remember(trackKey) { mutableStateOf<Int?>(null) }
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptics = com.music.spotui.di.rememberSpotlessHapticFeedback()
     noteOpen?.let { n ->
         com.music.spotui.ui.immersive.sheets.ImmersiveMeaningSheet(
             trackId, genTitle, genArtist, n, coverUrl = Graph.currentSongState.coverUri.value,

@@ -16,7 +16,7 @@ import androidx.compose.runtime.setValue
  *
  * In the Immersive look, while the app is on screen, a message is a glass card over the bottom
  * chrome ([ImmersiveFeedbackHost]): it waits its turn behind the one showing, a message already
- * showing (or just shown) is not repeated, TalkBack reads it, and an error gives a short haptic.
+ * showing (or just shown) is not repeated, and TalkBack reads it.
  * Anywhere else (the Classic look, the app in the background, a service) it is the system's toast,
  * as before, so no message is ever lost.
  *

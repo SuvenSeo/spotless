@@ -98,7 +98,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -234,7 +234,7 @@ private fun ExpandedTabs(
     // The drag handler outlives the scope it was started with (a tab change builds a new one).
     val currentScope by rememberUpdatedState(scope)
     val selectionSpec: AnimationSpec<Float> = if (reduceMotion) snap() else GlassSpring
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberSpotlessHapticFeedback()
 
     val coroutineScope = rememberCoroutineScope()
     val pill = remember { GlassPillMotion(coroutineScope, selectedTabIndex.coerceAtLeast(0)) }
@@ -418,7 +418,10 @@ private fun ExpandedTabs(
                             .clip(shapes.tabShape)
                             .then(if (reduceMotion) Modifier else Modifier.pressScale(tabPress, pressedScale = 0.94f))
                             .clickable(
-                                onClick = { com.music.spotui.di.Haptics.click(); tab.onClick() },
+                                onClick = {
+                                    if (!isSelected) com.music.spotui.di.Haptics.pick()
+                                    tab.onClick()
+                                },
                                 indication = null,
                                 interactionSource = tabPress,
                             )

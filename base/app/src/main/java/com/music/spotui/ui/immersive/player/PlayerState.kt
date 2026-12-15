@@ -119,7 +119,7 @@ internal const val HOLD_SEEK_STEP_MS = 2_000L
 internal const val HOLD_SEEK_INTERVAL_MS = 200L
 
 /** A haptic a second into the hold, and every second after. */
-private const val HOLD_SEEK_TICK_EVERY = (1_000L / HOLD_SEEK_INTERVAL_MS).toInt()
+private const val HOLD_SEEK_TICK_DISTANCE_MS = 10_000L
 
 /**
  * The press-and-hold on the skip glyphs. From the moment the delay is up it moves the playhead a
@@ -145,18 +145,20 @@ internal class PlayerHoldSeek(
         val total = duration().coerceAtLeast(0L)
         var target = position().coerceIn(0L, total)
         direction = dir
-        Haptics.click()
+        Haptics.grab()
         job = scope.launch {
-            var step = 0
+            var tickAt = target
             while (true) {
                 delay(HOLD_SEEK_INTERVAL_MS)
-                step++
                 val next = (target + dir * HOLD_SEEK_STEP_MS).coerceIn(0L, total)
                 if (next != target) {
                     target = next
                     seekTo(target)
+                    if (abs(target - tickAt) >= HOLD_SEEK_TICK_DISTANCE_MS) {
+                        tickAt = target
+                        Haptics.detent()
+                    }
                 }
-                if (step % HOLD_SEEK_TICK_EVERY == 0) Haptics.click()
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.music.spotui.data.settings
 
 import android.content.Context
+import com.music.spotui.data.preferences.HapticModePref
 import com.music.spotui.data.preferences.StudioLayoutPref
 import org.json.JSONArray
 import org.json.JSONObject
@@ -111,6 +112,9 @@ object SettingsBackup {
         }
         if (edits["settings_prefs"]?.containsKey(StudioLayoutPref.KEY) == true) {
             StudioLayoutPref.init(context)
+        }
+        if (edits["settings_prefs"]?.keys?.any { it == HapticModePref.KEY || it == "haptics" } == true) {
+            HapticModePref.init(context)
         }
         if (automatic != null || seconds != null) {
             com.music.spotui.data.preferences.CrossfadePref.set(context, seconds ?: 0)

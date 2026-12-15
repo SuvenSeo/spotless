@@ -452,7 +452,6 @@ class ContextViewModel(
 
     fun toggleContextSaved(p: ContextPageModel) {
         val on = !(SongPlayer.library[p.uri] ?: contextSaved.value)
-        com.music.spotui.di.Haptics.toggle(on)
         contextSaved.value = on
         SongPlayer.setSaved(p.uri, on)
     }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="flac_skip_unavailable_title">अनुपलब्ध गाने छोड़ें</string>
-    <string name="flac_skip_unavailable_detail">कतार में FLAC न चलने पर लगातार दो गाने तक छोड़ें।</string>
+    <string name="flac_skip_unavailable_detail">स्रोतों के FLAC न मिलने की पुष्टि करने पर लगातार दो गाने तक छोड़ें।</string>
 </resources>

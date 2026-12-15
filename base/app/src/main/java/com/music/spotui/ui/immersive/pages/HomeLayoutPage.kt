@@ -41,7 +41,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -83,7 +83,7 @@ private val HomeLayout.homeDetailRes: Int get() = when (this) {
 @Composable
 internal fun HomeLayoutPage(back: () -> Unit) {
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberSpotlessHapticFeedback()
     val reduce = rememberReduceMotion()
     ImmersivePage(
         title = stringResource(R.string.settings_home_layout_title),

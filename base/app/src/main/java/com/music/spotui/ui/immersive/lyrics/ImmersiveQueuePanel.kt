@@ -317,12 +317,15 @@ fun ImmersiveQueuePanel(
         val f = from.key as? String ?: return@rememberReorderableLazyListState
         val t = to.key as? String ?: return@rememberReorderableLazyListState
         val row = dragRows[f] ?: return@rememberReorderableLazyListState
-        QueueDragMath.swap(o, f, t, HEADING_NEXT, canLeaveQueue = row.item.provider == SongPlayer.LOCAL, block = blockOf(dragRows))?.let { dragOrder = it }
+        QueueDragMath.swap(o, f, t, HEADING_NEXT, canLeaveQueue = row.item.provider == SongPlayer.LOCAL, block = blockOf(dragRows))?.let {
+            dragOrder = it
+            Haptics.detent()
+        }
     }
-    val onDragStarted: (String) -> Unit = { k ->
+    val onDragStarted: (String) -> Unit = { _ ->
         dragStart = order; dragRows = byKey; dragOrder = order
         gate.begin()
-        Haptics.click()
+        Haptics.grab()
     }
     val onDragStopped: (String) -> Unit = stop@{ k ->
         val after = dragOrder ?: return@stop
@@ -358,6 +361,7 @@ fun ImmersiveQueuePanel(
         // The engine shows the dropped order at once and holds Spotify's reports until the move is done.
         SongPlayer.showQueueOrder(queuedNew.map { it.item }, nextNew.map { it.item })
         call()
+        Haptics.settle()
     }
 
     val blocksOrdered = setlist.size < 2 || (setlist.size == 2 && !setlist.first().autoplay)

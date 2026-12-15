@@ -11,6 +11,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.spotui.data.local.LocalTrack
+import com.music.spotui.extensions.SourceFailure
 import com.music.spotui.radio.RadioBrowserApi
 import com.music.spotui.radio.RadioPlayer
 import com.music.spotui.data.preferences.CrossfadePref
@@ -99,7 +100,7 @@ object LocalPlayer {
                     p.currentMediaItem?.localConfiguration?.uri != track.uri ||
                     revision != SongPlayer.spotifyRecoveryRevision || !SongPlayer.canContinueOnSpotify()) return
                 log("FLAC start deadline: trying the approved Spotify backup")
-                SongPlayer.playUnavailableOnSpotify(track, p.currentPosition)
+                SongPlayer.playUnavailableOnSpotify(track, p.currentPosition, SourceFailure.TIMEOUT)
             }
         }
         streamStartDeadline = deadline
@@ -452,20 +453,20 @@ object LocalPlayer {
             if (item.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) return
             if (!p.playWhenReady) return
             val t = current() ?: return
-            val noAudio = com.music.spotui.extensions.AudioRoute.isNoAudio(error)
-            // No extension had it (the data source already asked twice): Spotify, no new ask.
+            val lookupFailure = com.music.spotui.extensions.AudioRoute.failureOf(error)
+            // A lookup without usable audio already applied its own bounded recovery policy.
             if (streamRetry != null) return
             if (errors.started) {
                 interruptRecording(p, t)
                 return
             }
-            if (noAudio && !com.music.spotui.data.preferences.StrictLosslessPref.on)
+            if (lookupFailure != null && !StrictLosslessPref.on)
                 errors.alreadyRetried(item.toString()) // The resolver already made the ordinary source attempt.
-            if (!noAudio && canRecoverExtension(item, error)) {
+            if (lookupFailure == null && canRecoverExtension(item, error)) {
                 recoverExtension(p, t, item, error, wrongFormat = false)
                 return
             }
-            finishStreamError(p, t, item)
+            finishStreamError(p, t, item, reason = lookupFailure ?: SourceFailure.STREAM_FAILED)
         }
     }
 
@@ -601,19 +602,23 @@ object LocalPlayer {
         com.music.spotui.ui.feedback.Feedback.show(Graph.app, app.myspoti.engine.R.string.source_playback_interrupted, long = true)
     }
 
-    private fun finishStreamError(p: ExoPlayer, t: LocalTrack, item: android.net.Uri, playbackRequested: Boolean = p.playWhenReady) {
+    private fun finishStreamError(
+        p: ExoPlayer, t: LocalTrack, item: android.net.Uri,
+        playbackRequested: Boolean = p.playWhenReady, reason: SourceFailure = SourceFailure.STREAM_FAILED,
+    ) {
         if (errors.started) return interruptRecording(p, t)
         val preferred = com.music.spotui.data.preferences.StrictLosslessPref.on
         val selected = com.music.spotui.extensions.Extensions.sessionSource.value
         val announce = com.music.spotui.extensions.LosslessRoutePolicy.requiresFlac(preferred, selected)
         val mayPlay = playbackRequested && p.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
-        if (mayPlay && SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) {
+        if (mayPlay && SongPlayer.playUnavailableOnSpotify(t, p.currentPosition, reason)) {
             if (announce && !SongPlayer.canContinueOnSpotify()) com.music.spotui.ui.feedback.Feedback.show(Graph.app, app.myspoti.engine.R.string.source_flac_playback_failed_fallback, long = true)
             return
         }
         if (announce) {
             val mayAdvance = StrictLosslessPref.skipUnavailable && mayPlay && !t.isRadio && !t.speech
-            val next = if (mayAdvance) nextMusic(p, t) else null
+            // A temporary outage or an unverified stream is not a missing recording.
+            val next = if (mayAdvance && reason.confirmsFlacUnavailable) nextMusic(p, t) else null
             if (next != null && flacQueue.claim(t, next, repeat, playbackRequested)) {
                 log("skipped ${t.title}: FLAC did not start; moving to the next queue entry")
                 com.music.spotui.ui.feedback.Feedback.show(Graph.app,
@@ -624,12 +629,12 @@ object LocalPlayer {
                 if (!p.playWhenReady && exo === p && current() === next) p.play()
                 return
             }
-            log("stopped on ${t.title}: FLAC did not start; queue kept")
-            if (mayPlay && !StrictLosslessPref.onlyOn && !t.isRadio && !t.speech) {
+            log("stopped on ${t.title}: " + reason.label + "; queue kept")
+            if (mayPlay && !t.isRadio && !t.speech) {
                 p.pause()
-                SongPlayer.showQueuedFlacRecovery(t, p.currentPosition)
+                SongPlayer.showQueuedFlacRecovery(t, p.currentPosition, reason)
             } else pauseUnavailableLossless(p)
-            if (mayAdvance) flacQueue.stoppedOn(t)
+            if (mayPlay && !t.isRadio && !t.speech) flacQueue.stoppedOn(t)
             return
         }
         when (errors.failed(item.toString(), p.hasNextMediaItem())) {
@@ -2377,7 +2382,7 @@ object LocalPlayer {
         if (CastPlayback.active) CastPlayback.pause() else exo?.pause()
     }
     fun next() {
-        val resumeMiss = StrictLosslessPref.skipUnavailable && flacQueue.resumeOnNext(current())
+        val resumeMiss = flacQueue.resumeOnNext(current())
         cancelPrefetch()
         invalidateStreamRetry()
         // In the first half of a crossfade the main player is on the next song already, while the
@@ -2389,10 +2394,10 @@ object LocalPlayer {
             log("skip during the crossfade: the song coming in plays")
             return endFade()
         }
-        // A speculative AutoMix deck can be cancelled before a missing source reaches the
-        // main error listener. Only for this opt-in, send Next directly to the real queue.
+        // Explicit Next can leave an error pause, unlike a user's Pause. Also send Next to
+        // the real queue when skipping is enabled (not a speculative AutoMix deck).
         val main = exo
-        if (StrictLosslessPref.skipUnavailable && main != null && (main.playWhenReady || resumeMiss)) {
+        if (main != null && (resumeMiss || (StrictLosslessPref.skipUnavailable && main.playWhenReady))) {
             val target = current()?.let { nextMusic(main, it) }
             if (target != null && (resumeMiss || target.uri.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME)) {
                 endFade()

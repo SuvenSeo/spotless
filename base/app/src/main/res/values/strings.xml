@@ -51,7 +51,7 @@
     <string name="flac_only_title" tools:ignore="MissingTranslation">FLAC only</string>
     <string name="flac_only_detail" tools:ignore="MissingTranslation">Play music only when FLAC is available. Never fall back to Spotify.</string>
     <string name="flac_skip_unavailable_title" tools:ignore="MissingTranslation">Skip unavailable tracks</string>
-    <string name="flac_skip_unavailable_detail" tools:ignore="MissingTranslation">Skip up to two songs in a row if FLAC won’t start in the queue.</string>
+    <string name="flac_skip_unavailable_detail" tools:ignore="MissingTranslation">Skip up to two songs in a row when sources confirm FLAC is unavailable.</string>
     <string name="flac_only_offline" tools:ignore="MissingTranslation">You’re offline. Try a FLAC file saved on this phone.</string>
     <string name="flac_only_failed" tools:ignore="MissingTranslation">FLAC could not start: %1$s. Spotify was not used.</string>
     <string name="flac_only_spotify_blocked" tools:ignore="MissingTranslation">Spotify is disabled for music in FLAC-only mode.</string>

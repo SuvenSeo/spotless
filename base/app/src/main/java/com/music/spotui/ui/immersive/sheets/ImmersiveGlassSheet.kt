@@ -22,11 +22,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
@@ -100,13 +98,8 @@ internal fun ImmersiveSheetOnGlass(
         GlassHold.enter()
         onDispose { GlassHold.exit() }
     }
-    // A sheet that arrives without a sound reads as a glitch next to every other surface here:
-    // every press, threshold and drop in the app ticks.
-    LaunchedEffect(sheetState.currentValue) {
-        if (sheetState.currentValue == SheetValue.Expanded) com.music.spotui.di.Haptics.click()
-    }
     ModalBottomSheet(
-        onDismissRequest = { com.music.spotui.di.Haptics.confirm(); onDismiss() },
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
         // The material paints the sheet, its corners, rim and shadow: a transparent container has
         // nothing to clip or to hang a handle on, which is why they are drawn below.

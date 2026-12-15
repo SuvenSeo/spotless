@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="flac_skip_unavailable_title">கிடைக்காத பாடல்களைத் தவிர்</string>
-    <string name="flac_skip_unavailable_detail">வரிசையில் FLAC இயங்காவிட்டால் தொடர்ந்து இரண்டு பாடல்கள் வரை தவிர்க்கப்படும்.</string>
+    <string name="flac_skip_unavailable_detail">FLAC கிடைக்கவில்லை என்று மூலங்கள் உறுதிப்படுத்தினால் தொடர்ந்து இரண்டு பாடல்கள் வரை தவிர்க்கப்படும்.</string>
 </resources>

@@ -4,6 +4,13 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.10
+
+- **Lossless recovery:** Try one short retry after a quick temporary FLAC failure. A temporary outage no longer counts as an unavailable song when automatically skipping tracks.
+- **Fluid Motion:** Now Playing lands at the current mini-player after a drag or Back. Scrolling does less repeat work while preserving the live glass.
+- **Aperture Home:** The cover colors flow behind the Home title and filters without a hard edge, even on very bright sleeves.
+- **Haptics:** Choose Off, Subtle or Crisp under Settings → Display → Haptic feedback. Touch feedback follows actions such as player gestures, queue changes and likes, and respects Android’s vibration settings.
+
 ## 15.0.9
 
 - **Keep the queue playing:** After you approve Spotify as a backup, each new track still tries lossless first and can fall back to Spotify without another prompt during the listening session. Your saved quality setting stays the same, and FLAC-only still never falls back to Spotify.

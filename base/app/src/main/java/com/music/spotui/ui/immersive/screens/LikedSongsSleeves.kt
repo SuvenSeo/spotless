@@ -44,7 +44,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -106,7 +106,7 @@ internal fun LikedSongsSleeves(
     var front by remember(covers) { mutableIntStateOf(0) }
     val handoff = remember(covers) { Animatable(1f) }
     val turns = remember(covers) { SleeveTurns() }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberSpotlessHapticFeedback()
     LaunchedEffect(turns, reduceMotion) {
         handoff.snapTo(1f)
         if (covers.size < 2) return@LaunchedEffect

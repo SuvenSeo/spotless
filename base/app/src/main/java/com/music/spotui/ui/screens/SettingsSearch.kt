@@ -59,6 +59,7 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_dynamic_color_title, R.string.settings_dynamic_color_detail, "Display"),
         SettingsEntry(R.string.settings_system_font_title, R.string.settings_system_font_detail, "Display"),
         SettingsEntry(R.string.settings_transparency_title, R.string.settings_transparency_detail, "Display"),
+        SettingsEntry(R.string.settings_haptics_title, R.string.settings_haptics_detail, "Display"),
         SettingsEntry(R.string.settings_fluid_motion_title, R.string.settings_fluid_motion_detail, "Display"),
         SettingsEntry(R.string.settings_previous_home_layout_title, R.string.settings_previous_home_layout_detail, "Display"),
         // Individual styles lead to the layout picker.
@@ -148,6 +149,7 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_section_downloads, 0, "3"),
         SettingsEntry(R.string.settings_section_storage, 0, "3"),
         SettingsEntry(R.string.settings_tab_appearance, 0, "4"),
+        SettingsEntry(R.string.settings_haptics_title, R.string.settings_haptics_detail, "4"),
         SettingsEntry(R.string.settings_section_display, 0, "4"),
         SettingsEntry(R.string.settings_appearance_title, R.string.settings_appearance_detail, "4"),
         SettingsEntry(R.string.supporter_accent, 0, "4"),

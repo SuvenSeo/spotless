@@ -61,7 +61,6 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1148,14 +1147,6 @@ object Extensions {
         }
     }
     private const val ISRC_WAIT_MS = 10_000L
-
-    /** For the player's loading thread (never the main one). */
-    fun audioBlocking(
-        track: TrackInfo, ahead: Boolean = false, excludedProviders: Set<String> = emptySet(), refreshRefusedUrl: Boolean = false,
-        onFailure: (SourceFailure) -> Unit = {},
-    ): AudioStream? = runBlocking(Dispatchers.IO) {
-        audio(track, ahead = ahead, excludedProviders = excludedProviders, refreshRefusedUrl = refreshRefusedUrl, onFailure = onFailure)
-    }
 
     // ── How a source call ended: outcomes, cooldowns, sign-in ──
 

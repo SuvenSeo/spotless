@@ -381,13 +381,14 @@ internal class PageBackdrop(private val page: LayerBackdrop) : Backdrop {
     ) {
         val source = page.layerCoordinates
         page.moves // read: a page sliding or arriving redraws this glass on every frame
-        val attached = coordinates != null && source != null && source.isAttached && coordinates.isAttached &&
-            !page.isInsideSource(coordinates)
-        val sameWindow = attached && source!!.findRoot() === coordinates!!.findRoot()
+        val connected = coordinates != null && source != null && source.isAttached && coordinates.isAttached
+        val surfaceRoot = if (connected) page.surfaceRoot(coordinates) else null
+        val attached = surfaceRoot != null
+        val sameWindow = attached && source!!.findRoot() === surfaceRoot
         // Another window (the sheet's dialog): each recorded layer is drawn at the surface's
         // position on the screen, which is what both windows share.
         val usable = attached && (sameWindow || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-        report(usable, source, coordinates, attached, sameWindow, page)
+        report(usable, source, coordinates, connected && !attached, sameWindow, page)
         drawRect(if (usable) Immersive.Page else Immersive.GlassFill, topLeft = FAR_TOP_LEFT, size = FAR_SIZE)
         if (!usable) return
         if (sameWindow) {
@@ -406,7 +407,7 @@ internal class PageBackdrop(private val page: LayerBackdrop) : Backdrop {
         usable: Boolean,
         source: LayoutCoordinates?,
         coordinates: LayoutCoordinates?,
-        attached: Boolean,
+        insidePage: Boolean,
         sameWindow: Boolean,
         page: LayerBackdrop,
     ) {
@@ -423,7 +424,7 @@ internal class PageBackdrop(private val page: LayerBackdrop) : Backdrop {
                 append(" [page coordinates ").append(if (source == null) "null" else if (source.isAttached) "attached" else "detached")
                 append(", surface ").append(if (coordinates == null) "null" else if (coordinates.isAttached) "attached" else "detached")
                 append(", same window ").append(sameWindow)
-                append(", surface inside page ").append(attached.not() && coordinates != null && page.isInsideSource(coordinates))
+                append(", surface inside page ").append(insidePage)
                 append("]")
             }
         }

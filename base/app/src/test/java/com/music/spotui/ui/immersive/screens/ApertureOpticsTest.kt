@@ -24,8 +24,10 @@ class ApertureOpticsTest {
                 val field = ApertureOptics.render(IntArray(64 * 64) { swatch }, light)
                 val worst = (0 until 44 * 64).minOf { i ->
                     // Inactive Underline labels use 88% ink, stricter than a fully opaque title.
-                    val ink = luminance(inactiveLabel(text, field[i]))
-                    val background = luminance(field[i])
+                    val alpha = ApertureOptics.veilAlpha(i.div(64).toFloat(), 48f, 10f, light)
+                    val shaded = shade(field[i], alpha, light)
+                    val ink = luminance(inactiveLabel(text, shaded))
+                    val background = luminance(shaded)
                     (maxOf(ink, background) + .05) / (minOf(ink, background) + .05)
                 }
                 assertTrue("light=$light on ${swatch.toUInt().toString(16)}: $worst", worst >= 4.5)
@@ -47,7 +49,9 @@ class ApertureOpticsTest {
             val right = field[32 * 64 + 55]
             assertTrue(red(left) > blue(left) && red(left) > green(left))
             assertTrue(blue(right) > red(right) && blue(right) > green(right))
-            assertTrue("Aperture must graduate up to the glass", field[8] != left)
+            assertTrue("Aperture must graduate up to the glass",
+                shade(field[8], ApertureOptics.veilAlpha(0f, 48f, 10f, light), light) !=
+                    shade(left, ApertureOptics.veilAlpha(32f, 48f, 10f, light), light))
         }
         assertArrayEquals(copy, pixels)
     }
@@ -66,6 +70,36 @@ class ApertureOpticsTest {
                     previous = alpha
                 }
                 assertEquals(0, previous)
+            }
+        }
+    }
+
+    @Test fun coolEdgeDoesNotBorrowGoldFromDeepInThePrint() {
+        val icyBlue = 0xFFBCDEF8.toInt()
+        val gold = 0xFFDD9D27.toInt()
+        val pixels = IntArray(64 * 64) { i -> when {
+            i / 64 < 5 -> icyBlue
+            i / 64 < 12 -> 0xFF121214.toInt() // immediate dark title stripe, as on the test cover
+            else -> gold
+        } }
+        val texture = ApertureOptics.render(pixels, false)
+        for (i in 0 until ApertureOptics.HEADER * 64) {
+            assertTrue("the reflected header must not repeat the dark title stripe at $i",
+                blue(texture[i]) > red(texture[i]) && blue(texture[i]) >= 225)
+        }
+        assertEquals(icyBlue, texture[(ApertureOptics.HEADER - 1) * 64 + 32])
+        assertEquals(texture[(ApertureOptics.HEADER - 1) * 64 + 32], texture[ApertureOptics.HEADER * 64 + 32])
+    }
+
+    @Test fun oneVeilKeepsTheSameShadeAtTheJoinAndEndsBeforeTheFocalArt() {
+        for (header in listOf(85f, 140f, 320f, 500f)) for (width in listOf(320f, 540f, 945f, 1600f)) {
+            val tail = width * ApertureOptics.VEIL_TAIL
+            for (light in listOf(false, true)) {
+                val atJoin = ApertureOptics.veilAlpha(header, header, tail, light)
+                assertEquals(atJoin, ApertureOptics.veilAlpha(header - .25f, header, tail, light), .0002f)
+                assertEquals(atJoin, ApertureOptics.veilAlpha(header + .25f, header, tail, light), .0002f)
+                assertTrue(ApertureOptics.veilAlpha(header + .10f * width, header, tail, light) < .07f)
+                assertEquals(0f, ApertureOptics.veilAlpha(header + tail + 1f, header, tail, light), 0f)
             }
         }
     }
@@ -119,6 +153,11 @@ class ApertureOpticsTest {
     private fun red(pixel: Int) = (pixel ushr 16) and 255
     private fun green(pixel: Int) = (pixel ushr 8) and 255
     private fun blue(pixel: Int) = pixel and 255
+
+    private fun shade(pixel: Int, alpha: Float, light: Boolean): Int {
+        fun tinted(c: Int) = (c * (1f - alpha) + if (light) 255f * alpha else 0f).roundToInt()
+        return (tinted(red(pixel)) shl 16) or (tinted(green(pixel)) shl 8) or tinted(blue(pixel))
+    }
 
     private fun inactiveLabel(ink: Int, background: Int): Int {
         fun composite(text: Int, behind: Int) = (.88 * text + .12 * behind).roundToInt()

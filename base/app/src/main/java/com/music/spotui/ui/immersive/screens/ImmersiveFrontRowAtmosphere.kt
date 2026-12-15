@@ -81,7 +81,7 @@ private data class OpticalGradient(val light: Boolean) : BitmapTransformation() 
     }
 
     override fun updateDiskCacheKey(digest: MessageDigest) {
-        digest.update("app.spotless.aperture.optical.v1.$light".toByteArray(Charsets.UTF_8))
+        digest.update("app.spotless.aperture.optical.v3.$light".toByteArray(Charsets.UTF_8))
     }
 }
 

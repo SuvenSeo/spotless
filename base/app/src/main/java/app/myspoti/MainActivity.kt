@@ -153,6 +153,7 @@ class MainActivity : AppCompatActivity() {
         root = FrameLayout(this)
         val compose = ComposeView(this).apply {
             setContent {
+                com.music.spotui.di.ProvideSpotlessHaptics {
                 SpotuiTheme { com.music.spotui.ui.look.ProvideLook { com.music.spotui.ui.components.ProvideWindowSize {
                     val orientation = com.music.spotui.data.preferences.OrientationPref.mode
                     // Re-checked when the window changes (unfolded, moved to DeX, split screen).
@@ -245,6 +246,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 } } }
+                }
             }
         }
         root.addView(compose, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -253,8 +255,6 @@ class MainActivity : AppCompatActivity() {
         // installed now, still before the first frame or onStart.
         watchJank()
         installPhoneFullScreen(tv)
-        // Haptics (buttons, likes, the debug icon) go through this window.
-        com.music.spotui.di.Haptics.attach(compose)
         // Debug builds: `am start ... --ez showPlayer true` shows the Web Player page full screen.
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         MyspotiRuntime.host.attach(root, visible = debuggable && intent.getBooleanExtra("showPlayer", false))

@@ -16,6 +16,7 @@ import app.myspoti.host.android.NowPlayingInfo
 import app.myspoti.host.android.PlaybackService
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.local.LocalTrack
+import com.music.spotui.extensions.SourceFailure
 import com.music.spotui.data.preferences.LastSession
 import com.music.spotui.data.local.LocalFileMatch.isDeviceFile
 import com.music.spotui.data.local.LocalFileMatch.isUnmatchedLocal
@@ -412,7 +413,7 @@ object SongPlayer {
         override fun next() = SongPlayer.next(by = "media session")
         override fun previous() = SongPlayer.previous(by = "media session")
         override fun seekTo(ms: Long) = SongPlayer.seekTo(ms)
-        override fun setLiked(liked: Boolean) = SongPlayer.setLiked(liked)
+        override fun setLiked(liked: Boolean) = SongPlayer.setLiked(liked, fromUser = false)
         override fun playFromMediaId(mediaId: String) = AutoBrowser.play(mediaId)
         override fun playFromSearch(query: String) { scope.launch { AutoBrowser.playFromSearch(query) } }
         override fun setRemoteVolume(volume: Int) = SongPlayer.setRemoteVolume(volume)
@@ -423,7 +424,7 @@ object SongPlayer {
             // Past the end of the episode a +15 s is the normal end: on to the next item.
             val duration = getDuration()
             if (deltaMs > 0 && duration > 0 && getCurrentPosition() + deltaMs >= duration) SongPlayer.next(by = "media session")
-            else SongPlayer.skipBy(deltaMs)
+            else SongPlayer.skipBy(deltaMs, by = "media session")
         }
         // Row 0 is the song playing: a tap on it changes nothing.
         override fun skipToQueueItem(id: Long) { carQueue.getOrNull(id.toInt() - 1)?.let(SongPlayer::skipTo) }
@@ -1662,8 +1663,13 @@ object SongPlayer {
         )
     }
 
-    internal fun showQueuedFlacRecovery(track: com.music.spotui.data.local.LocalTrack, positionMs: Long) {
-        val message = Graph.app.getString(app.myspoti.engine.R.string.flac_queue_paused)
+    internal fun showQueuedFlacRecovery(track: LocalTrack, positionMs: Long, reason: SourceFailure) {
+        val message = Graph.app.getString(when (reason) {
+            SourceFailure.NO_MATCH, SourceFailure.NO_FLAC -> app.myspoti.engine.R.string.flac_queue_paused_absent
+            SourceFailure.STARTING, SourceFailure.BUSY, SourceFailure.COOLDOWN, SourceFailure.TIMEOUT,
+            SourceFailure.TEMPORARY -> app.myspoti.engine.R.string.flac_queue_paused_temporary
+            else -> app.myspoti.engine.R.string.flac_queue_paused
+        })
         showFlacRecovery(
             message, canOffer = streamedTrackId(track).isNotBlank() && !track.speech && !track.isRadio,
             isCurrent = { LocalPlayer.active.value && LocalPlayer.current() === track && !LocalPlayer.playWhenReady() },
@@ -1814,19 +1820,18 @@ object SongPlayer {
      * plays it from [positionMs], in the list it came from, and goes on with that list (as a miss
      * at the pick does). False: it cannot (no Spotify id, data saver), the caller skips it.
      */
-    fun playUnavailableOnSpotify(t: com.music.spotui.data.local.LocalTrack, positionMs: Long): Boolean {
+    fun playUnavailableOnSpotify(t: LocalTrack, positionMs: Long, reason: SourceFailure): Boolean {
         if (!allowsSpotifyMusic()) {
             com.music.spotui.extensions.Extensions.noteAttempt(streamedTrackId(t)) { it.copy(fallback = "Spotify not started: FLAC only") }
             return false
         }
         val ext = com.music.spotui.extensions.Extensions
         if (strictLossless() && ext.sessionSource.value != com.music.spotui.extensions.SPOTIFY_SOURCE &&
-            !com.music.spotui.extensions.ExtensionAudio.consumeSpotifyFallback(streamedTrackId(t)) &&
-            !canContinueOnSpotify()) {
-            ext.noteAttempt(streamedTrackId(t)) { it.copy(fallback = "Spotify not started: FLAC availability was not confirmed") }
+            !reason.confirmsFlacUnavailable && !canContinueOnSpotify()) {
+            ext.noteAttempt(streamedTrackId(t)) { it.copy(fallback = "Spotify not started: " + reason.label) }
             return false
         }
-        return playLocalOnSpotify(t, positionMs, "not available from extensions")
+        return playLocalOnSpotify(t, positionMs, reason.label)
     }
 
     private fun playLocalOnSpotify(t: com.music.spotui.data.local.LocalTrack, positionMs: Long, why: String): Boolean {
@@ -2057,11 +2062,11 @@ object SongPlayer {
                         com.music.spotui.extensions.SourceFailure.INACTIVE -> SourceSwitch.INACTIVE
                         com.music.spotui.extensions.SourceFailure.COOLDOWN -> SourceSwitch.COOLDOWN
                         com.music.spotui.extensions.SourceFailure.TIMEOUT -> SourceSwitch.TIMEOUT
-                        com.music.spotui.extensions.SourceFailure.TEMPORARY -> SourceSwitch.TEMPORARY
+                        SourceFailure.TEMPORARY, SourceFailure.BUSY -> SourceSwitch.TEMPORARY
                         com.music.spotui.extensions.SourceFailure.UNVERIFIED -> SourceSwitch.UNVERIFIED
                         com.music.spotui.extensions.SourceFailure.SIGN_IN -> SourceSwitch.SIGN_IN
                         com.music.spotui.extensions.SourceFailure.NO_FLAC -> SourceSwitch.NO_FLAC
-                        com.music.spotui.extensions.SourceFailure.INVALID_RESPONSE -> SourceSwitch.INVALID_RESPONSE
+                        SourceFailure.INVALID_RESPONSE, SourceFailure.STREAM_FAILED -> SourceSwitch.INVALID_RESPONSE
                     })
                     return@post
                 }
@@ -2377,10 +2382,11 @@ object SongPlayer {
         if (by != BY_CALL) callPause.userActed()
         userActed()
         if (routing) return // the song asked for starts by itself
-        if (LocalPlayer.active.value) { Haptics.click(); if (!playDueOnSpotify()) LocalPlayer.resume(); return }
+        Haptics.transport(by)
+        if (LocalPlayer.active.value) { if (!playDueOnSpotify()) LocalPlayer.resume(); return }
         val wasLocal = restoredLocal
-        if (resumeRestoredLocal()) { Haptics.click(); return }
-        if (resumeThroughExtensions(wasLocal)) { Haptics.click(); return }
+        if (resumeRestoredLocal()) return
+        if (resumeThroughExtensions(wasLocal)) return
         if (!allowsSpotifyMusic() && !_nowPlaying.value.uri.startsWith("spotify:episode:")) {
             val song = _queue.value.current
             val uri = _nowPlaying.value.uri
@@ -2391,8 +2397,8 @@ object SongPlayer {
         // Smart shuffle was turned off while paused: the list's order comes back as it plays on.
         plainOrderDue?.let { if (restorePlainOrder(it)) return }
         // Myspoti's shuffle turned on or off while paused: the song goes on in the list's new order.
-        if (AppShuffle.resume()) { Haptics.click(); return }
-        Haptics.click(); intendPlaying(); playing = true; positionAt = SystemClock.elapsedRealtime()
+        if (AppShuffle.resume()) return
+        intendPlaying(); playing = true; positionAt = SystemClock.elapsedRealtime()
         // Loading until the page plays: the clock ran from the tap before, over silence when the
         // resume came late or never (reported on a slow network).
         if (api.player.state.value?.isPaused != false) bufferingState.value = true
@@ -2466,7 +2472,7 @@ object SongPlayer {
         if (by != BY_CALL) callPause.userActed()
         app.myspoti.host.android.Logbook.log("pause asked by $by")
         userActed()
-        Haptics.click(); cancelBurst(); pauseSilently()
+        Haptics.transport(by); cancelBurst(); pauseSilently()
     }
 
     /** [send] false: the engine has paused already (the sleep timer's fade). */
@@ -2505,7 +2511,7 @@ object SongPlayer {
 
     fun stop() {
         resetSpotifyRecovery()
-        pause()
+        pause(by = "stop")
     }
 
     /**
@@ -2522,7 +2528,7 @@ object SongPlayer {
         userActed()
         // A skip is the user's: a line under it is cut, and the DJ does not answer a skip with a line.
         if (by == "user" || by == "media session") com.music.spotui.audio.dj.DjHost.userSkipped()
-        Haptics.click()
+        Haptics.transport(by)
         cancelPendingSourceRoute()
         if (LocalPlayer.active.value) { LocalPlayer.next(); return }
         if (strictLossless() && _nowPlaying.value.uri.startsWith(SPOTIFY_TRACK_PREFIX)) {
@@ -2739,7 +2745,7 @@ object SongPlayer {
         app.myspoti.host.android.Logbook.log("previous asked by $by")
         userActed()
         if (by == "user" || by == "media session") com.music.spotui.audio.dj.DjHost.userSkipped()
-        Haptics.click()
+        Haptics.transport(by)
         cancelPendingSourceRoute()
         if (LocalPlayer.active.value) { LocalPlayer.previous(); return }
         if (strictLossless() && _nowPlaying.value.uri.startsWith(SPOTIFY_TRACK_PREFIX)) {
@@ -2876,8 +2882,10 @@ object SongPlayer {
     fun isShuffleOn(): Boolean = if (LocalPlayer.active.value) LocalPlayer.shuffled else boundState?.shuffle?.value == true
 
     fun setShuffle(on: Boolean) {
-        Haptics.toggle(on)
-        if (isShuffleOn() != on) spotifyQueueEdited()
+        if (isShuffleOn() != on) {
+            Haptics.toggle(on)
+            spotifyQueueEdited()
+        }
         // Neither of these has a page state to bring the news to the media session.
         if (LocalPlayer.active.value) LocalPlayer.setShuffle(on)
         else if (!AppShuffle.toggle(on)) { setPageShuffle(on); return }
@@ -2923,8 +2931,8 @@ object SongPlayer {
     fun setRepeat(on: Boolean) = setRepeatMode(if (on) 1 else 0)
 
     fun setRepeatMode(mode: Int) {
+        if (_repeatMode.value != mode) Haptics.toggle(mode != 0)
         if (LocalPlayer.active.value) { _repeatMode.value = mode; boundState?.repeat?.value = mode != 0; LocalPlayer.setRepeatMode(mode); lastTrackPrefs().edit().putInt("repeat", mode.coerceIn(0, 3)).apply(); return }
-        Haptics.toggle(mode != 0)
         _repeatMode.value = mode
         repeatWanted = LocalRepeat.pageMode(mode)
         repeatWantedUntil = SystemClock.elapsedRealtime() + SHUFFLE_HOLD_MS
@@ -2968,7 +2976,10 @@ object SongPlayer {
     val speed: State<Double> get() = _speed
 
     /** Lands within the episode when skipping: Spotify refuses a position past the end. */
-    fun skipBy(deltaMs: Long) {
+    fun skipBy(deltaMs: Long) = skipBy(deltaMs, by = "user")
+
+    private fun skipBy(deltaMs: Long, by: String) {
+        Haptics.transport(by)
         val duration = getDuration()
         val target = (getCurrentPosition() + deltaMs).coerceAtLeast(0L)
         seekTo(if (duration > 0) target.coerceAtMost(duration - 1_000L) else target)
@@ -3006,16 +3017,17 @@ object SongPlayer {
     }
 
     /** Save / remove the current track in Liked Songs. */
-    fun setLiked(on: Boolean) {
+    fun setLiked(on: Boolean) = setLiked(on, fromUser = true)
+
+    private fun setLiked(on: Boolean, fromUser: Boolean) {
         // A file of the device is not in the Spotify library; a stream or a download is.
         if (LocalPlayer.active.value && !routing && localSpotifyUri(LocalPlayer.current()) == null) {
             app.myspoti.host.android.Logbook.log("library: like not sent, the local song has no Spotify id (${LocalPlayer.current()?.uri?.scheme})")
             return
         }
-        Haptics.toggle(on)
         val uri = currentLikeUri().ifBlank { if (currentTrackId.isNotBlank()) SPOTIFY_TRACK_PREFIX + currentTrackId else "" }
         if (uri.isBlank()) { boundState?.likeState?.value = on; app.myspoti.host.android.Logbook.log("library: like not sent, no song id"); return }
-        setSaved(uri, on)
+        setSaved(uri, on, fromUser)
     }
 
     // ── Library state (Liked Songs, saved albums / playlists, followed artists) ──
@@ -3210,12 +3222,14 @@ object SongPlayer {
     /** Like / unlike a track by id. */
     fun setTrackSaved(trackId: String, on: Boolean) {
         if (trackId.isBlank()) return
-        Haptics.toggle(on)
         setSaved(SPOTIFY_TRACK_PREFIX + trackId, on)
     }
 
     /** Save / remove any item (album, playlist, track, artist, show, episode) in the user's library. */
-    fun setSaved(uri: String, on: Boolean) {
+    fun setSaved(uri: String, on: Boolean) = setSaved(uri, on, fromUser = true)
+
+    private fun setSaved(uri: String, on: Boolean, fromUser: Boolean) {
+        if (fromUser && uri.isNotBlank()) Haptics.saved(on)
         intentUri = uri
         intentValue = on
         intentUntil = SystemClock.elapsedRealtime() + 3000

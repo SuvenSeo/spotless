@@ -4,4 +4,6 @@
     <string name="flac_spotify_backup_session" tools:ignore="MissingTranslation">Use Spotify as backup this session</string>
     <string name="spotify_backup_not_started" tools:ignore="MissingTranslation">Spotify couldn’t start. Your queue is still here.</string>
     <string name="flac_queue_paused" tools:ignore="MissingTranslation">FLAC couldn’t start. Your queue is still here. Tap Play to retry.</string>
+    <string name="flac_queue_paused_absent" tools:ignore="MissingTranslation">No enabled source found FLAC for this song. Your queue is still here.</string>
+    <string name="flac_queue_paused_temporary" tools:ignore="MissingTranslation">A FLAC source is temporarily unavailable. Your queue is still here. Tap Play to retry.</string>
 </resources>

@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.music.spotui.data.local.LocalTrack
 import com.music.spotui.data.preferences.StrictLosslessPref
 import com.music.spotui.extensions.NoAudioException
+import com.music.spotui.extensions.SourceFailure
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,8 +71,9 @@ class FlacQueueListenerTest {
         listener = type.getDeclaredMethod("listenerFor", ExoPlayer::class.java).apply {
             isAccessible = true
         }.invoke(LocalPlayer, player) as Player.Listener
-        fun miss() = listener.onPlayerError(PlaybackException("fixture", NoAudioException("unverified"),
-            PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+        fun miss(reason: SourceFailure = SourceFailure.NO_MATCH) = listener.onPlayerError(
+            PlaybackException("fixture", NoAudioException(reason.label, reason = reason), PlaybackException.ERROR_CODE_IO_UNSPECIFIED),
+        )
         fun auto(at: Int) {
             index = at
             playing = true
@@ -124,6 +126,33 @@ class FlacQueueListenerTest {
             assertEquals(5, index)
             assertTrue(playing)
             assertEquals(rows, tracks)
+            // When the resolver reported a transient or unverified outcome, stop on this
+            // occurrence even with optional skipping on. Next remains an explicit way out.
+            for (reason in listOf(SourceFailure.BUSY, SourceFailure.COOLDOWN, SourceFailure.TIMEOUT,
+                SourceFailure.TEMPORARY, SourceFailure.UNVERIFIED, SourceFailure.STREAM_FAILED)) {
+                auto(2)
+                val before = prepares
+                miss(reason)
+                assertEquals(reason.name, 2, index)
+                assertEquals(reason.name, before, prepares)
+                assertFalse(reason.name, playing)
+                LocalPlayer.next()
+                assertEquals(reason.name, 3, index)
+                assertTrue(reason.name, playing)
+            }
+            StrictLosslessPref.setSkipUnavailable(ctx, false)
+            auto(2)
+            miss(SourceFailure.TEMPORARY)
+            assertEquals(2, index)
+            assertFalse(playing)
+            LocalPlayer.next()
+            assertEquals(3, index)
+            assertTrue(playing)
+            auto(2)
+            miss(SourceFailure.TEMPORARY)
+            LocalPlayer.pause()
+            LocalPlayer.next()
+            assertFalse(playing) // A deliberate Pause supersedes error recovery.
         } finally {
             LocalPlayer.active.value = false
             field("exo").set(LocalPlayer, null)

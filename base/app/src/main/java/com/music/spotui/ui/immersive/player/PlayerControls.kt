@@ -528,6 +528,7 @@ internal fun CircleGlyph(
     contentDescription: String,
     onClick: () -> Unit,
     active: Boolean = false,
+    feedback: Boolean = true,
 ) {
     val fluid = com.music.spotui.ui.look.rememberFluidMotion()
     val emphasis = if (fluid) animateFloatAsState(
@@ -550,7 +551,7 @@ internal fun CircleGlyph(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = if (fluid) PlayerControlPress else null,
             ) {
-                Haptics.click()
+                if (feedback) Haptics.click()
                 onClick()
             },
         contentAlignment = Alignment.Center,
@@ -703,10 +704,7 @@ private fun OriginalTransportGlyph(
             .size(touchSize)
             // A transport button answers the finger: it shrinks under it and springs back, as every
             // other control of this look does. No ripple.
-            .transportPress(hold = hold, direction = direction, label = contentDescription, onClick = {
-                Haptics.click()
-                onClick()
-            }),
+            .transportPress(hold = hold, direction = direction, label = contentDescription, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         // Play and pause swap as in the Classic player (the skip glyphs never change).

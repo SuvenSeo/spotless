@@ -243,7 +243,6 @@ internal fun rememberHomeEditionActions(nav: NavController, playing: State<Strin
             request = null
             val current = currentFrontRowSession()
             if (current?.uri == session.uri) {
-                Haptics.click()
                 if (current.playing) SongPlayer.pause() else SongPlayer.play(by = "Home Rewind")
             }
         },

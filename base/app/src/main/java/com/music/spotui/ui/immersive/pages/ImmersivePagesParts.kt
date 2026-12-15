@@ -62,7 +62,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -91,7 +91,7 @@ internal fun ImmersiveSegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberSpotlessHapticFeedback()
     val reduceMotion = rememberReduceMotion()
     Row(
         modifier = modifier
@@ -146,7 +146,7 @@ internal fun ImmersiveSegmentedControl(
  */
 @Composable
 internal fun ImmersiveSwipeToRemove(key: Any, onRemove: () -> Unit, content: @Composable () -> Unit) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberSpotlessHapticFeedback()
     val scope = rememberCoroutineScope()
     val reduceMotion = rememberReduceMotion()
     val threshold = with(LocalDensity.current) { 120.dp.toPx() }

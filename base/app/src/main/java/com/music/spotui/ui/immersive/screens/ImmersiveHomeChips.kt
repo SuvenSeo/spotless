@@ -35,7 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -80,13 +80,13 @@ internal fun ImmersiveChip(
     homeGlass: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberSpotlessHapticFeedback()
     val chipShape = if (homeGlass) CircleShape else shape
     val fluid = rememberFluidMotion()
     // Keep the old single click/haptic contract. A selected chip lifts very slightly;
     // no crossfade through unreadable mid-grey between inverted text and fill.
     val click = {
-        if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         onClick()
     }
     val lift = if (fluid) {

@@ -1,6 +1,7 @@
 package com.music.spotui.extensions
 
 import android.net.Uri
+import android.os.SystemClock
 import app.myspoti.extensions.AudioStream
 import app.myspoti.extensions.TrackInfo
 import com.music.spotui.data.entity.SongsModel
@@ -9,6 +10,7 @@ import com.music.spotui.data.offline.OfflineStore
 import com.music.spotui.di.LocalPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
@@ -24,13 +26,10 @@ object ExtensionAudio {
 
     internal class FlacLookupBlocked(val reason: SourceFailure) : Exception(reason.label)
 
-    // Only completed foreground lookups can authorize a local queue handoff to Spotify.
-    // Clearing at the next foreground resolution prevents stale misses governing a replay.
-    private val verifiedUnavailable = ConcurrentHashMap.newKeySet<String>()
-    internal fun consumeSpotifyFallback(trackId: String): Boolean = verifiedUnavailable.remove(trackId)
-
     private fun preferFlac(): Boolean = com.music.spotui.data.preferences.StrictLosslessPref.on &&
         (com.music.spotui.data.preferences.StrictLosslessPref.onlyOn || Extensions.sessionSource.value != SPOTIFY_SOURCE)
+
+    private fun mayRetryLookup(): Boolean = preferFlac() && !com.music.spotui.data.DataSaver.active
     /**
      * An answer is reused for seeks and replays a while, then asked again (addresses expire): at
      * most this long, less when the extension says when it expires ([AudioStream.expiresInMs]).
@@ -239,10 +238,27 @@ object ExtensionAudio {
     fun resolve(
         u: Uri, again: Boolean = false, ahead: Boolean = false, excludedProviders: Set<String> = emptySet(),
         refreshRefusedUrl: Boolean = again,
-    ): AudioStream? {
+    ): AudioStream? =
+        (resolveResult(u, again, ahead, excludedProviders, refreshRefusedUrl) as? LosslessLookupRecovery.Result.Offered)?.value
+
+    /** Media3 receives this occurrence's reason with its load error. Speculation and a later
+     * occurrence of the same recording cannot grant or consume that evidence. */
+    internal fun resolveForPlayback(u: Uri): AudioStream =
+        when (val answer = resolveResult(u, retryLookup = true)) {
+            is LosslessLookupRecovery.Result.Offered -> answer.value
+            is LosslessLookupRecovery.Result.Unavailable -> throw NoAudioException(answer.reason.label, reason = answer.reason)
+        }
+
+    private fun resolveResult(
+        u: Uri,
+        again: Boolean = false,
+        ahead: Boolean = false,
+        excludedProviders: Set<String> = emptySet(),
+        refreshRefusedUrl: Boolean = again,
+        retryLookup: Boolean = false,
+    ): LosslessLookupRecovery.Result<AudioStream> {
         Saved.load()
         val key = u.lastPathSegment.orEmpty()
-        if (!ahead) verifiedUnavailable.remove(key)
         if (again) {
             known.remove(key)
             // An expired address and a dropped connection are not the same failure.
@@ -252,22 +268,30 @@ object ExtensionAudio {
                 "asked the extensions again after playback failed"
             }) }
         }
-        known[key]?.takeIf { it.fresh && admits(it.stream) }?.let { return it.stream }
-        // The song skipped to while its ask ahead is still out: that answer is waited for rather
-        // than a second ask (which cost the source a request and the song seconds); only a miss
-        // ahead is asked again, as the song now plays.
+        known[key]?.takeIf { it.fresh && admits(it.stream) }?.let { return LosslessLookupRecovery.Result.Offered(it.stream) }
+        // A speculative answer may help this play, but a speculative failure never counts.
         if (!again) asking[key]?.let { pending ->
-            runCatching { pending.get(Extensions.AUDIO_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull()?.takeIf(::admits)?.let { return it }
+            val playable = try {
+                pending.get(Extensions.AUDIO_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            } catch (_: java.util.concurrent.TimeoutException) {
+                null
+            } catch (_: java.util.concurrent.ExecutionException) {
+                null
+            }
+            // An interrupted loader must not turn cancellation into a new provider request.
+            playable?.takeIf(::admits)?.let { return LosslessLookupRecovery.Result.Offered(it) }
         }
         val mine = java.util.concurrent.CompletableFuture<AudioStream?>()
         asking[key] = mine
         return try {
-            Extensions.audioBlocking(track(u), ahead, excludedProviders, refreshRefusedUrl) { reason ->
-                if (!ahead && asking[key] === mine && reason.confirmsFlacUnavailable) {
-                    if (verifiedUnavailable.size >= KEEP_ANSWERS) verifiedUnavailable.clear()
-                    verifiedUnavailable.add(key)
-                }
-            }?.takeIf(::admits)?.also { if (asking[key] === mine) keep(key, it) }.also { mine.complete(it) }
+            val answer = runBlocking(Dispatchers.IO) {
+                askForAudio(track(u), retryLookup && !ahead && !again && mayRetryLookup(), ahead, excludedProviders,
+                    refreshRefusedUrl, isCurrent = { asking[key] === mine && mayRetryLookup() })
+            }
+            val offered = (answer as? LosslessLookupRecovery.Result.Offered)?.value
+            if (offered != null && asking[key] === mine) keep(key, offered)
+            mine.complete(offered)
+            answer
         } catch (t: Throwable) {
             mine.complete(null); throw t
         } finally {
@@ -282,7 +306,26 @@ object ExtensionAudio {
         ?.takeIf { it.fresh && admits(it.stream) }
         ?.let { CacheRepresentation(trackId, it.representation, it.stream) }
 
-    /** The asks out now, by song: a second ask of the same song waits for the first. */
+    /** Lookups through the same existing providers, using the old first window and a
+     * bounded second window only if a selected lossless lookup failed quickly. */
+    private suspend fun askForAudio(
+        info: TrackInfo,
+        recover: Boolean,
+        ahead: Boolean = false,
+        excludedProviders: Set<String> = emptySet(),
+        refreshRefusedUrl: Boolean = false,
+        isCurrent: () -> Boolean = { true },
+    ): LosslessLookupRecovery.Result<AudioStream> = LosslessLookupRecovery.lookUp(
+        recover, SystemClock::elapsedRealtime, isCurrent,
+        onRetry = { app.myspoti.host.android.Logbook.log("audio: one short lookup retry after " + it.label) },
+    ) { retryBudget ->
+        var reason = SourceFailure.UNVERIFIED
+        val stream = Extensions.audio(info, timeoutMs = retryBudget ?: Extensions.AUDIO_MS, ahead = ahead,
+            excludedProviders = excludedProviders, refreshRefusedUrl = refreshRefusedUrl, onFailure = { reason = it })
+        if (stream != null && admits(stream)) LosslessLookupRecovery.Result.Offered(stream)
+        else LosslessLookupRecovery.Result.Unavailable(reason)
+    }
+
     private const val STRICT_PICK_MS = 38_000L
 
     private fun admits(stream: AudioStream) = LosslessRoutePolicy.accept(
@@ -335,29 +378,21 @@ object ExtensionAudio {
             // Spotify, and the song was then held there for the whole session).
             val wasStarting = Extensions.starting()
             val info = Extensions.trackInfo(picked.spotifyTrackId, picked.title, picked.singer, picked.album, picked.durationMs.toLong(), picked.coverUri)
-            val failure = java.util.concurrent.atomic.AtomicReference(SourceFailure.TIMEOUT)
+            var reason = SourceFailure.TIMEOUT
             val lookup: suspend () -> AudioStream? = {
-                Extensions.audio(info, timeoutMs = Extensions.AUDIO_MS, onFailure = failure::set)
-                    ?: if (!strict && wasStarting && Extensions.awaitStarted(START_WAIT_MS))
-                        Extensions.audio(info, timeoutMs = Extensions.AUDIO_MS, onFailure = failure::set) else null
+                var answer = askForAudio(info, recover = strict, isCurrent = { isLatest() && mayRetryLookup() })
+                if (answer is LosslessLookupRecovery.Result.Unavailable && !strict && wasStarting &&
+                    Extensions.awaitStarted(START_WAIT_MS)) answer = askForAudio(info, recover = false)
+                when (answer) {
+                    is LosslessLookupRecovery.Result.Offered -> answer.value
+                    is LosslessLookupRecovery.Result.Unavailable -> { reason = answer.reason; null }
+                }
             }
-            val bound = Extensions.PICK_AUDIO_MS + 1_000
+            val bound = if (strict) STRICT_PICK_MS else Extensions.PICK_AUDIO_MS + 1_000
             val first = try {
-                (cached ?: if (strict) withTimeoutOrNull(STRICT_PICK_MS) {
-                    val start = android.os.SystemClock.elapsedRealtime()
-                    val initial = lookup()
-                    val elapsed = android.os.SystemClock.elapsedRealtime() - start
-                    if (initial == null && LosslessRoutePolicy.retryEarlyLookup(
-                            com.music.spotui.data.preferences.StrictLosslessPref.onlyOn, failure.get(), elapsed,
-                        )) {
-                        app.myspoti.host.android.Logbook.log("audio: retrying one early FLAC connection failure")
-                        kotlinx.coroutines.delay(750L)
-                        lookup()
-                    } else initial
-                } else withTimeoutOrNull(bound) { lookup() })?.takeIf(::admits)
+                (cached ?: withTimeoutOrNull(bound) { lookup() })?.takeIf(::admits)
             } finally { picking.decrementAndGet() } ?: run {
                 if (strict || preferFlac()) {
-                    val reason = failure.get()
                     if (reason.confirmsFlacUnavailable && !com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) return false
                     throw FlacLookupBlocked(reason)
                 }

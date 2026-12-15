@@ -92,6 +92,7 @@ class AudioRouteTest {
         asked.clear(); n = 0
         val twice = runCatching { AudioRoute.openStream({ again -> asked += again; stream(++n) }, { _: app.myspoti.extensions.AudioStream -> throw Refused(401) }, status) }.exceptionOrNull()
         assertTrue(twice is NoAudioException && AudioRoute.isNoAudio(twice))
+        assertEquals(SourceFailure.STREAM_FAILED, AudioRoute.failureOf(twice))
         assertEquals(listOf(false, true), asked)
         // Wrapped in another error: still seen.
         asked.clear(); n = 0
@@ -100,6 +101,7 @@ class AudioRouteTest {
         // No other address: fails.
         val none = runCatching { AudioRoute.openStream({ again -> if (again) null else stream(1) }, { _: app.myspoti.extensions.AudioStream -> throw Refused(403) }, status) }.exceptionOrNull()
         assertTrue(none is NoAudioException)
+        assertEquals(SourceFailure.STREAM_FAILED, AudioRoute.failureOf(none))
         // Gone (404, 410): asked again too, once.
         for (code in listOf(404, 410)) {
             asked.clear(); n = 0
@@ -112,7 +114,8 @@ class AudioRouteTest {
         assertTrue(other is Refused && !AudioRoute.isNoAudio(other))
         assertEquals(listOf(false), asked)
         // No answer at all.
-        assertTrue(AudioRoute.isNoAudio(java.io.IOException("source", runCatching { AudioRoute.openStream({ null }, { 0L }, status) }.exceptionOrNull())))
+        val unanswered = runCatching { AudioRoute.openStream({ null }, { 0L }, status) }.exceptionOrNull()
+        assertEquals(SourceFailure.UNVERIFIED, AudioRoute.failureOf(java.io.IOException("source", unanswered)))
     }
 
     @Test fun aShufflePlayStartsOnAPlayableSongWithAnId() {

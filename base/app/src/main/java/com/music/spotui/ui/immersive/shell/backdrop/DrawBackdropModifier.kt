@@ -322,7 +322,12 @@ private class DrawBackdropNode(
                 ((size.width * scale).toInt() + padding.toInt() * 2).coerceAtLeast(1),
                 ((size.height * scale).toInt() + padding.toInt() * 2).coerceAtLeast(1)
             )
-            if (shouldRecord(layerSize)) {
+            // Obtain this draw's window position only once, even if the surface
+            // moved far enough to need recording. Never reuse a moving page's
+            // previous version; the blur and refraction still update live.
+            val location = if (redrawAfterPx > 0f) positionInWindowOrNull() else null
+            val version = (backdrop as? PageBackdrop)?.version() ?: Int.MIN_VALUE
+            if (shouldRecord(layerSize, location, version)) {
                 recordLayer(
                     this@DrawBackdropNode,
                     layer,
@@ -331,8 +336,8 @@ private class DrawBackdropNode(
                 )
                 recordPending = false
                 recordedSize = layerSize
-                recordedAt = positionInWindowOrNull()
-                recordedVersion = (backdrop as? PageBackdrop)?.version() ?: Int.MIN_VALUE
+                recordedAt = location
+                recordedVersion = version
             }
 
             layer.topLeft =
@@ -439,14 +444,11 @@ private class DrawBackdropNode(
      * recording while it moves less than [redrawAfterPx]. Everything that does change it — a new
      * chain, a new backdrop, a size change — still records at once. 0 records on every draw.
      */
-    private fun shouldRecord(layerSize: IntSize): Boolean {
-        if (redrawAfterPx <= 0f) return true
-        if (recordPending || recordedSize != layerSize) return true
-        val version = (backdrop as? PageBackdrop)?.version() ?: Int.MIN_VALUE
-        if (recordedVersion != version) return true
+    private fun shouldRecord(layerSize: IntSize, location: Offset?, version: Int): Boolean {
+        if (redrawAfterPx <= 0f || location == null) return true
+        if (recordPending || recordedSize != layerSize || recordedVersion != version) return true
         val last = recordedAt ?: return true
-        val now = positionInWindowOrNull() ?: return true
-        return (now - last).getDistance() >= redrawAfterPx
+        return (location - last).getDistance() >= redrawAfterPx
     }
 
     private fun positionInWindowOrNull(): androidx.compose.ui.geometry.Offset? =

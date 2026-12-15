@@ -45,7 +45,6 @@ import androidx.navigation.NavController
 import app.myspoti.engine.R
 import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.SongsModel
-import com.music.spotui.di.Haptics
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.data.preferences.EpisodeFilter
 import com.music.spotui.ui.components.EpisodeOptionsSheet
@@ -132,7 +131,6 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
                         cover = cover,
                         following = vm.following.value,
                         onFollow = { on ->
-                            Haptics.toggle(on)
                             vm.setFollow(showId, on)
                         },
                     )

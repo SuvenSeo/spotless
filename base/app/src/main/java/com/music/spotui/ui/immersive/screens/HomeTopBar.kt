@@ -108,7 +108,7 @@ internal fun headerFilters(facet: String, labels: Map<String, String>, podcasts:
 internal fun AlternateHomeHeader(
     style: HomeHeader, title: String, previous: Boolean, facet: String,
     labels: Map<String, String>, podcasts: Boolean, select: (String) -> Unit,
-    collapse: () -> Float, artwork: Boolean, reduced: Boolean,
+    collapse: () -> Float, reduced: Boolean,
     friends: () -> Unit, inbox: () -> Unit, profile: () -> Unit, onMeasured: (Int) -> Unit,
 ) {
     val choices = headerFilters(facet, labels, podcasts)
@@ -117,7 +117,7 @@ internal fun AlternateHomeHeader(
     val onPick: (String) -> Unit = { key ->
         // HomeViewModel owns the second-tap behavior: a child returns to its parent, then All.
         if (key.isNotEmpty() || facet.isNotEmpty()) {
-            Haptics.click()
+            Haptics.pick()
             select(key)
         }
     }
@@ -136,8 +136,9 @@ internal fun AlternateHomeHeader(
     Box(Modifier.fillMaxWidth().testTag(tag).pointerInput(Unit) {
         awaitPointerEventScope { while (true) awaitPointerEvent() }
     }) {
-        ImmersiveTopGlass(if (artwork && Immersive.light) ({ 1f }) else collapse,
-            Modifier.matchParentSize(), LocalImmersiveHaze.current)
+        // The Aperture hero protects its own ink. A second pinned plate at rest would
+        // put a straight edge over that continuous backdrop. Scrolled glass is unchanged.
+        ImmersiveTopGlass(collapse, Modifier.matchParentSize(), LocalImmersiveHaze.current)
         BoxWithConstraints(Modifier.fillMaxWidth().safeTopPadding()) {
             val gutter = if (maxWidth < 379.dp) 16.dp else Immersive.Gutter
             Column(Modifier.fillMaxWidth().onSizeChanged { onMeasured(it.height) }

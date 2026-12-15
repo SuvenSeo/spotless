@@ -747,7 +747,7 @@ private fun rowKey(item: SongPlayer.QueueItem, seen: MutableMap<String, Int>): S
 @Composable
 private fun rememberQueueDrag(q: SongPlayer.EngineQueue, listState: LazyListState): QueueDrag {
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptic = com.music.spotui.di.rememberSpotlessHapticFeedback()
     val scope = rememberCoroutineScope()
     val drag = remember(listState, density) {
         QueueDrag(listState, density, haptic, scope).apply { adopt(q.queued, q.nextUp) }
@@ -1090,7 +1090,7 @@ private fun QueueRowItem(entry: QEntry.Row, index: Int, editing: Boolean, drag: 
 /** Swipe a queue row from right to left to remove it (red strip, haptic tick at the threshold). */
 @Composable
 private fun SwipeLeftToRemove(enabled: Boolean, onRemove: () -> Unit, content: @Composable () -> Unit) {
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptic = com.music.spotui.di.rememberSpotlessHapticFeedback()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
     val offset = remember { androidx.compose.animation.core.Animatable(0f) }

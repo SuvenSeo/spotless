@@ -585,7 +585,7 @@ fun SumUpLibraryScreen(
             }
         }
     }
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptic = com.music.spotui.di.rememberSpotlessHapticFeedback()
     val density = androidx.compose.ui.platform.LocalDensity.current
     // The rows as shown, moved live under the finger; saved when the finger lifts.
     // One state for the screen's life: the drag gestures hold on to it.
@@ -858,7 +858,7 @@ fun LibraryGridScreen(
             }
         }
     }
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptic = com.music.spotui.di.rememberSpotlessHapticFeedback()
     val density = androidx.compose.ui.platform.LocalDensity.current
     // Same as the list view, in two dimensions: the tile follows the finger and takes
     // the place of the tile its centre is over.

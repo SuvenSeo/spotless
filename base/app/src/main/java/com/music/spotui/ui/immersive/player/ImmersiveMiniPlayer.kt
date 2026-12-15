@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -68,7 +69,6 @@ import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import com.bumptech.glide.integration.compose.placeholder
 import com.music.spotui.data.art.Artwork
-import com.music.spotui.di.Haptics
 import com.music.spotui.ui.immersive.studioMusicPlayerActive
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.titleMarquee
@@ -77,7 +77,6 @@ import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.PlayerSheet
-import com.music.spotui.ui.navigation.miniPlayerAnchor
 import com.music.spotui.ui.viewmodel.PlayerViewModel
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -153,9 +152,14 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 }
             }
         }
-        val positionAnchor = Modifier.miniPlayerAnchor()
-            .then(if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.bar = it.boundsInWindow() })
-            .miniPlayerGestures(anchor)
+        // One window transform per placement. Both the dock and the default slide use
+        // exactly this frame, including while the bottom bar folds on a scroll.
+        DisposableEffect(Unit) { onDispose { PlayerSheet.miniTop = 0f } }
+        val positionAnchor = Modifier.onGloballyPositioned {
+            val bounds = it.boundsInWindow()
+            PlayerSheet.miniTop = bounds.top
+            anchor?.bar = bounds
+        }.miniPlayerGestures(anchor)
         val coverAnchor = if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.cover = it.boundsInWindow() }
         val recordedArt = if (anchor != null && artworkFrame != null) Modifier.recordMiniArtwork(anchor, artworkFrame) else Modifier
         val mini = modifier.semantics { testTagsAsResourceId = true }
@@ -163,7 +167,6 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             .fillMaxWidth()
         fun toggleStudioPlayPause() {
             val nowPlaying = vm.currentSongPlayingState.value || SongPlayer.playbackRequested
-            Haptics.click()
             if (nowPlaying) SongPlayer.pause() else SongPlayer.play()
             vm.updateSongState(cover, vm.currentSongTitle.value, vm.currentSongSinger.value, !nowPlaying, vm.currentSongId.value, vm.currentSongIndex.value, vm.currentSongAlbum.value)
         }
@@ -179,19 +182,24 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 playbackRequested = playbackRequested,
                 blend = blend,
                 textAlpha = { (blend?.wordsAlpha() ?: 1f) * (anchor?.dockedTextAlpha() ?: 1f) },
-                onOpen = PlayerSheet::show,
-                onPrevious = { Haptics.click(); SongPlayer.previous() },
+                onOpen = PlayerSheet::showFromGesture,
+                onPrevious = { SongPlayer.previous() },
                 onTogglePlayPause = ::toggleStudioPlayPause,
-                onNext = { Haptics.click(); SongPlayer.swipeNext() },
+                onNext = SongPlayer::swipeNext,
             )
             return@AnimatedVisibility
         }
+        val handoff = anchor?.takeIf { artworkFrame != null }
+        // Retire the old controls with the text, not through the new player's material.
+        val transportSlot = Modifier.size(GLYPH_SLOT).then(
+            if (handoff == null) Modifier else Modifier.graphicsLayer { alpha = handoff.dockedTextAlpha() },
+        )
         Row(
             modifier = mini.heightIn(min = MINI_HEIGHT)
                 .then(positionAnchor)
                 .immersiveBrowsingChromeSurface(shape, interactionSource = capsuleSource)
                 .clip(shape)
-                .clickable(interactionSource = capsuleSource, indication = null) { PlayerSheet.show() }
+                .clickable(interactionSource = capsuleSource, indication = null) { PlayerSheet.showFromGesture() }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -215,9 +223,12 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 com.music.spotui.ui.components.SongBlendCover(blend, Modifier.size(40.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).graphicsLayer {
-                alpha = (blend?.wordsAlpha() ?: 1f) * (anchor?.dockedTextAlpha() ?: 1f)
-            }) {
+            Column(Modifier.weight(1f)
+                .then(if (handoff == null) Modifier else Modifier.clipToBounds())
+                .graphicsLayer {
+                    alpha = (blend?.wordsAlpha() ?: 1f) * (anchor?.dockedTextAlpha() ?: 1f)
+                    translationX = handoff?.movingDock?.outgoingTextShift() ?: 0f
+                }) {
                 Text(
                     text = if (adPlaying) stringResource(R.string.immersive_player_ad) else title,
                     // Title and artist set close, as the official mini player: the default line heights left a gap.
@@ -240,15 +251,14 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 BufferingTransportTarget(
                     requested = buffering && playbackRequested,
                     onPause = { if (SongPlayer.playbackRequested) SongPlayer.pause() },
-                    modifier = Modifier.size(GLYPH_SLOT),
+                    modifier = transportSlot,
                     tint = Immersive.Text,
                     indicatorSize = 22.dp,
                     strokeWidth = 2.dp,
                 )
             } else {
                 Box(
-                    Modifier.size(GLYPH_SLOT).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        Haptics.click()
+                    transportSlot.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         // The same optimistic update as the Classic mini player: the glyph flips at once.
                         if (playing) SongPlayer.pause() else SongPlayer.play()
                         vm.updateSongState(cover, vm.currentSongTitle.value, vm.currentSongSinger.value, !playing, vm.currentSongId.value, vm.currentSongIndex.value, vm.currentSongAlbum.value)
@@ -268,8 +278,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             }
             }
             Box(
-                Modifier.size(GLYPH_SLOT).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                    Haptics.click()
+                transportSlot.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     SongPlayer.swipeNext()
                 },
                 contentAlignment = Alignment.Center,
@@ -314,25 +323,22 @@ private fun Modifier.miniPlayerGestures(anchor: FluidMiniAnchor?): Modifier = po
                     }
                 } finally {
                     val velocity = if (finished) tracker.calculateVelocity().y else 0f
-                    if (!finished || !miniPullOpens(pull.distance, velocity, travel)) PlayerSheet.close()
+                    if (finished && miniPullOpens(pull.distance, velocity, travel)) PlayerSheet.acceptOpenPull()
+                    else PlayerSheet.close()
                     pull.velocity = velocity
                     if (anchor.opening === pull) anchor.opening = null
                 }
             } else {
-                if (moved.y < 0f) PlayerSheet.show()
-                drag(slopped.id) { it.consume() }
+                val opens = moved.y < 0f && !PlayerSheet.open.value
+                if (opens) PlayerSheet.show()
+                if (drag(slopped.id) { it.consume() } && opens) PlayerSheet.acceptOpenPull()
             }
             return@awaitEachGesture
         }
         var dragged = moved.x
-        var armed = false
         val finished = drag(slopped.id) { change ->
+            // Signal one committed track change on release, not both arming and release.
             dragged += change.positionChange().x
-            // Once per crossing: the capsule never moves under the finger, so the tick is the only
-            // thing that says the gesture has armed.
-            val now = abs(dragged) >= threshold
-            if (now && !armed) com.music.spotui.di.Haptics.click()
-            armed = now
             change.consume()
         }
         if (!finished) return@awaitEachGesture

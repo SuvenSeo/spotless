@@ -25,6 +25,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.navigation.NavController
+import com.music.spotui.di.HapticLanding
+import com.music.spotui.di.Haptics
 import com.music.spotui.ui.screens.PlayerScreen
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -43,8 +45,31 @@ object PlayerSheet {
      */
     val covering = mutableStateOf(false)
 
-    fun show() { open.value = true }
-    fun close() { open.value = false }
+    private val landingCue = HapticLanding()
+
+    fun show() = changeOpen(target = true, deliberate = false)
+    fun close() = changeOpen(target = false, deliberate = false)
+    internal fun showFromGesture() = changeOpen(target = true, deliberate = true)
+    internal fun closeFromGesture() = changeOpen(target = false, deliberate = true)
+
+    private fun changeOpen(target: Boolean, deliberate: Boolean) {
+        if (open.value == target) return
+        landingCue.request(target, deliberate)
+        open.value = target
+    }
+
+    /** A mini pull begins visually before its release decides whether it was deliberate. */
+    internal fun acceptOpenPull() {
+        if (!open.value) return
+        landingCue.request(open = true, deliberate = true)
+        if (covering.value) landed(open = true)
+    }
+
+    internal fun landed(open: Boolean) {
+        if (this.open.value == open && landingCue.take(open)) Haptics.settle()
+    }
+
+    internal fun clearLandingCue() = landingCue.request(open.value, deliberate = false)
 
     /** The mini player's top edge in the window (px), where the player rises from and goes back to. */
     var miniTop by mutableFloatStateOf(0f)
@@ -127,6 +152,7 @@ fun PlayerOverlay(navController: NavController) {
             }
             if (reduce) progress.snapTo(1f) else progress.animateTo(1f, tween(OPEN_MS, easing = Decelerate))
             settled.value = true
+            PlayerSheet.landed(open = true)
         } else if (shown) {
             settled.value = false
             // A pull that closed the player: the sheet continues from where the finger let go
@@ -139,10 +165,12 @@ fun PlayerOverlay(navController: NavController) {
             // A closed sheet is exactly closed, whatever a cancelled animation left behind.
             progress.snapTo(0f)
             shown = false
+            PlayerSheet.landed(open = false)
         }
     }
+    DisposableEffect(Unit) { onDispose { PlayerSheet.clearLandingCue() } }
     if (!shown) return
-    BackHandler(enabled = open) { PlayerSheet.close() }
+    BackHandler(enabled = open) { PlayerSheet.closeFromGesture() }
     val reveal = remember { { ((progress.value - 0.25f) / 0.6f).coerceIn(0f, 1f) } }
     Box(
         Modifier.fillMaxSize().onSizeChanged { heightPx = it.height }.graphicsLayer {

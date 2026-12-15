@@ -1,3 +1,7 @@
 Spotless Music Sources Preview for Windows
 
-This is a separate evaluation build, not an update to Spotless Preview 2. It uses a separate library profile and does not modify Spotify accounts, tickets or playlist data. Includes local playback and test-stage access to Navidrome, Jamendo and the visible YouTube player. Providers may require their own access setup. This preview is not signed.
+This is an unsigned test build. It installs alongside Preview 2 using a separate library. It does not connect to Spotify or change its accounts or playlists.
+
+To listen right away, choose Try the demo on the welcome screen and play any of the five original FLAC samples. Or choose Add local music for your own full tracks.
+
+Under Music sources, you can test a Navidrome server you control, connect a Jamendo read client ID, or load a video link in the visible YouTube player. These sources run separately. Their availability depends on your account, connection, device and region. The YouTube player requires WebView2 and stops when minimized.

@@ -150,6 +150,10 @@ public sealed partial class MainWindow
             RequireUi(!_queue.Shuffle && _queue.Items.SequenceEqual(before) &&
                 _queue.Repeat == Spotless.Core.RepeatMode.Off, "Shuffle/repeat cycle changed the queue.");
 
+            Stage("Compositor interruption, accessibility and transport identity");
+            var motion = await CheckMotionUiAsync(first);
+            var buttonMotion = await ButtonMotion.VerifyInstalledAsync(Shell);
+            RequireUi(!Ui.Motion, "Motion test override leaked into still captures.");
             string[] screens = ["home", "library", "album", "artist", "playlist", "player", "lyrics", "queue", "mini", "search", "settings"];
             var captures = new Dictionary<string, string>();
             var typography = new Dictionary<string, object>();
@@ -243,8 +247,8 @@ public sealed partial class MainWindow
             await SaveAsync();
             await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
             {
-                ui = "passed", tracks = _tracks.Count, screens, transitions, captures, typography, welcomeSha256 = welcomeHash, viewports, spotify,
-                capture = "Rendered WinUI XAML, not the desktop. Test animations disabled."
+                ui = "passed", tracks = _tracks.Count, screens, transitions, captures, typography, welcomeSha256 = welcomeHash, viewports, spotify, motion, buttonMotion,
+                capture = "Rendered WinUI XAML, not the desktop. Animations disabled for captures; compositor exercised separately."
             }));
             Stage("Windows decoder and transport");
             var audio = await AudioSelfTest.RunAsync(Path.Combine(root, "fixtures")).WaitAsync(TimeSpan.FromSeconds(120));

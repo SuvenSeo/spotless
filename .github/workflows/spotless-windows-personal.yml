@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: spotless-windows-ticket-only
@@ -101,6 +102,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Fixture generation failed." }
           dotnet run --project tests/Spotless.Checks.csproj -c Release -- "$base/fixtures" Spotless.Windows/Assets/Demo 2>&1 | Tee-Object "$base/evidence/core.log"
           if ($LASTEXITCODE -ne 0) { throw "Core tests failed." }
+          dotnet run --project tests-motion/Spotless.MotionChecks.csproj -c Release 2>&1 | Tee-Object "$base/evidence/motion-host.log"
+          if ($LASTEXITCODE -ne 0) { throw "Motion checks failed." }
+          dotnet run --project tests-button-motion/Spotless.ButtonMotionChecks.csproj -c Release 2>&1 | Tee-Object "$base/evidence/button-motion-host.log"
+          if ($LASTEXITCODE -ne 0) { throw "Button motion checks failed." }
       - name: Verify Spotify metadata and ticket/SDK fixtures offline
         working-directory: windows
         shell: pwsh
@@ -108,6 +113,8 @@ jobs:
           $base = Join-Path $env:RUNNER_TEMP SpotlessQA
           dotnet run --project tests/spotify/Spotless.SpotifyChecks.csproj -c Release 2>&1 | Tee-Object "$base/evidence/spotify-offline.log"
           if ($LASTEXITCODE -ne 0) { throw "Offline Spotify contract tests failed." }
+          python -I Spotless.Windows/SpotifyOfficial/check_official.py
+          if ($LASTEXITCODE -ne 0) { throw 'Offline artwork fixture tests failed.' }
           python -I Spotless.Windows/SpotifyOfficial/check_personal.py
           if ($LASTEXITCODE -ne 0) { throw 'Offline ticket/SDK fixture tests failed.' }
       - name: Build self-contained WinUI only with the public P-256 verifier
@@ -165,12 +172,25 @@ jobs:
             [IO.File]::WriteAllBytes($file,$saved)
             [IO.File]::WriteAllBytes($notice,$savedNotice)
           }
+      - name: Verify the prior trial upgrades using the EXE alone
+        working-directory: windows
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP SpotlessQA
+          gh run download 49495226831 --repo SuvenSeo/spotless --name spotless-windows-personal-trial-49495226831-1 --dir "$base/baseline-exe"
+          if ($LASTEXITCODE -ne 0) { throw "Could not fetch the exact prior no-ID installer artifact." }
+          Remove-Item env:GH_TOKEN
+          python -I tests/verify_personal_upgrade.py --previous "$base/baseline-exe/Spotless-Windows-Personal-Trial-x64-Setup.exe" --candidate "$base/stage/Spotless-0.1.0-preview.2-win-x64-Setup.exe"
+          if ($LASTEXITCODE -ne 0) { throw "EXE-only upgrade proof failed." }
       - name: Prepare only the checked, unsigned no-ID installer and SHA-256
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $base = Join-Path $env:RUNNER_TEMP SpotlessQA
-          $source = Join-Path $base 'stage/Spotless-0.1.0-preview.1-win-x64-Setup.exe'
+          $source = Join-Path $base 'stage/Spotless-0.1.0-preview.2-win-x64-Setup.exe'
           $report = Get-Content -Raw -LiteralPath "$base/evidence/package.json" | ConvertFrom-Json
           foreach ($test in 'install','reinstall','uninstall') {
             if ($report.$test -ne 'passed') { throw "Installer $test check incomplete." }
@@ -197,3 +217,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+      - name: Upload only fixture screenshots for visual review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spotless-windows-visual-fixtures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/SpotlessQA/evidence/welcome-gallery.png
+            ${{ runner.temp }}/SpotlessQA/evidence/spotify-index.png
+            ${{ runner.temp }}/SpotlessQA/evidence/spotify-playlist.png
+            ${{ runner.temp }}/SpotlessQA/evidence/ui.json
+            ${{ runner.temp }}/SpotlessQA/evidence/personal-upgrade.json
+          if-no-files-found: error
+          retention-days: 7

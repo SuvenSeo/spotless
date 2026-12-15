@@ -6,7 +6,7 @@
   #error Define InstallerDir as the absolute installer output directory.
 #endif
 #define Program "Spotless.Windows.exe"
-#define Version "0.1.0-preview.1"
+#define Version "0.1.0-preview.2"
 
 [Setup]
 AppId=Spotless.Windows.Preview
@@ -14,9 +14,9 @@ AppName=Spotless Preview
 AppVersion={#Version}
 AppVerName=Spotless for Windows {#Version}
 AppPublisher=Spotless
-VersionInfoVersion=0.1.0.1
+VersionInfoVersion=0.1.0.2
 VersionInfoProductName=Spotless Preview
-VersionInfoProductVersion=0.1.0.1
+VersionInfoProductVersion=0.1.0.2
 VersionInfoDescription=Spotless for Windows - unsigned preview installer
 DefaultDirName={localappdata}\Programs\Spotless Preview
 DefaultGroupName=Spotless Preview

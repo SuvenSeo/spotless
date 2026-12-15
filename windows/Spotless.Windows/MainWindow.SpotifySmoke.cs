@@ -63,6 +63,7 @@ public sealed partial class MainWindow
         RequireUi(await LoadSpotifySmokeFixtureAsync(fake, QaSpotifyOwner) && fake.IndexReads == 1 && fake.DetailReads == 0 &&
             !_spotifyClient!.IsConnected && _spotifyFixture, "Fixture index must not sign in or eagerly read track details.");
         captures["spotify-index"] = await CaptureAsync("spotify-index", evidence);
+        var indexArt = CheckSpotifyArtworkLayoutSmoke();
         RequireUi(FindUi(Shell, "SpotlessSpotifyAccount") is { IsLoaded: true } &&
             FindSpotifyText(Shell, "Illustrative tracks. No Spotify account is signed in."),
             "The fixture does not visibly identify synthetic content.");
@@ -88,6 +89,7 @@ public sealed partial class MainWindow
             FindSpotifyButton(Shell, "Open in Spotify") == null,
             "Duplicate, removed, native-script, or no-external-link rule regressed.");
         captures["spotify-playlist"] = await CaptureAsync("spotify-playlist", evidence);
+        var playlistArt = CheckSpotifyArtworkLayoutSmoke();
 
         fake.FailDetail = true;
         await ClickSpotifyByIdAsync("SpotlessSpotifySync");
@@ -128,7 +130,7 @@ public sealed partial class MainWindow
             Current?.Id == track && !_audio.WantsPlay && !SpotifyOfficialClient.IsConnected,
             "Spotify UI changed files, favorites, the local queue, the player, or connection status.");
         Navigate("home");
-        return new { offline = "passed", captures, welcome, fake.IndexReads, fake.DetailReads, appData = "unchanged",
+        return new { offline = "passed", captures, welcome, indexArt, playlistArt, fake.IndexReads, fake.DetailReads, appData = "unchanged",
             disconnect = "cancel and confirm; late result discarded", network = "none; fixtures only" };
     }
 
@@ -157,7 +159,9 @@ public sealed partial class MainWindow
             await ClickSpotifyByIdAsync("SpotlessWelcomeCover0");
             await WaitSpotifyUiAsync(() => FindSpotifyText(Shell, "Amor Sem Igual · New Feel") &&
                 FindUi(Shell, "SpotlessWelcomeCover0") is Button card &&
-                AutomationProperties.GetItemStatus(card) == "Selected", "Selecting a real cover did not bring it forward.");
+                AutomationProperties.GetItemStatus(card) == "Selected" && card.IsTabStop &&
+                FindUi(Shell, "SpotlessWelcomeCover2") is Button { IsTabStop: false },
+                "Selecting a real cover did not bring it forward or moved the wrong keyboard tab stop.");
             await ClickSpotifyByIdAsync("SpotlessWelcomePreviousCover");
             await WaitSpotifyUiAsync(() => FindSpotifyText(Shell, "Heavy Metal · Peter Weatherall & Aki Streeter"),
                 "The gallery did not wrap at the first cover.");

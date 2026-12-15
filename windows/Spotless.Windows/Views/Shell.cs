@@ -8,7 +8,6 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Spotless.Core;
@@ -23,48 +22,89 @@ public sealed partial class MainWindow
     private Slider? _scrub;
     private Button? _playButton;
     private Grid? _motionFrame;
+    private FrameworkElement? _scene;
+    private Border? _dock;
+    private DockStyle? _dockStyle;
+    private Grid? _dockArt;
+    private TextBlock? _dockTitle, _dockArtist;
+    private Button? _dockShuffle, _dockRepeat, _dockLyrics, _dockQueue, _dockSound;
+    private Track? _dockTrack;
+    private bool _hasDockTrack, _updatingVolume;
+    private (bool Shuffle, RepeatMode Repeat, bool Lyrics, bool Queue, bool Muted)? _dockState;
     private Border[] _waveBars=Array.Empty<Border>();
     private bool _ticking;
-    private double _lastProgress=-1,_beforeMute=.7;
+    private int _waveLit;
+    private double _beforeMute=.7;
     private bool? _shownPlaying;
     private Slider? _volumeSlider;
 
-    private void Rebuild(bool animate=false)
+    private void Rebuild(Arrival? arrival=null)
     {
-        if(_closed)return;
-        var immersed=_screen is "player" or "lyrics" or "queue" or "mini";
-        _scrub=null;_playButton=null;_elapsed=null;_duration=null;_format=null;_shownPlaying=null;_volumeSlider=null;
-        _lyricScroll=null;_lyricLabels.Clear();_waveBars=Array.Empty<Border>();_searchBox=null;_searchHost=null;
-        _lastProgress=-1;
-        Shell.Children.Clear();
+        if(_closed||_closing)return;
+        _motion.Stop();
+        var surface=MotionPolicy.Surface(_screen);
+        var immersive=surface is RouteSurface.Stage or RouteSurface.Compact;
+        var style=MotionPolicy.Dock(_screen,_layout);
+        if(_dock is null || style!=_dockStyle)ReleaseDock();
+        if(_scene is not null)Shell.Children.Remove(_scene);
+        if(_info is not null)Shell.Children.Remove(_info);
+        _motionFrame=null;_format=null;
+        _lyricScroll=null;_lyricLabels.Clear();_searchBox=null;_searchHost=null;
         Shell.RequestedTheme=ElementTheme.Light;
         Shell.Background=Ui.Brush(Ui.HighContrast?"#272727":"#00FFFFFF");
-        if(_screen=="welcome") DrawWelcome();
-        else if(immersed) DrawStage();
-        else DrawLibraryShell();
+
+        if(surface==RouteSurface.Welcome)
+        {
+            DrawWelcome();
+            _scene=(FrameworkElement)Shell.Children[0];
+        }
+        else
+        {
+            _scene=immersive ? DrawStage() : DrawLibraryShell(style.HasValue);
+            // The transport is an independent sibling, not a descendant of the
+            // incoming route. This preserves focus, capture, controls and artwork.
+            Shell.Children.Insert(0,_scene);
+        }
+
+        if(style is { } mode)
+        {
+            if(_dock is null)
+            {
+                _dock=Dock(mode.Immersed);
+                _dockStyle=mode;
+                _dock.Height=mode.Height;
+                _dock.Margin=new Thickness(mode.Inset,0,mode.Inset,mode.Bottom);
+                _dock.VerticalAlignment=VerticalAlignment.Bottom;
+                Shell.Children.Add(_dock);
+            }
+            RefreshDock(mode.Immersed);
+        }
         _info = new InfoBar
         {
             HorizontalAlignment=HorizontalAlignment.Right, VerticalAlignment=VerticalAlignment.Bottom,
-            Margin=new Thickness(15,10,22,_screen=="welcome"?24:immersed?122:110), MaxWidth=380, IsClosable=true,
+            Margin=new Thickness(15,10,22,surface==RouteSurface.Welcome?24:immersive?122:110), MaxWidth=380, IsClosable=true,
             CornerRadius=new CornerRadius(13),FontFamily=Ui.BodyFont
         };
-        if(_screen!="mini")Shell.Children.Add(_info);
+        if(surface!=RouteSurface.Compact)Shell.Children.Add(_info);
         UpdatePlayhead();
-        if(animate && Ui.Motion && _motionFrame is not null)
-        {
-            var visual = ElementCompositionPreview.GetElementVisual(_motionFrame);
-            var fade=visual.Compositor.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(0,.80f);fade.InsertKeyFrame(1,1f);fade.Duration=TimeSpan.FromMilliseconds(190);
-            visual.StartAnimation("Opacity",fade);
-        }
+        if(arrival is { } cue && _motionFrame is { } frame)_motion.Play(frame,cue);
     }
 
-    private void DrawLibraryShell()
+    private void ReleaseDock()
+    {
+        if(_dock is not null)Shell.Children.Remove(_dock);
+        _dock=null;_dockStyle=null;
+        _dockArt=null;_dockTitle=null;_dockArtist=null;_dockTrack=null;_hasDockTrack=false;
+        _dockShuffle=null;_dockRepeat=null;_dockLyrics=null;_dockQueue=null;_dockSound=null;_dockState=null;
+        _scrub=null;_playButton=null;_elapsed=null;_duration=null;_shownPlaying=null;_volumeSlider=null;
+        _waveBars=Array.Empty<Border>();_waveLit=0;
+    }
+
+    private Grid DrawLibraryShell(bool showLocalDock)
     {
         StartupTrace.Optional("chrome:library-colors",()=>SetCaption(immersed:false));
-        // Spotify metadata is read-only. Keep the local transport out of that view so
-        // a song on this PC cannot be mistaken for Spotify playback.
-        bool showLocalDock=_screen!="spotify";
+        // Reserve the same visual space as before. Spotify read-only metadata
+        // never receives a local transport or a route-fade over one.
         var canvas=Ui.Rows(Ui.Star,Ui.Px(showLocalDock?(_layout>=2?104:91):18));
         canvas.Background=Ui.Gradient(new Point(0,0),new Point(1,1),("#E5AD9C91",0),("#EAE5DBD0",.43),("#E6B5AEC0",.79),("#E38F8B95",1));
         var centre=Ui.Grid(Ui.Px(_layout>=2?218:_layout==1?68:0),Ui.Star);
@@ -92,17 +132,10 @@ public sealed partial class MainWindow
         };
         _motionFrame.Children.Add(screen);
         Ui.Put(frame,_motionFrame,row:1);
-        if(showLocalDock)
-        {
-            var dock=Dock(false);
-            var dockInset=_layout>=3?95:_layout==2?42:10;
-            dock.Margin=new Thickness(dockInset,13,dockInset,16);
-            Ui.Put(canvas,dock,row:1);
-        }
-        Shell.Children.Add(canvas);
+        return canvas;
     }
 
-    private void DrawStage()
+    private Grid DrawStage()
     {
         StartupTrace.Optional("chrome:stage-colors",()=>SetCaption(immersed:true));
         var stage=Ui.Rows(Ui.Px(_screen=="mini"?48:84),Ui.Star,Ui.Px(_screen=="mini"?12:133));
@@ -118,14 +151,7 @@ public sealed partial class MainWindow
         _motionFrame=new Grid();
         _motionFrame.Children.Add(_screen switch { "player"=>CoverFlow(),"lyrics"=>LyricsPage(),"queue"=>QueuePage(),_=>CompactPlayer() });
         Ui.Put(stage,_motionFrame,row:1);
-        if(_screen!="mini")
-        {
-            var dock=Dock(true);
-            var dockInset=_layout>=3?86:_layout==2?37:12;
-            dock.Margin=new Thickness(dockInset,15,dockInset,30);
-            Ui.Put(stage,dock,row:2);
-        }
-        Shell.Children.Add(stage);
+        return stage;
     }
 
     private void SetCaption(bool immersed)
@@ -259,51 +285,66 @@ public sealed partial class MainWindow
         return button;
     }
 
+    private static AcrylicBrush DockGlass(bool immersive) => new()
+    {
+        TintColor=Ui.C(immersive?"#493837":"#2B282E"), TintOpacity=immersive?.46:.89,
+        TintLuminosityOpacity=immersive?.51:.35, FallbackColor=Ui.C(immersive?"#372D31":"#302B33")
+    };
+
     private Border Dock(bool immersive)
     {
-        var glass=new AcrylicBrush
-        {
-            TintColor=Ui.C(immersive?"#493837":"#2B282E"), TintOpacity=immersive?.46:.89,
-            TintLuminosityOpacity=immersive?.51:.35, FallbackColor=Ui.C(immersive?"#372D31":"#302B33")
-        };
         bool wide=_layout>=3, medium=_layout==2, tight=_layout==0;
         var dock=Ui.Grid(Ui.Px(tight?61:wide?205:medium?144:136),Ui.Auto,Ui.Star,Ui.Auto);
         dock.ColumnSpacing=wide?12:6;
-        if(immersive)ApplyGlassPalette(glass,Current?.ArtPath,"#362D31",.36);
-        var raised=Ui.Card(glass,44,dock,"#5CFFFFFF",new Thickness(wide?17:8,0,wide?16:8,0));
+        var raised=Ui.Card(DockGlass(immersive),44,dock,"#5CFFFFFF",new Thickness(wide?17:8,0,wide?16:8,0));
         var now=Ui.Grid(Ui.Auto,Ui.Star);now.ColumnSpacing=9;
-        var current=Current;
-        Ui.Put(now,Ui.Artwork(current?.ArtPath,wide?48:38,wide?11:8));
+        _dockArt=new Grid();
+        Ui.Put(now,_dockArt);
         if(!tight)
         {
             var name=Ui.VStack(3);name.VerticalAlignment=VerticalAlignment.Center;
-            name.Children.Add(Ui.Text(current?.Title??"Not playing",13.7,Ui.White,bold:true));
-            name.Children.Add(Ui.Text(current?.Artist??"Local library",11.8,"#DCD3D6"));
+            _dockTitle=Ui.Text("",13.7,Ui.White,bold:true);
+            _dockArtist=Ui.Text("",11.8,"#DCD3D6");
+            name.Children.Add(_dockTitle);
+            name.Children.Add(_dockArtist);
             Ui.Put(now,name,1);
         }
         var go=Ui.Action("Open player",now,()=>Navigate("player"),radius:13,padding:new Thickness(4));
         go.HorizontalAlignment=HorizontalAlignment.Stretch;go.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         Ui.Put(dock,go);
         var buttons=Ui.HStack(2);
-        if(wide)buttons.Children.Add(Ui.IconButton("shuffle","Shuffle",ToggleShuffle,_queue.Shuffle?"#9DF3AE":"#E0D6D6",size:35));
+        if(wide)
+        {
+            _dockShuffle=Ui.IconButton("shuffle","Shuffle",ToggleShuffle,"#E0D6D6",size:35);
+            buttons.Children.Add(_dockShuffle);
+        }
         buttons.Children.Add(Ui.IconButton("previous","Previous track",async()=>await AdvanceAsync(previous:true),Ui.White,size:wide?40:35));
         _playButton=Ui.IconButton("play","Play",async()=>await ToggleAsync(),Ui.Ink,"#F5FAF3",size:wide?47:42);
         buttons.Children.Add(_playButton);
         buttons.Children.Add(Ui.IconButton("next","Next track",async()=>await AdvanceAsync(),Ui.White,size:wide?40:35));
-        if(wide)buttons.Children.Add(Ui.IconButton("repeat","Repeat",CycleRepeat,_queue.Repeat==RepeatMode.Off?"#E0D6D6":"#9DF3AE",size:35));
+        if(wide)
+        {
+            _dockRepeat=Ui.IconButton("repeat","Repeat",CycleRepeat,"#E0D6D6",size:35);
+            buttons.Children.Add(_dockRepeat);
+        }
         Ui.Put(dock,buttons,1);
 
         Ui.Put(dock,Progress(wide),2);
         var tools=Ui.HStack(wide?5:1);
-        if(!tight)tools.Children.Add(Ui.IconButton("lyrics","Lyrics",()=>Navigate("lyrics"),_screen=="lyrics"?"#9DF3AE":Ui.White,size:wide?37:32));
-        tools.Children.Add(Ui.IconButton("queue","Queue",()=>Navigate("queue"),_screen=="queue"?"#9DF3AE":Ui.White,size:wide?37:32));
+        if(!tight)
+        {
+            _dockLyrics=Ui.IconButton("lyrics","Lyrics",()=>Navigate("lyrics"),Ui.White,size:wide?37:32);
+            tools.Children.Add(_dockLyrics);
+        }
+        _dockQueue=Ui.IconButton("queue","Queue",()=>Navigate("queue"),Ui.White,size:wide?37:32);
+        tools.Children.Add(_dockQueue);
         if(wide||medium)
         {
-            var volume=Ui.IconButton(_audio.Volume<=0?"mute":"speaker","Mute or unmute",ink:Ui.White,size:34);
+            var volume=Ui.IconButton("speaker","Mute or unmute",ink:Ui.White,size:34);
+            _dockSound=volume;
             volume.Click+=(_,_)=>{
                 if(_audio.Volume>0){_beforeMute=_audio.Volume;_audio.Volume=0;}else _audio.Volume=_beforeMute;
-                volume.Content=Ui.Icon(_audio.Volume<=0?"mute":"speaker",Ui.White);
-                if(_volumeSlider is not null)_volumeSlider.Value=_audio.Volume*100;
+                RefreshDock(immersive);
                 SaveSoon();
             };
             tools.Children.Add(volume);
@@ -314,12 +355,57 @@ public sealed partial class MainWindow
                 "SliderTrackValueFill","SliderTrackValueFillPointerOver","SliderTrackValueFillPressed"})
                 range.Resources[key]=Ui.Brush("#F1FAF0");
             AutomationProperties.SetName(range,"Volume");
-            range.ValueChanged+=(_,e)=>{_audio.Volume=e.NewValue/100;volume.Content=Ui.Icon(e.NewValue<=0?"mute":"speaker",Ui.White);SaveSoon();};
+            range.ValueChanged+=(_,e)=>{
+                if(_updatingVolume||!ReferenceEquals(_volumeSlider,range))return;
+                _audio.Volume=e.NewValue/100;
+                RefreshDock(immersive);
+                SaveSoon();
+            };
             tools.Children.Add(range);
         }
         if(!tight)tools.Children.Add(Ui.IconButton("screen","Compact player",OpenMini,Ui.White,size:wide?39:33));
         Ui.Put(dock,tools,3);
         return raised;
+    }
+
+    private void RefreshDock(bool immersive)
+    {
+        var current=Current;
+        if(!_hasDockTrack||!ReferenceEquals(_dockTrack,current))
+        {
+            bool wasMounted=_hasDockTrack;
+            _hasDockTrack=true;_dockTrack=current;
+            if(_dockTitle is not null)_dockTitle.Text=current?.Title??"Not playing";
+            if(_dockArtist is not null)_dockArtist.Text=current?.Artist??"Local library";
+            if(_dockArt is not null)
+            {
+                _dockArt.Children.Clear();
+                bool wide=_layout>=3;
+                _dockArt.Children.Add(Ui.Artwork(current?.ArtPath,wide?48:38,wide?11:8));
+            }
+            if(immersive && _dock is { } dock)
+            {
+                // A late decode can only tint its old brush, never the new track's.
+                if(wasMounted)dock.Background=DockGlass(true);
+                if(dock.Background is AcrylicBrush glass)ApplyGlassPalette(glass,current?.ArtPath,"#362D31",.36);
+            }
+        }
+        var state=(Shuffle:_queue.Shuffle,Repeat:_queue.Repeat,Lyrics:_screen=="lyrics",
+            Queue:_screen=="queue",Muted:_audio.Volume<=0);
+        static void SetGlyph(Button? button,string key,string color)
+        {if(button is not null)button.Content=Ui.Icon(key,color);}
+        if(_dockState?.Shuffle!=state.Shuffle)SetGlyph(_dockShuffle,"shuffle",state.Shuffle?"#9DF3AE":"#E0D6D6");
+        if(_dockState?.Repeat!=state.Repeat)SetGlyph(_dockRepeat,"repeat",state.Repeat==RepeatMode.Off?"#E0D6D6":"#9DF3AE");
+        if(_dockState?.Lyrics!=state.Lyrics)SetGlyph(_dockLyrics,"lyrics",state.Lyrics?"#9DF3AE":Ui.White);
+        if(_dockState?.Queue!=state.Queue)SetGlyph(_dockQueue,"queue",state.Queue?"#9DF3AE":Ui.White);
+        if(_dockState?.Muted!=state.Muted)SetGlyph(_dockSound,state.Muted?"mute":"speaker",Ui.White);
+        _dockState=state;
+        if(_volumeSlider is { } volume && Math.Abs(volume.Value-_audio.Volume*100)>.01)
+        {
+            _updatingVolume=true;
+            try{volume.Value=_audio.Volume*100;}
+            finally{_updatingVolume=false;}
+        }
     }
 
     private FrameworkElement Progress(bool wide)
@@ -337,35 +423,37 @@ public sealed partial class MainWindow
             var shape=new Border
             {
                 Height=4+(4+18*Math.Pow(Math.Sin(i*.36+1),2))*(.28+.72*(.5+.5*Math.Sin(i*74.154+1))),
-                VerticalAlignment=VerticalAlignment.Center,CornerRadius=new CornerRadius(3),Background=Ui.Brush("#73FFFFFF")
+                VerticalAlignment=VerticalAlignment.Center,CornerRadius=new CornerRadius(3),Background=Ui.Brush("#68FFFFFF")
             };
             Ui.Put(wave,shape,i);_waveBars[i]=shape;
         }
-        _scrub=new Slider{Minimum=0,Maximum=100,SmallChange=1,LargeChange=5,StepFrequency=.1,
+        var scrub=new Slider{Minimum=0,Maximum=100,SmallChange=1,LargeChange=5,StepFrequency=.1,
             VerticalAlignment=VerticalAlignment.Center,Height=42,
             Opacity=Ui.HighContrast?1:.009,IsThumbToolTipEnabled=false};
-        AutomationProperties.SetName(_scrub,"Playback position");
-        _scrub.PointerEntered+=(_,_)=>{if(_scrub is not null&&!Ui.HighContrast)_scrub.Opacity=.20;};
-        _scrub.PointerExited+=(_,_)=>{if(_scrub is not null&&!Ui.HighContrast)_scrub.Opacity=.009;};
-        _scrub.ValueChanged+=(_,e)=>
+        _scrub=scrub;
+        AutomationProperties.SetName(scrub,"Playback position");
+        scrub.PointerEntered+=(_,_)=>{if(!Ui.HighContrast)scrub.Opacity=.20;};
+        scrub.PointerExited+=(_,_)=>{if(!Ui.HighContrast)scrub.Opacity=.009;};
+        scrub.ValueChanged+=(_,e)=>
         {
-            if(_ticking||_audio.IsLoading||!_audio.CanSeek || _audio.Duration<=TimeSpan.Zero)return;
+            if(!ReferenceEquals(_scrub,scrub)||_ticking||_audio.IsLoading||!_audio.CanSeek || _audio.Duration<=TimeSpan.Zero)return;
             _isSeeking=true;
             try{
                 _audio.Seek(TimeSpan.FromTicks((long)(_audio.Duration.Ticks*(e.NewValue/100))));
                 DrawWave(e.NewValue/100);
             }finally{_isSeeking=false;}
         };
-        sliderBox.Children.Add(wave);sliderBox.Children.Add(_scrub);
+        sliderBox.Children.Add(wave);sliderBox.Children.Add(scrub);
         Ui.Put(holder,sliderBox,1);
         return holder;
     }
     private void DrawWave(double progress)
     {
-        if(Math.Abs(_lastProgress-progress)<.005)return;
-        _lastProgress=progress;
-        var lit=Ui.Brush("#FFF9F2"); var idle=Ui.Brush("#68FFFFFF");
-        for(int i=0;i<_waveBars.Length;i++)_waveBars[i].Background=(double)(i+1)/_waveBars.Length<=progress?lit:idle;
+        var next=MotionPolicy.WaveFill(progress,_waveBars.Length);
+        if(next==_waveLit)return;
+        var brush=Ui.Brush(next>_waveLit?"#FFF9F2":"#68FFFFFF");
+        for(int i=Math.Min(next,_waveLit);i<Math.Max(next,_waveLit);i++)_waveBars[i].Background=brush;
+        _waveLit=next;
     }
     private void UpdatePlayhead()
     {

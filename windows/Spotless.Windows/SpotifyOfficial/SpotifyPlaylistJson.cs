@@ -8,7 +8,7 @@ internal sealed partial class SpotifyPlaylistClient
 {
     private const string ItemPath = "/v1/playlists/", ItemEnd = "/items";
 
-    private static bool ValidId(string? value) => value is { Length: 22 } && value.All(char.IsAsciiLetterOrDigit);
+    private static bool ValidId(string? value) => SpotifyArtworkUri.IsCatalogId(value);
     private static bool IsMetadataPath(string path)
     {
         if (path is "/v1/me" or PlaylistsPath) return true;
@@ -46,7 +46,7 @@ internal sealed partial class SpotifyPlaylistClient
         if (counts.ValueKind == JsonValueKind.Undefined) counts = Object(item, "tracks");
         int? total = Int(counts, "total", out int n) && n >= 0 ? n : null;
         var tracks = new SpotifyCollection<SpotifyTrackSlot>(SpotifyReadStatus.NotRequested, [], total);
-        return new(id!, title, owner, Link("playlist", id!), PlaylistArt(item), tracks, Label(item, "snapshot_id"), account);
+        return new(id!, title, owner, Link("playlist", id!), PickArtwork(item, 480), tracks, Label(item, "snapshot_id"), account);
     }
 
     private static SpotifyTrackSlot ParseTrack(JsonElement slot, int pos)
@@ -72,7 +72,9 @@ internal sealed partial class SpotifyPlaylistClient
             var creators = artists.EnumerateArray().Take(8).Select(e => Label(e, "name")).OfType<string>().ToArray();
             if (creators.Length > 0) artist = string.Join(", ", creators);
         }
-        string? album = Label(Object(item, "album"), "name");
+        var albumData = Object(item, "album");
+        string? album = Label(albumData, "name");
+        string? albumId = String(albumData, "id");
         TimeSpan? duration = Int(item, "duration_ms", out int millis) && millis is >= 0 and <= 86_400_000
             ? TimeSpan.FromMilliseconds(millis) : null;
         bool restricted = String(Object(item, "restrictions"), "reason") is { Length: > 0 } ||
@@ -80,23 +82,31 @@ internal sealed partial class SpotifyPlaylistClient
         bool listed = ValidId(id) && title != null;
         return new(pos, listed ? id : null, title, artist, album, listed ? Link("track", id!) : null,
             restricted ? SpotifyItemStatus.Restricted : listed ? SpotifyItemStatus.Listed : SpotifyItemStatus.Unknown,
-            duration, date);
+            duration, date, listed && !restricted ? PickArtwork(albumData, 160) : null,
+            listed && !restricted && ValidId(albumId) ? albumId : null);
     }
 
     private static Uri Link(string type, string id) => new("https://open.spotify.com/" + type + "/" + id);
 
-    private static Uri? PlaylistArt(JsonElement item)
+    private static Uri? PickArtwork(JsonElement item, int idealPixels)
     {
         if (Object(item, "images") is not { ValueKind: JsonValueKind.Array } images) return null;
+        Uri? best = null;
+        int bestRank = -1, bestSize = 0;
         foreach (var image in images.EnumerateArray().Take(8))
         {
             string? text = String(image, "url");
-            if (text is { Length: > 0 and <= 2048 } && !text.Any(char.IsControl) && Uri.TryCreate(text, UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0
-                && uri.Host is "i.scdn.co" or "mosaic.scdn.co" or "image-cdn-ak.spotifycdn.com")
-                return uri;
+            if (text is not { Length: > 0 and <= 2048 } || !Uri.TryCreate(text, UriKind.Absolute, out var uri) ||
+                !SpotifyArtworkUri.IsAllowed(uri)) continue;
+            int side = Int(image,"width",out int w) && Int(image,"height",out int h) && w is >0 and <=4096 && h is >0 and <=4096
+                ? Math.Min(w,h) : 0;
+            // Prefer the closest adequate provider resolution, then the largest small copy.
+            // Some playlists report URLs with unknown sizes; their first accepted image remains valid.
+            int rank = side >= idealPixels ? 2 : side > 0 ? 1 : 0;
+            if (rank > bestRank || rank == bestRank && (rank == 2 ? side < bestSize : side > bestSize))
+                (best,bestRank,bestSize) = (uri,rank,side);
         }
-        return null;
+        return best;
     }
 
     private static JsonElement Object(JsonElement parent, string name) =>

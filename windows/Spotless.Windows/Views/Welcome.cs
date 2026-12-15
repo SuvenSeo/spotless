@@ -152,7 +152,7 @@ public sealed partial class MainWindow
         var content = Ui.VStack();
         content.HorizontalAlignment = HorizontalAlignment.Stretch;
         content.VerticalAlignment = VerticalAlignment.Center;
-        content.Children.Add(WelcomePearlFan(welcomeWash));
+        content.Children.Add(WelcomePearlFan(welcomeWash, out var galleryViewport));
 
         var title = Ui.Text("Welcome to Spotless", 74, title: true, bold: true, wrap: true);
         title.TextTrimming = TextTrimming.None;
@@ -266,6 +266,8 @@ public sealed partial class MainWindow
             add.Width = connect.Width = buttonWidth;
             title.FontSize = width >= 1130 ? 74 : width >= 870 ? 62 : width >= 650 ? 53 : width >= 500 ? 45 : 39;
             frame.MinHeight = Math.Max(0, height - 61);
+            if (galleryViewport != null)
+                galleryViewport.MaxHeight = Math.Clamp(height - (pair ? 310 : 395), 92, 419);
         }
         Fit(Shell.ActualWidth > 0 ? Shell.ActualWidth : 1400, Math.Max(0, Shell.ActualHeight - 64));
         scroll.SizeChanged += (_, e) => Fit(e.NewSize.Width, e.NewSize.Height);

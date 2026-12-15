@@ -58,7 +58,26 @@ public sealed record SpotifyTrackSlot(
     Uri? SpotifyLink,
     SpotifyItemStatus Status,
     TimeSpan? Duration = null,
-    DateTimeOffset? AddedAt = null);
+    DateTimeOffset? AddedAt = null,
+    Uri? AlbumArtwork = null,
+    string? AlbumId = null);
+
+/// <summary>Policy for image URLs explicitly returned in Spotify metadata; no searching or cross-service artwork.</summary>
+public static class SpotifyArtworkUri
+{
+    public static bool IsAllowed(Uri? uri) => uri is
+        {
+            IsAbsoluteUri: true, IsDefaultPort: true, UserInfo.Length: 0, Fragment.Length: 0
+        } &&
+        uri.Scheme == Uri.UriSchemeHttps &&
+        uri.IdnHost is "i.scdn.co" or "mosaic.scdn.co" or "image-cdn-ak.spotifycdn.com" or "image-cdn-fa.spotifycdn.com" &&
+        uri.OriginalString.Length <= 2048 &&
+        uri.OriginalString.StartsWith("https://" + uri.IdnHost + "/", StringComparison.Ordinal) &&
+        !uri.OriginalString.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '\\');
+
+    public static bool IsCatalogId(string? value) =>
+        value is { Length: 22 } && value.All(char.IsAsciiLetterOrDigit);
+}
 
 /// <summary>The official API exposes a flat index; no Spotify folder hierarchy is inferred.</summary>
 public sealed record SpotifyPlaylist(

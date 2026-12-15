@@ -1,3 +1,4 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -8,6 +9,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Foundation;
 using Windows.System;
+using Windows.UI.Core;
 
 namespace Spotless.Windows;
 
@@ -31,9 +33,10 @@ public sealed partial class MainWindow
 
     private static int GallerySlot(int index, int selection) => (index - selection + 7) % 5 - 2;
 
-    private FrameworkElement WelcomePearlFan(Grid? wash)
+    private FrameworkElement WelcomePearlFan(Grid? wash, out Viewbox? viewport)
     {
         var section = Ui.VStack(5);
+        viewport = null;
         var highContrast = Ui.HighContrast;
         var fan = new Canvas { Width = 1168, Height = 419, Background = Ui.Brush("#00FFFFFF") };
         var glassWash = new Border { IsHitTestVisible = false };
@@ -86,21 +89,26 @@ public sealed partial class MainWindow
                 card.RenderTransform = transforms[i];
                 card.CanDrag = false;
                 AutomationProperties.SetAutomationId(card, "SpotlessWelcomeCover" + i);
-                card.Click += (_, _) => Select(index);
+                card.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => suppressClick = false), true);
+                card.Click += (_, _) => { if (!suppressClick) Select(index); };
                 card.KeyDown += (_, e) =>
                 {
-                    if (e.Key != VirtualKey.Left && e.Key != VirtualKey.Right) return;
+                    if ((e.Key != VirtualKey.Left && e.Key != VirtualKey.Right) ||
+                        IsKeyDown(VirtualKey.Control) || IsKeyDown(VirtualKey.Menu) ||
+                        IsKeyDown(VirtualKey.LeftWindows) || IsKeyDown(VirtualKey.RightWindows)) return;
                     Select(_welcomeGallerySelection + (e.Key == VirtualKey.Left ? -1 : 1));
+                    cards[_welcomeGallerySelection].Focus(FocusState.Keyboard);
                     e.Handled = true;
                 };
                 cards[i] = card;
                 fan.Children.Add(card);
             }
-            section.Children.Add(new Viewbox
+            viewport = new Viewbox
             {
                 Child = fan, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
                 MaxWidth = 1168, HorizontalAlignment = HorizontalAlignment.Center
-            });
+            };
+            section.Children.Add(viewport);
         }
 
         var line = Ui.Grid(Ui.Px(44), Ui.Star, Ui.Px(44));
@@ -136,17 +144,24 @@ public sealed partial class MainWindow
             fan.ManipulationCompleted += (_, e) =>
             {
                 double x = e.Cumulative.Translation.X;
-                if (Math.Abs(x) < 36) return;
-                suppressClick = true;
-                Select(_welcomeGallerySelection + (x > 0 ? -1 : 1), fromSwipe: true);
-                // A button can synthesize its click from the same release.
-                DispatcherQueue.TryEnqueue(() => suppressClick = false);
+                if (Math.Abs(x) >= 36)
+                {
+                    suppressClick = true;
+                    Select(_welcomeGallerySelection + (x > 0 ? -1 : 1));
+                }
+                // Always clear suppression, including a drag out and back.
+                // Arrow buttons and keyboard input never honor this flag.
+                if (suppressClick && !DispatcherQueue.TryEnqueue(
+                    Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => suppressClick = false))
+                    suppressClick = false;
             };
         }
 
-        void Select(int index, bool fromSwipe = false)
+        static bool IsKeyDown(VirtualKey key) =>
+            (InputKeyboardSource.GetKeyStateForCurrentThread(key) & CoreVirtualKeyStates.Down) != 0;
+
+        void Select(int index)
         {
-            if (!fromSwipe && suppressClick) return;
             int n = (index + WelcomeCovers.Length) % WelcomeCovers.Length;
             if (n == _welcomeGallerySelection) return;
             int old = _welcomeGallerySelection;
@@ -180,6 +195,7 @@ public sealed partial class MainWindow
                 var (x0, y0, angle0, scale0) = starts[i];
                 t.TranslateX = x; t.TranslateY = y; t.ScaleX = t.ScaleY = scale; t.Rotation = angle;
                 Canvas.SetZIndex(cards[i], 4 - rank);
+                cards[i].IsTabStop = rank == 0;
                 AutomationProperties.SetItemStatus(cards[i], rank == 0 ? "Selected" : "");
                 // Don't fly a wrapped rear card across the primary cover.
                 if (travel == null || Math.Abs(slot - GallerySlot(i, old)) > 2) continue;

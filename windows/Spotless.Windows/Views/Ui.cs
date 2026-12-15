@@ -28,8 +28,17 @@ internal static class Ui
     internal static readonly GridLength Star = new(1, GridUnitType.Star), Auto = GridLength.Auto;
     private static readonly Dictionary<string,SolidColorBrush> Brushes=new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<(string File,int Width,long Version),WeakReference<BitmapImage>> CoverCache=new();
-    internal static bool HighContrast { get; set; }
-    internal static bool Motion { get; set; } = true;
+    private static bool _highContrast, _motion=true;
+    internal static bool HighContrast
+    {
+        get=>ButtonMotion.SystemContrast??_highContrast;
+        set{_highContrast=value;ButtonMotion.PolicyChanged();}
+    }
+    internal static bool Motion
+    {
+        get=>_motion;
+        set{if(_motion==value)return;_motion=value;ButtonMotion.PolicyChanged();}
+    }
 
     public static Color C(string hex)
     {
@@ -132,7 +141,11 @@ internal static class Ui
             VerticalScrollBarVisibility=horizontal?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto,
             ZoomMode=ZoomMode.Disabled };
     public static Button Action(string label, UIElement body, Action? run=null, string? bg=null, string? edge=null,
-        double radius=20, Thickness? padding=null)
+        double radius=20, Thickness? padding=null) =>
+        MakeAction(label,body,run,bg,edge,radius,padding,ButtonFeel.Action);
+
+    private static Button MakeAction(string label,UIElement body,Action? run,string? bg,string? edge,
+        double radius,Thickness? padding,ButtonFeel feel)
     {
         var b = new Button
         {
@@ -143,12 +156,13 @@ internal static class Ui
         };
         AutomationProperties.SetName(b,label);
         if (run != null) b.Click += (_,_) => run();
+        ButtonMotion.Attach(b,feel);
         return b;
     }
     public static Button IconButton(string icon, string label, Action? run=null, string ink=Ink,
         string? bg=null, double size=38, string? edge=null)
     {
-        var b=Action(label,Icon(icon,ink,20),run,bg,edge,size/2,new Thickness(0));
+        var b=MakeAction(label,Icon(icon,ink,20),run,bg,edge,size/2,new Thickness(0),ButtonFeel.Icon);
         b.Width=size;b.Height=size;
         SetTooltip(b,label);
         return b;
@@ -167,7 +181,7 @@ internal static class Ui
         var color=light&&!outline ? Ink : White;
         var h=HStack(8); if(icon.Length>0)h.Children.Add(Icon(icon,color,15));
         h.Children.Add(Text(label,13,color,bold:true));
-        var b=Action(label,h,run,light&&!outline?Paper:outline?"#25FFFFFF":Dark,outline?"#55FFFFFF":null,24,new Thickness(17,0,17,0));
+        var b=MakeAction(label,h,run,light&&!outline?Paper:outline?"#25FFFFFF":Dark,outline?"#55FFFFFF":null,24,new Thickness(17,0,17,0),ButtonFeel.Pill);
         b.Height=43; return b;
     }
     public static FrameworkElement Artwork(string? path,double size=0,double radius=16,string? alt=null,bool large=false)

@@ -100,6 +100,7 @@ public sealed partial class MainWindow
         _spotifySearchBox=null;
         var session=_spotifySession.View;
         var snapshot=session.Snapshot;
+        BindSpotifyArtwork(snapshot);
         if(_spotifyConnecting)
         {
             var entry=Ui.VStack(11);
@@ -206,44 +207,50 @@ public sealed partial class MainWindow
     private void BuildSpotifyRows(StackPanel rows,SpotifyLibrarySnapshot snapshot)
     {
         rows.Children.Clear();
+        var pinned=_spotifySession.View.PinnedPlaylistIds.ToHashSet(StringComparer.Ordinal);
         var playlists=snapshot.Playlists.Items
             .Where(p=>string.IsNullOrWhiteSpace(_spotifyQuery)||
                 p.Name.Contains(_spotifyQuery,StringComparison.CurrentCultureIgnoreCase)||
                 (p.OwnerName?.Contains(_spotifyQuery,StringComparison.CurrentCultureIgnoreCase)??false))
-            .OrderByDescending(p=>_spotifySession.View.PinnedPlaylistIds.Contains(p.Id))
-            .ToArray();
-        foreach(var playlist in playlists.Take(_spotifyLimit))
+            .OrderByDescending(p=>pinned.Contains(p.Id)).ToArray();
+        int columns=_layout>=3?4:_layout==2?3:2;
+        double coverSize=_layout>=3?200:_layout==2?180:_layout==1?150:112;
+        var grid=Ui.Grid(Enumerable.Repeat(Ui.Star,columns).ToArray());
+        grid.ColumnSpacing=_layout==0?8:16;
+        grid.RowSpacing=_layout==0?8:14;
+        int visible=Math.Min(_spotifyLimit,playlists.Length);
+        for(int r=0;r<(visible+columns-1)/columns;r++)
+            grid.RowDefinitions.Add(new RowDefinition {Height=Ui.Auto});
+        for(int i=0;i<visible;i++)
         {
-            var tile=Ui.Grid(Ui.Px(45),Ui.Star,Ui.Auto);
-            tile.ColumnSpacing=9;
-            var glyph=Ui.Icon("queue","#346B48",21);
-            glyph.HorizontalAlignment=HorizontalAlignment.Center;
-            glyph.VerticalAlignment=VerticalAlignment.Center;
-            var cover=Ui.Card(Ui.Brush("#DFEBE3"),8,glyph);cover.Width=40;cover.Height=40;
-            Ui.Put(tile,cover);
-            var titles=Ui.VStack(3);
-            titles.VerticalAlignment=VerticalAlignment.Center;
-            var name=Ui.Text(playlist.Name,14.4,Ui.Ink,bold:true,wrap:true);name.MaxLines=2;
+            var playlist=playlists[i];
+            var tile=Ui.VStack(_layout==0?5:8);
+            var cover=SpotifyCover(playlist.Artwork,coverSize,playlist.Name+" playlist cover");
+            cover.HorizontalAlignment=HorizontalAlignment.Center;
+            cover.Width=coverSize;
+            tile.Children.Add(cover);
+            var name=Ui.Text(playlist.Name,_layout==0?14.5:17,Ui.Ink,bold:true,wrap:true);
+            name.MaxLines=2;
             ToolTipService.SetToolTip(name,playlist.Name);
-            titles.Children.Add(name);
-            if(!string.IsNullOrWhiteSpace(playlist.OwnerName))
-                titles.Children.Add(Ui.Text(playlist.OwnerName,11.9,Ui.Muted));
-            Ui.Put(tile,titles,1);
-            var extra=Ui.HStack(6);
-            if(_spotifySession.View.PinnedPlaylistIds.Contains(playlist.Id))extra.Children.Add(Ui.Text("Pinned",11.5,Ui.Muted));
-            if(_layout>0 && playlist.Tracks.Total is { } count)extra.Children.Add(Ui.Text(CountLabel(count,"item","items"),11.6,Ui.Muted));
-            extra.Children.Add(Ui.Icon("forward",Ui.Muted,14));
-            Ui.Put(tile,extra,2);
+            tile.Children.Add(name);
+            string count=playlist.Tracks.Total is { } n?CountLabel(n,"item","items"):"Spotify playlist";
+            string secondary=string.IsNullOrWhiteSpace(playlist.OwnerName)?count:playlist.OwnerName+"  ·  "+count;
+            var meta=Ui.Text(pinned.Contains(playlist.Id)?secondary+"  ·  Pinned":secondary,11.7,Ui.Muted);
+            ToolTipService.SetToolTip(meta,meta.Text);
+            tile.Children.Add(meta);
             var button=Ui.Action(playlist.Name,tile,async()=>{
                 _spotifyLimit=50;Navigate("spotify",playlist.Id);
                 if(playlist.Tracks.Status==SpotifyReadStatus.NotRequested)await SyncSpotifyAsync(playlist.Id);
-            },radius:10,padding:new Thickness(4,6,9,6));
-            button.HorizontalAlignment=HorizontalAlignment.Stretch;button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            },"#FBFAF8",radius:15,edge:"#EDE8E3",padding:new Thickness(_layout==0?7:12,10,_layout==0?7:12,11));
+            button.VerticalAlignment=VerticalAlignment.Stretch;
+            button.HorizontalAlignment=HorizontalAlignment.Stretch;
+            button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            button.VerticalContentAlignment=VerticalAlignment.Top;
             AutomationProperties.SetAutomationId(button,"SpotlessSpotifyPlaylistRow");
-            rows.Children.Add(button);
-            rows.Children.Add(Ui.Line());
+            Ui.Put(grid,button,i%columns,i/columns);
         }
-        if(playlists.Length==0 && (snapshot.Playlists.IsVerifiedEmpty||!string.IsNullOrWhiteSpace(_spotifyQuery)))
+        if(grid.Children.Count>0)rows.Children.Add(grid);
+        if(playlists.Length==0&&(snapshot.Playlists.IsVerifiedEmpty||!string.IsNullOrWhiteSpace(_spotifyQuery)))
             rows.Children.Add(Ui.Text(snapshot.Playlists.IsVerifiedEmpty?"No playlists in this Spotify account.":"No matches in the playlists shown.",
                 13.5,Ui.Muted));
         if(playlists.Length>_spotifyLimit)
@@ -257,18 +264,40 @@ public sealed partial class MainWindow
         body.Children.Add(Ui.Action("Back to Spotify playlists",Ui.Text("‹  Playlists",13,bold:true),()=>{
             _spotifyLimit=50;Navigate("spotify");
         },radius:12,padding:new Thickness(9,4,9,4)));
-        var title=Ui.Text(item.Name,_layout>=2?37:25,Ui.Ink,title:true,bold:true,wrap:true);
-        body.Children.Add(title);
-        if(!string.IsNullOrWhiteSpace(item.OwnerName))body.Children.Add(Ui.Text(item.OwnerName,13,Ui.Muted,wrap:true));
-        var actions=Ui.HStack(6);
-        if(!_spotifyFixture && !_spotifyWelcomeFixture &&
-            SpotifyHandoff.ForVerifiedLink(item.SpotifyLink, SpotifyHandoffKind.Playlist, item.Id) is { } handoff)
+        bool narrow=_layout==0;
+        var hero=narrow?Ui.Rows(Ui.Auto,Ui.Auto):Ui.Grid(Ui.Auto,Ui.Star);
+        hero.ColumnSpacing=_layout>=3?28:17;
+        hero.RowSpacing=12;
+        double coverSize=narrow?132:_layout==1?148:_layout==2?174:216;
+        var cover=SpotifyCover(item.Artwork,coverSize,item.Name+" playlist cover",hero:true);
+        cover.Width=coverSize;
+        cover.HorizontalAlignment=narrow?HorizontalAlignment.Center:HorizontalAlignment.Left;
+        Ui.Put(hero,cover);
+        var info=Ui.VStack(8);
+        info.VerticalAlignment=VerticalAlignment.Center;
+        info.Children.Add(Ui.Caption("Spotify playlist","#44594C"));
+        var title=Ui.Text(item.Name,narrow?30:_layout>=3?48:37,Ui.Ink,title:true,bold:true,wrap:true);
+        title.MaxLines=3;ToolTipService.SetToolTip(title,item.Name);
+        AutomationProperties.SetHeadingLevel(title,Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
+        info.Children.Add(title);
+        string owner=string.IsNullOrWhiteSpace(item.OwnerName)?"On Spotify":item.OwnerName;
+        if(item.Tracks.Total is { } total)owner+="  ·  "+CountLabel(total,"item","items");
+        info.Children.Add(Ui.Text(owner,13.5,Ui.Muted,wrap:true));
+        var actions=Ui.HStack(7);
+        actions.Margin=new Thickness(0,4,0,0);
+        if(!_spotifyFixture&&!_spotifyWelcomeFixture&&
+            SpotifyHandoff.ForVerifiedLink(item.SpotifyLink,SpotifyHandoffKind.Playlist,item.Id) is { } handoff)
             actions.Children.Add(Ui.Pill("Open in Spotify","forward",async()=>await OpenSpotifyEntityAsync(handoff)));
-        var pinned=_spotifySession.View.PinnedPlaylistIds.Contains(item.Id);
+        bool pinned=_spotifySession.View.PinnedPlaylistIds.Contains(item.Id);
         actions.Children.Add(Ui.Action(pinned?"Unpin playlist":"Pin playlist",Ui.Text(pinned?"Unpin":"Pin",13,bold:true),()=>{
             _spotifySession.PinPlaylist(item.Id,!pinned);RenderSpotifyLibraryBody();
-        },"#ECEAE7",radius:22,padding:new Thickness(13,9,13,9)));
-        body.Children.Add(actions);
+        },"#F9F8F4",radius:22,edge:"#E5E2DC",padding:new Thickness(13,9,13,9)));
+        info.Children.Add(actions);
+        Ui.Put(hero,info,narrow?0:1,narrow?1:0);
+        var surround=Ui.Card(Ui.Gradient(("#F1E9E3",0),("#F8F5EF",.55),("#ECF1E9",1)),
+            23,hero,"#EEEAE3",new Thickness(narrow?14:20));
+        AutomationProperties.SetAutomationId(surround,"SpotlessSpotifyPlaylistHero");
+        body.Children.Add(surround);
         if(item.Tracks.Status==SpotifyReadStatus.NotRequested&&_spotifyOperation is null)
             body.Children.Add(Ui.Pill("Load tracks","queue",async()=>await SyncSpotifyAsync(item.Id)));
         DrawSpotifyTrackList(body,item.Tracks);
@@ -278,14 +307,45 @@ public sealed partial class MainWindow
     {
         var warning=SpotifyCollectionStatus(collection);
         if(warning is not null)body.Children.Add(warning);
-        if(collection.IsVerifiedEmpty)
-            body.Children.Add(Ui.Text("No tracks in this list.",13.5,Ui.Muted));
+        if(collection.IsVerifiedEmpty)body.Children.Add(Ui.Text("No tracks in this list.",13.5,Ui.Muted));
+        bool desktop=_layout>=2;
+        double coverSize=_layout==0?34:44;
+        if(collection.Items.Count>0)
+        {
+            var header=Ui.Grid(Ui.Px(29),Ui.Star,desktop?new GridLength(.52,GridUnitType.Star):Ui.Px(0),
+                desktop?Ui.Px(63):Ui.Px(0),Ui.Px(36));
+            header.Margin=new Thickness(4,8,4,1);
+            Ui.Put(header,Ui.Caption("#"));
+            Ui.Put(header,Ui.Caption("Track"),1);
+            if(desktop){Ui.Put(header,Ui.Caption("Album"),2);Ui.Put(header,Ui.Caption("Length"),3);}
+            body.Children.Add(header);
+            body.Children.Add(Ui.Line());
+        }
         foreach(var item in collection.Items.Take(_spotifyLimit))
         {
-            var row=Ui.Grid(Ui.Px(29),Ui.Star,Ui.Auto);
-            row.ColumnSpacing=9;
+            var row=Ui.Grid(Ui.Px(_layout==0?20:29),Ui.Px(coverSize),Ui.Star,
+                desktop?new GridLength(.57,GridUnitType.Star):Ui.Px(0),desktop?Ui.Px(57):Ui.Px(0),Ui.Px(35));
+            row.ColumnSpacing=_layout==0?5:10;
+            row.MinHeight=coverSize+6;
             Ui.Put(row,Ui.Text((item.Position+1).ToString(),11.5,Ui.Muted));
+            var albumArt=SpotifyCover(item.AlbumArtwork,coverSize,(item.Album??"Album")+" cover",thumbnail:true);
+            albumArt.VerticalAlignment=VerticalAlignment.Center;
+            SpotifyHandoff? albumLink=null;
+            if(item.Status==SpotifyItemStatus.Listed&&!_spotifyFixture&&!_spotifyWelcomeFixture&&
+                SpotifyArtworkUri.IsCatalogId(item.AlbumId))
+                albumLink=SpotifyHandoff.ForVerifiedLink(new Uri("https://open.spotify.com/album/"+item.AlbumId),
+                    SpotifyHandoffKind.Album,item.AlbumId);
+            if(albumLink!=null)
+            {
+                var known=albumLink;
+                var coverButton=Ui.Action("Open "+(item.Album??"album")+" in Spotify",albumArt,
+                    async()=>await OpenSpotifyEntityAsync(known),radius:5,padding:new Thickness(0));
+                coverButton.VerticalAlignment=VerticalAlignment.Center;
+                Ui.Put(row,coverButton,1);
+            }
+            else Ui.Put(row,albumArt,1);
             var notes=Ui.VStack(3);
+            notes.VerticalAlignment=VerticalAlignment.Center;
             var text=Ui.Text(item.Title??"Track details unavailable",14,Ui.Ink,bold:true,wrap:true);
             text.MaxLines=2;ToolTipService.SetToolTip(text,text.Text);
             notes.Children.Add(text);
@@ -297,15 +357,30 @@ public sealed partial class MainWindow
                 SpotifyItemStatus.Unsupported=>"Unsupported item type",
                 _=>"Spotify didn’t return details for this item"
             };
-            notes.Children.Add(Ui.Text(sub,12,Ui.Muted,wrap:true));
-            Ui.Put(row,notes,1);
+            var subtitle=Ui.Text(sub,12,Ui.Muted);
+            ToolTipService.SetToolTip(subtitle,sub);
+            notes.Children.Add(subtitle);
+            if(!desktop&&item.Status==SpotifyItemStatus.Listed&&!string.IsNullOrWhiteSpace(item.Album))
+            {
+                var caption=Ui.Text(item.Album,11.3,Ui.Muted);
+                ToolTipService.SetToolTip(caption,item.Album);
+                notes.Children.Add(caption);
+            }
+            Ui.Put(row,notes,2);
+            if(desktop)
+            {
+                var album=Ui.Text(item.Status==SpotifyItemStatus.Listed?item.Album??"—":"—",12,Ui.Muted);
+                ToolTipService.SetToolTip(album,album.Text);
+                Ui.Put(row,album,3);
+                string length=item.Duration is { } duration?(duration.TotalHours>=1?duration.ToString(@"h\:mm\:ss"):duration.ToString(@"m\:ss")):"—";
+                Ui.Put(row,Ui.Text(length,11.9,Ui.Muted),4);
+            }
             if(item.Status==SpotifyItemStatus.Listed&&!_spotifyFixture&&!_spotifyWelcomeFixture &&
-                SpotifyHandoff.ForVerifiedLink(item.SpotifyLink, SpotifyHandoffKind.Track, item.Id) is { } handoff)
+                SpotifyHandoff.ForVerifiedLink(item.SpotifyLink,SpotifyHandoffKind.Track,item.Id) is { } handoff)
                 Ui.Put(row,Ui.IconButton("forward","Open "+(item.Title??"track")+" in Spotify",
-                    async()=>await OpenSpotifyEntityAsync(handoff),Ui.Ink,size:35),2);
+                    async()=>await OpenSpotifyEntityAsync(handoff),Ui.Ink,size:35),5);
             AutomationProperties.SetAutomationId(row,"SpotlessSpotifyTrackRow");
-            body.Children.Add(Ui.Card(Ui.Brush("#00FFFFFF"),9,row,pad:new Thickness(3,7,3,7)));
-            body.Children.Add(Ui.Line());
+            body.Children.Add(Ui.Card(Ui.Brush(item.Position%2==0?"#00FFFFFF":"#FFF4F1ED"),9,row,pad:new Thickness(5,4,5,4)));
         }
         if(collection.Items.Count>_spotifyLimit)
             body.Children.Add(Ui.Action("Show more",Ui.Text("Show more",13,bold:true),()=>{
@@ -515,6 +590,7 @@ public sealed partial class MainWindow
     }
     private void ClearSpotifyConnectionState()
     {
+        ClearSpotifyArtwork();
         var previous=_spotifyOperation;
         _spotifyOperation=null;
         previous?.Cancel();

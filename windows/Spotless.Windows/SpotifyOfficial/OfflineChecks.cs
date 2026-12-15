@@ -8,7 +8,7 @@ using Spotless.Core;
 
 namespace Spotless.Windows.SpotifyOfficial;
 
-internal static class OfflineChecks
+internal static partial class OfflineChecks
 {
     private const string App = "SyntheticIdentifier", Owner = "OpaqueAccount123", Api = "https://api.spotify.com";
     private const string Index = Api + "/v1/me/playlists", Me = Api + "/v1/me", Token = "https://accounts.spotify.com/api/token";
@@ -61,7 +61,16 @@ internal static class OfflineChecks
     private static object Track(int n, bool restricted = false, string type = "track") => new
     {
         type, id = Id(n), name = "Original unit test " + n, is_playable = !restricted,
-        album = new { name = "Fixture album" }, artists = new[] { new { name = "Fixture artist" } },
+        album = new
+        {
+            id=Id(765),name = "Fixture album",
+            images=new[]
+            {
+                new {url="https://i.scdn.co/image/fixture-large",width=640,height=640},
+                new {url="https://i.scdn.co.evil.invalid/image/fixture-evil",width=180,height=180},
+                new {url="https://mosaic.scdn.co/300/fixture-medium",width=300,height=300}
+            }
+        }, artists = new[] { new { name = "Fixture artist" } },
         duration_ms = 10432
     };
     private static HttpResponseMessage Paged(int offset, int total, string? next, object?[] items) =>
@@ -165,6 +174,10 @@ internal static class OfflineChecks
             new { is_local = true, item = new { type = "track", name = "Local source" } }, new { unrelated = true }
         }));
         var loaded = await client.ReadPlaylistAsync(Id(0));
+        Check(loaded.Tracks.Items[0] is {Album:"Fixture album",AlbumArtwork.AbsoluteUri:"https://mosaic.scdn.co/300/fixture-medium"} &&
+            loaded.Tracks.Items[0].AlbumId==Id(765) &&
+            loaded.Tracks.Items[4].AlbumArtwork==null && loaded.Tracks.Items[4].AlbumId==null,
+            "right-sized official art from same album and no artwork fetch capability for restricted tracks");
         var expected = new[] { SpotifyItemStatus.Listed, SpotifyItemStatus.Unavailable, SpotifyItemStatus.Unavailable,
             SpotifyItemStatus.Listed, SpotifyItemStatus.Restricted, SpotifyItemStatus.Unsupported, SpotifyItemStatus.LocalFile,
             SpotifyItemStatus.Unknown };
@@ -208,6 +221,7 @@ internal static class OfflineChecks
         wire.Add(Me, Json(new { account_id = "DifferentAccount" }), "fake-new");
         Check((await client.ReadAsync()).Problem == SpotifyReadProblem.Reconnect && !client.IsConnected, "wrong-owner refresh rejected");
         wire.Empty();
+        await CheckSpotifyArtworkAsync();
 
         InitialGrant(scopes: "playlist-read-collaborative");
         await client.ConnectAsync();

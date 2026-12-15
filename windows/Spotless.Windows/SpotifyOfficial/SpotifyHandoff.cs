@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Spotless.Windows.SpotifyOfficial;
 
-internal enum SpotifyHandoffKind { Playlist, Track }
+internal enum SpotifyHandoffKind { Playlist, Track, Album }
 internal enum SpotifyHandoffResult { NativeHandlerOpened, OfficialLinkOpened, Failed }
 
 /// <summary>
@@ -26,7 +26,7 @@ internal sealed class SpotifyHandoff
             official is not { IsAbsoluteUri:true }) return null;
         string? type = kind switch
         {
-            SpotifyHandoffKind.Playlist => "playlist", SpotifyHandoffKind.Track => "track", _ => null
+            SpotifyHandoffKind.Playlist => "playlist", SpotifyHandoffKind.Track => "track", SpotifyHandoffKind.Album => "album", _ => null
         };
         if (type == null) return null;
         var pair = new SpotifyHandoff(type, verifiedId);

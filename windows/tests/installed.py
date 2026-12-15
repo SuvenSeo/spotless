@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-SETUP = 'Spotless-0.1.0-preview.1-win-x64-Setup.exe'
+SETUP = 'Spotless-0.1.0-preview.2-win-x64-Setup.exe'
 CLIENT = 'Spotless.Windows.exe'
 EXPECTED = {CLIENT, 'Spotless.Windows.dll', 'Spotless.Core.dll', 'coreclr.dll', 'hostfxr.dll',
             'Microsoft.ui.xaml.dll', 'Microsoft.WindowsAppRuntime.dll', 'Assets/Spotless.ico',

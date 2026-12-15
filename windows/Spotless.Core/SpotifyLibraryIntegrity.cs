@@ -38,7 +38,7 @@ internal static class SpotifyLibraryIntegrity
     public static SpotifyPlaylist Freeze(SpotifyPlaylist playlist) => playlist with
     {
         SpotifyLink = SpotifyServiceLink(playlist.SpotifyLink),
-        Artwork = SpotifyArtworkLink(playlist.Artwork),
+        Artwork = SpotifyArtworkUri.IsAllowed(playlist.Artwork) ? playlist.Artwork : null,
         Tracks = Freeze(playlist.Tracks)
     };
 
@@ -64,6 +64,9 @@ internal static class SpotifyLibraryIntegrity
                     Id = status == SpotifyItemStatus.LocalFile ? null : slot.Id,
                     Status = status,
                     SpotifyLink = status == SpotifyItemStatus.LocalFile ? null : SpotifyServiceLink(slot.SpotifyLink),
+                    AlbumId = status == SpotifyItemStatus.Listed && SpotifyArtworkUri.IsCatalogId(slot.AlbumId) ? slot.AlbumId : null,
+                    AlbumArtwork = status == SpotifyItemStatus.Listed && SpotifyArtworkUri.IsAllowed(slot.AlbumArtwork)
+                        ? slot.AlbumArtwork : null,
                     Duration = slot.Duration < TimeSpan.Zero ? null : slot.Duration
                 });
             }
@@ -110,11 +113,4 @@ internal static class SpotifyLibraryIntegrity
     private static Uri? SpotifyServiceLink(Uri? uri) =>
         IsSafeHttps(uri) && uri!.IdnHost == "open.spotify.com" ? uri : null;
 
-    private static Uri? SpotifyArtworkLink(Uri? uri)
-    {
-        if (!IsSafeHttps(uri)) return null;
-        var host = uri!.IdnHost;
-        return host.EndsWith(".scdn.co", StringComparison.Ordinal)
-            || host.EndsWith(".spotifycdn.com", StringComparison.Ordinal) ? uri : null;
-    }
 }

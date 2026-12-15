@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Spotless.Windows.Playback;
 using global::Windows.Graphics.Imaging;
@@ -27,6 +30,30 @@ public sealed partial class MainWindow
     private static void RequireUi(bool condition, string detail)
     {
         if (!condition) throw new InvalidOperationException(detail);
+    }
+
+    private static FrameworkElement? FindUi(DependencyObject root, string id)
+    {
+        if (root is FrameworkElement element && AutomationProperties.GetAutomationId(element) == id) return element;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); ++i)
+            if (FindUi(VisualTreeHelper.GetChild(root, i), id) is { } match) return match;
+        return null;
+    }
+
+    private object CheckPlaylistBounds()
+    {
+        var hero = FindUi(Shell, "SpotlessCollectionHero") ?? throw new InvalidOperationException("Missing playlist hero.");
+        var play = FindUi(hero, "SpotlessCollectionPlay") ?? throw new InvalidOperationException("Missing playlist Play.");
+        var bounds = play.TransformToVisual(hero).TransformBounds(
+            new global::Windows.Foundation.Rect(0, 0, play.ActualWidth, play.ActualHeight));
+        // Reserve the internal 16 DIP bottom inset. Checking only the outside edge
+        // misses a button that fits the outer card but is clipped inside its content.
+        RequireUi(bounds.Width >= 40 && bounds.Height >= 40 && bounds.Left >= 0 && bounds.Top >= 0 &&
+            bounds.Right <= hero.ActualWidth + .5 && bounds.Bottom <= hero.ActualHeight - 15,
+            $"Clipped Play at {Shell.ActualWidth} DIP: {bounds}, hero {hero.ActualWidth} x {hero.ActualHeight}.");
+        var visibleBars = _waveBars.Count(b => b.ActualWidth > 0 && b.ActualHeight > 0);
+        RequireUi(visibleBars >= 8, $"Collapsed player waveform at {Shell.ActualWidth} DIP: {visibleBars} bars.");
+        return new { hero.ActualWidth, hero.ActualHeight, bounds.X, bounds.Y, bounds.Width, bounds.Height, visibleBars };
     }
 
     private async Task RunSmokeAsync(string root)
@@ -131,22 +158,39 @@ public sealed partial class MainWindow
             RequireUi(_screen == "settings", "Forward navigation.");
 
             int transitions = 0;
+            var originalSize = AppWindow.Size;
+            var viewports = new List<object>();
             foreach (var (width, height) in new[] { (620, 750), (810, 780), (1040, 810), (1390, 915) })
             {
                 Stage($"Resize {width}x{height}");
                 AppWindow.Resize(new global::Windows.Graphics.SizeInt32(width, height));
                 await Task.Delay(240);
+                var actualWidth = Shell.ActualWidth;
+                var actualHeight = Shell.ActualHeight;
+                var layout = _layout;
+                Stage($"Actual XAML size {actualWidth}x{actualHeight} DIP · layout {layout}");
+                var resized = new Dictionary<string,string>();
+                object? bounds = null;
                 foreach (var screen in screens)
                 {
-                    Navigate(screen);
+                    Navigate(screen, screen == "playlist" ? _state.Playlists[0].Id.ToString("D") : null);
                     await Task.Delay(20);
                     RequireUi(_screen == screen && Shell.Children.Count > 0 && Shell.ActualHeight > 0 &&
                         Shell.ActualWidth > 0 && Current?.Id == first.Id, "Resize/navigation: " + screen);
+                    if (screen == "playlist")
+                    {
+                        resized[screen] = await CaptureAsync($"{screen}-{width}", evidence);
+                        bounds = CheckPlaylistBounds();
+                        Stage("Playlist bounds " + JsonSerializer.Serialize(bounds));
+                    }
                     ++transitions;
                 }
                 Navigate("home");
-                await CaptureAsync("home-" + width, evidence);
+                resized["home"] = await CaptureAsync("home-" + width, evidence);
+                viewports.Add(new { width, height, actualWidth, actualHeight, layout, resized, bounds });
             }
+            AppWindow.Resize(originalSize);
+            await Task.Delay(240);
             Stage("Reopen welcome and return to Home");
             OpenWelcome();
             RequireUi(_screen == "welcome" && Shell.Children.Count > 0, "Missing returning-user welcome.");
@@ -155,7 +199,7 @@ public sealed partial class MainWindow
             await SaveAsync();
             await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
             {
-                ui = "passed", tracks = _tracks.Count, screens, transitions, captures, welcomeSha256 = welcomeHash,
+                ui = "passed", tracks = _tracks.Count, screens, transitions, captures, welcomeSha256 = welcomeHash, viewports,
                 capture = "Rendered WinUI XAML, not the desktop. Test animations disabled."
             }));
             Stage("Windows decoder and transport");

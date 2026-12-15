@@ -36,14 +36,21 @@ public sealed partial class MainWindow
         _state.Settings["recent"]=string.Join("\n",rec.Take(100).Select(t=>t.Id));
     }
 
+    private static string CountLabel(int count,string singular,string plural) => $"{count} {(count==1?singular:plural)}";
+
     private Grid Heading(string text,string? right=null,Action? go=null)
     {
         var h=Ui.Grid(Ui.Star,Ui.Auto);
         Ui.Put(h,Ui.Text(text,26,Ui.Ink,title:true,bold:true));
         if(right is not null)
         {
-            var more=Ui.HStack(4);more.Children.Add(Ui.Text(right,12.5,Ui.Muted,bold:true));more.Children.Add(Ui.Icon("forward",Ui.Muted,13));
-            Ui.Put(h,Ui.Action(right,more,go,radius:9,padding:new Thickness(7,4,7,4)),1);
+            if(go is null)
+                Ui.Put(h,Ui.Text(right,12.5,Ui.Muted,bold:true),1);
+            else
+            {
+                var more=Ui.HStack(4);more.Children.Add(Ui.Text(right,12.5,Ui.Muted,bold:true));more.Children.Add(Ui.Icon("forward",Ui.Muted,13));
+                Ui.Put(h,Ui.Action(right,more,go,radius:9,padding:new Thickness(7,4,7,4)),1);
+            }
         }
         return h;
     }
@@ -66,7 +73,10 @@ public sealed partial class MainWindow
                 body.HorizontalAlignment=HorizontalAlignment.Center;
                 var size=_layout>=3?101:_layout>=2?89:65;
                 body.Children.Add(Ui.Artwork(profile.ArtPath,size,size/2));
-                var title=Ui.Text(profile.Name,13.5,bold:true);title.TextAlignment=TextAlignment.Center;title.MaxWidth=size+10;body.Children.Add(title);
+                var title=Ui.Text(profile.Name,13.5,bold:true,wrap:true);
+                title.TextAlignment=TextAlignment.Center;
+                title.MaxWidth=_layout>=2?135:size+9; title.MaxLines=2;
+                body.Children.Add(title);
                 var entry=Ui.Action(profile.Name,body,()=>Navigate("artist",profile.Name),radius:14,padding:new Thickness(4));
                 entry.HorizontalAlignment=HorizontalAlignment.Center;Ui.Put(circles,entry,i);
             }
@@ -192,7 +202,7 @@ public sealed partial class MainWindow
         }
         else if(_showArtists)
         {
-            var artists=_artists.Take(_limit).Select(a=>(a.Name,a.Tracks.Count+" tracks",a.ArtPath,(Action)(()=>Navigate("artist",a.Name))));
+            var artists=_artists.Take(_limit).Select(a=>(a.Name,CountLabel(a.Tracks.Count,"track","tracks"),a.ArtPath,(Action)(()=>Navigate("artist",a.Name))));
             body.Children.Add(Gallery(artists,round:true));
         }
         else
@@ -253,7 +263,7 @@ public sealed partial class MainWindow
         ApplyPalette(sleeve,album.ArtPath);
         Ui.Put(panel,sleeve);
         var list=Ui.VStack(5);
-        list.Children.Add(Heading("Tracklist",tracks.Count+" tracks"));
+        list.Children.Add(Heading("Tracklist",CountLabel(tracks.Count,"track","tracks")));
         list.Children.Add(Ui.Line());
         foreach(var (t,i) in tracks.Take(_limit).Select((t,i)=>(t,i))) list.Children.Add(TrackRow(tracks,i,Tint.Paper,TrackStyle.Numbered));
         if(tracks.Count>_limit)list.Children.Add(Ui.Action("More tracks",Ui.Text("More tracks"),()=>{_limit+=70;Rebuild();}));
@@ -269,7 +279,7 @@ public sealed partial class MainWindow
         if(person is null)
         {
             var all=Ui.VStack(17);all.Children.Add(Heading("Artists"));
-            all.Children.Add(Gallery(artists.Take(_limit).Select(a=>(a.Name,$"{a.Tracks.Count} tracks",a.ArtPath,(Action)(()=>Navigate("artist",a.Name)))),round:true));
+            all.Children.Add(Gallery(artists.Take(_limit).Select(a=>(a.Name,CountLabel(a.Tracks.Count,"track","tracks"),a.ArtPath,(Action)(()=>Navigate("artist",a.Name)))),round:true));
             return Ui.Scroll(all);
         }
         return CollectionHero(person.Name,"Artist",person.Tracks,person.ArtPath);
@@ -295,13 +305,15 @@ public sealed partial class MainWindow
     private FrameworkElement CollectionHero(string title,string label,IReadOnlyList<Track> tracks,string? art,Playlist? playlist=null)
     {
         var body=Ui.VStack(14);
-        var hero=Ui.Grid(Ui.Star,Ui.Px(_layout>=2?378:111));hero.Height=222;
+        var artWidth=_layout>=3?378:_layout==2?258:108;
+        var hero=Ui.Grid(Ui.Star,Ui.Px(artWidth));hero.Height=_layout>=2?226:224;
         hero.Background=Ui.Gradient(new Point(.1,.95),new Point(1,.03),("#151120",0),("#241F51",.38),("#5547B3",.67),("#EC48B8",1));
         var artwork=Ui.Grid();
         for(int i=0;i<Math.Min(3,tracks.Count);i++)
         {
-            var cover=Ui.Artwork(tracks[i].ArtPath,_layout>=2?(i==2?165:140):83,12);
-            cover.RenderTransformOrigin=new Point(.5,.5);cover.RenderTransform=new CompositeTransform{TranslateX=i==0?-62:i==1?57:0,TranslateY=i<2?15:0,Rotation=i==0?-13:i==1?12:0};
+            var cover=Ui.Artwork(tracks[i].ArtPath,_layout>=3?(i==2?165:140):_layout==2?(i==2?147:125):74,12);
+            var spread=_layout>=3?60:_layout==2?44:21;
+            cover.RenderTransformOrigin=new Point(.5,.5);cover.RenderTransform=new CompositeTransform{TranslateX=i==0?-spread:i==1?spread:0,TranslateY=i<2?15:0,Rotation=i==0?-13:i==1?12:0};
             cover.HorizontalAlignment=HorizontalAlignment.Center;cover.VerticalAlignment=VerticalAlignment.Center;artwork.Children.Add(cover);
         }
         if(tracks.Count==0)
@@ -310,20 +322,31 @@ public sealed partial class MainWindow
             symbol.HorizontalAlignment=HorizontalAlignment.Center;symbol.VerticalAlignment=VerticalAlignment.Center;artwork.Children.Add(symbol);
         }
         Ui.Put(hero,artwork,1);
-        var content=Ui.VStack(8);content.VerticalAlignment=VerticalAlignment.Center;
+        var content=Ui.Rows(Ui.Auto,Ui.Star,Ui.Auto);
         content.Margin=new Thickness(_layout>=2?30:12,16,0,16);
-        content.Children.Add(Ui.Caption(label,"#E7DBF4"));
-        var name=Ui.Text(title,_layout>=2?48:28,Ui.White,title:true,bold:true,wrap:true);name.MaxLines=2;content.Children.Add(name);
-        content.Children.Add(Ui.Text($"{tracks.Count} track{(tracks.Count==1?"":"s")}",13,"#F1E5F6"));
+        content.RowSpacing=5;
+        Ui.Put(content,Ui.Caption(label,"#E7DBF4"));
+        double labelSize=_layout>=3?47:_layout==2?40:28;
+        var name=Ui.Text(title,labelSize,Ui.White,title:true,bold:true,wrap:true);
+        name.MaxLines=2;name.LineHeight=labelSize*1.13;
+        ToolTipService.SetToolTip(name,title);
+        Ui.Put(content,name,row:1);
+        var footer=Ui.VStack(8);
+        footer.Children.Add(Ui.Text(CountLabel(tracks.Count,"track","tracks"),13,"#F1E5F6"));
         if(tracks.Count>0)
         {
-            var buttons=Ui.HStack(6);buttons.Margin=new Thickness(0,6,0,0);
-            buttons.Children.Add(Ui.Pill("Play","play",async()=>await PlayTracksAsync(tracks),true));
+            var buttons=Ui.HStack(6);
+            var primary=Ui.Pill("Play","play",async()=>await PlayTracksAsync(tracks),true);
+            AutomationProperties.SetAutomationId(primary,"SpotlessCollectionPlay");
+            buttons.Children.Add(primary);
             if(_layout>0)buttons.Children.Add(Ui.Pill("Shuffle","shuffle",async()=>{_queue.Shuffle=true;await PlayTracksAsync(tracks,Random.Shared.Next(tracks.Count));},true,true));
-            content.Children.Add(buttons);
+            footer.Children.Add(buttons);
         }
+        Ui.Put(content,footer,row:2);
         Ui.Put(hero,content);
-        body.Children.Add(Ui.Card(Ui.Brush(Ui.Paper),22,hero));
+        var heroFrame=Ui.Card(Ui.Brush(Ui.Paper),22,hero);
+        AutomationProperties.SetAutomationId(heroFrame,"SpotlessCollectionHero");
+        body.Children.Add(heroFrame);
         body.Children.Add(Heading("Tracks"));
         for(var i=0;i<Math.Min(_limit,tracks.Count);i++)body.Children.Add(TrackRow(tracks,i,Tint.Paper,TrackStyle.Wide,playlist));
         if(tracks.Count>_limit)body.Children.Add(Ui.Action("More tracks",Ui.Text("More tracks"),()=>{_limit+=70;Rebuild();}));
@@ -426,7 +449,7 @@ public sealed partial class MainWindow
         if(string.IsNullOrWhiteSpace(_query)){host.Children.Add(Ui.Text("Search your local library.",14,Ui.Muted));return;}
         var tracks=LibraryIndex.Search(_tracks,_query).Take(100).ToArray();
         if(tracks.Length==0){host.Children.Add(Ui.Text("No matches in your local library.",14,Ui.Muted));return;}
-        host.Children.Add(Ui.Caption($"{tracks.Length} results"));
+        host.Children.Add(Ui.Caption(CountLabel(tracks.Length,"result","results")));
         for(int i=0;i<tracks.Length;i++)host.Children.Add(TrackRow(tracks,i,Tint.Paper,TrackStyle.Normal));
     }
 

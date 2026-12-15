@@ -25,27 +25,37 @@ public sealed partial class MainWindow
     private readonly List<TextBlock> _lyricLabels=new();
     private Guid? _queueDrag;
 
-    private async void ApplyPalette(FrameworkElement target, string? artPath, bool rose=false)
+    private async Task<Color?> GetPaletteAsync(string? artPath)
     {
-        if(Ui.HighContrast || string.IsNullOrEmpty(artPath) || !LocalFiles.TryFile(artPath,out _,16_000_000))return;
+        if(Ui.HighContrast||string.IsNullOrEmpty(artPath)||!LocalFiles.TryFile(artPath,out _,16_000_000))return null;
         try
         {
-            if(!_palette.TryGetValue(artPath,out var color))
+            if(_palette.TryGetValue(artPath,out var color))return color;
+            if(!_paletteTasks.TryGetValue(artPath,out var task))_paletteTasks[artPath]=task=ReadPaletteAsync(artPath);
+            try
             {
-                if(!_paletteTasks.TryGetValue(artPath,out var task))
-                    _paletteTasks[artPath]=task=ReadPaletteAsync(artPath);
                 var result=await task;
-                _paletteTasks.Remove(artPath);
-                if(result is null||_closed)return;
-                color=result.Value;
+                if(result is null||_closed)return null;
                 if(_palette.Count>=384)_palette.Clear();
-                _palette[artPath]=color;
+                _palette[artPath]=result.Value;
+                return result;
             }
-            var brush=Ui.ArtGradient(color,rose);
-            if(target is Border b)b.Background=brush;
-            if(target is Panel p)p.Background=brush;
+            finally {if(_paletteTasks.TryGetValue(artPath,out var queued)&&queued==task)_paletteTasks.Remove(artPath);}
         }
-        catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException) {}
+        catch(Exception e) when(LocalFiles.IsFileError(e)||e is System.Runtime.InteropServices.COMException) { return null; }
+    }
+    private async void ApplyPalette(FrameworkElement target,string? artPath,bool rose=false)
+    {
+        if(await GetPaletteAsync(artPath) is not { } color)return;
+        var brush=Ui.ArtGradient(color,rose);
+        if(target is Border b)b.Background=brush;
+        if(target is Panel p)p.Background=brush;
+    }
+    private async void ApplyGlassPalette(AcrylicBrush target,string? artPath,string neutral,double strength)
+    {
+        if(await GetPaletteAsync(artPath) is not { } color)return;
+        target.TintColor=Ui.Mix(Ui.C(neutral),color,Math.Min(.62,strength+.14));
+        target.FallbackColor=Ui.Mix(Ui.C(neutral),color,strength);
     }
     private static async Task<Color?> ReadPaletteAsync(string path)
     {
@@ -113,8 +123,9 @@ public sealed partial class MainWindow
             sleeve.Children.Add(label);
             var sheen=new AcrylicBrush
             {
-                TintColor=Ui.C("#A68477"),TintOpacity=.37,TintLuminosityOpacity=.53,FallbackColor=Ui.C("#604737")
+                TintColor=Ui.C("#655251"),TintOpacity=.37,TintLuminosityOpacity=.53,FallbackColor=Ui.C("#42373B")
             };
+            ApplyGlassPalette(sheen,Current?.ArtPath??track.ArtPath,"#45373D",.38);
             var skin=Ui.Card(sheen,30,sleeve,offset==0?"#ACFFEFE9":"#68FFF4EC",new Thickness(8));
             var drop=Ui.Action("Play "+track.Title,skin,async()=>{
                 if(id is not null)await PlayItemAsync(_queue.Select(id.Value));
@@ -268,10 +279,12 @@ public sealed partial class MainWindow
         }
         if(total>_limit+Math.Max(0,_queue.CurrentIndex))list.Children.Add(Ui.Pill("More tracks","down",()=>{_limit+=70;Rebuild();},true,true));
         Ui.Put(content,Ui.Scroll(list),row:1);
-        var layer=Ui.Card(new AcrylicBrush
+        var glass=new AcrylicBrush
         {
-            TintColor=Ui.C("#301C18"),TintOpacity=.66,TintLuminosityOpacity=.37,FallbackColor=Ui.C("#40291F")
-        },24,content,"#5EFFFFFF",new Thickness(_layout>=2?23:14,19,_layout>=2?22:14,18));
+            TintColor=Ui.C("#2F282D"),TintOpacity=.66,TintLuminosityOpacity=.37,FallbackColor=Ui.C("#30262D")
+        };
+        ApplyGlassPalette(glass,Current?.ArtPath,"#24212C",.33);
+        var layer=Ui.Card(glass,24,content,"#5EFFFFFF",new Thickness(_layout>=2?23:14,19,_layout>=2?22:14,18));
         Ui.Put(root,layer,1);return root;
     }
 

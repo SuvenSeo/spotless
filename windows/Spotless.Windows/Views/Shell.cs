@@ -89,7 +89,8 @@ public sealed partial class MainWindow
         _motionFrame.Children.Add(screen);
         Ui.Put(frame,_motionFrame,row:1);
         var dock=Dock(false);
-        dock.Margin=new Thickness(_layout>=2?95:10,13,_layout>=2?95:10,16);
+        var dockInset=_layout>=3?95:_layout==2?42:10;
+        dock.Margin=new Thickness(dockInset,13,dockInset,16);
         Ui.Put(canvas,dock,row:1);
         Shell.Children.Add(canvas);
     }
@@ -113,7 +114,8 @@ public sealed partial class MainWindow
         if(_screen!="mini")
         {
             var dock=Dock(true);
-            dock.Margin=new Thickness(_layout>=2?86:12,15,_layout>=2?86:12,30);
+            var dockInset=_layout>=3?86:_layout==2?37:12;
+            dock.Margin=new Thickness(dockInset,15,dockInset,30);
             Ui.Put(stage,dock,row:2);
         }
         Shell.Children.Add(stage);
@@ -251,12 +253,13 @@ public sealed partial class MainWindow
     {
         var glass=new AcrylicBrush
         {
-            TintColor=Ui.C(immersive?"#614230":"#2B282E"), TintOpacity=immersive?.46:.89,
-            TintLuminosityOpacity=immersive?.51:.35, FallbackColor=Ui.C(immersive?"#493329":"#302B33")
+            TintColor=Ui.C(immersive?"#493837":"#2B282E"), TintOpacity=immersive?.46:.89,
+            TintLuminosityOpacity=immersive?.51:.35, FallbackColor=Ui.C(immersive?"#372D31":"#302B33")
         };
-        bool wide=_layout>=2, tight=_layout==0;
-        var dock=Ui.Grid(Ui.Px(tight?82:wide?212:154),Ui.Auto,Ui.Star,Ui.Auto);
-        dock.ColumnSpacing=wide?15:5;
+        bool wide=_layout>=3, medium=_layout==2, tight=_layout==0;
+        var dock=Ui.Grid(Ui.Px(tight?61:wide?205:medium?144:136),Ui.Auto,Ui.Star,Ui.Auto);
+        dock.ColumnSpacing=wide?12:6;
+        if(immersive)ApplyGlassPalette(glass,Current?.ArtPath,"#362D31",.36);
         var raised=Ui.Card(glass,44,dock,"#5CFFFFFF",new Thickness(wide?17:8,0,wide?16:8,0));
         var now=Ui.Grid(Ui.Auto,Ui.Star);now.ColumnSpacing=9;
         var current=Current;
@@ -284,7 +287,7 @@ public sealed partial class MainWindow
         var tools=Ui.HStack(wide?5:1);
         if(!tight)tools.Children.Add(Ui.IconButton("lyrics","Lyrics",()=>Navigate("lyrics"),_screen=="lyrics"?"#9DF3AE":Ui.White,size:wide?37:32));
         tools.Children.Add(Ui.IconButton("queue","Queue",()=>Navigate("queue"),_screen=="queue"?"#9DF3AE":Ui.White,size:wide?37:32));
-        if(wide)
+        if(wide||medium)
         {
             var volume=Ui.IconButton(_audio.Volume<=0?"mute":"speaker","Mute or unmute",ink:Ui.White,size:34);
             volume.Click+=(_,_)=>{
@@ -294,9 +297,12 @@ public sealed partial class MainWindow
                 SaveSoon();
             };
             tools.Children.Add(volume);
-            var range=new Slider{ Width=74,Value=Math.Clamp(_audio.Volume,0,1)*100,Minimum=0,Maximum=100,
+            var range=new Slider{ Width=wide?70:55,Value=Math.Clamp(_audio.Volume,0,1)*100,Minimum=0,Maximum=100,
                 Height=28,VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Brush("#ECF1EA") };
             _volumeSlider=range;
+            foreach(var key in new[]{"SliderThumbBackground","SliderThumbBackgroundPointerOver","SliderThumbBackgroundPressed",
+                "SliderTrackValueFill","SliderTrackValueFillPointerOver","SliderTrackValueFillPressed"})
+                range.Resources[key]=Ui.Brush("#F1FAF0");
             AutomationProperties.SetName(range,"Volume");
             range.ValueChanged+=(_,e)=>{_audio.Volume=e.NewValue/100;volume.Content=Ui.Icon(e.NewValue<=0?"mute":"speaker",Ui.White);SaveSoon();};
             tools.Children.Add(range);
@@ -313,7 +319,7 @@ public sealed partial class MainWindow
         if(_layout>0){Ui.Put(holder,_elapsed);Ui.Put(holder,_duration,2);}
         var sliderBox=new Grid{MinWidth=12,Height=43,VerticalAlignment=VerticalAlignment.Center};
         var wave=new Grid { Height=38,VerticalAlignment=VerticalAlignment.Center,ColumnSpacing=1.4,IsHitTestVisible=false };
-        int num=wide?66:25;
+        int num=wide?66:_layout==2?49:25;
         _waveBars=new Border[num];
         for(int i=0;i<num;i++)
         {

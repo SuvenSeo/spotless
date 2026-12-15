@@ -10,6 +10,8 @@ public static class CaptureBounds {
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+ [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int cmd);
+ [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint cmd, IntPtr w, IntPtr l);
  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out Rect rect, int size);
 }
@@ -114,29 +116,41 @@ try {
     $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$name)
     return $picker.FindFirst([Windows.Automation.TreeScope]::Descendants,$filter)
   }
-  $confirm=FindPick 'Select Folder'
-  if(!$confirm){$confirm=FindPick 'Choose Folder'}
-  if(!$confirm){$confirm=$picker.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'1'))}
+  $confirmHwnd=[CaptureBounds]::GetDlgItem($pickerHwnd,1)
+  $confirm=$null
+  if($confirmHwnd -ne [IntPtr]::Zero){$confirm=[Windows.Automation.AutomationElement]::FromHandle($confirmHwnd)}
+  if(!$confirm -or $confirm.Current.ControlType -ne [Windows.Automation.ControlType]::Button){
+    $buttons=$picker.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button))
+    foreach($b in $buttons) {
+      Write-Host "Button: $($b.Current.Name) $($b.Current.AutomationId)"
+      if($b.Current.Name -match '^Select Folder$|^Choose Folder$|^Open$' -or $b.Current.AutomationId -eq '1'){$confirm=$b;break}
+    }
+  }
   if(!$confirm -or $confirm.Current.ControlType -ne [Windows.Automation.ControlType]::Button){throw 'No folder confirmation control'}
+  Write-Host "Confirm button: $($confirm.Current.Name) $($confirm.Current.AutomationId)"
   $row=FindPick 'Spotless Originals'
   if ($row -and $row.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem) {
     $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Write-Host 'Selected the allowed test folder from Music'
   } else {
-    $edits=$picker.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Edit))
-    $box=$null
-    foreach($edit in $edits) {
-      Write-Host "Input field: $($edit.Current.Name) $($edit.Current.AutomationId)"
-      if($edit.Current.Name -match '^Folder|^File name'){ $box=$edit;break }
-    }
-    if(!$box){throw 'No safe destination field'}
-    $box.SetFocus()
-    $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($collection)
+    if([CaptureBounds]::GetForegroundWindow() -ne $pickerHwnd){throw 'Unexpected foreground'}
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.SendKeys]::SendWait('%d')
+    Start-Sleep -Milliseconds 500
+    if([CaptureBounds]::GetForegroundWindow() -ne $pickerHwnd){throw 'Picker lost foreground'}
+    [System.Windows.Forms.SendKeys]::SendWait($collection)
+    Start-Sleep -Milliseconds 400
+    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    Start-Sleep -Milliseconds 1200
     Write-Host 'Entered the allowed test folder from Music'
   }
   Start-Sleep -Milliseconds 850
   if([CaptureBounds]::GetForegroundWindow() -ne $pickerHwnd){throw 'Picker lost foreground'}
-  $confirm.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  if($confirmHwnd -ne [IntPtr]::Zero) {
+    $null=[CaptureBounds]::PostMessage($confirmHwnd,0x00F5,[IntPtr]::Zero,[IntPtr]::Zero)
+  } else {
+    $confirm.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  }
   Start-Sleep -Milliseconds 2400
   if([CaptureBounds]::GetForegroundWindow() -ne $hw) {throw 'Picker did not return to Spotless'}
   $titles=@('Blue Hour','First Light','Night Lines','Open Window','Soft Focus')

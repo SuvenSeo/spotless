@@ -46,7 +46,7 @@ public sealed partial class MainWindow
         {
             HorizontalAlignment=HorizontalAlignment.Right, VerticalAlignment=VerticalAlignment.Bottom,
             Margin=new Thickness(15,10,22,_screen=="welcome"?24:immersed?122:110), MaxWidth=380, IsClosable=true,
-            CornerRadius=new CornerRadius(13)
+            CornerRadius=new CornerRadius(13),FontFamily=Ui.BodyFont
         };
         if(_screen!="mini")Shell.Children.Add(_info);
         UpdatePlayhead();
@@ -163,6 +163,9 @@ public sealed partial class MainWindow
                 left.Children.Add(Ui.IconButton("home","Home",()=>Navigate("home"),foreground,size:36));
                 left.Children.Add(Ui.IconButton("search","Search",()=>Navigate("search"),foreground,size:36));
                 left.Children.Add(Ui.IconButton("library","Library",()=>Navigate("library"),foreground,size:36));
+                var settings=Ui.IconButton("settings","Settings & library",()=>Navigate("settings"),foreground,size:36);
+                AutomationProperties.SetAutomationId(settings,"SpotlessCompactSettings");
+                left.Children.Add(settings);
             }
         }
         var tabs=Ui.HStack(3);
@@ -252,7 +255,7 @@ public sealed partial class MainWindow
         var button=Ui.Action(name,row,()=>Navigate(view,key),on?"#2BFFFFFF":null,
             radius:11,padding:new Thickness(compact?8:11,3,compact?8:6,3));
         button.HorizontalAlignment=HorizontalAlignment.Stretch;button.HorizontalContentAlignment=compact?HorizontalAlignment.Center:HorizontalAlignment.Left;
-        button.Height=39;ToolTipService.SetToolTip(button,name);
+        button.Height=39;Ui.SetTooltip(button,name);
         return button;
     }
 
@@ -375,13 +378,13 @@ public sealed partial class MainWindow
         {
             _shownPlaying=playing;_playButton.Content=Ui.Icon(playing?"pause":"play",Ui.Ink,21);
             AutomationProperties.SetName(_playButton,playing?"Pause":"Play");
-            ToolTipService.SetToolTip(_playButton,playing?"Pause":"Play");
+            Ui.SetTooltip(_playButton,playing?"Pause":"Play");
         }
         if(_elapsed is not null)_elapsed.Text=Clock(pos);
         if(_duration is not null)_duration.Text=Clock(dur);
         if(_format is not null){
             _format.Text=opened&&!string.IsNullOrEmpty(_audio.Format)&&_audio.Format!="Local"?_audio.Format+" · Local":"Local file";
-            if(opened&&!string.IsNullOrEmpty(_audio.SourceDetails))ToolTipService.SetToolTip(_format,_audio.SourceDetails);
+            if(opened&&!string.IsNullOrEmpty(_audio.SourceDetails))Ui.SetTooltip(_format,_audio.SourceDetails);
         }
         if(_scrub is not null && !_isSeeking && !_audio.HasPendingSeek)
         {

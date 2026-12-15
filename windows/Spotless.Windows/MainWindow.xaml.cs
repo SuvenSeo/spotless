@@ -317,6 +317,8 @@ public sealed partial class MainWindow : Window
             return;
         }
         if(_screen=="mini"&&screen!="mini")RestoreMiniWindow();
+        if(_screen=="welcome"&&screen!="welcome"&&_spotifyConnecting&&_spotifyBeganOnWelcome)
+            _spotifyOperation?.Cancel();
         if(remember){_back.Push((_screen,_key));_forward.Clear();}
         if(screen=="lyrics")_followLyrics=true;
         else if(_screen=="lyrics"){_lyricRequest?.Cancel();_requestedLyricTrack=null;}
@@ -473,7 +475,16 @@ public sealed partial class MainWindow : Window
         void Key(VirtualKey key,VirtualKeyModifiers mod,Action run)
         {
             var a=new KeyboardAccelerator{Key=key,Modifiers=mod};
-            a.Invoked+=(_,e)=>{e.Handled=true;run();};
+            a.Invoked+=(_,e)=>
+            {
+                // Ctrl+arrow moves by word in native editors rather than changing songs.
+                if(mod==VirtualKeyModifiers.Control && key is (VirtualKey.Left or VirtualKey.Right)
+                    && Shell.XamlRoot is { } root
+                    && FocusManager.GetFocusedElement(root) is (TextBox or PasswordBox or RichEditBox))
+                    return;
+                e.Handled=true;
+                run();
+            };
             Shell.KeyboardAccelerators.Add(a);
         }
         Key(VirtualKey.K,VirtualKeyModifiers.Control,()=>Navigate("search"));

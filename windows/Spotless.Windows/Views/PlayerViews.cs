@@ -317,7 +317,7 @@ public sealed partial class MainWindow
         var menu=new MenuFlyout();
         void Entry(string label,Action action,bool enabled=true)
         {
-            var option=new MenuFlyoutItem{Text=label,IsEnabled=enabled};
+            var option=new MenuFlyoutItem{Text=label,IsEnabled=enabled,FontFamily=Ui.BodyFont};
             option.Click+=(_,_)=>{action();SaveSoon();Rebuild();};menu.Items.Add(option);
         }
         Entry("Move earlier",()=>_queue.Move(item.Id,position-1),position>0);

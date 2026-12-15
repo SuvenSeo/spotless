@@ -107,7 +107,17 @@ def install_check() -> None:
 
     compiler = Path(os.environ['ProgramFiles(x86)']) / 'Inno Setup 6' / 'ISCC.exe'
     require(compiler.is_file(), 'Windows image is missing Inno Setup 6.')
+    enrollment_test = os.getenv('SPOTLESS_QA_ENROLLMENT') == '1'
+    enrollment_dst = Path(os.environ['LOCALAPPDATA']) / 'Spotless' / 'PersonalSpotify'
+    enrollment_src = staging / 'Spotify-Setup'
+    enrollment_bytes = {
+        'registration.signed': b'CI-only synthetic invalid ticket; must not authorize',
+        'ApprovedAttribution.png': b'CI-only synthetic invalid mark; must not authorize',
+    }
+    if enrollment_test:
+        require(not enrollment_dst.exists() and not enrollment_src.exists(), 'Unexpected real enrollment on disposable runner.')
     subprocess.run([str(compiler), '/Qp', '/DProductDir=' + str(published), '/DInstallerDir=' + str(staging),
+                    *(['/DPersonalTrial=1'] if enrollment_test else []),
                     str(Path('installer/Spotless.iss').resolve())], check=True, timeout=480)
     setup = staging / SETUP
     require(setup.is_file() and setup.stat().st_size > 1_000_000, 'Installer did not build')
@@ -136,8 +146,18 @@ def install_check() -> None:
 
     quiet = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-']
     for attempt in (1, 2):
+        if enrollment_test and attempt == 2:
+            enrollment_src.mkdir()
+            for filename, blob in enrollment_bytes.items():
+                (enrollment_src / filename).write_bytes(blob)
         run(setup, [*quiet, '/NOICONS', '/DIR=' + str(target),
                     '/LOG=' + str(evidence / f'install-{attempt}.log')], 240)
+        if enrollment_test and attempt == 1:
+            require(not enrollment_dst.exists(), 'Installer created enrollment from no sidecars.')
+        if enrollment_test and attempt == 2:
+            require(all((enrollment_dst / name).read_bytes() == value for name, value in enrollment_bytes.items()),
+                    'Installer did not provision both sidecar files in current-user AppData.')
+            print('Enrollment sidecars copied to the expected per-user folder; fixture is not a valid ticket.', flush=True)
         installed = manifest(target)
         require(verify_resources(target, evidence, f'install-{attempt}') == indexes,
                 'Resource indexes differ from publish output')
@@ -153,6 +173,9 @@ def install_check() -> None:
             require(spotify['offline'] == 'passed' and spotify['network'] == 'none; fixtures only'
                     and spotify['appData'] == 'unchanged' and spotify['IndexReads'] == 1 and spotify['DetailReads'] == 3,
                     'Missing or unexpected native Spotify fixture evidence')
+            if enrollment_test:
+                require(spotify.get('welcome') == 'real Welcome click: cancel, denied/retry, OAuth-shaped fixture, playlist navigation',
+                        'Missing installed Welcome click, retry, browser-consent fixture and library navigation proof.')
             spotify_captures = ('spotify-unconfigured', 'spotify-index', 'spotify-playlist', 'spotify-stale', 'spotify-disconnected')
             require(set(spotify['captures']) == set(spotify_captures), 'Missing Spotify screenshots')
             for name in spotify_captures:
@@ -175,6 +198,13 @@ def install_check() -> None:
             run(target / CLIENT, ['--smoke-test', '--verify-restart'], 90, smoke=True)
             require(json.loads((evidence / 'restart.json').read_text(encoding='utf-8'))['restart'] == 'passed',
                     'Second launch did not recover data.')
+    if enrollment_test:
+        # Synthetic sidecars are removed before handing off the no-ID artifact.
+        for filename in enrollment_bytes:
+            (enrollment_src / filename).unlink()
+            (enrollment_dst / filename).unlink()
+        enrollment_src.rmdir()
+        enrollment_dst.rmdir()
     retained = digest(profile / 'library.json')
     uninstallers = list(target.glob('unins*.exe'))
     require(len(uninstallers) == 1, 'Expected one in-place installation.')
@@ -187,7 +217,7 @@ def install_check() -> None:
     require(all(digest(p) == sha for p, sha in songs.items()), 'Uninstaller removed or changed a source file.')
     package = dict(sha256=fingerprint, signature=status, filesCompared=len(expected),
                    install='passed', reinstall='passed', uninstall='passed', isolatedData='preserved',
-                   build=os.environ['GITHUB_SHA'], release='not published')
+                   build=os.environ['GITHUB_SHA'], release='not published', enrollment='copied synthetic pair' if enrollment_test else 'not configured')
     (evidence / 'package.json').write_text(json.dumps(package, indent=2), encoding='utf-8')
     print(json.dumps(package))
     with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a', encoding='utf-8') as summary:

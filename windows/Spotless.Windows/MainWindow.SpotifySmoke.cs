@@ -5,6 +5,9 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Spotless.Core;
+using Spotless.Windows.SpotifyOfficial;
+using System.Net;
+using System.Text.Json;
 
 namespace Spotless.Windows;
 
@@ -39,6 +42,7 @@ public sealed partial class MainWindow
         var track = Current?.Id;
         var captures = new Dictionary<string, string>();
         var fake = new UiSpotifyOfflineFixture();
+        var welcome = await CheckWelcomeSpotifyConnectAsync();
         Navigate("library");
         await WaitSpotifyUiAsync(() => FindSpotifyButton(Shell, "Open Spotify library") is { IsLoaded: true, IsEnabled: true },
             "Library no longer exposes a Spotify entry.");
@@ -53,7 +57,7 @@ public sealed partial class MainWindow
         {
             RequireUi(!await LoadSpotifySmokeFixtureAsync(fake, QaSpotifyOwner) && fake.IndexReads == 0,
                 "Unflagged synthetic data unexpectedly loaded.");
-            return new { offline = "not requested", captures };
+            return new { offline = "not requested", captures, welcome };
         }
 
         RequireUi(await LoadSpotifySmokeFixtureAsync(fake, QaSpotifyOwner) && fake.IndexReads == 1 && fake.DetailReads == 0 &&
@@ -124,8 +128,110 @@ public sealed partial class MainWindow
             Current?.Id == track && !_audio.WantsPlay && !SpotifyOfficialClient.IsConnected,
             "Spotify UI changed files, favorites, the local queue, the player, or connection status.");
         Navigate("home");
-        return new { offline = "passed", captures, fake.IndexReads, fake.DetailReads, appData = "unchanged",
+        return new { offline = "passed", captures, welcome, fake.IndexReads, fake.DetailReads, appData = "unchanged",
             disconnect = "cancel and confirm; late result discarded", network = "none; fixtures only" };
+    }
+
+    private async Task<string> CheckWelcomeSpotifyConnectAsync()
+    {
+        Navigate("settings");
+        await ClickSpotifyByIdAsync("SpotlessSettingsOpenWelcome");
+        await WaitSpotifyUiAsync(() => _screen=="welcome" &&
+            FindUi(Shell,"SpotlessWelcomeConnect") is Button { IsLoaded:true,IsEnabled:false } &&
+            FindSpotifyText(Shell,"Spotify sign-in isn’t configured in this installation."),
+            "Unconfigured Welcome didn't show its disabled connection safely.");
+        if (!_smoke || !Environment.GetCommandLineArgs().Contains("--verify-spotify-fixture", StringComparer.Ordinal))
+            return "disabled without enrollment";
+
+        var originalClient = _spotifyClient;
+        var firstAttempt = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var wire = new WelcomeSpotifyWire();
+        int attempts = 0;
+        using var client = SpotifyPlaylistClient.CreateForTests("SyntheticWelcomeClient", wire, async (authorize, ct) =>
+        {
+            var query=authorize.Query[1..].Split('&').Select(pair=>pair.Split('=',2))
+                .ToDictionary(pair=>pair[0],pair=>WebUtility.UrlDecode(pair[1]),StringComparer.Ordinal);
+            RequireUi(authorize.GetLeftPart(UriPartial.Path)=="https://accounts.spotify.com/authorize" &&
+                query["scope"]=="playlist-read-private playlist-read-collaborative" &&
+                query["code_challenge_method"]=="S256", "Welcome requested unexpected authorization scopes.");
+            int attempt=Interlocked.Increment(ref attempts);
+            if(attempt==1)
+            {
+                firstAttempt.TrySetResult(ct);
+                await Task.Delay(Timeout.Infinite,ct);
+            }
+            string reply=attempt==2?"error=access_denied":"code=welcome-fixture";
+            return query["redirect_uri"]+"?"+reply+"&state="+query["state"];
+        });
+        _spotifyClient=client;
+        _spotifyWelcomeFixture=true;
+        try
+        {
+            Rebuild();
+            await ClickSpotifyByIdAsync("SpotlessWelcomeConnect");
+            var token=await firstAttempt.Task.WaitAsync(TimeSpan.FromSeconds(6));
+            await WaitSpotifyUiAsync(() => FindSpotifyText(Shell,"Continue in your browser. Spotless never sees your password.") &&
+                FindUi(Shell,"SpotlessWelcomeConnect") is Button {IsEnabled:false},
+                "Welcome didn't visibly enter its pending browser-consent state.");
+            await ClickSpotifyByIdAsync("SpotlessWelcomeCancel");
+            await WaitSpotifyUiAsync(() => _spotifyOperation==null && token.IsCancellationRequested &&
+                FindSpotifyText(Shell,"Sign-in canceled. You can close the browser tab and try again."),
+                "Welcome cancel didn't dismiss authorization and restore its retry.");
+            RequireUi(wire.Calls==0&&!client.IsConnected&&_screen=="welcome","Canceled Welcome called a provider or moved away.");
+
+            await ClickSpotifyByIdAsync("SpotlessWelcomeConnect");
+            await WaitSpotifyUiAsync(() => _spotifyOperation==null &&
+                FindSpotifyText(Shell,"Spotify access was not approved. You can try again from your browser."),
+                "Spotify consent refusal didn't remain on Welcome with a retry.");
+            RequireUi(wire.Calls==0&&!client.IsConnected,"Denied consent submitted a token exchange.");
+
+            await ClickSpotifyByIdAsync("SpotlessWelcomeConnect");
+            await WaitSpotifyUiAsync(() => _screen=="spotify" && _spotifyOperation==null &&
+                _spotifySession.View.Snapshot is {AccountId:QaSpotifyOwner} &&
+                FindSpotifyButton(Shell,QaSpotifyName) is {IsLoaded:true},
+                "Successful Welcome sign-in didn't open the signed-in Spotify library.");
+            RequireUi(attempts==3&&wire.Calls==3&&client.IsConnected&&
+                _state.Settings.GetValueOrDefault(WelcomeCompletedKey)=="yes",
+                "Welcome did not finish exactly one authorized metadata sync.");
+            return "real Welcome click: cancel, denied/retry, OAuth-shaped fixture, playlist navigation";
+        }
+        finally
+        {
+            ClearSpotifyConnectionState();
+            _spotifyWelcomeFixture=false;
+            _spotifyClient=originalClient;
+        }
+    }
+
+    private sealed class WelcomeSpotifyWire : HttpMessageHandler
+    {
+        internal int Calls;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            int call=Interlocked.Increment(ref Calls);
+            string? endpoint=request.RequestUri?.GetLeftPart(UriPartial.Path);
+            object body=call switch
+            {
+                1 when request.Method==HttpMethod.Post && endpoint=="https://accounts.spotify.com/api/token" &&
+                    request.Headers.Authorization==null => new
+                    {
+                        access_token="welcome-fixture-token",refresh_token="welcome-fixture-renew",token_type="Bearer",
+                        scope="playlist-read-private playlist-read-collaborative",expires_in=3600
+                    },
+                2 when request.Method==HttpMethod.Get && endpoint=="https://api.spotify.com/v1/me" &&
+                    request.Headers.Authorization?.Parameter=="welcome-fixture-token" => new {account_id=QaSpotifyOwner},
+                3 when request.Method==HttpMethod.Get && endpoint=="https://api.spotify.com/v1/me/playlists" &&
+                    request.Headers.Authorization?.Parameter=="welcome-fixture-token" => new
+                    {
+                        offset=0,total=1,next=(string?)null,
+                        items=new[]{new{id=QaSpotifyList,name=QaSpotifyName,owner=new{display_name="Fixture owner"}}}
+                    },
+                _ => throw new InvalidOperationException("The Welcome fixture received an unexpected request.")
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {Content=new StringContent(JsonSerializer.Serialize(body))});
+        }
     }
 
     private static async Task WaitSpotifyUiAsync(Func<bool> predicate, string error)

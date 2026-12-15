@@ -42,10 +42,31 @@ OutputBaseFilename=Spotless-{#Version}-win-x64-Setup
 [Files]
 Source: "{#ProductDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,*.xml.bak,*.log"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+; Personal-trial source files are externally supplied in the owner's ZIP.
+; They are not built into the public artifact and do not enable anything
+; until the application validates the signed ticket and exact image hash.
+#ifdef PersonalTrial
+Source: "{src}\Spotify-Setup\registration.signed"; DestDir: "{localappdata}\Spotless\PersonalSpotify"; Flags: external skipifsourcedoesntexist ignoreversion uninsneveruninstall; Check: HasSpotifyEnrollment
+Source: "{src}\Spotify-Setup\ApprovedAttribution.png"; DestDir: "{localappdata}\Spotless\PersonalSpotify"; Flags: external skipifsourcedoesntexist ignoreversion uninsneveruninstall; Check: HasSpotifyEnrollment
+#endif
+
 [Icons]
 Name: "{userprograms}\Spotless Preview"; Filename: "{app}\{#Program}"; WorkingDir: "{app}"
 
+#ifdef PersonalTrial
+[Run]
+Filename: "{app}\{#Program}"; Description: "Open Spotless"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+#endif
+
 [Code]
+#ifdef PersonalTrial
+function HasSpotifyEnrollment(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{src}\Spotify-Setup\registration.signed')) and
+    FileExists(ExpandConstant('{src}\Spotify-Setup\ApprovedAttribution.png'));
+end;
+#endif
+
 function InitializeSetup(): Boolean;
 begin
   Result := FileExists(ExpandConstant('{sys}\msvcp140.dll')) and

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Spotless.Windows.Playback;
@@ -40,6 +41,40 @@ public sealed partial class MainWindow
         return null;
     }
 
+    private static IEnumerable<T> VisibleUi<T>(DependencyObject node) where T : FrameworkElement
+    {
+        if(node is T item && item.IsLoaded && item.ActualWidth>0 && item.ActualHeight>0 &&
+            item.Visibility==Visibility.Visible)yield return item;
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)
+            foreach(var child in VisibleUi<T>(VisualTreeHelper.GetChild(node,i)))yield return child;
+    }
+
+    private object CheckTypeRoles()
+    {
+        var themeFont=Application.Current.Resources["ContentControlThemeFontFamily"] as FontFamily;
+        RequireUi(themeFont?.Source==Ui.BodyFont.Source, "Application default control typography did not load.");
+        var family=VisibleUi<TextBlock>(_motionFrame!).Where(t=>!string.IsNullOrWhiteSpace(t.Text))
+            .Select(t=>t.FontFamily.Source).ToArray();
+        int display=family.Count(f=>f==Ui.DisplayFont.Source), body=family.Count(f=>f==Ui.BodyFont.Source);
+        RequireUi(display>0 && body>0,$"Missing display/body roles on {_screen}: {display}/{body}.");
+        if(_screen=="search")RequireUi(_searchBox?.FontFamily.Source==Ui.BodyFont.Source,"Search input did not use Plus Jakarta.");
+        return new { display,body };
+    }
+
+    private object CheckNarrowSpotlight()
+    {
+        var hero=FindUi(Shell,"SpotlessSpotlightHero") ?? throw new InvalidOperationException("Missing Home Spotlight.");
+        var cover=FindUi(hero,"SpotlessSpotlightArtwork") ?? throw new InvalidOperationException("Missing Spotlight cover.");
+        var bounds=cover.TransformToVisual(hero).TransformBounds(
+            new global::Windows.Foundation.Rect(0,0,cover.ActualWidth,cover.ActualHeight));
+        RequireUi(bounds.Width>=80 && bounds.Height>=80 && bounds.X>=0 && bounds.Y>=0 &&
+            bounds.Right<=hero.ActualWidth+.5 && bounds.Bottom<=hero.ActualHeight+.5,
+            $"Compact Spotlight art clips at {Shell.ActualWidth} DIP: {bounds} within {hero.ActualWidth}x{hero.ActualHeight}.");
+        bool settingsReachable=_layout!=0 || FindUi(Shell,"SpotlessCompactSettings") is { ActualWidth:>=32,ActualHeight:>=32 };
+        RequireUi(settingsReachable,"Compact Home lost keyboard/touch access to Settings.");
+        return new { artworkWidth=bounds.Width,artworkRight=bounds.Right,settingsReachable };
+    }
+
     private object CheckPlaylistBounds()
     {
         var hero = FindUi(Shell, "SpotlessCollectionHero") ?? throw new InvalidOperationException("Missing playlist hero.");
@@ -70,6 +105,9 @@ public sealed partial class MainWindow
             await _ready.Task.WaitAsync(TimeSpan.FromSeconds(30));
             Stage("Library initialized");
             RequireUi(Shell.IsLoaded, "App did not load its XAML root.");
+            foreach(var font in new[]{"cal_sans.ttf","plus_jakarta_sans.ttf"})
+                RequireUi(File.Exists(Path.Combine(AppContext.BaseDirectory,"Assets","Ui",font)),"Installed font asset missing: "+font);
+            RequireUi(!Ui.Motion,"Screenshot smoke must keep animations disabled.");
             if (restart)
             {
                 RequireUi(_screen == "home" && _state.Settings.GetValueOrDefault(WelcomeCompletedKey) == "yes",
@@ -114,6 +152,7 @@ public sealed partial class MainWindow
 
             string[] screens = ["home", "library", "album", "artist", "playlist", "player", "lyrics", "queue", "mini", "search", "settings"];
             var captures = new Dictionary<string, string>();
+            var typography = new Dictionary<string, object>();
             foreach (var screen in screens)
             {
                 Stage("Navigate and capture: " + screen);
@@ -151,6 +190,7 @@ public sealed partial class MainWindow
                 RequireUi(_screen == screen && Shell.Children.Count > 0 && _motionFrame?.Children.Count > 0,
                     "Missing screen: " + screen);
                 captures[screen] = await CaptureAsync(screen, evidence);
+                typography[screen] = CheckTypeRoles();
             }
             RequireUi(captures.Values.Distinct().Count() == screens.Length, "Two routes rendered identical frames.");
             GoBack();
@@ -188,7 +228,8 @@ public sealed partial class MainWindow
                 }
                 Navigate("home");
                 resized["home"] = await CaptureAsync("home-" + width, evidence);
-                viewports.Add(new { width, height, actualWidth, actualHeight, layout, resized, bounds });
+                var compact = layout<=1 ? CheckNarrowSpotlight() : null;
+                viewports.Add(new { width, height, actualWidth, actualHeight, layout, resized, bounds, compact });
             }
             AppWindow.Resize(originalSize);
             await Task.Delay(240);
@@ -202,7 +243,7 @@ public sealed partial class MainWindow
             await SaveAsync();
             await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
             {
-                ui = "passed", tracks = _tracks.Count, screens, transitions, captures, welcomeSha256 = welcomeHash, viewports, spotify,
+                ui = "passed", tracks = _tracks.Count, screens, transitions, captures, typography, welcomeSha256 = welcomeHash, viewports, spotify,
                 capture = "Rendered WinUI XAML, not the desktop. Test animations disabled."
             }));
             Stage("Windows decoder and transport");

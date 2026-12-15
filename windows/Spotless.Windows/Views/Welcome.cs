@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
+using Spotless.Core;
 using Windows.Foundation;
 using Windows.UI.ViewManagement;
 
@@ -16,18 +17,27 @@ namespace Spotless.Windows;
 public sealed partial class MainWindow
 {
     private const string WelcomeCompletedKey = "welcome-pearl-completed";
+    private const string WelcomeSpotifySeenKey = "welcome-spotify-enrollment-seen";
     private bool _welcomeBusy;
     private bool _welcomeAnimateArrival;
+    private bool _welcomeEnrollmentArrival, _welcomeSpotifyCanceled;
+    private Button? _welcomeConnectButton, _welcomeAddButton, _welcomeDemoButton, _welcomeCancelButton, _welcomeSkipButton;
+    private TextBlock? _welcomeSpotifyStatus;
+    private ProgressRing? _welcomeSpotifySpinner;
 
     // The caller only invokes this after a profile was successfully loaded.
     private void PrepareFirstRunWelcome()
     {
-        if (_closed || _closing || _smoke || _screen != "home" || _tracks.Count != 0 ||
-            _state.Folders.Count != 0 || _state.Files.Count != 0 ||
-            (_state.Settings.TryGetValue("demo", out var demo) && demo == "on") ||
-            (_state.Settings.TryGetValue(WelcomeCompletedKey, out var done) && done == "yes"))
-            return;
+        if (_closed || _closing || _smoke || _screen != "home") return;
+        bool newSpotifyAccess = CanConnectSpotify && _state.Settings.GetValueOrDefault(WelcomeSpotifySeenKey) != "yes";
+        bool freshLocalSetup = _tracks.Count == 0 && _state.Folders.Count == 0 && _state.Files.Count == 0 &&
+            _state.Settings.GetValueOrDefault("demo") != "on" &&
+            _state.Settings.GetValueOrDefault(WelcomeCompletedKey) != "yes";
+        if (!newSpotifyAccess && !freshLocalSetup) return;
 
+        // Existing demo/folder indices must not dismiss the newly enabled
+        // welcome prompt while the initial startup scan runs.
+        _welcomeEnrollmentArrival = newSpotifyAccess && !freshLocalSetup;
         _welcomeAnimateArrival = true;
         _screen = "welcome";
     }
@@ -37,12 +47,12 @@ public sealed partial class MainWindow
     // picker never writes the completion flag.
     private bool AdvanceWelcomeOnLibraryReady()
     {
-        if (_closed || _closing || _screen != "welcome" || _tracks.Count == 0) return false;
+        if (_closed || _closing || _screen != "welcome" || _tracks.Count == 0 || (_welcomeEnrollmentArrival && !_welcomeBusy))
+            return false;
         _screen = "home";
         _key = null;
         _welcomeAnimateArrival = false;
-        _state.Settings[WelcomeCompletedKey] = "yes";
-        SaveSoon();
+        FinishWelcome();
         return true;
     }
 
@@ -51,6 +61,55 @@ public sealed partial class MainWindow
         if (_closed || _closing || _screen == "welcome") return;
         _welcomeAnimateArrival = true;
         Navigate("welcome");
+    }
+
+    private void FinishWelcome()
+    {
+        _welcomeEnrollmentArrival = false;
+        _state.Settings[WelcomeCompletedKey] = "yes";
+        SaveSoon();
+    }
+
+    private async Task ConnectSpotifyFromWelcomeAsync()
+    {
+        if (_closed || _closing || _screen != "welcome" || _welcomeBusy || _spotifyOperation != null ||
+            !CanConnectSpotify || !SpotifyRetryAllowed()) return;
+        _welcomeSpotifyCanceled = false;
+        if (SpotifyOfficialClient.IsConnected && _spotifySession.View.Snapshot != null)
+        {
+            FinishWelcome();
+            OpenSpotifyLibrary();
+            return;
+        }
+        await ConnectOfficialSpotifyAsync(fromWelcome: true);
+    }
+
+    private void RenderWelcomeSpotifyStatus()
+    {
+        if (_closed || _closing || _screen != "welcome" || _welcomeConnectButton == null ||
+            _welcomeSpotifyStatus == null || _welcomeSpotifySpinner == null || _welcomeCancelButton == null) return;
+        bool configured = CanConnectSpotify;
+        bool pending = _spotifyConnecting && _spotifyOperation != null;
+        bool localActions = !_welcomeBusy && !pending;
+        _welcomeConnectButton.IsEnabled = configured && localActions && _spotifyOperation == null && SpotifyRetryAllowed();
+        if (_welcomeAddButton != null) _welcomeAddButton.IsEnabled = localActions;
+        if (_welcomeDemoButton != null) _welcomeDemoButton.IsEnabled = localActions;
+        if (_welcomeSkipButton != null) _welcomeSkipButton.IsEnabled = localActions;
+        _welcomeSpotifySpinner.IsActive = pending;
+        _welcomeSpotifySpinner.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+        _welcomeCancelButton.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+        _welcomeCancelButton.IsEnabled = pending && _spotifyOperation?.IsCancellationRequested == false;
+        _welcomeSpotifyStatus.Text = !configured ? "Spotify sign-in isn’t configured in this installation." :
+            pending ? (_spotifyOperation?.IsCancellationRequested == true
+                ? "Canceling sign-in…" : "Continue in your browser. Spotless never sees your password.") :
+            _welcomeSpotifyCanceled ? "Sign-in canceled. You can close the browser tab and try again." :
+            _spotifySignInTimedOut ? "Sign-in didn’t finish. Connect Spotify to try again." :
+            _spotifyProblem != SpotifyReadProblem.None ? SpotifyNoticeText(_spotifyProblem, _spotifyRetryAfter) :
+            SpotifyOfficialClient.IsConnected && _spotifySession.View.Snapshot != null
+                ? "Your Spotify library is connected." : "No music folder needed. Sign in to browse your playlists and open them in Spotify.";
+        AutomationProperties.SetHelpText(_welcomeConnectButton, !configured
+            ? "Spotify sign-in is not enabled in this installation."
+            : "Opens Spotify’s consent screen in your system browser.");
     }
 
     private void DrawWelcome()
@@ -113,24 +172,43 @@ public sealed partial class MainWindow
         var actions = Ui.HStack(16);
         actions.HorizontalAlignment = HorizontalAlignment.Center;
         actions.Margin = new Thickness(0, 31, 0, 0);
-        var connect = WelcomeButton("Connect Spotify", "", highContrast, pending: true);
-        AutomationProperties.SetHelpText(connect, "Spotify sign-in is not available in this preview.");
-        // The prototype does not request tokens, passwords, or accounts.
-        connect.IsEnabled = false;
+        var connect = _welcomeConnectButton = WelcomeButton("Connect Spotify", "", highContrast, spotify: true);
+        AutomationProperties.SetAutomationId(connect, "SpotlessWelcomeConnect");
+        connect.Click += async (_, _) => await ConnectSpotifyFromWelcomeAsync();
         var add = WelcomeButton("Add local music", "folder", highContrast);
+        _welcomeAddButton = add;
         ToolTipService.SetToolTip(add, "Choose a folder of audio files");
         add.IsEnabled = !_welcomeBusy;
         actions.Children.Add(connect);
         actions.Children.Add(add);
         content.Children.Add(actions);
 
-        var unavailable = Ui.Text("Spotify sign-in isn’t available in this preview.", 13, "#514950", wrap: true);
-        if (highContrast) unavailable.Foreground = typeBrush;
-        unavailable.HorizontalAlignment = HorizontalAlignment.Center;
-        unavailable.TextAlignment = TextAlignment.Center;
-        unavailable.TextTrimming = TextTrimming.None;
-        unavailable.Margin = new Thickness(0, 14, 0, 0);
-        content.Children.Add(unavailable);
+        var status = _welcomeSpotifyStatus = Ui.Text("", 13, "#514950", wrap: true);
+        if (highContrast) status.Foreground = typeBrush;
+        status.HorizontalAlignment = HorizontalAlignment.Center;
+        status.TextAlignment = TextAlignment.Center;
+        status.TextTrimming = TextTrimming.None;
+        status.MaxWidth = 540;
+        status.Margin = new Thickness(0, 14, 0, 0);
+        AutomationProperties.SetAutomationId(status, "SpotlessWelcomeSpotifyStatus");
+        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        content.Children.Add(status);
+
+        var progress = Ui.HStack(8);
+        progress.HorizontalAlignment = HorizontalAlignment.Center;
+        var spinner = _welcomeSpotifySpinner = new ProgressRing { Width = 22, Height = 22 };
+        AutomationProperties.SetName(spinner, "Spotify sign-in in progress");
+        progress.Children.Add(spinner);
+        var cancel = _welcomeCancelButton = Ui.Pill("Cancel sign-in", "close", () =>
+        {
+            if (_spotifyOperation == null) return;
+            _welcomeSpotifyCanceled = true;
+            _spotifyOperation.Cancel();
+            RenderWelcomeSpotifyStatus();
+        });
+        AutomationProperties.SetAutomationId(cancel, "SpotlessWelcomeCancel");
+        progress.Children.Add(cancel);
+        content.Children.Add(progress);
 
         var demoLabel = Ui.HStack(8);
         var demoText = Ui.Text("Try the demo", 15, "#393237", bold: true, wrap: true);
@@ -139,27 +217,38 @@ public sealed partial class MainWindow
         demoLabel.Children.Add(demoText);
         if (!highContrast) demoLabel.Children.Add(Ui.Icon("forward", "#393237", 17));
         var demo = Ui.Action("Try the demo", demoLabel, radius: 21, padding: new Thickness(16, 8, 16, 8));
+        _welcomeDemoButton = demo;
         demo.HorizontalAlignment = HorizontalAlignment.Center;
         demo.Margin = new Thickness(0, 7, 0, 0);
         demo.MinHeight = demo.MinWidth = 48;
         demo.IsEnabled = !_welcomeBusy;
         content.Children.Add(demo);
+        var skipText = Ui.Text("Continue without Spotify", 13, "#514950", wrap: true);
+        if (highContrast) skipText.Foreground = typeBrush;
+        var skip = _welcomeSkipButton = Ui.Action("Continue without Spotify", skipText, () =>
+            {
+                if (_spotifyOperation != null || _welcomeBusy) return;
+                FinishWelcome();
+                Navigate("home");
+            }, radius: 15, padding: new Thickness(13, 7, 13, 7));
+        skip.HorizontalAlignment = HorizontalAlignment.Center;
+        AutomationProperties.SetAutomationId(skip, "SpotlessWelcomeSkipSpotify");
+        content.Children.Add(skip);
+        RenderWelcomeSpotifyStatus();
 
         async Task StartAsync(Func<Task> action)
         {
-            if (_closed || _closing || _welcomeBusy || _loadingLibrary) return;
+            if (_closed || _closing || _welcomeBusy || _loadingLibrary || _spotifyOperation != null) return;
             _welcomeBusy = true;
-            add.IsEnabled = demo.IsEnabled = false;
+            RenderWelcomeSpotifyStatus();
             try { await action(); }
             finally
             {
                 _welcomeBusy = false;
                 if (!_closed && !_closing && _screen == "welcome")
                 {
-                    add.IsEnabled = demo.IsEnabled = true;
-                    // A resize can replace the view while the picker is open.
-                    // Restore the new controls as well, without replaying the intro.
-                    if (!add.IsLoaded) Rebuild();
+                    // Uses the currently attached controls if a resize or DPI change rebuilt them.
+                    RenderWelcomeSpotifyStatus();
                 }
             }
         }
@@ -188,6 +277,12 @@ public sealed partial class MainWindow
 
         page.Loaded += (_, _) =>
         {
+            if (_screen == "welcome" && !_smoke && !_closed && !_closing && CanConnectSpotify &&
+                _state.Settings.GetValueOrDefault(WelcomeSpotifySeenKey) != "yes")
+            {
+                _state.Settings[WelcomeSpotifySeenKey] = "yes";
+                SaveSoon();
+            }
             if (!_welcomeAnimateArrival || _screen != "welcome" || _closed || _closing) return;
             _welcomeAnimateArrival = false;
             if (!Ui.Motion || highContrast) return;
@@ -278,7 +373,7 @@ public sealed partial class MainWindow
         };
     }
 
-    private static Button WelcomeButton(string label, string icon, bool highContrast, bool pending = false)
+    private static Button WelcomeButton(string label, string icon, bool highContrast, bool spotify = false)
     {
         if (highContrast)
         {
@@ -294,26 +389,28 @@ public sealed partial class MainWindow
 
         var line = Ui.Grid(Ui.Auto, Ui.Auto);
         line.ColumnSpacing = 10;
-        string ink = pending ? "#324D40" : "#222024";
-        Ui.Put(line, pending ? new SymbolIcon(Symbol.Link) { Foreground = Ui.Brush(ink), Width = 21, Height = 21 } : Ui.Icon(icon, ink, 21));
+        string ink = spotify ? "#324D40" : "#222024";
+        Ui.Put(line, spotify ? new SymbolIcon(Symbol.Link) { Foreground = Ui.Brush(ink), Width = 21, Height = 21 } : Ui.Icon(icon, ink, 21));
         var labelText = Ui.Text(label, 16, ink, bold: true, wrap: true);
         labelText.TextTrimming = TextTrimming.None;
         // Natural wrap when Windows text is enlarged.
         line.ColumnDefinitions[1].Width = Ui.Star;
         Ui.Put(line, labelText, 1);
         var button = Ui.Action(label, line, radius: 31, edge: "#FFFAF9", padding: new Thickness(15, 11, 15, 11));
-        var glass = pending
+        var glass = spotify
             ? Ui.Gradient(("#EBF8EF", 0), ("#C6E5D2", .52), ("#DCEEE2", 1))
             : Ui.Gradient(("#FFFDFA", 0), ("#EBE5E3", .49), ("#F9F4F3", 1));
         button.Background = glass;
         button.MinWidth = 60;
         button.MinHeight = 60;
-        if (pending)
+        if (spotify)
         {
-            // The disabled face intentionally looks muted and never accepts input.
             button.Resources["ButtonBackgroundDisabled"] = glass;
             button.Resources["ButtonBorderBrushDisabled"] = Ui.Brush("#B9FFFCFC");
             button.Resources["ButtonForegroundDisabled"] = Ui.Brush(ink);
+            button.Resources["ButtonBackgroundPointerOver"] = Ui.Gradient(("#F8FFFA", 0), ("#D7ECDD", 1));
+            button.Resources["ButtonBorderBrushPointerOver"] = Ui.Brush("#537461");
+            button.Resources["ButtonBackgroundPressed"] = Ui.Brush("#B4D4C0");
         }
         else
         {

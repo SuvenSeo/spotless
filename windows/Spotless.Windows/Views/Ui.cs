@@ -92,6 +92,14 @@ internal static class Ui
             TextWrapping=wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming=TextTrimming.CharacterEllipsis,
             VerticalAlignment=VerticalAlignment.Center, CharacterSpacing=title ? -14 : -4
         };
+    // Leave the foreground to the native dialog theme, including High Contrast.
+    public static TextBlock DialogText(string text, bool title=false)
+    {
+        var block=Text(text,title?26:14,title:title,bold:title,wrap:true);
+        block.ClearValue(TextBlock.ForegroundProperty);
+        if(title)AutomationProperties.SetHeadingLevel(block,Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
+        return block;
+    }
     public static TextBlock Caption(string text, string ink=Muted) =>
         new() { Text=text.ToUpperInvariant(), Foreground=Brush(ink), FontFamily=BodyFont, FontSize=10,
                 FontWeight=new FontWeight { Weight=700 }, CharacterSpacing=160, VerticalAlignment=VerticalAlignment.Center };
@@ -128,7 +136,7 @@ internal static class Ui
     {
         var b = new Button
         {
-            Content=body, Background=bg is null ? Brush("#00FFFFFF") : Brush(bg), Foreground=Brush(Ink),
+            Content=body, FontFamily=BodyFont, Background=bg is null ? Brush("#00FFFFFF") : Brush(bg), Foreground=Brush(Ink),
             Padding=padding?? new Thickness(8), BorderThickness=edge is null?new Thickness(0):new Thickness(1),
             BorderBrush=edge is null?null:Brush(edge), CornerRadius=new CornerRadius(radius), MinHeight=32,
             MinWidth=32, HorizontalContentAlignment=HorizontalAlignment.Center, VerticalContentAlignment=VerticalAlignment.Center
@@ -142,8 +150,17 @@ internal static class Ui
     {
         var b=Action(label,Icon(icon,ink,20),run,bg,edge,size/2,new Thickness(0));
         b.Width=size;b.Height=size;
-        ToolTipService.SetToolTip(b,label);
+        SetTooltip(b,label);
         return b;
+    }
+    public static void SetTooltip(DependencyObject target,string text)
+    {
+        if(ToolTipService.GetToolTip(target) is ToolTip hint)
+        {
+            if(!string.Equals(hint.Content as string,text,StringComparison.Ordinal))hint.Content=text;
+            return;
+        }
+        ToolTipService.SetToolTip(target,new ToolTip{Content=text,FontFamily=BodyFont});
     }
     public static Button Pill(string label, string icon, Action run, bool light = false, bool outline = false)
     {

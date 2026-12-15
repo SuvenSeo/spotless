@@ -24,7 +24,8 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _spotifyOperation;
     private string _spotifyQuery = "";
     private int _spotifyLimit = 50;
-    private bool _spotifyConnecting, _spotifyFixture, _spotifySignInTimedOut;
+    private bool _spotifyConnecting, _spotifyFixture, _spotifySignInTimedOut, _spotifyBeganOnWelcome;
+    private bool _spotifyWelcomeFixture;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _spotifyRetryTimer;
     private DateTimeOffset? _spotifyLastComplete;
     private SpotifyReadProblem _spotifyProblem;
@@ -37,7 +38,10 @@ public sealed partial class MainWindow
     // does not accept a pasted client configuration or keys. Only an approved release
     // can construct a configured official client and include Spotify's approved mark.
     private SpotifyPlaylistClient SpotifyOfficialClient => _spotifyClient ??= SpotifyPrivateBootstrap.CreateLibraryClient();
-    private bool CanConnectSpotify => SpotifyOfficialClient.IsConfigured && File.Exists(SpotifyAttributionFile);
+    private bool CanConnectSpotify => SpotifyOfficialClient.IsConfigured &&
+        (File.Exists(SpotifyAttributionFile) ||
+            (_smoke && _spotifyWelcomeFixture &&
+             Environment.GetCommandLineArgs().Contains("--verify-spotify-fixture", StringComparer.Ordinal)));
 
     private void OpenSpotifyLibrary()
     {
@@ -60,19 +64,20 @@ public sealed partial class MainWindow
         var tabs=Ui.HStack(6);
         tabs.Children.Add(Ui.Action("Local library",Ui.Text("On this PC",13,Ui.Muted,bold:true),()=>Navigate("library"),
             radius:15,padding:new Thickness(12,5,12,5)));
-        var selected=Ui.Action("Spotify library",Ui.Text(_spotifyFixture?"Sync preview":"Spotify",13,Ui.Ink,bold:true),
+        bool fakeDisplay=_spotifyFixture||_spotifyWelcomeFixture;
+        var selected=Ui.Action("Spotify library",Ui.Text(fakeDisplay?"Sync preview":"Spotify",13,Ui.Ink,bold:true),
             ()=>Navigate("spotify"),"#E6EFE7",radius:15,padding:new Thickness(12,5,12,5));
-        AutomationProperties.SetName(selected,_spotifyFixture?"Sync preview library":"Spotify library, selected");
+        AutomationProperties.SetName(selected,fakeDisplay?"Sync preview library":"Spotify library, selected");
         tabs.Children.Add(selected);
         Ui.Put(view,tabs);
         var heading=Ui.Grid(Ui.Star,Ui.Auto);
         heading.Margin=new Thickness(0,9,0,15);
         var identity=Ui.VStack(6);
-        identity.Children.Add(Ui.Text(_spotifyFixture?"Playlist sync preview":"Spotify library",_layout>=2?40:30,title:true,bold:true,wrap:true));
-        identity.Children.Add(Ui.Text(_spotifyFixture?"Illustrative tracks. No Spotify account is signed in.":"Browse your playlists here. Open them in Spotify to listen.",
+        identity.Children.Add(Ui.Text(fakeDisplay?"Playlist sync preview":"Spotify library",_layout>=2?40:30,title:true,bold:true,wrap:true));
+        identity.Children.Add(Ui.Text(fakeDisplay?"Illustrative tracks. No Spotify account is signed in.":"Browse your playlists here. Open them in Spotify to listen.",
             13.4,Ui.Muted,wrap:true));
         Ui.Put(heading,identity);
-        if(CanConnectSpotify&&!_spotifyFixture)
+        if(CanConnectSpotify&&!fakeDisplay&&File.Exists(SpotifyAttributionFile))
         {
             var brand=new Image{ Source=new BitmapImage(new Uri(SpotifyAttributionFile)), Width=88,
                 MaxHeight=32, Stretch=Stretch.Uniform, VerticalAlignment=VerticalAlignment.Center };
@@ -256,7 +261,8 @@ public sealed partial class MainWindow
         body.Children.Add(title);
         if(!string.IsNullOrWhiteSpace(item.OwnerName))body.Children.Add(Ui.Text(item.OwnerName,13,Ui.Muted,wrap:true));
         var actions=Ui.HStack(6);
-        if(!_spotifyFixture && SpotifyHandoff.ForVerifiedLink(item.SpotifyLink, SpotifyHandoffKind.Playlist, item.Id) is { } handoff)
+        if(!_spotifyFixture && !_spotifyWelcomeFixture &&
+            SpotifyHandoff.ForVerifiedLink(item.SpotifyLink, SpotifyHandoffKind.Playlist, item.Id) is { } handoff)
             actions.Children.Add(Ui.Pill("Open in Spotify","forward",async()=>await OpenSpotifyEntityAsync(handoff)));
         var pinned=_spotifySession.View.PinnedPlaylistIds.Contains(item.Id);
         actions.Children.Add(Ui.Action(pinned?"Unpin playlist":"Pin playlist",Ui.Text(pinned?"Unpin":"Pin",13,bold:true),()=>{
@@ -293,7 +299,7 @@ public sealed partial class MainWindow
             };
             notes.Children.Add(Ui.Text(sub,12,Ui.Muted,wrap:true));
             Ui.Put(row,notes,1);
-            if(item.Status==SpotifyItemStatus.Listed&&!_spotifyFixture &&
+            if(item.Status==SpotifyItemStatus.Listed&&!_spotifyFixture&&!_spotifyWelcomeFixture &&
                 SpotifyHandoff.ForVerifiedLink(item.SpotifyLink, SpotifyHandoffKind.Track, item.Id) is { } handoff)
                 Ui.Put(row,Ui.IconButton("forward","Open "+(item.Title??"track")+" in Spotify",
                     async()=>await OpenSpotifyEntityAsync(handoff),Ui.Ink,size:35),2);
@@ -322,10 +328,10 @@ public sealed partial class MainWindow
         return Ui.Card(Ui.Brush("#F1EBE5"),12,Ui.Text(text,13,Ui.Muted,wrap:true),pad:new Thickness(11));
     }
 
-    private static FrameworkElement SpotifyNotice(SpotifyReadProblem problem,DateTimeOffset? retryAfter,string extra="")
+    private static string SpotifyNoticeText(SpotifyReadProblem problem, DateTimeOffset? retryAfter)
     {
         var seconds=retryAfter is { } date?Math.Ceiling((date-DateTimeOffset.UtcNow).TotalSeconds):0;
-        string text=problem switch
+        return problem switch
         {
             SpotifyReadProblem.NotConfigured=>"Spotify sync is not enabled in this build.",
             SpotifyReadProblem.Denied=>"Spotify access was not approved. You can try again from your browser.",
@@ -340,6 +346,11 @@ public sealed partial class MainWindow
             SpotifyReadProblem.Network=>"Spotless couldn’t reach Spotify. The items already shown haven’t been removed.",
             _=>"This Spotify sync could not be completed."
         };
+    }
+
+    private static FrameworkElement SpotifyNotice(SpotifyReadProblem problem,DateTimeOffset? retryAfter,string extra="")
+    {
+        string text=SpotifyNoticeText(problem,retryAfter);
         var card=Ui.Card(Ui.Brush("#F2ECE6"),
             12,Ui.Text(text+(extra.Length>0?" "+extra:""),13,Ui.Ink,wrap:true),pad:new Thickness(12,9,12,9));
         AutomationProperties.SetAutomationId(card,"SpotlessSpotifyStatus");
@@ -357,9 +368,9 @@ public sealed partial class MainWindow
             Notice("Spotify link couldn’t open","Open Spotify directly and try again.",InfoBarSeverity.Warning);
     }
 
-    private async Task ConnectOfficialSpotifyAsync()
+    private async Task ConnectOfficialSpotifyAsync(bool fromWelcome = false)
     {
-        if(!CanConnectSpotify||_spotifyFixture||_spotifyOperation is not null||!SpotifyRetryAllowed())return;
+        if(_closed||_closing||!CanConnectSpotify||_spotifyFixture||_spotifyOperation is not null||!SpotifyRetryAllowed())return;
         var client=SpotifyOfficialClient;
         // A new browser authorization owns its own source identity. No old account
         // remains visible while a different Spotify account may be chosen.
@@ -367,8 +378,10 @@ public sealed partial class MainWindow
         client.Disconnect();
         _spotifyLastComplete=null;
         var work=BeginSpotifyOperation();
+        _spotifyBeganOnWelcome=fromWelcome;
         _spotifyConnecting=true;
         RenderSpotifyLibraryBody();
+        RenderWelcomeSpotifyStatus();
         try
         {
             await client.ConnectAsync(work.Token);
@@ -376,6 +389,11 @@ public sealed partial class MainWindow
             if(client.AccountId is not { Length:>0 } id){_spotifyProblem=SpotifyReadProblem.InvalidResponse;return;}
             _spotifySession.Connect(id,client);
             _spotifyConnecting=false;
+            if(fromWelcome&&_screen=="welcome")
+            {
+                FinishWelcome();
+                OpenSpotifyLibrary();
+            }
             RenderSpotifyLibraryBody();
             await _spotifySession.RefreshAsync(work.Token);
             if(IsSpotifyOperation(work))ReadSpotifyStatus(null);
@@ -420,7 +438,8 @@ public sealed partial class MainWindow
         {
             _spotifyOperation=null;
             _spotifyConnecting=false;
-            if(!_closed){RenderSpotifyLibraryBody();ScheduleSpotifyRetryAffordance();}
+            _spotifyBeganOnWelcome=false;
+            if(!_closed){RenderSpotifyLibraryBody();RenderWelcomeSpotifyStatus();ScheduleSpotifyRetryAffordance();}
         }
         work.Dispose();
     }
@@ -450,7 +469,7 @@ public sealed partial class MainWindow
             _spotifyRetryTimer=DispatcherQueue.CreateTimer();
             _spotifyRetryTimer.IsRepeating=false;
             _spotifyRetryTimer.Tick+=(_,_)=>{
-                if(SpotifyRetryAllowed())RenderSpotifyLibraryBody();
+                if(SpotifyRetryAllowed()){RenderSpotifyLibraryBody();RenderWelcomeSpotifyStatus();}
                 else ScheduleSpotifyRetryAffordance();
             };
         }
@@ -480,13 +499,15 @@ public sealed partial class MainWindow
     private async Task DisconnectSpotifyAsync()
     {
         if(Shell.XamlRoot is null)return;
+        string title=_spotifyFixture?"Clear sync preview?":"Disconnect Spotify?";
         var dialog=new ContentDialog
         {
-            Title=_spotifyFixture?"Clear sync preview?":"Disconnect Spotify?",
-            Content=_spotifyFixture?"This will clear the synthetic playlists from the preview.":"Spotless will clear this connection and its synced playlists. Your local library stays as it is.",
+            Title=Ui.DialogText(title,title:true),FontFamily=Ui.BodyFont,
+            Content=Ui.DialogText(_spotifyFixture?"This will clear the synthetic playlists from the preview.":"Spotless will clear this connection and its synced playlists. Your local library stays as it is."),
             XamlRoot=Shell.XamlRoot,PrimaryButtonText=_spotifyFixture?"Clear preview":"Disconnect",
             CloseButtonText="Cancel",DefaultButton=ContentDialogButton.Close
         };
+        AutomationProperties.SetName(dialog,title);
         if(await dialog.ShowAsync()!=ContentDialogResult.Primary)return;
         ClearSpotifyConnectionState();
         if(_screen=="spotify"&&_key is not null)Navigate("spotify",remember:false);
@@ -501,6 +522,7 @@ public sealed partial class MainWindow
         _spotifySession.SignOut();
         _spotifyClient?.Disconnect();
         _spotifyConnecting=false;
+        _spotifyBeganOnWelcome=false;
         _spotifyLastComplete=null;
         _spotifyFixture=false;
         _spotifyQuery="";

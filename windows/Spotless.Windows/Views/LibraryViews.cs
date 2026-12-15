@@ -138,15 +138,18 @@ public sealed partial class MainWindow
         var groups=_albums;
         var popular=groups.OrderByDescending(a=>a.Tracks.Count).FirstOrDefault();
         var track=Current??popular?.Tracks.FirstOrDefault()??_tracks[0];
-        var hero=Ui.Grid(Ui.Star,Ui.Px(_layout>=2?290:124));hero.Height=_layout>=2?234:214;
+        double artworkSize=_layout>=2?270:_layout==1?122:104;
+        var hero=Ui.Grid(Ui.Star,Ui.Px(_layout>=2?290:_layout==1?164:141));hero.Height=_layout>=2?234:214;
         hero.Background=Ui.Gradient(new Point(0,.5),new Point(1,.5),("#3A1929",0),("#78312C",.55),("#D99545",1));
         ApplyPalette(hero,track.ArtPath,rose:true);
         var photo=Ui.Artwork(track.ArtPath,0,18,large:true);
-        photo.Width=_layout>=2?270:136;photo.Height=_layout>=2?270:136;
-        photo.Margin=new Thickness(0,22,26,0);
+        photo.Width=artworkSize;photo.Height=artworkSize;
+        photo.Margin=new Thickness(0,22,_layout>=2?26:16,0);
         photo.HorizontalAlignment=HorizontalAlignment.Right;photo.VerticalAlignment=VerticalAlignment.Center;
         photo.RenderTransformOrigin=new Point(.5,.5);
         photo.RenderTransform=new RotateTransform { Angle=_layout>=2?-6:-9 };
+        AutomationProperties.SetAutomationId(hero,"SpotlessSpotlightHero");
+        AutomationProperties.SetAutomationId(photo,"SpotlessSpotlightArtwork");
         Ui.Put(hero,photo,1);
         var copy=Ui.VStack(8);copy.Margin=new Thickness(_layout>=2?32:17,22,0,18);
         copy.VerticalAlignment=VerticalAlignment.Center;
@@ -232,7 +235,7 @@ public sealed partial class MainWindow
             panel.Children.Add(Ui.Text(sub,12.3,Ui.Muted));
             var cell=Ui.Action(title,panel,open,radius:12,padding:new Thickness(2));
             cell.HorizontalAlignment=HorizontalAlignment.Stretch;cell.HorizontalContentAlignment=HorizontalAlignment.Stretch;cell.VerticalAlignment=VerticalAlignment.Top;
-            ToolTipService.SetToolTip(cell,title);Ui.Put(grid,cell,i%count,i/count);i++;
+            Ui.SetTooltip(cell,title);Ui.Put(grid,cell,i%count,i/count);i++;
         }
         return grid;
     }
@@ -402,16 +405,16 @@ public sealed partial class MainWindow
             fly.Items.Clear();
             void Item(string text,Action run)
             {
-                var item=new MenuFlyoutItem{Text=text};item.Click+=(_,_)=>run();fly.Items.Add(item);
+                var item=new MenuFlyoutItem{Text=text,FontFamily=Ui.BodyFont};item.Click+=(_,_)=>run();fly.Items.Add(item);
             }
             Item(_state.Favorites.Contains(track.Id)?"Remove from Liked Songs":"Add to Liked Songs",()=>ToggleFavorite(track));
             Item("Play next",()=>AddToQueue(track,true));Item("Add to queue",()=>AddToQueue(track,false));
-            var add=new MenuFlyoutSubItem{Text="Add to playlist"};
+            var add=new MenuFlyoutSubItem{Text="Add to playlist",FontFamily=Ui.BodyFont};
             foreach(var p in _state.Playlists)
             {
-                var dest=p;var item=new MenuFlyoutItem{Text=dest.Name};item.Click+=(_,_)=>{dest.TrackIds.Add(track.Id);SaveSoon();Notice("Added to "+dest.Name,track.Title);};add.Items.Add(item);
+                var dest=p;var item=new MenuFlyoutItem{Text=dest.Name,FontFamily=Ui.BodyFont};item.Click+=(_,_)=>{dest.TrackIds.Add(track.Id);SaveSoon();Notice("Added to "+dest.Name,track.Title);};add.Items.Add(item);
             }
-            var create=new MenuFlyoutItem{Text="New playlist…"};create.Click+=async(_,_)=>await NewPlaylistAsync(track);add.Items.Add(create);
+            var create=new MenuFlyoutItem{Text="New playlist…",FontFamily=Ui.BodyFont};create.Click+=async(_,_)=>await NewPlaylistAsync(track);add.Items.Add(create);
             fly.Items.Add(add);
             if(within is not null)Item("Remove from this playlist",()=>{within.TrackIds.Remove(track.Id);SaveSoon();Rebuild();});
             Item("View album",()=>Navigate("album",track.Id));
@@ -422,10 +425,12 @@ public sealed partial class MainWindow
 
     private async Task NewPlaylistAsync(Track? first=null)
     {
-        var input=new TextBox { Header="Name",PlaceholderText="New playlist", MaxLength=90 };
         if(Shell.XamlRoot is null)return;
-        var d=new ContentDialog{XamlRoot=Shell.XamlRoot,Title="New playlist",Content=input,
+        const string title="New playlist";
+        var input=new TextBox { Header="Name",PlaceholderText=title,MaxLength=90,FontFamily=Ui.BodyFont };
+        var d=new ContentDialog{XamlRoot=Shell.XamlRoot,Title=Ui.DialogText(title,title:true),Content=input,FontFamily=Ui.BodyFont,
             PrimaryButtonText="Create",CloseButtonText="Cancel",DefaultButton=ContentDialogButton.Primary};
+        AutomationProperties.SetName(d,title);
         if(await d.ShowAsync()!=ContentDialogResult.Primary)return;
         var name=input.Text.Trim();if(name.Length==0)return;
         var pl=new Playlist{Id=Guid.NewGuid(),Name=name};
@@ -459,6 +464,15 @@ public sealed partial class MainWindow
     {
         var panel=Ui.VStack(14);
         panel.Children.Add(Heading("Settings & library"));
+        panel.Children.Add(Ui.Text("Get started",23,title:true,bold:true));
+        panel.Children.Add(Ui.Text("Connect Spotify or revisit the Welcome screen without resetting your library.",14,Ui.Muted,wrap:true));
+        var setup=Ui.HStack(8);
+        setup.Children.Add(Ui.Pill("Spotify library","artist",OpenSpotifyLibrary));
+        var welcome=Ui.Pill("Open Welcome","forward",OpenWelcome);
+        AutomationProperties.SetAutomationId(welcome,"SpotlessSettingsOpenWelcome");
+        setup.Children.Add(welcome);
+        panel.Children.Add(setup);
+        panel.Children.Add(Ui.Line());
         panel.Children.Add(Ui.Text("Manage music",23,title:true,bold:true));
         panel.Children.Add(Ui.Text($"Spotless plays files from this PC. {_tracks.Count} track{(_tracks.Count==1?"":"s")} currently indexed.",14,Ui.Muted,wrap:true));
         var options=Ui.HStack(8);options.Children.Add(Ui.Pill("Add folder","folder",async()=>await PickFolderAsync()));

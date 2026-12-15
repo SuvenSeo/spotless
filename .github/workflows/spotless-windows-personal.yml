@@ -158,6 +158,7 @@ jobs:
           try {
             [IO.File]::WriteAllText($file,$spec)
             [IO.File]::WriteAllText($notice,'Spotless Personal Trial for Windows x64. Unsigned evaluation installer. Verify the checksum from the exact repository run. Spotify remains disabled without a separately issued valid ticket. CI did not sign in or test audible output. The installer preserves local music and library data.')
+            $env:SPOTLESS_QA_ENROLLMENT = '1'
             python -I tests/installed.py
             if ($LASTEXITCODE -ne 0) { throw 'Installed verification failed.' }
           } finally {
@@ -176,7 +177,8 @@ jobs:
           }
           $sha = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($report.build -ne $env:GITHUB_SHA -or $report.sha256 -ne $sha -or
-              $report.signature -ne 'NotSigned' -or $report.isolatedData -ne 'preserved') {
+              $report.signature -ne 'NotSigned' -or $report.isolatedData -ne 'preserved' -or
+              $report.enrollment -ne 'copied synthetic pair') {
             throw 'Package fingerprint, test state or provenance mismatch.'
           }
           $handoff = Join-Path $base 'handoff'

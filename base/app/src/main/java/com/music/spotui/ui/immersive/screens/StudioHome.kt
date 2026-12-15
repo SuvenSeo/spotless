@@ -521,7 +521,7 @@ private fun StudioTrackRow(song: SongsModel, play: () -> Unit, menu: () -> Unit)
         Row(
             Modifier.weight(1f).heightIn(min = 58.dp)
                 .immersiveClickable(onClick = play, onLongClick = menu, enabled = song.playable, role = Role.Button)
-                .padding(end = 4.dp, vertical = 4.dp),
+                .padding(top = 4.dp, end = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {

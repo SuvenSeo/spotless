@@ -36,5 +36,19 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
   </ItemGroup>
+  <PropertyGroup Condition="'$(SpotlessMusicSources)' == 'true'">
+    <DefineConstants>$(DefineConstants);SPOTLESS_MUSIC_SOURCES</DefineConstants>
+    <Version>0.1.0-sources.1</Version>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SpotlessMusicSources)' == 'true' And '$(SpotlessMusicSourcesSmoke)' == 'true'">
+    <DefineConstants>$(DefineConstants);SPOTLESS_MUSIC_SOURCES_SMOKE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SpotlessMusicSources)' != 'true'">
+    <Content Remove="Assets\YouTube\**\*.*" />
+  </ItemGroup>
+  <Target Name="SeparateStreamingIntegrations" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(SpotlessMusicSources)' == 'true' And ('$(SpotlessSpotifyTicketBuild)' == 'true' Or '$(SpotlessSpotifyPrivateBuild)' == 'true' Or '$(SpotlessSpotifyRuntimeProbe)' == 'true' Or '$(SpotlessSpotifySdkTrial)' == 'true')"
+           Text="The music-source build cannot include any Spotify integration." />
+  </Target>
   <Import Project="SpotifyOfficial\PrivateSpotify.targets" />
 </Project>

@@ -122,7 +122,13 @@ public sealed partial class MainWindow
         {
             "home"=>Home(),
             "library"=>Library(),
+#if SPOTLESS_MUSIC_SOURCES
+            "sources"=>PlaybackSourcesPage(),
+            "navidrome"=>NavidromePage(),
+            "jamendo"=>JamendoPage(),
+#else
             "spotify"=>SpotifyLibraryPage(),
+#endif
             "album"=>AlbumPage(),
             "artist"=>ArtistPage(),
             "playlist"=>PlaylistPage(),
@@ -248,6 +254,9 @@ public sealed partial class MainWindow
         if(!compact)group.Children.Add(Ui.Line("#1EFFFFFF"));
         group.Children.Add(Nav("home","Home","home",compact));
         group.Children.Add(Nav("library","Library","library",compact));
+#if SPOTLESS_MUSIC_SOURCES
+        group.Children.Add(Nav("sources","Music sources","disc",compact));
+#endif
         group.Children.Add(Nav("player","Now Playing","wave",compact));
         group.Children.Add(Nav("queue","Queue","queue",compact));
         if(!compact)

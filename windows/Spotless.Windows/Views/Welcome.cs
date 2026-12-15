@@ -174,7 +174,13 @@ public sealed partial class MainWindow
         _welcomeAddButton = add;
         ToolTipService.SetToolTip(add, "Choose a folder of audio files");
         add.IsEnabled = !_welcomeBusy;
+#if !SPOTLESS_MUSIC_SOURCES
         actions.Children.Add(connect);
+#else
+        var sources = WelcomeButton("Music sources", "disc", highContrast);
+        sources.Click += (_,_) => { FinishWelcome(); Navigate("sources"); };
+        actions.Children.Add(sources);
+#endif
         actions.Children.Add(add);
         content.Children.Add(actions);
 
@@ -187,7 +193,9 @@ public sealed partial class MainWindow
         status.Margin = new Thickness(0, 14, 0, 0);
         AutomationProperties.SetAutomationId(status, "SpotlessWelcomeSpotifyStatus");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+#if !SPOTLESS_MUSIC_SOURCES
         content.Children.Add(status);
+#endif
 
         var progress = Ui.HStack(8);
         progress.HorizontalAlignment = HorizontalAlignment.Center;

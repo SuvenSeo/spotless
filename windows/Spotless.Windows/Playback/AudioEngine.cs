@@ -3,6 +3,7 @@ using Spotless.Core;
 using global::Windows.Media.Core;
 using global::Windows.Media.Playback;
 using global::Windows.Storage;
+using global::Windows.Storage.Streams;
 using FilePath = System.IO.Path;
 
 namespace Spotless.Windows.Playback;
@@ -34,6 +35,7 @@ public sealed class AudioEngine : IDisposable
     public bool IsLoading { get; private set; }
     public bool CanSeek { get; private set; }
     public bool WantsPlay => _current?.Intent.WantsPlay == true;
+    internal bool IsOpen => _current?.Opened == true;
     public bool HasPendingSeek => _current?.Intent.PendingSeek.HasValue == true;
     public bool HasSystemControls => _current?.Controls?.Attached == true;
 
@@ -74,20 +76,68 @@ public sealed class AudioEngine : IDisposable
     /// awaiting; loading never implies playback. Stop/dispose cancel the active intent.
     /// </summary>
     public Task LoadAsync(string path, bool play = true, string? title = null, string? artist = null,
-        string? album = null, string? artPath = null)
+        string? album = null, string? artPath = null, bool hasQueue = true)
     {
         if (_disposed) return Task.CompletedTask;
         RequireUI();
         ClearCurrent();
         Path = path ?? "";
         IsLoading = true;
-        var load = new Load(this, play);
+        var load = new Load(this, play) { HasQueue = hasQueue };
         _current = load;
         load.StartDeadline(_ui);
         Changed?.Invoke();
         if (_current == load)
             _ = OpenAsync(load, Path, title, artist, album, artPath);
         return load.Ready.Task;
+    }
+
+    // App-owned provider bodies share the same
+    // decoder, timeout, cancellation, and intent checks as local tracks.
+    internal Task LoadExternalAsync(IRandomAccessStream input, string mime, string title, string artist, bool hasQueue = false)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (_disposed) { input.Dispose(); return Task.CompletedTask; }
+        RequireUI();
+        return OpenExternal(load =>
+        {
+            load.Input = input;
+            load.Source = MediaSource.CreateFromStream(input, mime);
+        }, title, artist, hasQueue);
+    }
+
+    private Task OpenExternal(Action<Load> prepare, string title, string artist, bool hasQueue)
+    {
+        ClearCurrent();
+        IsLoading = true;
+        var load = new Load(this, true) { External = true, HasQueue = hasQueue };
+        _current = load;
+        load.StartDeadline(_ui);
+        try
+        {
+            prepare(load);
+            if (_current == load) PreparePlayer(load, title, artist, "", null);
+            Changed?.Invoke();
+        }
+        catch (Exception e)
+        {
+            if (_current == load) Fail(load, Explain(e));
+        }
+        return load.Ready.Task;
+    }
+
+    private void PreparePlayer(Load load, string title, string artist, string album, string? artPath)
+    {
+        var player = load.Player = new MediaPlayer();
+        player.AutoPlay = false;
+        player.AudioCategory = MediaPlayerAudioCategory.Media;
+        player.Volume = _volume;
+        load.Item = new MediaPlaybackItem(load.Source!);
+        load.Bind();
+        load.Controls = new SystemTransport(_ui, action => Post(load, action), Play, Pause, Stop, Seek,
+            () => PreviousRequested?.Invoke(), () => NextRequested?.Invoke(), () => Position);
+        load.Controls.Attach(player, title, artist, album, artPath, load.Cancellation.Token, hasQueue: load.HasQueue);
+        player.Source = load.Item;
     }
 
     private async Task OpenAsync(Load load, string path, string? title, string? artist,
@@ -113,22 +163,10 @@ public sealed class AudioEngine : IDisposable
 
             // AutoPlay remains disabled. Play is sent only after MediaOpened, using
             // the last intent (including Pause or Seek during file access).
-            load.Player = new MediaPlayer();
-            var player = load.Player;
-            player.AutoPlay = false;
-            player.AudioCategory = MediaPlayerAudioCategory.Media;
-            player.Volume = _volume;
             load.Source = MediaSource.CreateFromStorageFile(file);
-            load.Item = new MediaPlaybackItem(load.Source);
-            load.Bind();
-            load.Controls = new SystemTransport(_ui,
-                action => Post(load, action), Play, Pause, Stop, Seek,
-                () => PreviousRequested?.Invoke(), () => NextRequested?.Invoke(),
-                () => Position);
-            load.Controls.Attach(player,
+            PreparePlayer(load,
                 string.IsNullOrWhiteSpace(title) ? FilePath.GetFileNameWithoutExtension(local) : title,
-                artist ?? "", album ?? "", artPath, load.Cancellation.Token);
-            player.Source = load.Item;
+                artist ?? "", album ?? "", artPath);
         }
         catch (Exception e)
         {
@@ -353,6 +391,8 @@ public sealed class AudioEngine : IDisposable
         internal MediaPlayer? Player;
         internal MediaSource? Source;
         internal MediaPlaybackItem? Item;
+        internal bool External, HasQueue;
+        internal IRandomAccessStream? Input;
         internal SystemTransport? Controls;
         internal bool Opened;
         internal bool PlaySent;
@@ -391,7 +431,8 @@ public sealed class AudioEngine : IDisposable
 
         private void TimedOut(DispatcherQueueTimer sender, object args)
         {
-            if (!Opened) owner.Fail(this, "Opening this file timed out. Check that it’s available locally.");
+            if (!Opened) owner.Fail(this, External ? "Opening the source timed out." :
+                "Opening this file timed out. Check that it’s available locally.");
         }
 
         internal void StopDeadline()
@@ -426,7 +467,8 @@ public sealed class AudioEngine : IDisposable
             {
                 MediaPlayerError.SourceNotSupported => "Windows couldn’t read the audio format. Check the file or codec.",
                 MediaPlayerError.DecodingError => "Windows couldn’t decode this audio file.",
-                MediaPlayerError.NetworkError => "This file is not available locally. Download the original first.",
+                MediaPlayerError.NetworkError => External ? "The audio source could not be reached." :
+                    "This file is not available locally. Download the original first.",
                 MediaPlayerError.Aborted => "Windows interrupted playback.",
                 _ => "Windows couldn’t play this file. Check the audio output device."
             };
@@ -460,6 +502,7 @@ public sealed class AudioEngine : IDisposable
                 Cleanup(player.Dispose);
             }
             if (Source is { } source) Cleanup(source.Dispose);
+            if (Input is { } input) Cleanup(input.Dispose);
         }
 
         // A closed endpoint may throw on unsubscription. Still release all COM owners.

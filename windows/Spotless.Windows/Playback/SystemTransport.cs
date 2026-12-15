@@ -22,7 +22,7 @@ internal sealed class SystemTransport(DispatcherQueue dispatcher, Action<Action>
     public bool Attached => _controls is not null;
 
     public void Attach(MediaPlayer player, string title, string artist, string album,
-        string? artPath, CancellationToken token)
+        string? artPath, CancellationToken token, bool hasQueue = true)
     {
         try
         {
@@ -30,7 +30,7 @@ internal sealed class SystemTransport(DispatcherQueue dispatcher, Action<Action>
             player.CommandManager.IsEnabled = false;
             _controls = controls;
             controls.IsPlayEnabled = controls.IsPauseEnabled = controls.IsStopEnabled = true;
-            controls.IsPreviousEnabled = controls.IsNextEnabled = true;
+            controls.IsPreviousEnabled = controls.IsNextEnabled = hasQueue;
             controls.ButtonPressed += OnButton;
             controls.PlaybackPositionChangeRequested += OnSeek;
             controls.IsEnabled = true;

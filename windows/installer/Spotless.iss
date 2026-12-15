@@ -6,20 +6,33 @@
   #error Define InstallerDir as the absolute installer output directory.
 #endif
 #define Program "Spotless.Windows.exe"
-#define Version "0.1.0-preview.2"
+#ifdef MusicSources
+  #ifdef PersonalTrial
+    #error Separate installer targets required
+  #endif
+  #define Version "0.1.0-sources.1"
+  #define SetupName "Spotless Music Sources Preview"
+  #define SetupId "Spotless.Windows.MusicSources.Preview"
+  #define VersionNumber "0.1.1.0"
+#else
+  #define Version "0.1.0-preview.2"
+  #define SetupName "Spotless Preview"
+  #define SetupId "Spotless.Windows.Preview"
+  #define VersionNumber "0.1.0.2"
+#endif
 
 [Setup]
-AppId=Spotless.Windows.Preview
-AppName=Spotless Preview
+AppId={#SetupId}
+AppName={#SetupName}
 AppVersion={#Version}
 AppVerName=Spotless for Windows {#Version}
 AppPublisher=Spotless
-VersionInfoVersion=0.1.0.2
-VersionInfoProductName=Spotless Preview
-VersionInfoProductVersion=0.1.0.2
+VersionInfoVersion={#VersionNumber}
+VersionInfoProductName={#SetupName}
+VersionInfoProductVersion={#VersionNumber}
 VersionInfoDescription=Spotless for Windows - unsigned preview installer
-DefaultDirName={localappdata}\Programs\Spotless Preview
-DefaultGroupName=Spotless Preview
+DefaultDirName={localappdata}\Programs\{#SetupName}
+DefaultGroupName={#SetupName}
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
@@ -35,7 +48,11 @@ CloseApplications=no
 RestartApplications=no
 UninstallDisplayIcon={app}\{#Program}
 SetupIconFile={#ProductDir}\Assets\Spotless.ico
+#ifdef MusicSources
+InfoBeforeFile=MusicSourcesPreview.txt
+#else
 InfoBeforeFile=Preview.txt
+#endif
 OutputDir={#InstallerDir}
 OutputBaseFilename=Spotless-{#Version}-win-x64-Setup
 
@@ -51,7 +68,11 @@ Source: "{src}\Spotify-Setup\ApprovedAttribution.png"; DestDir: "{localappdata}\
 #endif
 
 [Icons]
+#ifdef MusicSources
+Name: "{userprograms}\{#SetupName}"; Filename: "{app}\{#Program}"; WorkingDir: "{app}"; AppUserModelID: "Spotless.Windows"
+#else
 Name: "{userprograms}\Spotless Preview"; Filename: "{app}\{#Program}"; WorkingDir: "{app}"
+#endif
 
 #ifdef PersonalTrial
 [Run]

@@ -25,6 +25,13 @@ public sealed partial class MainWindow
             Environment.Exit(2);
             return;
         }
+#if SPOTLESS_MUSIC_SOURCES_SMOKE
+        if (Environment.GetCommandLineArgs().Contains("--verify-music-sources", StringComparer.Ordinal))
+        {
+            _ = RunSourcesSmokeAsync(Path.Combine(temp, "SpotlessQA"));
+            return;
+        }
+#endif
         _ = RunSmokeAsync(Path.Combine(temp, "SpotlessQA"));
     }
 

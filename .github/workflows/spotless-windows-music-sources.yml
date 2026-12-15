@@ -1,0 +1,95 @@
+name: Spotless Windows · Verify music sources
+on:
+  push:
+    branches: [work/spotless-windows-music-sources]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/spotless-windows-music-sources.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spotless-windows-music-sources
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/work/spotless-windows-music-sources' && !github.event.deleted
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /windows/
+            /.github/workflows/spotless-windows-music-sources.yml
+      - name: Guard exact Windows-only change set
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'fb7272275191c7d0531d3c3532f053eaf81ac0de'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected base commit' }
+          $names = git diff --name-only --no-renames $base HEAD
+          if (!$names -or @($names | Where-Object {$_ -notmatch '^windows/' -and $_ -ne '.github/workflows/spotless-windows-music-sources.yml'}).Count) {
+            throw 'Unexpected files changed'
+          }
+          if (@($names | Where-Object {$_ -match '\.(exe|apk|dll|pem|pfx|key|p12)$' -or $_ -match '(^|/)(bin|obj)(/|$)'}).Count) {
+            throw 'Binaries, credentials and generated files are forbidden'
+          }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '8.0.428'
+      - name: Run provider contracts and local transport regression tests
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP SpotlessQA
+          New-Item -ItemType Directory -Path "$dir/evidence" -Force | Out-Null
+          python -I tests/make_tones.py "$dir/fixtures"
+          if ($LASTEXITCODE -ne 0) { throw 'Local fixture generation failed' }
+          dotnet run --project tests/Spotless.Checks.csproj -c Release -- "$dir/fixtures" Spotless.Windows/Assets/Demo
+          if ($LASTEXITCODE -ne 0) { throw 'Local transport regression' }
+          foreach ($source in @('navidrome','jamendo','youtube')) {
+            $projects = @(Get-ChildItem "tests-$source" -Filter '*.csproj')
+            if ($projects.Count -ne 1) { throw "Missing provider test project: $source" }
+            dotnet run -c Release --project $projects[0].FullName
+            if ($LASTEXITCODE -ne 0) { throw "$source contract failed" }
+          }
+          node tests-youtube/check-player.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'YouTube JS contract failed' }
+      - name: Build self-contained native test binary (no release)
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP SpotlessQA
+          dotnet publish Spotless.Windows/Spotless.Windows.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:SpotlessMusicSources=true -p:PublishTrimmed=false -p:SpotlessMusicSourcesSmoke=true -o "$dir/app" 2>&1 | Tee-Object "$dir/evidence/build.log"
+          if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
+          if (Test-Path "$dir/app/Assets/SpotifyProbe") { throw 'Restricted assets in separate build' }
+      - name: Exercise source pages, native decoder and queue ownership
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP SpotlessQA
+          $env:SPOTLESS_CI_SMOKE = '1'
+          $p = Start-Process -FilePath "$dir/app/Spotless.Windows.exe" -WorkingDirectory "$dir/app" -ArgumentList '--smoke-test','--verify-music-sources' -PassThru
+          if (!$p.WaitForExit(85000)) { $p.Kill(); throw 'Sources test timed out' }
+          Get-Content "$dir/evidence/music-sources.json"
+          if ($p.ExitCode -ne 0 -or !(Test-Path "$dir/evidence/music-sources.json")) { throw "Sources test failed with $($p.ExitCode)" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Spotless-Music-Sources-Evidence
+          path: ${{ runner.temp }}/SpotlessQA/evidence/
+          if-no-files-found: warn
+          retention-days: 7

@@ -465,9 +465,14 @@ public sealed partial class MainWindow
         var panel=Ui.VStack(14);
         panel.Children.Add(Heading("Settings & library"));
         panel.Children.Add(Ui.Text("Get started",23,title:true,bold:true));
-        panel.Children.Add(Ui.Text("Connect Spotify or revisit the Welcome screen without resetting your library.",14,Ui.Muted,wrap:true));
         var setup=Ui.HStack(8);
+#if SPOTLESS_MUSIC_SOURCES
+        panel.Children.Add(Ui.Text("Open your music sources or revisit the Welcome screen.",14,Ui.Muted,wrap:true));
+        setup.Children.Add(Ui.Pill("Music sources","disc",()=>Navigate("sources")));
+#else
+        panel.Children.Add(Ui.Text("Connect Spotify or revisit the Welcome screen without resetting your library.",14,Ui.Muted,wrap:true));
         setup.Children.Add(Ui.Pill("Spotify library","artist",OpenSpotifyLibrary));
+#endif
         var welcome=Ui.Pill("Open Welcome","forward",OpenWelcome);
         AutomationProperties.SetAutomationId(welcome,"SpotlessSettingsOpenWelcome");
         setup.Children.Add(welcome);

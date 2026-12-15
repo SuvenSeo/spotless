@@ -65,7 +65,9 @@ public sealed partial class MainWindow : Window
         StartupTrace.Mark("window:construct");
         InitializeComponent();
         StartupTrace.Mark("window:xaml-ready");
-#if SPOTLESS_SPOTIFY_TICKET_BUILD || SPOTLESS_PERSONAL_SPOTIFY
+#if SPOTLESS_MUSIC_SOURCES
+        const string profileName = "Windows-MusicSources";
+#elif SPOTLESS_SPOTIFY_TICKET_BUILD || SPOTLESS_PERSONAL_SPOTIFY
         const string profileName = "Windows-PersonalTrial";
 #else
         const string profileName = "Windows";
@@ -77,6 +79,9 @@ public sealed partial class MainWindow : Window
         StartupTrace.Mark("window:audio-init");
         _audio = new AudioEngine();
         StartupTrace.Mark("window:audio-ready");
+#if SPOTLESS_MUSIC_SOURCES
+        _ = Task.Run(ExternalAudioWindow.SweepAbandonedLeases);
+#endif
         _audio.Changed += OnAudioChanged;
         _audio.Ended += async () => await AdvanceAsync(automatic:true);
         _audio.NextRequested += async () => await AdvanceAsync();
@@ -155,6 +160,12 @@ public sealed partial class MainWindow : Window
             _lifetime.Cancel(); _lyricRequest?.Cancel();
             _timer.Stop(); _saveTimer.Stop(); _searchTimer.Stop();
             _motion.Dispose();
+#if SPOTLESS_MUSIC_SOURCES
+            StopYouTube();
+            StopExternalAudio();
+            CloseNavidrome();
+            CloseJamendo();
+#endif
             DisposeSpotifyLibrary();
             _audio.Dispose();
         };
@@ -327,6 +338,11 @@ public sealed partial class MainWindow : Window
             if(screen=="search")_searchBox?.Focus(FocusState.Programmatic);
             return;
         }
+#if SPOTLESS_MUSIC_SOURCES
+        if(screen=="spotify")screen="sources";
+        if(_screen=="navidrome" && screen!="navidrome")LeaveNavidrome();
+        if(_screen=="jamendo" && screen!="jamendo")LeaveJamendo();
+#endif
         if(_screen=="mini"&&screen!="mini")RestoreMiniWindow();
         if(_screen=="welcome"&&screen!="welcome"&&_spotifyConnecting&&_spotifyBeganOnWelcome)
             _spotifyOperation?.Cancel();
@@ -364,6 +380,11 @@ public sealed partial class MainWindow : Window
     private async Task PlayItemAsync(QueueItem? item)
     {
         if(_closed||item is null)return;
+#if SPOTLESS_MUSIC_SOURCES
+        ClaimExternalAudioIntent();
+        StopYouTube();
+        StopExternalAudio();
+#endif
         if(!_trackIndex.TryGetValue(item.TrackId,out var track)||!LocalFiles.TryFile(track.Path,out _))
         {
             _audio.Stop();_loadedTrack=null;Rebuild();

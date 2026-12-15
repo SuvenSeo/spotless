@@ -1,0 +1,3 @@
+Spotless Music Sources Preview for Windows
+
+This is a separate evaluation build, not an update to Spotless Preview 2. It uses a separate library profile and does not modify Spotify accounts, tickets or playlist data. Includes local playback and test-stage access to Navidrome, Jamendo and the visible YouTube player. Providers may require their own access setup. This preview is not signed.

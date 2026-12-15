@@ -1,0 +1,236 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Spotless.Core;
+
+namespace Spotless.Windows;
+
+public sealed partial class MainWindow
+{
+    private const string QaSpotifyOwner = "fixture-no-real-account";
+    private const string QaSpotifyName = "Synthetic Midnight Archive";
+    private const string QaSpotifySecondName = "Synthetic Quiet Signals";
+    private const string QaSpotifyList = "FixtureQaPlaylist00001";
+    private const string QaSpotifySecond = "FixtureQaPlaylist00002";
+
+    private async Task CheckSpotifyDisabledAfterRestartAsync()
+    {
+        var fake = new UiSpotifyOfflineFixture();
+        RequireUi(!await LoadSpotifySmokeFixtureAsync(fake, QaSpotifyOwner) && fake.IndexReads == 0,
+            "The app accepted synthetic data without the explicit fixture flag.");
+        OpenSpotifyLibrary();
+        await WaitSpotifyUiAsync(() => FindUi(Shell, "SpotlessSpotifyConnect") is Button { IsLoaded: true, IsEnabled: false },
+            "The default disabled connection was not rendered after restart.");
+        RequireUi(!CanConnectSpotify && !SpotifyOfficialClient.IsConnected && _spotifySession.View.Snapshot == null,
+            "The fixture connection survived restart.");
+        GoBack();
+    }
+
+    private async Task<object> CheckSpotifyNativeAsync(string evidence)
+    {
+        var files = _state.Files.ToArray();
+        var folders = _state.Folders.ToArray();
+        var favorites = _state.Favorites.ToArray();
+        var playlistIds = _state.Playlists.Select(x => x.Id).ToArray();
+        var queue = _queue.Items.ToArray();
+        var track = Current?.Id;
+        var captures = new Dictionary<string, string>();
+        var fake = new UiSpotifyOfflineFixture();
+        Navigate("library");
+        await WaitSpotifyUiAsync(() => FindSpotifyButton(Shell, "Open Spotify library") is { IsLoaded: true, IsEnabled: true },
+            "Library no longer exposes a Spotify entry.");
+        InvokeSpotifyButton(FindSpotifyButton(Shell, "Open Spotify library")!);
+        await WaitSpotifyUiAsync(() => _screen == "spotify" &&
+            FindUi(Shell, "SpotlessSpotifyConnect") is Button { IsLoaded: true, IsEnabled: false },
+            "Unregistered product has no honest disabled state.");
+        RequireUi(!CanConnectSpotify && !SpotifyOfficialClient.IsConnected && _spotifySession.View.Snapshot == null,
+            "Spotify auto-connected in an unregistered build.");
+        captures["spotify-unconfigured"] = await CaptureAsync("spotify-unconfigured", evidence);
+        if (!Environment.GetCommandLineArgs().Contains("--verify-spotify-fixture", StringComparer.Ordinal))
+        {
+            RequireUi(!await LoadSpotifySmokeFixtureAsync(fake, QaSpotifyOwner) && fake.IndexReads == 0,
+                "Unflagged synthetic data unexpectedly loaded.");
+            return new { offline = "not requested", captures };
+        }
+
+        RequireUi(await LoadSpotifySmokeFixtureAsync(fake, QaSpotifyOwner) && fake.IndexReads == 1 && fake.DetailReads == 0 &&
+            !_spotifyClient!.IsConnected && _spotifyFixture, "Fixture index must not sign in or eagerly read track details.");
+        captures["spotify-index"] = await CaptureAsync("spotify-index", evidence);
+        RequireUi(FindUi(Shell, "SpotlessSpotifyAccount") is { IsLoaded: true } &&
+            FindSpotifyText(Shell, "Illustrative tracks. No Spotify account is signed in."),
+            "The fixture does not visibly identify synthetic content.");
+        RequireUi(FindSpotifyControls(Shell, "SpotlessSpotifyPlaylistRow").Select(AutomationProperties.GetName)
+            .SequenceEqual(new[] { QaSpotifyName, QaSpotifySecondName }), "Spotify playlist UI changed the provider sort order.");
+        RequireUi(_spotifySearchBox is { IsLoaded: true }, "Playlist filter unavailable.");
+        _spotifySearchBox!.Text = "quiet";
+        await WaitSpotifyUiAsync(() => FindSpotifyControls(Shell, "SpotlessSpotifyPlaylistRow")
+                .Select(AutomationProperties.GetName).SequenceEqual(new[] { QaSpotifySecondName }),
+            "Typing into the real playlist search did not filter its rows.");
+        _spotifySearchBox.Text = "";
+        await WaitSpotifyUiAsync(() => FindSpotifyControls(Shell, "SpotlessSpotifyPlaylistRow").Count() == 2,
+            "Clearing the playlist search did not restore its rows.");
+
+        var item = FindSpotifyButton(Shell, QaSpotifyName);
+        RequireUi(item is { IsLoaded: true }, "First Spotify playlist row is not an interactive button.");
+        InvokeSpotifyButton(item!);
+        await WaitSpotifyUiAsync(() => _screen == "spotify" && _key == QaSpotifyList && _spotifyOperation == null &&
+            FindSpotifyControls(Shell, "SpotlessSpotifyTrackRow").Count() == 4,
+            "Selecting a playlist failed to load and render all four occurrences.");
+        RequireUi(fake.DetailReads == 1 && FindSpotifyTextCount(Shell, "Fictional Signal") == 2 &&
+            FindSpotifyText(Shell, "Track details unavailable") && FindSpotifyText(Shell, "தமிழ்") &&
+            FindSpotifyButton(Shell, "Open in Spotify") == null,
+            "Duplicate, removed, native-script, or no-external-link rule regressed.");
+        captures["spotify-playlist"] = await CaptureAsync("spotify-playlist", evidence);
+
+        fake.FailDetail = true;
+        await ClickSpotifyByIdAsync("SpotlessSpotifySync");
+        await WaitSpotifyUiAsync(() => _spotifyOperation == null &&
+            FindUi(Shell, "SpotlessSpotifyStatus") is { IsLoaded: true },
+            "A partial native Spotify sync did not render a diagnosis.");
+        RequireUi(_spotifySession.View.IsStale && FindSpotifyControls(Shell, "SpotlessSpotifyTrackRow").Count() == 4 &&
+            FindSpotifyTextCount(Shell, "Fictional Signal") == 2 &&
+            !FindSpotifyText(Shell, "Unverified replacement"),
+            "A partial response replaced the last verified occurrences.");
+        captures["spotify-stale"] = await CaptureAsync("spotify-stale", evidence);
+
+        // Exercise the real confirmation dialog's Cancel and Clear branches.
+        await ClickSpotifyByIdAsync("SpotlessSpotifyDisconnect");
+        await ClickSpotifyPopupButtonAsync("Cancel");
+        RequireUi(_spotifyFixture && _spotifySession.View.Snapshot != null, "Canceled disconnect cleared the current session.");
+        fake.FailDetail = false;
+        fake.HoldDetail = true;
+        await ClickSpotifyByIdAsync("SpotlessSpotifySync");
+        var request = await fake.DetailEntered.Task.WaitAsync(TimeSpan.FromSeconds(6));
+        try
+        {
+            await ClickSpotifyByIdAsync("SpotlessSpotifyDisconnect");
+            await ClickSpotifyPopupButtonAsync("Clear preview");
+            await WaitSpotifyUiAsync(() => !_spotifyFixture && _spotifySession.View.Snapshot == null &&
+                FindUi(Shell, "SpotlessSpotifyConnect") is Button { IsLoaded: true, IsEnabled: false },
+                "Confirming disconnect did not clear the fixture or restore the disabled state.");
+            RequireUi(request.IsCancellationRequested && _spotifySession.View.PinnedPlaylistIds.Count == 0,
+                "Disconnect left an in-flight read or account-only state.");
+        }
+        finally { fake.CompleteDetail.TrySetResult(true); }
+        await fake.DetailReturned.Task.WaitAsync(TimeSpan.FromSeconds(6));
+        captures["spotify-disconnected"] = await CaptureAsync("spotify-disconnected", evidence);
+        RequireUi(_spotifySession.View.Snapshot == null && !FindSpotifyText(Shell, QaSpotifyName) &&
+            !FindSpotifyText(Shell, "Returned after disconnect"), "Late provider completion resurrected signed-out tracks.");
+        RequireUi(_state.Files.SequenceEqual(files) && _state.Folders.SequenceEqual(folders) && _state.Favorites.SetEquals(favorites) &&
+            _state.Playlists.Select(x => x.Id).SequenceEqual(playlistIds) && _queue.Items.SequenceEqual(queue) &&
+            Current?.Id == track && !_audio.WantsPlay && !SpotifyOfficialClient.IsConnected,
+            "Spotify UI changed files, favorites, the local queue, the player, or connection status.");
+        Navigate("home");
+        return new { offline = "passed", captures, fake.IndexReads, fake.DetailReads, appData = "unchanged",
+            disconnect = "cancel and confirm; late result discarded", network = "none; fixtures only" };
+    }
+
+    private static async Task WaitSpotifyUiAsync(Func<bool> predicate, string error)
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        while (!predicate() && timer.Elapsed < TimeSpan.FromSeconds(6)) await Task.Delay(25);
+        RequireUi(predicate(), error);
+    }
+
+    private async Task ClickSpotifyByIdAsync(string automationId)
+    {
+        await WaitSpotifyUiAsync(() => FindUi(Shell, automationId) is Button { IsLoaded: true, IsEnabled: true },
+            $"Expected an enabled UI control: {automationId}");
+        InvokeSpotifyButton((Button)FindUi(Shell, automationId)!);
+    }
+
+    private async Task ClickSpotifyPopupButtonAsync(string buttonLabel)
+    {
+        Button? Find() => Shell.XamlRoot is { } root
+            ? VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
+                .Select(popup => FindSpotifyButton(popup.Child, buttonLabel)).FirstOrDefault(button => button is { IsEnabled: true })
+            : null;
+        await WaitSpotifyUiAsync(() => Find() is { IsLoaded: true, ActualWidth: > 0 },
+            $"Expected disconnect dialog control: {buttonLabel}");
+        InvokeSpotifyButton(Find()!);
+        await WaitSpotifyUiAsync(() => Find() is not { IsLoaded: true, ActualWidth: > 0 },
+            "The confirmation dialog did not dismiss.");
+    }
+
+    private static void InvokeSpotifyButton(Button button)
+    {
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+        if (peer?.GetPattern(PatternInterface.Invoke) is not IInvokeProvider invoke)
+            throw new InvalidOperationException("Could not invoke native Spotify button.");
+        invoke.Invoke();
+    }
+
+    private static FrameworkElement[] FindSpotifyControls(DependencyObject? root, string id) =>
+        SpotifyElements(root).Where(x => AutomationProperties.GetAutomationId(x) == id).ToArray();
+
+    private static Button? FindSpotifyButton(DependencyObject? root, string label) =>
+        SpotifyElements(root).OfType<Button>().FirstOrDefault(button =>
+            AutomationProperties.GetName(button) == label || button.Content as string == label);
+
+    private static bool FindSpotifyText(DependencyObject? root, string text) => FindSpotifyTextCount(root, text) != 0;
+    private static int FindSpotifyTextCount(DependencyObject? root, string text) =>
+        SpotifyElements(root).OfType<TextBlock>().Count(x => x.IsLoaded && x.Text == text);
+
+    private static IEnumerable<FrameworkElement> SpotifyElements(DependencyObject? root)
+    {
+        if (root == null) yield break;
+        if (root is FrameworkElement element) yield return element;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            foreach (var child in SpotifyElements(VisualTreeHelper.GetChild(root, i)))
+                yield return child;
+    }
+
+    private sealed class UiSpotifyOfflineFixture : ISpotifyLibrarySource
+    {
+        private const string FixtureTrack = "FixtureQaSong000000001";
+        internal int IndexReads;
+        internal int DetailReads;
+        internal bool FailDetail;
+        internal bool HoldDetail;
+        internal TaskCompletionSource<CancellationToken> DetailEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<bool> CompleteDetail { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<bool> DetailReturned { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        private static SpotifyPlaylist Header(string id) =>
+            new(id, id == QaSpotifyList ? QaSpotifyName : QaSpotifySecondName, "Fictional owner", null, null,
+                SpotifyCollection<SpotifyTrackSlot>.NotRequested, "one", QaSpotifyOwner);
+
+        public Task<SpotifyLibrarySnapshot> ReadAsync(CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Interlocked.Increment(ref IndexReads);
+            return Task.FromResult(new SpotifyLibrarySnapshot(QaSpotifyOwner,
+                new(SpotifyReadStatus.Complete, [Header(QaSpotifyList), Header(QaSpotifySecond)], 2),
+                SpotifyCollection<SpotifyTrackSlot>.NotRequested));
+        }
+
+        public async Task<SpotifyPlaylist> ReadPlaylistAsync(string id, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Interlocked.Increment(ref DetailReads);
+            var list = Header(id);
+            if (HoldDetail)
+            {
+                DetailEntered.TrySetResult(ct);
+                // Model a transport that returns despite an issued cancellation.
+                await CompleteDetail.Task.WaitAsync(TimeSpan.FromSeconds(12)).ConfigureAwait(false);
+                DetailReturned.TrySetResult(true);
+                return list with { Tracks = new(SpotifyReadStatus.Complete,
+                    [new(0, FixtureTrack, "Returned after disconnect", "Fictional artist", null, null, SpotifyItemStatus.Listed)], 1) };
+            }
+            if (FailDetail)
+                return list with { Tracks = new(SpotifyReadStatus.Partial,
+                    [new(0, FixtureTrack, "Unverified replacement", null, null, null, SpotifyItemStatus.Listed)], 4,
+                    SpotifyReadProblem.Network) };
+            return list with { Tracks = new(SpotifyReadStatus.Complete, [
+                new(0, FixtureTrack, "Fictional Signal", "Fictional artist", "Midnight", null, SpotifyItemStatus.Listed),
+                new(1, null, null, null, null, null, SpotifyItemStatus.Unavailable),
+                new(2, "FixtureQaSong000000002", "தமிழ்", "Fictional artist", "Midnight", null, SpotifyItemStatus.Listed),
+                new(3, FixtureTrack, "Fictional Signal", "Fictional artist", "Midnight", null, SpotifyItemStatus.Listed)
+            ], 4) };
+        }
+    }
+}

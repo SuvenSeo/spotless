@@ -51,6 +51,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Fixture generation failed." }
           dotnet run --project tests/Spotless.Checks.csproj -c Release -- "$base/fixtures" Spotless.Windows/Assets/Demo 2>&1 | Tee-Object "$base/evidence/core.log"
           if ($LASTEXITCODE -ne 0) { throw "Core tests failed." }
+      - name: Verify Spotify playlist consent and sync with network-free fixtures
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP SpotlessQA
+          dotnet run --project tests/spotify/Spotless.SpotifyChecks.csproj -c Release 2>&1 | Tee-Object "$base/evidence/spotify.log"
+          if ($LASTEXITCODE -ne 0) { throw "Offline Spotify integration checks failed." }
+      - name: Verify official Spotify playlist sync with offline fixtures only
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP SpotlessQA
+          dotnet run --project tests/spotify/Spotless.SpotifyChecks.csproj -c Release 2>&1 | Tee-Object "$base/evidence/spotify-offline.log"
+          if ($LASTEXITCODE -ne 0) { throw "Offline Spotify contract tests failed." }
       - name: Build self-contained WinUI application, not a single-file host
         working-directory: windows
         shell: pwsh

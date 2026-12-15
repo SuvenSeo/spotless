@@ -12,6 +12,10 @@ Local playback supports FLAC, WAV, MP3, plus M4A/AAC encodings that Microsoft's 
 
 **Not in this preview:** Spotify login/catalog, Android extension ZIPs, online streaming, remote lyrics, proprietary downloads, exclusive/bit-perfect output, or automatic network updates. A Spotify integration would be a separate official-source and policy review. Other Windows architectures and older Windows versions are not part of this preview's verification.
 
+## Spotify library work
+
+The Windows verification branch also tests a separate read-only Spotify library view using offline fixtures. It will not connect a real account with the current build configuration. See [Spotify library scope and gates](docs/spotify-access.md) for the requirements before activation. There is no Spotify playback or public Windows installer in this branch.
+
 ## Build and verify
 
 On Windows 11 x64, install .NET SDK 8.0.428 and the Windows SDK through Visual Studio Build Tools. From this folder:

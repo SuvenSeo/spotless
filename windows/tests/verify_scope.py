@@ -43,9 +43,11 @@ def verify() -> None:
     require(changes, 'No changes to verify')
     for name in changes:
         require(name == WORKFLOW or name.startswith('windows/'), 'Unapproved path: ' + ascii(name))
-        require(not set(name.casefold().split('/')) & {'obj', 'bin', '.git', '.vs', '.idea', '..'},
+        require(not name.casefold().startswith('windows/spotless.windows/spotify/'),
+                'Isolated prototype must not be tracked: ' + ascii(name))
+        require(not set(name.casefold().split('/')) & {'obj', 'bin', '.git', '.vs', '.idea', '__pycache__', '..'},
                 'Generated or reserved path: ' + ascii(name))
-        require(Path(name).suffix.lower() not in {'.exe', '.msi', '.pfx', '.pem', '.jks', '.keystore', '.key', '.apk', '.dll'},
+        require(Path(name).suffix.lower() not in {'.pyc', '.exe', '.msi', '.pfx', '.pem', '.jks', '.keystore', '.key', '.apk', '.dll'},
                 'Unexpected prebuilt binary or key: ' + ascii(name))
     for item in git('ls-tree', '-rz', head, '--', 'windows', WORKFLOW).split(b'\0'):
         if item:

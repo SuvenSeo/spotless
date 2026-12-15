@@ -139,7 +139,9 @@ public sealed partial class MainWindow : Window
         {
             _closed=true;
             _lifetime.Cancel(); _lyricRequest?.Cancel();
-            _timer.Stop(); _saveTimer.Stop(); _searchTimer.Stop(); _audio.Dispose();
+            _timer.Stop(); _saveTimer.Stop(); _searchTimer.Stop();
+            DisposeSpotifyLibrary();
+            _audio.Dispose();
         };
         StartupTrace.Mark("window:keybindings");
         AddKeys();

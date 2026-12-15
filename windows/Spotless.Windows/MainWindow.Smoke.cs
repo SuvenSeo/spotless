@@ -78,6 +78,7 @@ public sealed partial class MainWindow
                     && _queue.Items.Count == _tracks.Count + 1 && _state.Playlists.Count > 0,
                     "Reinstall lost the seeded library, saved queue, favorite or playlist.");
                 RequireUi(!_audio.IsPlaying && !_audio.WantsPlay, "Unexpected playback after restarting.");
+                await CheckSpotifyDisabledAfterRestartAsync();
                 await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new { restart = "passed", tracks = _tracks.Count }));
                 Close();
                 return;
@@ -196,10 +197,12 @@ public sealed partial class MainWindow
             RequireUi(_screen == "welcome" && Shell.Children.Count > 0, "Missing returning-user welcome.");
             GoBack();
             RequireUi(_screen == "home" && Current?.Id == first.Id, "Welcome replaced the user's queue or return route.");
+            Stage("Spotify playlist UI offline and isolated");
+            var spotify = await CheckSpotifyNativeAsync(evidence);
             await SaveAsync();
             await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
             {
-                ui = "passed", tracks = _tracks.Count, screens, transitions, captures, welcomeSha256 = welcomeHash, viewports,
+                ui = "passed", tracks = _tracks.Count, screens, transitions, captures, welcomeSha256 = welcomeHash, viewports, spotify,
                 capture = "Rendered WinUI XAML, not the desktop. Test animations disabled."
             }));
             Stage("Windows decoder and transport");

@@ -143,18 +143,34 @@ def install_check() -> None:
                 'Resource indexes differ from publish output')
         require(all(installed.get(n) == sha for n, sha in expected.items()), 'Installed payload bytes differ from publish output')
         if attempt == 1:
-            run(target / CLIENT, ['--smoke-test'], 200, smoke=True)
+            run(target / CLIENT, ['--smoke-test', '--verify-spotify-fixture'], 230, smoke=True)
             ui = json.loads((evidence / 'ui.json').read_text(encoding='utf-8'))
             require(ui['ui'] == 'passed' and ui['transitions'] >= 44 and len(ui['screens']) >= 11, 'Missing UI evidence')
             for name in ui['screens']:
                 png = evidence / (name + '.png')
                 require(png.is_file() and digest(png) == ui['captures'][name].lower(), 'Capture unavailable: ' + name)
+            spotify = ui['spotify']
+            require(spotify['offline'] == 'passed' and spotify['network'] == 'none; fixtures only'
+                    and spotify['appData'] == 'unchanged' and spotify['IndexReads'] == 1 and spotify['DetailReads'] == 3,
+                    'Missing or unexpected native Spotify fixture evidence')
+            spotify_captures = ('spotify-unconfigured', 'spotify-index', 'spotify-playlist', 'spotify-stale', 'spotify-disconnected')
+            require(set(spotify['captures']) == set(spotify_captures), 'Missing Spotify screenshots')
+            for name in spotify_captures:
+                image = evidence / (name + '.png')
+                require(image.is_file() and digest(image) == spotify['captures'][name].lower(),
+                        'Spotify capture unavailable: ' + name)
+            require(len({spotify['captures'][name] for name in spotify_captures[:-1]}) == 4,
+                    'Spotify states did not render distinct screenshots')
             audio = json.loads((evidence / 'audio.json').read_text(encoding='utf-8'))
             require(audio['decode'] == 'passed' and audio['transport'] in ('passed', 'no-audio-device'), 'Audio self-test failed')
             print(json.dumps(audio), flush=True)
             if audio['transport'] == 'no-audio-device':
                 print('::warning::Windows decoded FLAC, but there is no rendering endpoint. Audible transport is untested.')
             require((profile / 'library.json').is_file(), 'First run did not persist its isolated library.')
+            for path in profile.glob('library.json*'):
+                raw = path.read_bytes()
+                require(not any(canary in raw for canary in (b'Synthetic Midnight Archive', b'fixture-no-real-account',
+                    b'Returned after disconnect')), 'Spotify fixture metadata was written to the local library')
         else:
             run(target / CLIENT, ['--smoke-test', '--verify-restart'], 90, smoke=True)
             require(json.loads((evidence / 'restart.json').read_text(encoding='utf-8'))['restart'] == 'passed',
@@ -179,6 +195,7 @@ def install_check() -> None:
         summary.write(f'- Installed and compared {len(expected)} files twice. Relaunch recovered the test library. Uninstall preserved it.\n')
         summary.write(f'- {len(ui["screens"])} rendered XAML screens and {ui["transitions"]} resize/navigation steps.\n')
         summary.write(f'- Windows FLAC decode: {audio["decode"]}. Render endpoint transport: {audio["transport"]}.\n')
+        summary.write('- Spotify UI: disabled by default; offline fixture index, filter, detail, stale data and disconnect passed.\n')
         summary.write('- No signed-in account or physical laptop tested. No installer published.\n')
 
 

@@ -194,6 +194,8 @@ public sealed partial class MainWindow
         foreach(var (name,artist) in new[]{("Albums",false),("Artists",true)})
             bar.Children.Add(Ui.Action(name,Ui.Text(name,13,bold:artist==_showArtists),()=>{_showArtists=artist;Rebuild();},
                 artist==_showArtists?"#EFE9E7":null,radius:16,padding:new Thickness(13,5,13,5)));
+        bar.Children.Add(Ui.Action("Open Spotify library",Ui.Text("Spotify library",13,Ui.Muted),OpenSpotifyLibrary,
+            radius:16,padding:new Thickness(13,5,13,5)));
         body.Children.Add(bar);
         if(_tracks.Count==0)
         {

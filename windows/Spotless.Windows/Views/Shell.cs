@@ -62,7 +62,10 @@ public sealed partial class MainWindow
     private void DrawLibraryShell()
     {
         StartupTrace.Optional("chrome:library-colors",()=>SetCaption(immersed:false));
-        var canvas=Ui.Rows(Ui.Star,Ui.Px(_layout>=2?104:91));
+        // Spotify metadata is read-only. Keep the local transport out of that view so
+        // a song on this PC cannot be mistaken for Spotify playback.
+        bool showLocalDock=_screen!="spotify";
+        var canvas=Ui.Rows(Ui.Star,Ui.Px(showLocalDock?(_layout>=2?104:91):18));
         canvas.Background=Ui.Gradient(new Point(0,0),new Point(1,1),("#E5AD9C91",0),("#EAE5DBD0",.43),("#E6B5AEC0",.79),("#E38F8B95",1));
         var centre=Ui.Grid(Ui.Px(_layout>=2?218:_layout==1?68:0),Ui.Star);
         centre.Margin=new Thickness(_layout>=2?20:8,_layout>=2?20:8,_layout>=2?20:8,0);
@@ -79,6 +82,7 @@ public sealed partial class MainWindow
         {
             "home"=>Home(),
             "library"=>Library(),
+            "spotify"=>SpotifyLibraryPage(),
             "album"=>AlbumPage(),
             "artist"=>ArtistPage(),
             "playlist"=>PlaylistPage(),
@@ -88,10 +92,13 @@ public sealed partial class MainWindow
         };
         _motionFrame.Children.Add(screen);
         Ui.Put(frame,_motionFrame,row:1);
-        var dock=Dock(false);
-        var dockInset=_layout>=3?95:_layout==2?42:10;
-        dock.Margin=new Thickness(dockInset,13,dockInset,16);
-        Ui.Put(canvas,dock,row:1);
+        if(showLocalDock)
+        {
+            var dock=Dock(false);
+            var dockInset=_layout>=3?95:_layout==2?42:10;
+            dock.Margin=new Thickness(dockInset,13,dockInset,16);
+            Ui.Put(canvas,dock,row:1);
+        }
         Shell.Children.Add(canvas);
     }
 

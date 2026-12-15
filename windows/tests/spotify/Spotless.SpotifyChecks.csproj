@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Spotless.Core/Spotless.Core.csproj" />
+    <!-- Compile the exact adapter used by WinUI. The tests supply an in-process
+         HTTP handler and a fake browser return; never the production transport. -->
+    <Compile Include="../../Spotless.Windows/SpotifyOfficial/*.cs" Link="SpotifyOfficial/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

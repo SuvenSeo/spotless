@@ -7,6 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="spotify/**/*.cs" />
     <ProjectReference Include="../Spotless.Core/Spotless.Core.csproj" />
     <Compile Include="../Spotless.Windows/Playback/PlaybackChecks.cs" Link="PlaybackChecks.cs" />
     <Compile Include="../Spotless.Windows/Playback/TransportIntent.cs" Link="TransportIntent.cs" />

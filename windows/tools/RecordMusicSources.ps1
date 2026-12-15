@@ -9,6 +9,7 @@ public static class CaptureBounds {
  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd,int show);
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out Rect rect, int size);
 }
@@ -24,6 +25,10 @@ $ff=(Get-ChildItem "$env:RUNNER_TEMP/recorder" -Filter 'ffmpeg*.exe' -Recurse | 
 if(!$ff){throw 'Recorder not found'}
 $out=Join-Path $env:RUNNER_TEMP Spotless-Windows-capture.mp4
 $raw=Join-Path $env:RUNNER_TEMP capture.mkv
+$collection=Join-Path ([Environment]::GetFolderPath('MyMusic')) 'Spotless Originals'
+New-Item -ItemType Directory -Path $collection -Force | Out-Null
+Copy-Item -Path "$installed/Assets/Demo/*" -Destination $collection -Recurse
+if(@(Get-ChildItem -LiteralPath $collection -Filter '*.flac' -Recurse).Count -ne 5) {throw 'Missing FLAC originals'}
 $app=Start-Process "$installed/Spotless.Windows.exe" -WorkingDirectory $installed -PassThru
 $recorder=$null
 try {
@@ -93,36 +98,64 @@ try {
   $clock=[Diagnostics.Stopwatch]::StartNew()
   Start-Sleep -Milliseconds 2400
   if($recorder.HasExited){throw "Capture failed $($recorder.ExitCode)"}
-  if(!(Press 'SpotlessWelcomeDemo' 2500 -id)){throw 'No demo'}
-  $artist=$window.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'SpotlessHomeArtist0'))
-  if(!$artist){throw 'Demo did not load Home'}
-  $null=Press 'Library' 1700
-  $null=Press 'Artists' 1500
-  $null=Press 'Home' 1400
-  if(!(Press 'Open player' 1800)){$null=Press 'Now Playing' 1800}
-  ObserveIssue
-  if(!(Press 'Play First Light' 1100)){$null=Press 'Play' 1100}
-  $a=ReadScrub
-  Start-Sleep -Milliseconds 1300
-  $b=ReadScrub
-  Write-Host "Playhead first and second samples: $a $b"
-  ObserveIssue
-  if($a -ge 0 -and $b -gt $a) {
-    $s=UiFind 'Playback position' -slider
-    $s.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue(52.0)
-    Start-Sleep -Milliseconds 700
-    Write-Host "Post-seek: $(ReadScrub)"
-    $null=Press 'Pause' 500
-    $a=ReadScrub
-    Start-Sleep -Milliseconds 1100
-    Write-Host "Paused samples $a $(ReadScrub)"
-    $null=Press 'Play' 1000
+  if(!(Press 'SpotlessWelcomeSources' 2200 -id)){throw 'Missing Sources'}
+  if(!(Press 'SpotlessSourceLocallibrary' 1550 -id)){throw 'Missing Local library'}
+  if(!(Press 'Add music folder' 1400)){throw 'No picker action'}
+  $until=(Get-Date).AddSeconds(8)
+  do {
+    Start-Sleep -Milliseconds 250
+    $pickerHwnd=[CaptureBounds]::GetForegroundWindow()
+  } until ($pickerHwnd -ne $hw -or (Get-Date) -gt $until)
+  if (!$pickerHwnd -or $pickerHwnd -eq $hw) {throw 'Folder picker did not open'}
+  $picker=[Windows.Automation.AutomationElement]::FromHandle($pickerHwnd)
+  Write-Host "Picker UI: $($picker.Current.ClassName), $($picker.Current.Name)"
+  if($picker.Current.ClassName -ne '#32770' -or ($picker.Current.ProcessId -ne $app.Id -and [CaptureBounds]::GetWindow($pickerHwnd,4) -ne $hw) -or $picker.Current.Name -notmatch 'Folder|Open|Select|Choose'){throw 'Unexpected dialog'}
+  function FindPick([string]$name){
+    $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$name)
+    return $picker.FindFirst([Windows.Automation.TreeScope]::Descendants,$filter)
   }
-  $null=Press 'Next track' 2000
-  ObserveIssue
-  $null=Press 'Queue' 1900
-  $null=Press 'Lyrics' 1800
-  $null=Press 'Music sources' 2450
+  $confirm=FindPick 'Select Folder'
+  if(!$confirm){$confirm=FindPick 'Choose Folder'}
+  if(!$confirm){$confirm=$picker.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'1'))}
+  if(!$confirm -or $confirm.Current.ControlType -ne [Windows.Automation.ControlType]::Button){throw 'No folder confirmation control'}
+  $row=FindPick 'Spotless Originals'
+  if ($row -and $row.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem) {
+    $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Write-Host 'Selected the allowed test folder from Music'
+  } else {
+    $edits=$picker.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Edit))
+    $box=$null
+    foreach($edit in $edits) {
+      Write-Host "Input field: $($edit.Current.Name) $($edit.Current.AutomationId)"
+      if($edit.Current.Name -match '^Folder|^File name'){ $box=$edit;break }
+    }
+    if(!$box){throw 'No safe destination field'}
+    $box.SetFocus()
+    $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($collection)
+    Write-Host 'Entered the allowed test folder from Music'
+  }
+  Start-Sleep -Milliseconds 850
+  if([CaptureBounds]::GetForegroundWindow() -ne $pickerHwnd){throw 'Picker lost foreground'}
+  $confirm.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  Start-Sleep -Milliseconds 2400
+  if([CaptureBounds]::GetForegroundWindow() -ne $hw) {throw 'Picker did not return to Spotless'}
+  $titles=@('Blue Hour','First Light','Night Lines','Open Window','Soft Focus')
+  foreach($title in $titles){
+    if(!$window.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$title))){throw "Missing imported title: $title"}
+  }
+  Write-Host 'Native local folder import: all five album tiles loaded.'
+  if(!(Press 'First Light' 1800)){throw 'Missing imported album'}
+  $null=Press 'Home' 1700
+  $null=Press 'Search' 600
+  $box=$window.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'Search your music'))
+  if($box){
+    $box.SetFocus()
+    $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Blue Hour')
+    Start-Sleep -Milliseconds 1750
+    if(!(UiFind 'Play Blue Hour')){throw 'Search did not return imported song'}
+    Write-Host 'Search surfaced the imported track.'
+  }
+  $null=Press 'Music sources' 2100
   $null=Press 'Home' 1600
   if([CaptureBounds]::GetForegroundWindow() -ne $hw){throw 'Capture lost foreground window'}
   if(!$recorder.HasExited){$recorder.StandardInput.WriteLine('q');$recorder.StandardInput.Flush()}

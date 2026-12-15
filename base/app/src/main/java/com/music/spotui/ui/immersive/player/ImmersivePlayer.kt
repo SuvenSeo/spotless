@@ -142,6 +142,11 @@ import com.music.spotui.ui.components.SongBlendCover
 import com.music.spotui.ui.components.mixSqueeze
 import com.music.spotui.ui.components.mixWave
 import com.music.spotui.ui.components.titleMarquee
+import com.music.spotui.data.preferences.PlayerBackdrop as PlayerGround
+import com.music.spotui.data.preferences.PlayerBackdropPref
+import com.music.spotui.data.preferences.PlayerStylePref
+import com.music.spotui.data.preferences.Spotless13LookPref
+import com.music.spotui.ui.look.rememberArtworkColors
 import com.music.spotui.ui.look.rememberPlayerColors
 import com.music.spotui.ui.look.rememberPauseScale
 import com.music.spotui.ui.components.StarAction
@@ -257,6 +262,17 @@ internal fun Modifier.dragToClose(): Modifier {
     }
 }
 
+/**
+ * 13.0.1 opened on the Original card over a swatch mesh, not the Classic app look.
+ * Read one effective layout for the music page, episodes and the mini-player handoff.
+ * Never write the user's choices: switching the preset off restores them immediately.
+ */
+internal val immersiveFullBleedPlayer: Boolean
+    get() = !Spotless13LookPref.on && PlayerStylePref.fullBleed
+
+internal val immersivePlayerBackdrop: PlayerGround
+    get() = if (Spotless13LookPref.on) PlayerGround.MESH else PlayerBackdropPref.style
+
 /** How far the cover is swiped along to change track (the mini player's distance). */
 private val TRACK_SWIPE_THRESHOLD = 72.dp
 
@@ -320,7 +336,7 @@ fun ImmersivePlayer(
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         // Full bleed portrait draws AppleMusicPlayer, Full bleed landscape draws
         // FullBleedImmersivePlayer, everything else draws OriginalImmersivePlayer.
-        if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) {
+        if (immersiveFullBleedPlayer) {
             val panel = rememberSaveable { mutableIntStateOf(Panel.NONE) }
             if (landscape) FullBleedImmersivePlayer(state, actions, Modifier, navController, panel)
             else AppleMusicPlayer(state, actions, Modifier, navController, panel)
@@ -1315,7 +1331,8 @@ fun OriginalImmersivePlayer(
     navController: NavController? = null,
 ) {
     val context = LocalContext.current
-    val palette = rememberPlayerColors(state.coverUrl.takeIf { it.isNotBlank() })
+    val cover = state.coverUrl.takeIf { it.isNotBlank() }
+    val palette = if (Spotless13LookPref.on) rememberArtworkColors(cover) else rememberPlayerColors(cover)
     // A crossfade: the colours of the song going out, as they were when it began (the new cover's
     // own come once it is loaded, and rememberArtworkColors keeps the old ones until then).
     val blend = state.blend
@@ -1644,8 +1661,8 @@ private fun OriginalPlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, 
  */
 @Composable
 private fun BackdropGround(palette: MeshPalette, outgoing: MeshPalette, blend: SongBlend?, trackKey: String) {
-    val style = com.music.spotui.data.preferences.PlayerBackdropPref.style
-    val washOn = com.music.spotui.data.preferences.PlayerBackdropPref.contextWash
+    val style = immersivePlayerBackdrop
+    val washOn = PlayerBackdropPref.contextWash
     val progress: (() -> Float)? = remember(blend) { blend?.let { it::progress } }
 
     // The context's colours: one read per context, and none at all while the wash is off.

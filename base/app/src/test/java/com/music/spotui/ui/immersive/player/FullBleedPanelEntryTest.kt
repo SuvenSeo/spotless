@@ -48,7 +48,10 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.music.spotui.data.entity.LyricLine
 import com.music.spotui.data.entity.Lyrics
 import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.preferences.PlayerBackdrop as PlayerGround
+import com.music.spotui.data.preferences.PlayerBackdropPref
 import com.music.spotui.data.preferences.PlayerStyle
+import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.data.preferences.FluidMotionPref
 import com.music.spotui.data.preferences.PlayerStylePref
 import com.music.spotui.di.SongPlayer
@@ -403,6 +406,52 @@ class FullBleedPanelEntryTest {
         draw(500)
         assertEquals("settled transport top must not move", oldTransport.top, transport.bounds().top, 1f)
         assertEquals("settled transport bottom must not move", oldTransport.bottom, transport.bounds().bottom, 1f)
+    }
+
+    @Test fun switchingSpotless13ShowsTheOriginalPlayerAndQueueWithoutChangingSavedStyle() {
+        val app = RuntimeEnvironment.getApplication()
+        val previousBackdrop = PlayerBackdropPref.style
+        val previousLook = Spotless13LookPref.on
+        try {
+            Spotless13LookPref.set(app, false)
+            PlayerBackdropPref.setStyle(app, PlayerGround.COVER)
+            show(reduce = true, touchShield = true)
+            rule.onNodeWithTag("fullBleedTitleHeader").assertIsDisplayed()
+
+            rule.runOnUiThread { Spotless13LookPref.set(app, true) }
+            draw(600)
+            rule.onNodeWithTag("fullBleedTitleHeader").assertDoesNotExist()
+            rule.onNodeWithText(title).assertIsDisplayed()
+            assertEquals(PlayerGround.MESH, immersivePlayerBackdrop)
+            assertEquals(PlayerStyle.FULL_BLEED, PlayerStylePref.style)
+            assertEquals(PlayerGround.COVER, PlayerBackdropPref.style)
+
+            control(R.string.immersive_player_queue).performClick()
+            draw(600)
+            rule.onNodeWithText(app.getString(R.string.next_in_queue)).assertIsDisplayed()
+            rule.onNodeWithText(app.getString(R.string.edition_queue_your_queue)).assertDoesNotExist()
+            val actions = rule.onNodeWithText("After the Rain").fetchSemanticsNode()
+                .config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
+            assertTrue(app.getString(R.string.immersive_queue_remove) in actions)
+            rule.runOnUiThread { back.onBackPressed() }
+            draw(600)
+            control(R.string.immersive_player_lyrics).performClick()
+            draw(600)
+            control(R.string.immersive_player_lyrics_close).assertIsDisplayed()
+            rule.runOnUiThread { back.onBackPressed() }
+            draw(600)
+
+            rule.runOnUiThread { Spotless13LookPref.set(app, false) }
+            draw(600)
+            rule.onNodeWithTag("fullBleedTitleHeader").assertIsDisplayed()
+            assertEquals(PlayerGround.COVER, immersivePlayerBackdrop)
+            assertEquals(0, sheetCloses)
+            assertEquals(0, transportTaps)
+            assertTrue(seeks.isEmpty())
+        } finally {
+            Spotless13LookPref.set(app, previousLook)
+            PlayerBackdropPref.setStyle(app, previousBackdrop)
+        }
     }
 
     @Test fun fullBleedFooterIsEvenlySpacedAndMovesPlaybackModesIntoQueue() {

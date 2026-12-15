@@ -11,8 +11,14 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import app.myspoti.engine.R
+import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.look.rememberReduceMotion
@@ -174,6 +181,29 @@ fun ImmersiveBottomChrome(
     // (ImmersiveNavRail), so only the mini player floats here, centred at its capped width. From
     // 840 dp, while something plays, it sits at the foot of the now-playing pane instead.
     if (com.music.spotui.ui.components.windowSize().large) {
+        if (Spotless13LookPref.on) {
+            // 13.0.1's single floating row rather than a left rail and side queue.
+            // On a 600 dp foldable, giving the tabs all 440 dp would leave only
+            // 124 dp for the mini player. Reserve its controls and some title room.
+            BoxWithConstraints(
+                modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .padding(horizontal = MINI_MARGIN).padding(bottom = 2.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                val tabWidth = (maxWidth - CHROME_GAP - 240.dp).coerceIn(0.dp, ImmersiveBarMaxWidth)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(CHROME_GAP),
+                ) {
+                    Box(Modifier.widthIn(max = tabWidth)) {
+                        TabBarContent(selectedTab = tabs.selectedTab, onTabClick = tabs.onTabClick, modifier = Modifier)
+                    }
+                    Box(Modifier.weight(1f, fill = false).widthIn(max = LargeMiniPlayerWidth)) { miniPlayer(Modifier) }
+                }
+            }
+            return
+        }
         if (immersiveSidePaneShown(navController)) return
         Box(
             modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)

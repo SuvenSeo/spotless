@@ -160,7 +160,7 @@ private fun PlayingFromCaption(tint: State<Color>) {
 fun ImmersivePodcastPlayer(navController: NavController) {
     // The player's style is a choice (Settings > Display, both looks): the sleeve as the page, or
     // the card this player was. Each is its own drawing, so switching shows the other whole.
-    if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) FullBleedPodcastPlayer(navController)
+    if (immersiveFullBleedPlayer) FullBleedPodcastPlayer(navController)
     else OriginalImmersivePodcastPlayer(navController)
 }
 
@@ -335,7 +335,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         // "Cover": the sleeve is the page (PlayerBackdrop draws it edge to edge), so the card is
         // left out on both arrangements and only its space is kept.
-        val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
+        val coverPage = immersivePlayerBackdrop == com.music.spotui.data.preferences.PlayerBackdrop.COVER
         PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             if (landscape) Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
@@ -762,7 +762,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         // "Cover": the sleeve is the page (drawn edge to edge below), so the card is left out on
         // both arrangements and only its space is kept.
-        val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
+        val coverPage = immersivePlayerBackdrop == com.music.spotui.data.preferences.PlayerBackdrop.COVER
         // This player has always drawn the app's mesh; the Cover ground is the one choice it has to
         // carry itself, or the page would be a wash with the sleeve taken out of it.
         if (coverPage) PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)

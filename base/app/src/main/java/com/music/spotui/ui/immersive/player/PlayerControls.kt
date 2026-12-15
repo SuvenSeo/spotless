@@ -263,12 +263,10 @@ internal fun PlayerSeekBar(
             onValueChangeCancelled = onCancel,
             gestureKey = owner,
             loading = loading,
-            // Thick and solid white: a bar you can catch with a thumb without aiming. Under the
-            // thumb it doubles, so the place you are dragging to is easy to see past the finger.
-            // The touch band keeps the height it always had, so the clocks and the transport
-            // under it do not move while it grows.
+            // Restore the 13.0.1 pressed size without reducing the touch band or
+            // moving the clocks, changing the gesture owner, or affecting TalkBack.
             idleHeight = 8.dp,
-            activeHeight = 16.dp,
+            activeHeight = if (com.music.spotui.data.preferences.Spotless13LookPref.on) 12.dp else 16.dp,
             touchHeight = 34.dp,
             activeColor = Color.White,
             inactiveColor = Color.White.copy(alpha = 0.30f),

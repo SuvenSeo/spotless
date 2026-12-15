@@ -65,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -1063,7 +1064,11 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
     val rotation = com.music.spotui.data.preferences.OrientationPref.mode
     val language = remember { com.music.spotui.data.AppLanguage.current(ctx) }
     val auto = stringResource(R.string.language_auto)
-    ImmersivePage(title = stringResource(R.string.settings_section_display), onBack = back) {
+    ImmersivePage(
+        title = stringResource(R.string.settings_section_display),
+        onBack = back,
+        modifier = Modifier.testTag("spotless_display_settings_list"),
+    ) {
         immersiveGroup("look") {
             row {
                 ImmersiveGroupRow(
@@ -1669,6 +1674,12 @@ private fun PlayerStyleRow() {
     val style = com.music.spotui.data.preferences.PlayerStylePref.style
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(stringResource(R.string.settings_player_style_title), style = Immersive.Body)
+        if (Spotless13LookPref.on) Text(
+            stringResource(R.string.settings_spotless_13_player_override),
+            modifier = Modifier.padding(top = 4.dp),
+            style = Immersive.Caption,
+            color = Immersive.TextSecondary,
+        )
         Row(
             Modifier
                 .fillMaxWidth()

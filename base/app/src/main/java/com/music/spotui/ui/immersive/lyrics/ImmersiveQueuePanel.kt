@@ -200,8 +200,8 @@ fun ImmersiveQueuePanel(
     val queue by SongPlayer.engineQueue
     val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
     val fluid = com.music.spotui.ui.look.rememberFluidMotion()
-    // The clearer setlist queue, the default since the Labs switch went in 13.6.0.
-    val editorial = true
+    // 13.0.1 used plain sections and "Next from …" rather than the later setlist.
+    val editorial = !com.music.spotui.data.preferences.Spotless13LookPref.on
     val song = Graph.currentSongState
     val context = LocalContext.current
     val playerViewModel: PlayerViewModel = viewModel()
@@ -278,9 +278,10 @@ fun ImmersiveQueuePanel(
     // The first upcoming row, the song that plays next: it has nowhere sooner to go.
     val nextKey = order.firstOrNull { it != HEADING_NEXT }
     val queuedKeys = remember(order) { QueueDragMath.queuedPart(order, HEADING_NEXT) }
-    val setlist = if (editorial) remember(order, byKey) {
+    // Accessible move actions must see the same provider boundaries in both looks.
+    val setlist = remember(order, byKey) {
         QueueSetlist.runs(order, HEADING_NEXT) { byKey[it]?.item?.provider == AUTOPLAY }
-    } else emptyList()
+    }
 
     val listState = rememberLazyListState()
     val keepScroll = remember(listState) { keepScrollInList(listState) }
@@ -921,7 +922,7 @@ private fun QueueHeading(
             style = if (editorial) Immersive.Subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, letterSpacing = 0.6.sp)
                 else Immersive.BodyStrong,
             color = if (editorial) Immersive.TextSecondary else Immersive.Text.copy(alpha = 0.75f),
-            modifier = Modifier.weight(1f).then(if (editorial) Modifier.semantics { heading() } else Modifier),
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
         trailing()
     }

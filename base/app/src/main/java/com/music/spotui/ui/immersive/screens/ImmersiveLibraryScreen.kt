@@ -857,13 +857,17 @@ internal fun LibraryGrid(
         }
     }
 
+    val window = com.music.spotui.ui.components.windowSize()
     LazyVerticalGrid(
         state = gridState,
         // The rail and side player can take 440dp out of a tablet. Adaptive measures the
         // remaining pane, not the entire window. Keep the familiar three on regular phones.
         columns = when {
             density.fontScale >= 1.3f -> GridCells.Adaptive(144.dp)
-            com.music.spotui.ui.components.windowSize().large -> GridCells.Adaptive(140.dp)
+            // The 13 layout has no side panes: the original grid uses the full window.
+            window.large && com.music.spotui.data.preferences.Spotless13LookPref.on ->
+                GridCells.Fixed(window.columns(3, 170.dp))
+            window.large -> GridCells.Adaptive(140.dp)
             else -> GridCells.Fixed(3)
         },
         modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),

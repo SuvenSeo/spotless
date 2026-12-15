@@ -48,7 +48,7 @@ jobs:
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
         run: |
-          ./gradlew :app:testDebugUnitTest             --tests '*Spotless13*' --tests '*PreviousHomeLayoutTest' --tests '*HomeLayoutPrefTest'             --tests '*HomeHeaderPrefTest' --tests '*FluidMotionSwitchTest' --tests '*SettingsBackupTest'
+          ./gradlew :app:testDebugUnitTest             --tests '*Spotless13*' --tests '*PreviousHomeLayoutTest' --tests '*HomeLayoutPrefTest'             --tests '*HomeHeaderPrefTest' --tests '*FluidMotionSwitchTest' --tests '*SettingsBackupTest' --tests '*FullBleedPanelEntryTest'
       - uses: actions/upload-artifact@v7
         if: always()
         with:

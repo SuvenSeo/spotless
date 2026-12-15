@@ -221,7 +221,7 @@ def exercise(root, mode, info):
         for name in members:
             (side / name).unlink()
         side.rmdir()
-        profile.mkdir()
+        profile.mkdir(parents=True)
         (profile / "library.json").write_bytes(PREFS)
         (profile / "library.json.bak").write_bytes(BACKUP)
 
@@ -255,7 +255,7 @@ def exercise(root, mode, info):
         side.rmdir()
         passed("Measured complete, adjacent setup-folder replacement behavior")
     else:
-        profile.mkdir()
+        profile.mkdir(parents=True)
         (profile / "library.json").write_bytes(PREFS)
         (profile / "library.json.bak").write_bytes(BACKUP)
         enrollment.mkdir()

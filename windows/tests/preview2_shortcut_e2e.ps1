@@ -23,6 +23,10 @@ do {
         Where-Object { $_.Path -eq $expected -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 } until ($app -or [DateTime]::UtcNow -gt $limit)
 if (!$app) { throw "Start menu link did not create the expected window." }
+# Get-Process objects may drop ExitCode if we first open the process after it exits.
+$app = [Diagnostics.Process]::GetProcessById($app.Id)
+$handleBeforeClose = $app.Handle
+if ($handleBeforeClose -eq [IntPtr]::Zero) { throw "No process reference." }
 try {
     Write-Output "Genuine shortcut resolved and native process opened without test flags."
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
@@ -65,7 +69,16 @@ try {
 } finally {
     $app.Refresh()
     if ($app.HasExited) { throw "Unexpected process exit." }
-    if (!($app.CloseMainWindow()) -or !($app.WaitForExit(25000)) -or $app.ExitCode -ne 0) {
-        throw "Main window did not close normally."
+    $dispatched = $app.CloseMainWindow()
+    Write-Output "CloseMainWindow dispatch=$dispatched"
+    if (!$dispatched -and !$app.HasExited) {
+        $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+        Write-Output "Closed via UI Automation WindowPattern."
     }
+    $waited = $app.WaitForExit(25000)
+    $notRunning = !(Get-Process -Id $app.Id -ErrorAction SilentlyContinue)
+    Write-Output "WaitForExit=$waited, HasExited=$($app.HasExited), absent=$notRunning, code=$($app.ExitCode)"
+    if (!$waited -or !$app.HasExited -or !$notRunning) { throw "Process remained after close." }
+    if ($null -eq $app.ExitCode) { throw "Exit code unavailable to harness." }
+    if ($app.ExitCode -ne 0) { throw "Unexpected Spotless exit: $($app.ExitCode)." }
 }

@@ -26,10 +26,12 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.music.spotui.di.Graph
 import java.io.File
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +50,14 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi", application = Application::class)
 class StudioPlayerNativeTest {
     @get:Rule val rule = createComposeRule()
+
+    @Before
+    fun bindGraphApplication() {
+        // The real speed note reads EqualizerPref. Attach a test context before Compose mounts
+        // it, without starting Graph's audio engines or a signed-in session.
+        val app: Application = ApplicationProvider.getApplicationContext()
+        Graph::class.java.getDeclaredField("app").apply { isAccessible = true }.set(Graph, app)
+    }
 
     @Test fun controlsSwipeAndSeekDispatchThroughExistingActions() {
         var openQueue = 0

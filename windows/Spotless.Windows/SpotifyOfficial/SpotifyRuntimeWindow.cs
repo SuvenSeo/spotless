@@ -20,6 +20,34 @@ internal sealed class SpotifyRuntimeWindow : Window
     private readonly CancellationTokenSource open = new();
     private string expected = EmePage, version = "unknown";
     private bool started;
+#if !SPOTLESS_SPOTIFY_SDK_TRIAL && !SPOTLESS_SPOTIFY_TICKET_BUILD && !SPOTLESS_PERSONAL_SPOTIFY
+    // Runner-only, account-free exercise of the identical WinUI WebView2 and local page.
+    // Never accepted by a build containing any Spotify configuration or SDK.
+    private static bool CapabilityRunner =>
+        Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
+        Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") == "SuvenSeo/spotless" &&
+        Environment.GetEnvironmentVariable("GITHUB_REF") == "refs/heads/work/spotless-sdk-capability-probe" &&
+        Environment.GetCommandLineArgs().Contains("--probe-qa", StringComparer.Ordinal);
+    private static bool TemporaryStandardProfile => CapabilityRunner &&
+        Environment.GetCommandLineArgs().Contains("--probe-standard-profile", StringComparer.Ordinal);
+    private void ReportCapability(JsonElement o, bool secure)
+    {
+        if (!CapabilityRunner) return;
+        var root=Environment.GetEnvironmentVariable("RUNNER_TEMP");
+        if (string.IsNullOrEmpty(root) || !Path.IsPathFullyQualified(root)) return;
+        var mode=TemporaryStandardProfile ? "temporary" : "private";
+        static string Verdict(string? outcome) => outcome is "accepted" or "unavailable" or
+            "timeout" or "insecure" or "not-supported" or "denied" or "error" ? outcome : "invalid";
+        var result = new {
+            backend="WinUI WebView2", runtime=version, profile=mode, secure,
+            eme=Flag(o,"eme"), aac=Flag(o,"aac"), clearKey=Verdict(Text(o,"clearKey")),
+            widevine=Verdict(Text(o,"widevineStatus")), playReady=Verdict(Text(o,"playreadyStatus")),
+            spotifyLogin=false, mediaLicense=false, playbackTest=false
+        };
+        File.WriteAllText(Path.Combine(root,"spotless-eme-"+mode+".json"), JsonSerializer.Serialize(result));
+        DispatcherQueue.TryEnqueue(() => Close());
+    }
+#endif
 #if SPOTLESS_SPOTIFY_SDK_TRIAL
     private readonly Button trialButton = new() { Content = "Start private Spotify SDK test", IsEnabled = false, Margin = new Thickness(0, 8, 0, 0) };
     private readonly SpotifySdkTrialEvidence evidence = new();
@@ -66,10 +94,18 @@ internal sealed class SpotifyRuntimeWindow : Window
             started = true;
             string dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Spotless", "ProtectedMediaDiagnostics");
+#if !SPOTLESS_SPOTIFY_SDK_TRIAL && !SPOTLESS_SPOTIFY_TICKET_BUILD && !SPOTLESS_PERSONAL_SPOTIFY
+            if (CapabilityRunner)
+                dataFolder=Path.Combine(Path.GetTempPath(),"spotless-eme-"+Guid.NewGuid().ToString("N"));
+#endif
             var env = await CoreWebView2Environment.CreateWithOptionsAsync("", dataFolder, new CoreWebView2EnvironmentOptions());
             if (open.IsCancellationRequested) return;
             var controller = env.CreateCoreWebView2ControllerOptions();
+#if !SPOTLESS_SPOTIFY_SDK_TRIAL && !SPOTLESS_SPOTIFY_TICKET_BUILD && !SPOTLESS_PERSONAL_SPOTIFY
+            controller.IsInPrivateModeEnabled = !TemporaryStandardProfile;
+#else
             controller.IsInPrivateModeEnabled = true;
+#endif
             await view.EnsureCoreWebView2Async(env, controller);
             if (open.IsCancellationRequested || view.CoreWebView2 is not { } core) return;
             version = env.BrowserVersionString;
@@ -111,6 +147,13 @@ internal sealed class SpotifyRuntimeWindow : Window
             {
                 if (!args.IsSuccess) Set("The diagnostics page couldn't load in this WebView2 runtime.");
             };
+#if !SPOTLESS_SPOTIFY_SDK_TRIAL && !SPOTLESS_SPOTIFY_TICKET_BUILD && !SPOTLESS_PERSONAL_SPOTIFY
+            if(CapabilityRunner) core.NavigationCompleted += async (_, args) =>
+            {
+                if (!args.IsSuccess || core.Source!=EmePage || open.IsCancellationRequested) return;
+                await core.ExecuteScriptAsync("document.getElementById('run').click()");
+            };
+#endif
             core.WebMessageReceived += OnMessage;
             core.Navigate(EmePage);
             Set("Protected media capability only. No Spotify login or audio is performed.");
@@ -165,7 +208,10 @@ internal sealed class SpotifyRuntimeWindow : Window
                 Flag(o, "secure") is { } secure && Flag(o, "widevine") is { } widevine && Flag(o, "playready") is { } playready)
             {
                 Set("Secure origin: " + Yes(secure) + " · Widevine AAC: " + Yes(widevine) +
-                    " · PlayReady AAC: " + Yes(playready) + ". These results don't prove playback.");
+                    " · PlayReady AAC: " + Yes(playready) + ". See the capability details below. No playback tested.");
+#if !SPOTLESS_SPOTIFY_SDK_TRIAL && !SPOTLESS_SPOTIFY_TICKET_BUILD && !SPOTLESS_PERSONAL_SPOTIFY
+                ReportCapability(o, secure);
+#endif
                 return;
             }
 #if SPOTLESS_SPOTIFY_SDK_TRIAL

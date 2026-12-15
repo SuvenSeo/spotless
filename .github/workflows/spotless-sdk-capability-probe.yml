@@ -1,0 +1,95 @@
+# QA only. No account, SDK, Spotify HTTP API, media, license, installer, upload or release.
+name: Spotless Windows · local protected AAC capability
+on:
+  push:
+    branches: [work/spotless-sdk-capability-probe]
+    paths:
+      - 'windows/Spotless.Windows/SpotifyOfficial/SpotifyRuntimeWindow.cs'
+      - 'windows/Spotless.Windows/Assets/SpotifyProbe/eme.js'
+      - 'windows/tests-sdk-capability/**'
+      - '.github/workflows/spotless-sdk-capability-probe.yml'
+permissions:
+  contents: read
+concurrency:
+  group: spotless-sdk-capability-probe
+  cancel-in-progress: true
+jobs:
+  probe:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/work/spotless-sdk-capability-probe' && !github.event.deleted
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /windows/
+            /.github/workflows/spotless-sdk-capability-probe.yml
+      - name: Check exact limited change set
+        id: scope
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $base='68e83df22b37c894f66dc29ff1d43aa1b316e1ae'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected base' }
+          $allowed=@(
+            '.github/workflows/spotless-sdk-capability-probe.yml',
+            'windows/Spotless.Windows/SpotifyOfficial/SpotifyRuntimeWindow.cs',
+            'windows/Spotless.Windows/Assets/SpotifyProbe/eme.js',
+            'windows/tests-sdk-capability/compare-edge.cjs')
+          $delta = @(git diff --name-only --no-renames $base HEAD)
+          if ($LASTEXITCODE -ne 0 -or $delta.Count -ne 4 -or @($delta | Where-Object {$_ -cnotin $allowed}).Count) { throw 'Unexpected files in capability branch' }
+          if (Test-Path "$env:LOCALAPPDATA/Spotless/PersonalSpotify") { throw 'Fresh runner required' }
+          node --check windows/tests-sdk-capability/compare-edge.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid browser check' }
+          node --check windows/Spotless.Windows/Assets/SpotifyProbe/eme.js
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid capability page' }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '8.0.428'
+      - name: Build native WinUI with the capability page only
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir=Join-Path $env:RUNNER_TEMP 'spotless-eme-build'
+          dotnet publish Spotless.Windows/Spotless.Windows.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:SpotlessMusicSources=false -p:SpotlessSpotifyRuntimeProbe=true -p:SpotlessSpotifyTicketBuild=false -p:SpotlessSpotifyPrivateBuild=false -p:SpotlessSpotifySdkTrial=false -o "$dir"
+          if ($LASTEXITCODE -ne 0) { throw 'Native probe build failed' }
+          if (@(Get-ChildItem -File -Recurse $dir | Where-Object { $_.Name -in 'sdk.html','sdk.js','registration.signed','ApprovedAttribution.png' -or $_.Extension -in '.pem','.key','.pfx','.signed' }).Count) { throw 'Unexpected assets' }
+          if (!(Test-Path "$dir/Assets/SpotifyProbe/eme.js")) { throw 'No capability page' }
+          if ((Get-FileHash "$dir/Assets/SpotifyProbe/eme.js").Hash -ne (Get-FileHash "Spotless.Windows/Assets/SpotifyProbe/eme.js").Hash) { throw 'Capability script mismatch' }
+      - name: Measure native private and temporary WebView2 profiles
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir=Join-Path $env:RUNNER_TEMP 'spotless-eme-build'
+          foreach ($mode in @('private','temporary')) {
+            $opts=@('--spotify-runtime-check','--probe-qa')
+            if ($mode -eq 'temporary') { $opts+='--probe-standard-profile' }
+            $p=Start-Process -FilePath "$dir/Spotless.Windows.exe" -ArgumentList $opts -WorkingDirectory "$dir" -PassThru
+            if (!$p.WaitForExit(85000)) { $p.Kill(); throw 'WebView2 capability check timed out' }
+            if ($p.ExitCode -ne 0) { throw "Probe failed with exit code $($p.ExitCode)" }
+            $json=Get-Content -Raw -LiteralPath "$env:RUNNER_TEMP/spotless-eme-$mode.json"
+            Write-Output "WEBVIEW2_RECEIPT $json"
+            $r=$json | ConvertFrom-Json
+            if ($r.profile -ne $mode -or !$r.secure -or $r.playbackTest -or $r.spotifyLogin -or $r.mediaLicense -or $r.runtime -eq 'unknown' -or 'invalid' -in @($r.clearKey,$r.widevine,$r.playReady)) { throw 'Invalid WebView2 result' }
+          }
+      - name: Compare same local-only check in full Edge
+        shell: pwsh
+        if: ${{ !cancelled() && steps.scope.outcome == 'success' }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $edge=Join-Path ${env:ProgramFiles(x86)} 'Microsoft/Edge/Application/msedge.exe'
+          Write-Output "EDGE_VERSION $((Get-Item $edge).VersionInfo.FileVersion)"
+          node windows/tests-sdk-capability/compare-edge.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Full Edge comparison unavailable' }
+          $json=Get-Content -Raw -LiteralPath "$env:RUNNER_TEMP/spotless-eme-edge.json"
+          Write-Output "FULL_EDGE_RECEIPT $json"
+          $r=$json | ConvertFrom-Json
+          if (!$r.secure -or $r.playbackTest -or $r.spotifyLogin -or $r.mediaLicense) { throw 'Invalid Edge result' }

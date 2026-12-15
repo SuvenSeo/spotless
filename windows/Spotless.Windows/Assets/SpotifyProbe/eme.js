@@ -2,35 +2,43 @@
   'use strict';
   const run = document.getElementById('run');
   const status = document.getElementById('result');
-  async function available(keySystem, contentType) {
-    if (!window.isSecureContext || typeof navigator.requestMediaKeySystemAccess !== 'function') return false;
+  const contentType = 'audio/mp4; codecs="mp4a.40.2"';
+  const secure = window.isSecureContext === true;
+  const eme = typeof navigator.requestMediaKeySystemAccess === 'function';
+  // No session, license, media, SDK, profile access, or account. A positive result
+  // means this temporary AAC configuration was accepted, NOT that a track plays.
+  async function available(keySystem) {
+    if (!secure) return 'insecure';
+    if (!eme) return 'unavailable';
+    let timer;
     try {
-      const result = await Promise.race([
+      return await Promise.race([
         navigator.requestMediaKeySystemAccess(keySystem, [{
-          initDataTypes: ['cenc'],
-          audioCapabilities: [{ contentType }],
-          distinctiveIdentifier: 'not-allowed',
-          persistentState: 'not-allowed',
+          initDataTypes: ['cenc'], audioCapabilities: [{ contentType }],
+          distinctiveIdentifier: 'not-allowed', persistentState: 'not-allowed',
           sessionTypes: ['temporary']
-        }]).then(() => true).catch(() => false),
-        new Promise(resolve => setTimeout(() => resolve(false), 3000))
+        }]).then(result => result?.keySystem === keySystem ? 'accepted' : 'error'),
+        new Promise(resolve => { timer = setTimeout(() => resolve('timeout'), 12000); })
       ]);
-      return result;
-    } catch { return false; }
+    } catch (e) {
+      return e?.name === 'NotSupportedError' ? 'not-supported' :
+        ['NotAllowedError','SecurityError'].includes(e?.name) ? 'denied' : 'error';
+    } finally { clearTimeout(timer); }
   }
   run.addEventListener('click', async () => {
+    if (run.disabled) return;
     run.disabled = true;
-    status.textContent = 'Checking…';
-    const contentType = 'audio/mp4; codecs="mp4a.40.2"';
-    const [widevine, playready] = await Promise.all([
-      available('com.widevine.alpha', contentType), available('com.microsoft.playready', contentType)
+    status.textContent = 'Checking temporary AAC capability…';
+    const aac = Boolean(document.createElement('audio').canPlayType(contentType));
+    const [widevineStatus, playreadyStatus, clearKey] = await Promise.all([
+      available('com.widevine.alpha'), available('com.microsoft.playready'), available('org.w3.clearkey')
     ]);
-    const secure = window.isSecureContext;
     status.textContent = 'Secure origin: ' + (secure ? 'yes' : 'no') +
-      ' · Widevine AAC: ' + (widevine ? 'available' : 'not available') +
-      ' · PlayReady AAC: ' + (playready ? 'available' : 'not available') +
-      '. These are capability results, not Spotify playback.';
-    window.chrome?.webview?.postMessage({ kind:'eme-result', secure, widevine, playready });
+      ' · AAC: ' + (aac ? 'recognized' : 'not recognized') +
+      ' · Clear Key: ' + clearKey + ' · Widevine: ' + widevineStatus + ' · PlayReady: ' + playreadyStatus +
+      '. Capability only, not Spotify playback.';
+    window.chrome?.webview?.postMessage({kind:'eme-result', secure, eme, aac, clearKey, widevineStatus,
+      playreadyStatus, widevine:widevineStatus==='accepted', playready:playreadyStatus==='accepted'});
     run.disabled = false;
   });
 })();

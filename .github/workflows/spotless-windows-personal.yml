@@ -1,5 +1,5 @@
 # Verify-only ticket build; uploads signed-out no-ID installer evidence, never a tag, release, or signing input.
-name: Spotless Windows · no-ID trial
+name: Spotless Windows · Spotify companion trial
 on:
   push:
     branches: [work/spotless-windows-personal]
@@ -101,14 +101,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Fixture generation failed." }
           dotnet run --project tests/Spotless.Checks.csproj -c Release -- "$base/fixtures" Spotless.Windows/Assets/Demo 2>&1 | Tee-Object "$base/evidence/core.log"
           if ($LASTEXITCODE -ne 0) { throw "Core tests failed." }
-      - name: Verify Spotify playlist consent and sync with network-free fixtures
-        working-directory: windows
-        shell: pwsh
-        run: |
-          $base = Join-Path $env:RUNNER_TEMP SpotlessQA
-          dotnet run --project tests/spotify/Spotless.SpotifyChecks.csproj -c Release 2>&1 | Tee-Object "$base/evidence/spotify.log"
-          if ($LASTEXITCODE -ne 0) { throw "Offline Spotify integration checks failed." }
-      - name: Verify official Spotify playlist sync with offline fixtures only
+      - name: Verify Spotify metadata and ticket/SDK fixtures offline
         working-directory: windows
         shell: pwsh
         run: |
@@ -117,17 +110,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Offline Spotify contract tests failed." }
           python -I Spotless.Windows/SpotifyOfficial/check_personal.py
           if ($LASTEXITCODE -ne 0) { throw 'Offline ticket/SDK fixture tests failed.' }
-          node --check Spotless.Windows/Assets/SpotifyProbe/sdk.js
-          if ($LASTEXITCODE -ne 0) { throw 'SDK trial bootstrap script did not parse.' }
       - name: Build self-contained WinUI only with the public P-256 verifier
         working-directory: windows
         shell: pwsh
         run: |
           $base = Join-Path $env:RUNNER_TEMP SpotlessQA
-          dotnet publish Spotless.Windows/Spotless.Windows.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:SpotlessSpotifyTicketBuild=true -p:SpotlessSpotifySdkTrial=true -p:SpotlessSpotifyPrivateBuild=false "-p:SpotlessSpotifyTicketVerifierFile=$base/public-verifier.pem" -o "$base/app" 2>&1 | Tee-Object "$base/evidence/build.log"
+          dotnet publish Spotless.Windows/Spotless.Windows.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:SpotlessSpotifyTicketBuild=true -p:SpotlessSpotifySdkTrial=false -p:SpotlessSpotifyRuntimeProbe=false -p:SpotlessSpotifyPrivateBuild=false "-p:SpotlessSpotifyTicketVerifierFile=$base/public-verifier.pem" -o "$base/app" 2>&1 | Tee-Object "$base/evidence/build.log"
           if ($LASTEXITCODE -ne 0) { throw "Windows publish output not produced." }
-          if (!(Test-Path -LiteralPath "$base/app/Assets/SpotifyProbe/sdk.js" -PathType Leaf)) {
-            throw 'Ticket-gated SDK bootstrap is missing.'
+          if (Test-Path -LiteralPath "$base/app/Assets/SpotifyProbe/sdk.js" -PathType Leaf) {
+            throw 'Embedded Spotify SDK must not ship in this companion trial.'
+          }
+          if (Test-Path -LiteralPath "$base/app/Assets/SpotifyProbe/eme.html" -PathType Leaf) {
+            throw 'Embedded probe must not ship in this companion trial.'
           }
           # Metadata/resources only; no application startup or login.
           $assembly = [Reflection.Assembly]::LoadFile((Join-Path $base 'app/Spotless.Windows.dll'))

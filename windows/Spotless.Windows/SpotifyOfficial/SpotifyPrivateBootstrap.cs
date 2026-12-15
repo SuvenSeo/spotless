@@ -17,7 +17,11 @@ internal static class SpotifyPrivateBootstrap
     private static Configuration? Current => Approved.Value is { } approved &&
         (approved.Expiry == null || approved.Expiry > DateTimeOffset.UtcNow) ? approved : null;
     internal static SpotifyLibraryRegistration? ReadPrivateRegistration() => Current?.Library;
+#if SPOTLESS_SPOTIFY_SDK_TRIAL
     internal static bool SdkTrialEnabled => Current?.SdkTrial == true;
+#else
+    internal static bool SdkTrialEnabled => false;
+#endif
     internal static string ApprovedAttributionFile => Current?.MarkFile ?? "";
     internal static string AttributionDirectory => Path.GetDirectoryName(ApprovedAttributionFile) ?? "";
 

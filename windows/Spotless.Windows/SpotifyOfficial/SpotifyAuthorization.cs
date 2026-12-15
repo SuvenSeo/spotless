@@ -11,7 +11,9 @@ namespace Spotless.Windows.SpotifyOfficial;
 internal sealed class SpotifyAuthorization
 {
     internal const string RequestedScopes = "playlist-read-private playlist-read-collaborative";
+#if SPOTLESS_SPOTIFY_SDK_TRIAL || SPOTIFY_PERSONAL_FIXTURE
     internal const string TrialScopes = "streaming user-read-playback-state user-modify-playback-state";
+#endif
     internal const string CallbackPath = "/callback";
     private const string Accounts = "https://accounts.spotify.com/authorize";
     private readonly string state;
@@ -24,7 +26,7 @@ internal sealed class SpotifyAuthorization
 
     internal SpotifyAuthorization(string clientId, int port, string scopes = RequestedScopes)
     {
-        if (port is < 1024 or > 65535 || !ValidClientId(clientId) || scopes is not (RequestedScopes or TrialScopes))
+        if (port is < 1024 or > 65535 || !ValidClientId(clientId) || !SupportedScopes(scopes))
             throw new ArgumentException("Spotify registration or redirect is not configured.");
         state = UrlToken(RandomNumberGenerator.GetBytes(32));
         Verifier = UrlToken(RandomNumberGenerator.GetBytes(64));
@@ -37,6 +39,11 @@ internal sealed class SpotifyAuthorization
 
     internal static bool ValidClientId(string? value) =>
         value is { Length: > 0 and <= 128 } && value.All(char.IsAsciiLetterOrDigit);
+    private static bool SupportedScopes(string value) => value == RequestedScopes
+#if SPOTLESS_SPOTIFY_SDK_TRIAL || SPOTIFY_PERSONAL_FIXTURE
+        || value == TrialScopes
+#endif
+        ;
 
     internal bool TryAccept(string absoluteCallback, out string? code, out bool denied)
     {

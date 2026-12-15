@@ -69,7 +69,7 @@ public sealed partial class MainWindow
         heading.Margin=new Thickness(0,9,0,15);
         var identity=Ui.VStack(6);
         identity.Children.Add(Ui.Text(_spotifyFixture?"Playlist sync preview":"Spotify library",_layout>=2?40:30,title:true,bold:true,wrap:true));
-        identity.Children.Add(Ui.Text(_spotifyFixture?"Illustrative tracks. No Spotify account is signed in.":"Browse a read-only view of your Spotify playlists.",
+        identity.Children.Add(Ui.Text(_spotifyFixture?"Illustrative tracks. No Spotify account is signed in.":"Browse your playlists here. Open them in Spotify to listen.",
             13.4,Ui.Muted,wrap:true));
         Ui.Put(heading,identity);
         if(CanConnectSpotify&&!_spotifyFixture)
@@ -125,7 +125,7 @@ public sealed partial class MainWindow
             entry.Children.Add(Ui.Text(connectedButUnread?"Playlists couldn’t load":enabled?"Bring your playlists into view":"Spotify connection isn’t enabled",
                 _layout>=2?35:26,title:true,bold:true,wrap:true));
             entry.Children.Add(Ui.Text(connectedButUnread?"Try syncing again. Your local library is unaffected.":enabled
-                ? "Sign in on Spotify’s website to sync the playlists your account is allowed to read. Spotify playback stays in Spotify."
+                ? "Sign in on Spotify’s website to read your playlists. Open a playlist or track in Spotify to listen under the rules of your account."
                 : "This build isn’t registered to connect to Spotify. Your local library still works, and you don’t need to sign in to use it.",
                 14.5,Ui.Muted,wrap:true));
             if(_spotifySignInTimedOut)
@@ -256,8 +256,8 @@ public sealed partial class MainWindow
         body.Children.Add(title);
         if(!string.IsNullOrWhiteSpace(item.OwnerName))body.Children.Add(Ui.Text(item.OwnerName,13,Ui.Muted,wrap:true));
         var actions=Ui.HStack(6);
-        if(IsOfficialSpotifyEntity(item.SpotifyLink,"playlist")&&!_spotifyFixture)
-            actions.Children.Add(Ui.Pill("Open in Spotify","forward",async()=>await OpenSpotifyEntityAsync(item.SpotifyLink!)));
+        if(!_spotifyFixture && SpotifyHandoff.ForVerifiedLink(item.SpotifyLink, SpotifyHandoffKind.Playlist, item.Id) is { } handoff)
+            actions.Children.Add(Ui.Pill("Open in Spotify","forward",async()=>await OpenSpotifyEntityAsync(handoff)));
         var pinned=_spotifySession.View.PinnedPlaylistIds.Contains(item.Id);
         actions.Children.Add(Ui.Action(pinned?"Unpin playlist":"Pin playlist",Ui.Text(pinned?"Unpin":"Pin",13,bold:true),()=>{
             _spotifySession.PinPlaylist(item.Id,!pinned);RenderSpotifyLibraryBody();
@@ -293,9 +293,10 @@ public sealed partial class MainWindow
             };
             notes.Children.Add(Ui.Text(sub,12,Ui.Muted,wrap:true));
             Ui.Put(row,notes,1);
-            if(item.Status==SpotifyItemStatus.Listed&&!_spotifyFixture&&IsOfficialSpotifyEntity(item.SpotifyLink,"track"))
+            if(item.Status==SpotifyItemStatus.Listed&&!_spotifyFixture &&
+                SpotifyHandoff.ForVerifiedLink(item.SpotifyLink, SpotifyHandoffKind.Track, item.Id) is { } handoff)
                 Ui.Put(row,Ui.IconButton("forward","Open "+(item.Title??"track")+" in Spotify",
-                    async()=>await OpenSpotifyEntityAsync(item.SpotifyLink!),Ui.Ink,size:35),2);
+                    async()=>await OpenSpotifyEntityAsync(handoff),Ui.Ink,size:35),2);
             AutomationProperties.SetAutomationId(row,"SpotlessSpotifyTrackRow");
             body.Children.Add(Ui.Card(Ui.Brush("#00FFFFFF"),9,row,pad:new Thickness(3,7,3,7)));
             body.Children.Add(Ui.Line());
@@ -346,24 +347,14 @@ public sealed partial class MainWindow
     }
 
     private bool SpotifyRetryAllowed() => _spotifyRetryAfter is null || DateTimeOffset.UtcNow>=_spotifyRetryAfter.Value;
-    private static bool IsOfficialSpotifyEntity(Uri? link,string type)
+    private async Task OpenSpotifyEntityAsync(SpotifyHandoff target)
     {
-        if(link is not { IsAbsoluteUri:true }||link.Scheme!="https"||!link.IsDefaultPort||
-            link.IdnHost!="open.spotify.com"||!string.IsNullOrEmpty(link.UserInfo)||!string.IsNullOrEmpty(link.Fragment))return false;
-        var parts=link.AbsolutePath.Trim('/').Split('/');
-        return parts.Length==2&&parts[0]==type&&parts[1].Length==22&&parts[1].All(char.IsAsciiLetterOrDigit);
-    }
-    private async Task OpenSpotifyEntityAsync(Uri link)
-    {
-        // Strip tracking/query parameters; only a deliberate click can invoke this path.
-        var clean=new Uri(link.GetLeftPart(UriPartial.Path));
-        if(!IsOfficialSpotifyEntity(clean,"track")&&!IsOfficialSpotifyEntity(clean,"playlist"))return;
-        try
-        {
-            if(!await Launcher.LaunchUriAsync(clean))Notice("Spotify link couldn’t open","Open Spotify directly.",InfoBarSeverity.Warning);
-        }
-        catch(System.Runtime.InteropServices.COMException)
-        { Notice("Spotify link couldn’t open","Open Spotify directly.",InfoBarSeverity.Warning); }
+        // Explicit user click, never streamed audio, autoplay, or programmatic Spotify controls.
+        var result=await target.OpenAsync(
+            async link=>await Launcher.QueryUriSupportAsync(link,LaunchQuerySupportType.Uri)==LaunchQuerySupportStatus.Available,
+            async link=>await Launcher.LaunchUriAsync(link));
+        if(result==SpotifyHandoffResult.Failed)
+            Notice("Spotify link couldn’t open","Open Spotify directly and try again.",InfoBarSeverity.Warning);
     }
 
     private async Task ConnectOfficialSpotifyAsync()

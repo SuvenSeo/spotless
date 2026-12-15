@@ -42,6 +42,39 @@ internal static class PersonalTrialChecks
         Check(SpotifyPrivateBootstrap.ParseRegistration(Encoding.ASCII.GetBytes(App+"\r\n"))?.ClientId==App,"private-build input parsing");
         foreach(var bad in new[]{"https://example.invalid/?id=x","id\nactual_token","id clue","a=b",new string('a',131),""})
             Check(SpotifyPrivateBootstrap.ParseRegistration(Encoding.ASCII.GetBytes(bad))==null,"invalid or secret-shaped registration");
+        string songId=Track[14..];
+        string trackPage="https://open.spotify.com/track/"+songId;
+        string playlistPage="https://open.spotify.com/playlist/"+songId;
+        var track=SpotifyHandoff.ForVerifiedLink(new(trackPage),SpotifyHandoffKind.Track,songId);
+        var playlist=SpotifyHandoff.ForVerifiedLink(new(playlistPage),SpotifyHandoffKind.Playlist,songId);
+        Check(track?.NativeLink.OriginalString==Track && track.OfficialLink.AbsoluteUri==trackPage,"verified track handoff");
+        Check(playlist?.NativeLink.OriginalString=="spotify:playlist:"+songId,"verified playlist handoff");
+        foreach(var unsafeLink in new[]{
+            trackPage+"?si=tracking",trackPage+"#fragment",trackPage+"/",
+            trackPage.Replace("/track/","/playlist/"),trackPage.Replace("open.spotify.com","open.spotify.com.evil.invalid"),
+            trackPage.Replace("open.spotify.com","fake@open.spotify.com"),trackPage.Replace("https:","http:"),
+            trackPage.Replace("/track/","/x/../track/"),trackPage.Replace("spotify.com","spotify.com:444"),
+            trackPage[..^1]+"0",Track,"file:///c:/personal"
+        })
+            Check(SpotifyHandoff.ForVerifiedLink(new Uri(unsafeLink),SpotifyHandoffKind.Track,songId)==null,"unverified handoff refused");
+        Check(SpotifyHandoff.ForVerifiedLink(new(trackPage),SpotifyHandoffKind.Track,"unverified")==null,"metadata ID required");
+        var probes=new List<string>();
+        var launches=new List<string>();
+        Task<bool> Supported(Uri link){probes.Add(link.OriginalString);return Task.FromResult(true);}
+        Task<bool> Launch(Uri link){launches.Add(link.OriginalString);return Task.FromResult(true);}
+        Check(await track!.OpenAsync(Supported,Launch)==SpotifyHandoffResult.NativeHandlerOpened &&
+            probes.SequenceEqual(new[]{Track}) && launches.SequenceEqual(new[]{Track}),"native-only success");
+        launches.Clear();
+        Check(await track.OpenAsync(_=>Task.FromResult(false),Launch)==SpotifyHandoffResult.OfficialLinkOpened &&
+            launches.SequenceEqual(new[]{trackPage}),"no handler uses official page only");
+        launches.Clear();
+        Check(await track.OpenAsync(Supported,uri=>{
+            launches.Add(uri.OriginalString);
+            return Task.FromResult(uri.Scheme=="https");
+        })==SpotifyHandoffResult.OfficialLinkOpened&&launches.SequenceEqual(new[]{Track,trackPage}),"native refusal before canonical fallback");
+        Check(await track.OpenAsync(Supported,uri=>uri.Scheme=="spotify"?
+            throw new System.Runtime.InteropServices.COMException("unknown route"):
+            Task.FromResult(false))==SpotifyHandoffResult.Failed,"native exception + rejected web is honest failure");
 
         using var signer=ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var wrong=ECDsa.Create(ECCurve.NamedCurves.nistP256);

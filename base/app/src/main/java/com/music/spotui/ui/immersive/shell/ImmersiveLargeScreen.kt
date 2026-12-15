@@ -57,8 +57,8 @@ val ImmersiveSidePaneWidth = 360.dp
 @Composable
 fun ImmersiveNavRail(navController: NavController, modifier: Modifier = Modifier) {
     // The 13 layout hosts both tabs and the mini player in the bottom row instead.
-    if (Spotless13LookPref.on) return
     val tabs = rememberTabNavigation(navController)
+    if (Spotless13LookPref.on) return
     Column(
         modifier
             .fillMaxHeight()

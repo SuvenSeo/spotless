@@ -61,6 +61,7 @@ import java.io.File
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.music.spotui.ui.layout.captureSpotless13
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -425,6 +426,7 @@ class FullBleedPanelEntryTest {
             assertEquals(PlayerGround.MESH, immersivePlayerBackdrop)
             assertEquals(PlayerStyle.FULL_BLEED, PlayerStylePref.style)
             assertEquals(PlayerGround.COVER, PlayerBackdropPref.style)
+            rule.captureSpotless13("player-13")
 
             control(R.string.immersive_player_queue).performClick()
             draw(600)
@@ -445,6 +447,7 @@ class FullBleedPanelEntryTest {
             draw(600)
             rule.onNodeWithTag("fullBleedTitleHeader").assertIsDisplayed()
             assertEquals(PlayerGround.COVER, immersivePlayerBackdrop)
+            rule.captureSpotless13("player-current")
             assertEquals(0, sheetCloses)
             assertEquals(0, transportTaps)
             assertTrue(seeks.isEmpty())

@@ -1087,10 +1087,11 @@ private fun ContextHeader(
         // in the list and hangs the page's title, owner and meta line on its foot, where the scrim
         // has already turned to the page's colour.
         Column(
-            // The normal sleeve is unchanged. Larger type on a short screen can grow
-            // below it rather than clipping the metadata or placing it behind Back.
+            // Keep the name over the darkened/lightened foot of the art, clear of Back
+            // and the Liked heart. A long name can grow down into the scrolling page.
             modifier = Modifier.fillMaxWidth().heightIn(min = artHeight)
-                .padding(horizontal = HeaderGutter).padding(top = immersiveTopContentPadding()),
+                .padding(horizontal = HeaderGutter)
+                .padding(top = maxOf(immersiveTopContentPadding(), artHeight * .68f)),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Bottom,
         ) {
@@ -1098,8 +1099,6 @@ private fun ContextHeader(
                 text = p.name,
                 style = Immersive.LargeTitle.copy(fontSize = 30.sp, lineHeight = 36.sp),
                 textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth()
                     .onGloballyPositioned { titleTop.floatValue = it.positionInRoot().y },
             )

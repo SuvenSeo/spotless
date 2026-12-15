@@ -46,6 +46,7 @@ jobs:
 
       - name: Verify restore and appearance behavior
         env:
+          SPOTLESS13_CAPTURE: "true"
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
         run: |
           ./gradlew :app:testDebugUnitTest             --tests '*Spotless13*' --tests '*PreviousHomeLayoutTest' --tests '*HomeLayoutPrefTest'             --tests '*HomeHeaderPrefTest' --tests '*FluidMotionSwitchTest' --tests '*SettingsBackupTest' --tests '*FullBleedPanelEntryTest'
@@ -56,4 +57,5 @@ jobs:
           path: |
             base/app/build/test-results/testDebugUnitTest/
             base/app/build/reports/tests/testDebugUnitTest/
+            base/app/build/reports/spotless13-visuals/
           retention-days: 7

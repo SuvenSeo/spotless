@@ -3,9 +3,11 @@ package com.music.spotui.di
 
 import android.app.Activity
 import android.content.Context
+import android.os.Looper
 import android.provider.Settings
 import android.view.HapticFeedbackConstants as Native
 import android.view.View
+import android.view.ViewGroup
 import androidx.test.core.app.ApplicationProvider
 import com.music.spotui.data.preferences.HapticMode
 import com.music.spotui.data.preferences.HapticModePref
@@ -16,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -93,11 +96,29 @@ class HapticsWindowTest {
         }
     }
 
+    @Test fun hiddenOrDetachedWindowsCannotRequestADeviceEffect() = withView { view ->
+        view.windowVisible = false
+        Haptics.confirm()
+        assertTrue(view.cues.isEmpty())
+
+        view.windowVisible = true
+        Haptics.confirm()
+        assertEquals(listOf(Native.CONFIRM), view.cues)
+
+        (view.parent as ViewGroup).removeView(view)
+        assertFalse(view.isAttachedToWindow)
+        Haptics.confirm()
+        assertEquals(listOf(Native.CONFIRM), view.cues)
+    }
+
     private fun withView(block: (ProbeView) -> Unit) {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val view = ProbeView(controller.get())
         controller.get().setContentView(view)
-        // Keep window plumbing real and override only the device response / focus for deterministic assertions.
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(view.isAttachedToWindow)
+        // SDK 35 Robolectric can report GONE for a visible activity with app resources loaded.
+        // Drive window visibility and focus on the probe while keeping real attachment and testing both gates.
         Haptics.attach(view)
         try { block(view) }
         finally {
@@ -110,7 +131,9 @@ class HapticsWindowTest {
         val cues = mutableListOf<Int>()
         var accept = true
         var focused = true
+        var windowVisible = true
         override fun hasWindowFocus() = focused
+        override fun getWindowVisibility() = if (windowVisible) View.VISIBLE else View.GONE
         override fun performHapticFeedback(feedbackConstant: Int): Boolean {
             cues += feedbackConstant
             return accept

@@ -124,17 +124,12 @@ public sealed partial class MainWindow
         Brush typeBrush = highContrast ? WelcomeSystemBrush(UIColorType.Foreground, "#FFFFFF") : Ui.Brush("#211E20");
         var page = Ui.Rows(Ui.Px(64), Ui.Star);
         page.Background = pageBrush;
+        Grid? welcomeWash = null;
         if (!highContrast)
         {
-            // The wash is only gradients and the fan's five local, bounded images:
-            // no desktop capture, offscreen refraction loops, or network images.
-            var wash = new Grid { IsHitTestVisible = false };
-            Grid.SetRowSpan(wash, 2);
-            wash.Children.Add(new Grid { Background = PearlGlow(.50, .02, .50, .79, "#867C76B2") });
-            wash.Children.Add(new Grid { Background = PearlGlow(.02, .44, .61, .71, "#A5FBDFB3") });
-            wash.Children.Add(new Grid { Background = PearlGlow(.97, .43, .57, .75, "#687B879F") });
-            wash.Children.Add(new Grid { Background = PearlGlow(.54, .39, .46, .50, "#429D5D38") });
-            page.Children.Add(wash);
+            welcomeWash = new Grid { IsHitTestVisible = false };
+            Grid.SetRowSpan(welcomeWash, 2);
+            page.Children.Add(welcomeWash);
         }
 
         var titleBar = new Grid { Background = Ui.Brush("#00FFFFFF") };
@@ -157,7 +152,7 @@ public sealed partial class MainWindow
         var content = Ui.VStack();
         content.HorizontalAlignment = HorizontalAlignment.Stretch;
         content.VerticalAlignment = VerticalAlignment.Center;
-        if (!highContrast) content.Children.Add(WelcomePearlFan());
+        content.Children.Add(WelcomePearlFan(welcomeWash));
 
         var title = Ui.Text("Welcome to Spotless", 74, title: true, bold: true, wrap: true);
         title.TextTrimming = TextTrimming.None;
@@ -317,60 +312,6 @@ public sealed partial class MainWindow
         grad.GradientStops.Add(new GradientStop { Offset = 0, Color = color });
         grad.GradientStops.Add(new GradientStop { Offset = 1, Color = global::Windows.UI.Color.FromArgb(0, color.R, color.G, color.B) });
         return grad;
-    }
-
-    private static FrameworkElement WelcomePearlFan()
-    {
-        const double size = 359;
-        var fan = new Grid
-        {
-            Width = 1168, Height = 446, IsHitTestVisible = false
-        };
-        AutomationProperties.SetAccessibilityView(fan, AccessibilityView.Raw);
-        fan.Children.Add(new Grid
-        {
-            Background = PearlGlow(.5, .79, .48, .24, "#6C453129"),
-            IsHitTestVisible = false
-        });
-        (string Folder, double X, double Y, double Angle, double Scale)[] cards =
-        [
-            ("mint", -395, 57, -13, .82),
-            ("prism", 395, 57, 13, .82),
-            ("noir", -215, 22, -7, .94),
-            ("ocean", 215, 22, 7, .94),
-            ("warm", 0, 1, 0, 1),
-        ];
-
-        foreach (var (folder, x, y, angle, scale) in cards)
-        {
-            var layers = new Grid { Width = size, Height = size, IsHitTestVisible = false };
-            layers.Children.Add(Ui.Card(Ui.Brush("#66463129"), 37));
-            layers.Children[0].RenderTransform = new TranslateTransform { Y = 8 };
-            var sleeveGlass = Ui.Gradient(new Point(.12, 0), new Point(.88, 1),
-                ("#FFFFFFFF", 0), ("#85FFF9F7", .45), ("#60FFFAF6", .78), ("#D4FFFFFF", 1));
-            var cover = Ui.Artwork(Path.Combine(AppContext.BaseDirectory, "Assets", "Demo", folder, "cover.jpg"),
-                size - 16, 28);
-            var tile = Ui.Card(sleeveGlass, 35, cover, "#F3FFF9F5", new Thickness(7));
-            layers.Children.Add(tile);
-            layers.Children.Add(Ui.Card(
-                Ui.Gradient(new Point(0, 0), new Point(1, .88),
-                    ("#20FFFFFF", 0), ("#06FFFFFF", .31), ("#00FFFFFF", .59), ("#1EFFFFFF", 1)), 35));
-            layers.HorizontalAlignment = HorizontalAlignment.Center;
-            layers.VerticalAlignment = VerticalAlignment.Top;
-            layers.Margin = new Thickness(0, 19, 0, 0);
-            layers.RenderTransformOrigin = new Point(.5, .5);
-            layers.RenderTransform = new CompositeTransform
-            {
-                ScaleX = scale, ScaleY = scale, TranslateX = x, TranslateY = y, Rotation = angle
-            };
-            fan.Children.Add(layers);
-        }
-        return new Viewbox
-        {
-            Child = fan, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
-            MaxWidth = 1168, HorizontalAlignment = HorizontalAlignment.Center,
-            IsHitTestVisible = false
-        };
     }
 
     private static Button WelcomeButton(string label, string icon, bool highContrast, bool spotify = false)

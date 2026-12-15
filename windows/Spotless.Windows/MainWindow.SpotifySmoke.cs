@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         var track = Current?.Id;
         var captures = new Dictionary<string, string>();
         var fake = new UiSpotifyOfflineFixture();
-        var welcome = await CheckWelcomeSpotifyConnectAsync();
+        var welcome = await CheckWelcomeSpotifyConnectAsync(evidence);
         Navigate("library");
         await WaitSpotifyUiAsync(() => FindSpotifyButton(Shell, "Open Spotify library") is { IsLoaded: true, IsEnabled: true },
             "Library no longer exposes a Spotify entry.");
@@ -132,7 +132,7 @@ public sealed partial class MainWindow
             disconnect = "cancel and confirm; late result discarded", network = "none; fixtures only" };
     }
 
-    private async Task<string> CheckWelcomeSpotifyConnectAsync()
+    private async Task<string> CheckWelcomeSpotifyConnectAsync(string evidence)
     {
         Navigate("settings");
         await ClickSpotifyByIdAsync("SpotlessSettingsOpenWelcome");
@@ -140,9 +140,34 @@ public sealed partial class MainWindow
             FindUi(Shell,"SpotlessWelcomeConnect") is Button { IsLoaded:true,IsEnabled:false } &&
             FindSpotifyText(Shell,"Spotify sign-in isn’t configured in this installation."),
             "Unconfigured Welcome didn't show its disabled connection safely.");
+        RequireUi(WelcomeCovers.All(cover => File.Exists(Path.Combine(AppContext.BaseDirectory,
+                    "Assets", "Welcome", cover.File + ".jpg"))) &&
+                 File.Exists(Path.Combine(AppContext.BaseDirectory, "Assets", "Welcome", "CREDITS.md")),
+            "The installed welcome gallery omitted artwork or credits.");
+        await WaitSpotifyUiAsync(() => FindUi(Shell, "SpotlessWelcomeCoverCredit") is HyperlinkButton { IsLoaded: true } &&
+            FindSpotifyText(Shell, "Cutting Loose · Jaimin"), "Initial release art is not visible.");
+        await ClickSpotifyByIdAsync("SpotlessWelcomeNextCover");
+        await WaitSpotifyUiAsync(() => FindSpotifyText(Shell, "Sandstone") &&
+            FindUi(Shell, "SpotlessWelcomeCoverCredit") is HyperlinkButton { NavigateUri.Host: "commons.wikimedia.org" },
+            "The actual Next control did not select the adjacent licensed album and credits.");
+        await ClickSpotifyByIdAsync("SpotlessWelcomePreviousCover");
+        await WaitSpotifyUiAsync(() => FindSpotifyText(Shell, "Cutting Loose · Jaimin"), "Previous did not restore the cover.");
+        if (!Ui.HighContrast)
+        {
+            await ClickSpotifyByIdAsync("SpotlessWelcomeCover0");
+            await WaitSpotifyUiAsync(() => FindSpotifyText(Shell, "Amor Sem Igual · New Feel") &&
+                FindUi(Shell, "SpotlessWelcomeCover0") is Button card &&
+                AutomationProperties.GetItemStatus(card) == "Selected", "Selecting a real cover did not bring it forward.");
+            await ClickSpotifyByIdAsync("SpotlessWelcomePreviousCover");
+            await WaitSpotifyUiAsync(() => FindSpotifyText(Shell, "Heavy Metal · Peter Weatherall & Aki Streeter"),
+                "The gallery did not wrap at the first cover.");
+            await ClickSpotifyByIdAsync("SpotlessWelcomeCover2");
+            await WaitSpotifyUiAsync(() => FindSpotifyText(Shell, "Cutting Loose · Jaimin"), "Direct cover selection did not restore center.");
+        }
         if (!_smoke || !Environment.GetCommandLineArgs().Contains("--verify-spotify-fixture", StringComparer.Ordinal))
             return "disabled without enrollment";
 
+        await CaptureAsync("welcome-gallery", evidence);
         var originalClient = _spotifyClient;
         var firstAttempt = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         var wire = new WelcomeSpotifyWire();

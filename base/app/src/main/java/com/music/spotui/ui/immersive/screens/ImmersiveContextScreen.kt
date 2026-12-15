@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.Role
 import com.music.spotui.data.preferences.AppFont
+import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.theme.SpotlessBodyFont
 import com.music.spotui.ui.theme.families
 import androidx.compose.ui.graphics.RectangleShape
@@ -209,7 +210,9 @@ internal fun ImmersiveContextPage(
     vm: ContextViewModel,
     resp: Response<ContextPageModel>,
     sharedCover: ImmersiveAlbumDestinationCover? = null,
-    apple: Boolean = true,
+    // 13.0.1's default used the full-width sleeve, paired buttons and Immersive rows.
+    // Pick once above Loading/Error/Success so arriving artwork has the same destination.
+    apple: Boolean = !Spotless13LookPref.on,
     pageType: String = "",
 ) {
     // The artwork runs to the screen's edges: the bars are cleared while the page is up.
@@ -998,7 +1001,7 @@ private fun ImmersiveContextContent(
             }) else null,
         ) else ImmersiveArtworkBar(
             title = p.name,
-            collapse = collapse,
+            collapse = { if (listState.firstVisibleItemIndex > 0) 1f else collapse() },
             onBack = { navController.navigateUp() },
             cover = {
                 if (isLiked) LikedSleeve(Modifier.size(30.dp), IMMERSIVE_BAR_COVER)
@@ -1045,8 +1048,8 @@ private fun ImmersiveContextContent(
     }
 }
 
-/** The wash behind Liked Songs' header, from Spotless's own Liked Songs sleeve. */
-private val LikedTint = com.music.spotui.ui.immersive.ImmersiveIdentity.LikedTint
+/** Resolve the current Liked Songs identity, not the one active when this file was loaded. */
+private val LikedTint get() = com.music.spotui.ui.immersive.ImmersiveIdentity.LikedTint
 
 /**
  * Everything above the track list of the page this app always had: the place the full-bleed
@@ -1084,7 +1087,11 @@ private fun ContextHeader(
         // in the list and hangs the page's title, owner and meta line on its foot, where the scrim
         // has already turned to the page's colour.
         Column(
-            modifier = Modifier.fillMaxWidth().height(artHeight).padding(horizontal = HeaderGutter),
+            // Keep the name over the darkened/lightened foot of the art, clear of Back
+            // and the Liked heart. A long name can grow down into the scrolling page.
+            modifier = Modifier.fillMaxWidth().heightIn(min = artHeight)
+                .padding(horizontal = HeaderGutter)
+                .padding(top = maxOf(immersiveTopContentPadding(), artHeight * .68f)),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Bottom,
         ) {
@@ -1092,8 +1099,6 @@ private fun ContextHeader(
                 text = p.name,
                 style = Immersive.LargeTitle.copy(fontSize = 30.sp, lineHeight = 36.sp),
                 textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth()
                     .onGloballyPositioned { titleTop.floatValue = it.positionInRoot().y },
             )
@@ -1549,7 +1554,7 @@ private fun HeaderOwnerAndMeta(
     }
 }
 
-/** The Liked Songs artwork: Spotless's pink-to-amber sleeve with a white heart. */
+/** The active Liked Songs sleeve with a white heart. */
 @Composable
 private fun LikedSleeve(modifier: Modifier, shape: Shape = SleeveShape) {
     Box(

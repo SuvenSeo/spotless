@@ -76,7 +76,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     val fluid = com.music.spotui.ui.look.rememberFluidMotion()
     val continuity = fluid && !reduce && !SongPlayer.isEpisode &&
-        com.music.spotui.data.preferences.PlayerStylePref.fullBleed &&
+        immersiveFullBleedPlayer &&
         !com.music.spotui.ui.components.windowSize().twoPane
     var heightPx by remember { mutableIntStateOf(0) }
     var widthPx by remember { mutableIntStateOf(0) }

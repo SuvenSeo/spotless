@@ -8,9 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.navigation.compose.rememberNavController
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.FluidMotionPref
@@ -69,6 +71,7 @@ class FluidMotionSwitchTest {
             }
         }
         rule.onNodeWithText(context.getString(R.string.settings_section_display)).performClick()
+        rule.onNodeWithTag("spotless_display_settings_list").performScrollToKey("group:display")
         rule.onNodeWithText(context.getString(R.string.settings_fluid_motion_title))
             .performScrollTo().assertIsOff().performClick().assertIsOn()
         rule.runOnIdle {

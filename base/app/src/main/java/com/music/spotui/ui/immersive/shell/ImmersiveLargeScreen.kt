@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.navigation.Routes
@@ -55,7 +56,9 @@ val ImmersiveSidePaneWidth = 360.dp
 /** The tabs as a rail on the left edge: each tab's glyph over its short label, the chosen one on a soft plate. */
 @Composable
 fun ImmersiveNavRail(navController: NavController, modifier: Modifier = Modifier) {
+    // The 13 layout hosts both tabs and the mini player in the bottom row instead.
     val tabs = rememberTabNavigation(navController)
+    if (Spotless13LookPref.on) return
     Column(
         modifier
             .fillMaxHeight()
@@ -103,7 +106,7 @@ private fun RailTab(item: Routes, selected: Boolean, onClick: () -> Unit) {
 /** Whether the now-playing pane shows: a window 840 dp or wider, a song loaded, and not on the player's own routes. */
 @Composable
 fun immersiveSidePaneShown(navController: NavController): Boolean {
-    if (!com.music.spotui.ui.components.windowSize().expanded) return false
+    if (!com.music.spotui.ui.components.windowSize().expanded || Spotless13LookPref.on) return false
     val vm: PlayerViewModel = viewModel()
     if (vm.currentSongTitle.value.isBlank()) return false
     return !rememberTabNavigation(navController).fullScreen

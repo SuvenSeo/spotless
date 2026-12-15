@@ -287,8 +287,8 @@ internal fun AlbumBackdrop(
             Box(
                 Modifier.matchParentSize().background(
                     if (isLiked) com.music.spotui.ui.immersive.ImmersiveIdentity.LikedSleeve
-                    // The colour-washed page: the sleeve's colour held down the page, never black.
-                    else Brush.verticalGradient(listOf(lerp(tint, Immersive.Scrim, 0.05f), applePagePage(tint), applePagePage(tint))),
+                    // This is the 13.0.1 full-bleed page, not the editorial colour wash.
+                    else Brush.verticalGradient(listOf(lerp(tint, Immersive.Scrim, 0.1f), lerp(tint, Immersive.Scrim, 0.62f), Immersive.Page)),
                 ),
             )
             when {
@@ -306,7 +306,7 @@ internal fun AlbumBackdrop(
             }
             // Dark over the status bar for the bar's controls, clear across the art, then the page
             // colour at full strength at the foot: no line where the artwork stops.
-            val ground = applePagePage(tint)
+            val ground = Immersive.Page
             Box(
                 Modifier.matchParentSize().background(
                     Brush.verticalGradient(
@@ -434,9 +434,6 @@ private val AppleRowCoverShape = RoundedCornerShape(5.dp)
 private val AppleRowTitle = Immersive.Body.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
 private val AppleRowSubtitle = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Immersive.Text.copy(alpha = 0.55f))
 
-/** The wash of a page with no cover of its own (Liked Songs), taken from its sleeve's gradient. */
-private val LikedWash = com.music.spotui.ui.immersive.ImmersiveIdentity.LikedWash
-
 /**
  * The ground of an Apple Music page: the sleeve's own colours blurred into a wash that runs the
  * whole height of the page, top to bottom, instead of a full-width cover fading the list to black.
@@ -447,7 +444,10 @@ private val LikedWash = com.music.spotui.ui.immersive.ImmersiveIdentity.LikedWas
  */
 @Composable
 internal fun ApplePageWash(coverUrl: String?, isLiked: Boolean, tint: Color, modifier: Modifier = Modifier) {
-    val palette = if (isLiked) remember { MeshPalette(LikedWash) } else rememberArtworkColors(coverUrl?.takeIf { it.isNotBlank() })
+    val palette = if (isLiked) {
+        val wash = com.music.spotui.ui.immersive.ImmersiveIdentity.LikedWash
+        remember(wash) { MeshPalette(wash) }
+    } else rememberArtworkColors(coverUrl?.takeIf { it.isNotBlank() })
     ApplePageWash(palette = palette, trackKey = coverUrl, tint = tint, modifier = modifier)
 }
 

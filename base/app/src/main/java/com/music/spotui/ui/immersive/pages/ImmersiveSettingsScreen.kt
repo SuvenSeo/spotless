@@ -65,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -84,6 +85,7 @@ import com.music.spotui.data.preferences.EqualizerPref
 import com.music.spotui.data.preferences.HideHomeBarPref
 import com.music.spotui.data.preferences.HomeHeaderPref
 import com.music.spotui.data.preferences.HomeLayoutPref
+import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.data.preferences.StreamingQuality
 import com.music.spotui.data.preferences.getDownloadQuality
 import com.music.spotui.data.preferences.getStreamingQuality
@@ -1062,13 +1064,25 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
     val rotation = com.music.spotui.data.preferences.OrientationPref.mode
     val language = remember { com.music.spotui.data.AppLanguage.current(ctx) }
     val auto = stringResource(R.string.language_auto)
-    ImmersivePage(title = stringResource(R.string.settings_section_display), onBack = back) {
+    ImmersivePage(
+        title = stringResource(R.string.settings_section_display),
+        onBack = back,
+        modifier = Modifier.testTag("spotless_display_settings_list"),
+    ) {
         immersiveGroup("look") {
             row {
                 ImmersiveGroupRow(
                     stringResource(R.string.settings_look_title),
                     value = stringResource(if (look == com.music.spotui.data.preferences.Look.CLASSIC) R.string.look_classic else R.string.look_immersive),
                     chevron = true, onClick = { open(SettingsPage.Look) },
+                )
+            }
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_spotless_13_look_title),
+                    checked = Spotless13LookPref.on,
+                    onChecked = { Spotless13LookPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_spotless_13_look_detail),
                 )
             }
             row { ThemeModeRow() }
@@ -1094,7 +1108,8 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                         stringResource(R.string.settings_previous_home_layout_title),
                         checked = previousHome.on,
                         onChecked = { previousHome.set(ctx, it) },
-                        detail = stringResource(R.string.settings_previous_home_layout_detail),
+                        detail = stringResource(if (Spotless13LookPref.on)
+                            R.string.settings_spotless_13_home_override else R.string.settings_previous_home_layout_detail),
                     )
                 }
                 row {
@@ -1659,6 +1674,12 @@ private fun PlayerStyleRow() {
     val style = com.music.spotui.data.preferences.PlayerStylePref.style
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(stringResource(R.string.settings_player_style_title), style = Immersive.Body)
+        if (Spotless13LookPref.on) Text(
+            stringResource(R.string.settings_spotless_13_player_override),
+            modifier = Modifier.padding(top = 4.dp),
+            style = Immersive.Caption,
+            color = Immersive.TextSecondary,
+        )
         Row(
             Modifier
                 .fillMaxWidth()

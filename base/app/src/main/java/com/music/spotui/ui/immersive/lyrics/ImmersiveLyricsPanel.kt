@@ -513,7 +513,7 @@ private fun BoxScope.LyricsList(
     var browsing by remember { mutableStateOf(false) }
 
     val listeningFocus = LyricsListeningFocus.applies(
-        edition = true,
+        edition = !com.music.spotui.data.preferences.Spotless13LookPref.on,
         synced = isSynced,
         browsing = browsing || selecting,
     )

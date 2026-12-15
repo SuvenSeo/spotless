@@ -50,6 +50,7 @@ internal object SettingsSearch {
         SettingsEntry(R.string.data_saver_title, R.string.data_saver_summary, "Data"),
         SettingsEntry(R.string.background_playback_title, 0, "Data"),
         SettingsEntry(R.string.settings_look_title, 0, "Display"),
+        SettingsEntry(R.string.settings_spotless_13_look_title, R.string.settings_spotless_13_look_detail, "Display"),
         SettingsEntry(R.string.settings_appearance_title, R.string.settings_appearance_detail, "Display"),
         SettingsEntry(R.string.settings_dynamic_color_title, R.string.settings_dynamic_color_detail, "Display"),
         SettingsEntry(R.string.settings_system_font_title, R.string.settings_system_font_detail, "Display"),

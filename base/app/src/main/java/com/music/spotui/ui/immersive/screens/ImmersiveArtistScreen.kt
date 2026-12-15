@@ -66,6 +66,7 @@ import com.music.spotui.data.entity.AlbumsModel
 import com.music.spotui.data.entity.ArtistOverviewModel
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.preferences.ArtistLikedSongsPref
+import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.di.Graph
 import com.music.spotui.di.Palette
 import com.music.spotui.di.SongPlayer
@@ -315,15 +316,14 @@ private fun ArtistOverviewContent(
     val titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
 
     val artistImage = overview.headerImage.ifBlank { overview.avatarImage }
-    // Colour-washed pages, the default since the Labs switch went in 13.6.0.
-    val apple = true
-    // The Apple page's wash comes from the photo, so its ground is the photo's second colour: the
-    // same extraction an album page tints its wash with, cached for the page to open in colour.
-    var tintTarget by remember(artistImage) { mutableStateOf(Palette.cachedSecond(artistImage) ?: Color(0xFF3A3A3A)) }
-    LaunchedEffect(artistImage) {
-        if (artistImage.isNotBlank()) Palette.secondColor(context, artistImage)?.let { tintTarget = it }
+    // 13.0.1 dissolves the photo into the page, with no extra colour wash to sample.
+    val washTint = if (Spotless13LookPref.on) null else {
+        var tintTarget by remember(artistImage) { mutableStateOf(Palette.cachedSecond(artistImage) ?: Color(0xFF3A3A3A)) }
+        LaunchedEffect(artistImage) {
+            if (artistImage.isNotBlank()) Palette.secondColor(context, artistImage)?.let { tintTarget = it }
+        }
+        animateColorAsState(tintTarget, tween(ImmersiveMotion.TINT_MS), label = "artist wash tint").value
     }
-    val washTint by animateColorAsState(tintTarget, tween(ImmersiveMotion.TINT_MS), label = "artist wash tint")
 
     Box(Modifier.fillMaxSize()) {
         // The photo is drawn behind the list rather than in it, so both agree on its height
@@ -333,7 +333,7 @@ private fun ArtistOverviewContent(
             artHeight = artHeight,
             listState = listState,
             modifier = Modifier.matchParentSize(),
-            washTint = washTint.takeIf { apple },
+            washTint = washTint,
         )
         LazyColumn(
             state = listState,

@@ -4,6 +4,11 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.7
+
+- **Spotless 13 look:** Bring back the original 13.0.1 Home, player, album and playlist layouts, plus the original large-screen navigation, with one switch under Display. The current look remains the default.
+- **Your settings stay put:** Turn the switch off to return to your saved layout and player. This update changes the appearance, not your library, downloads or playback.
+
 ## 15.0.6
 
 - **Mini-player:** With Fluid Motion on, the artwork expands into Full Bleed Now Playing and folds back into the bar without a blank handoff. Pull slowly, reverse mid-gesture, or press Back.

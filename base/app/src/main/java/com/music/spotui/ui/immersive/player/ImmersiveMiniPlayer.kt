@@ -135,7 +135,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             }
             measured
         } else null
-        val artworkFrame = if (continuity && anchor != null) rememberGraphicsLayer() else null
+        // Original still uses the finger-held anchor. Only Full Bleed transfers its artwork.
+        val artworkFrame = if (anchor != null && immersiveFullBleedPlayer) rememberGraphicsLayer() else null
         if (anchor != null && artworkFrame != null) {
             SideEffect {
                 anchor.previewArtwork = artworkFrame

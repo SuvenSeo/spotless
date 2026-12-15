@@ -218,7 +218,11 @@ public sealed partial class MainWindow
                 object? bounds = null;
                 foreach (var screen in screens)
                 {
-                    Navigate(screen, screen == "playlist" ? _state.Playlists[0].Id.ToString("D") : null);
+                    Navigate(screen, screen switch
+                    {
+                        "album" => first.Id, "artist" => first.Artist,
+                        "playlist" => _state.Playlists[0].Id.ToString("D"), _ => null
+                    });
                     await Task.Delay(20);
                     RequireUi(_screen == screen && Shell.Children.Count > 0 && Shell.ActualHeight > 0 &&
                         Shell.ActualWidth > 0 && Current?.Id == first.Id, "Resize/navigation: " + screen);
@@ -237,6 +241,7 @@ public sealed partial class MainWindow
             }
             AppWindow.Resize(originalSize);
             await Task.Delay(240);
+            await CheckExtendedUiAsync(first, evidence);
             Stage("Reopen welcome and return to Home");
             OpenWelcome();
             RequireUi(_screen == "welcome" && Shell.Children.Count > 0, "Missing returning-user welcome.");

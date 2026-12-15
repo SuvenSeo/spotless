@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -94,6 +95,7 @@ class FullScreenTest {
         rule.setContent { LayoutChecks.host { ImmersiveSettingsScreen(rememberNavController()) } }
         assertBars(visible = false)
         rule.onNodeWithText(ctx.getString(R.string.settings_section_display)).performClick()
+        rule.onNodeWithTag("spotless_display_settings_list").performScrollToKey("group:display")
         val toggle = rule.onNodeWithText(label)
         toggle.performScrollTo().assertIsOn().performClick()
         toggle.assertIsOff()

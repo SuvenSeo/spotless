@@ -84,6 +84,7 @@ import com.music.spotui.data.preferences.EqualizerPref
 import com.music.spotui.data.preferences.HideHomeBarPref
 import com.music.spotui.data.preferences.HomeHeaderPref
 import com.music.spotui.data.preferences.HomeLayoutPref
+import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.data.preferences.StreamingQuality
 import com.music.spotui.data.preferences.getDownloadQuality
 import com.music.spotui.data.preferences.getStreamingQuality
@@ -1071,6 +1072,14 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     chevron = true, onClick = { open(SettingsPage.Look) },
                 )
             }
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_spotless_13_look_title),
+                    checked = Spotless13LookPref.on,
+                    onChecked = { Spotless13LookPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_spotless_13_look_detail),
+                )
+            }
             row { ThemeModeRow() }
             row { AccentRow(com.music.spotui.data.preferences.Look.IMMERSIVE) }
             // Material You is the Classic look's: this look's colours come from the playing cover.
@@ -1094,7 +1103,8 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                         stringResource(R.string.settings_previous_home_layout_title),
                         checked = previousHome.on,
                         onChecked = { previousHome.set(ctx, it) },
-                        detail = stringResource(R.string.settings_previous_home_layout_detail),
+                        detail = stringResource(if (Spotless13LookPref.on)
+                            R.string.settings_spotless_13_home_override else R.string.settings_previous_home_layout_detail),
                     )
                 }
                 row {

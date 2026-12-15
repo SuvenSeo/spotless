@@ -101,6 +101,9 @@ object SettingsBackup {
             }
             editor.commit()
         }
+        if (edits["settings_prefs"]?.containsKey("spotless_13_look") == true) {
+            com.music.spotui.data.preferences.Spotless13LookPref.init(context)
+        }
         if (automatic != null || seconds != null) {
             com.music.spotui.data.preferences.CrossfadePref.set(context, seconds ?: 0)
             com.music.spotui.automix.AutoMix.set(automatic == true)

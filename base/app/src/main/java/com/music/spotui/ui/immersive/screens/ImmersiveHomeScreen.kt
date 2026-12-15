@@ -20,6 +20,7 @@ import com.music.spotui.data.preferences.HomeLayout
 import com.music.spotui.data.preferences.HomeHeader
 import com.music.spotui.data.preferences.HomeHeaderPref
 import com.music.spotui.data.preferences.HomeLayoutPref
+import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.data.entity.withLikedFirst
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -151,7 +152,7 @@ fun ImmersiveHomeScreen(navController: NavController) {
     LaunchedEffect(Unit) { ProfileCache.ensure(context) }
     // The inbox's unread count, for the bell in the header (see MessageStore.init).
     LaunchedEffect(Unit) { com.music.spotui.data.local.MessageStore.init(context) }
-    val frontRow = frontRowForFacet(HomeLayoutPref.current != HomeLayout.PREVIOUS, facet)
+    val frontRow = frontRowForFacet(Spotless13LookPref.homeLayout(HomeLayoutPref.current) != HomeLayout.PREVIOUS, facet)
     var recentsRefresh by remember { mutableStateOf(0) }
     // An old feed is read again when Home shows again (see HomeViewModel.refreshIfStale).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -192,7 +193,7 @@ internal fun ImmersiveHomeContent(
 ) {
     val context = LocalContext.current
     val feed = (home as? Response.Success)?.data
-    val layout = HomeLayoutPref.current
+    val layout = Spotless13LookPref.homeLayout(HomeLayoutPref.current)
     val previous = layout == HomeLayout.PREVIOUS
     // The stock v13.0.1 Home used the fixed greeting header and no experimental
     // Front Row or Home Glass. Keep modern preferences saved for the modern layouts.

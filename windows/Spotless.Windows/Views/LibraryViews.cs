@@ -78,6 +78,7 @@ public sealed partial class MainWindow
                 title.MaxWidth=_layout>=2?135:size+9; title.MaxLines=2;
                 body.Children.Add(title);
                 var entry=Ui.Action(profile.Name,body,()=>Navigate("artist",profile.Name),radius:14,padding:new Thickness(4));
+                AutomationProperties.SetAutomationId(entry,"SpotlessHomeArtist"+i);
                 entry.HorizontalAlignment=HorizontalAlignment.Center;Ui.Put(circles,entry,i);
             }
             feed.Children.Add(circles);
@@ -197,8 +198,13 @@ public sealed partial class MainWindow
         foreach(var (name,artist) in new[]{("Albums",false),("Artists",true)})
             bar.Children.Add(Ui.Action(name,Ui.Text(name,13,bold:artist==_showArtists),()=>{_showArtists=artist;Rebuild();},
                 artist==_showArtists?"#EFE9E7":null,radius:16,padding:new Thickness(13,5,13,5)));
+#if SPOTLESS_MUSIC_SOURCES
+        bar.Children.Add(Ui.Action("Music sources",Ui.Text("Sources",13,Ui.Muted),()=>Navigate("sources"),
+            radius:16,padding:new Thickness(13,5,13,5)));
+#else
         bar.Children.Add(Ui.Action("Open Spotify library",Ui.Text("Spotify library",13,Ui.Muted),OpenSpotifyLibrary,
             radius:16,padding:new Thickness(13,5,13,5)));
+#endif
         body.Children.Add(bar);
         if(_tracks.Count==0)
         {

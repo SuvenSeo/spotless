@@ -49,10 +49,14 @@ public sealed partial class MainWindow : Window
     private new Track? Current => _queue.Current is { } item && _trackIndex.TryGetValue(item.TrackId,out var track) ? track : _loadedTrack;
     private TextBox? _searchBox;
     private readonly string _demoPath = Path.Combine(AppContext.BaseDirectory,"Assets","Demo");
+#if SPOTLESS_MUSIC_SOURCES && !SPOTLESS_MUSIC_SOURCES_SMOKE
+    private readonly bool _smoke = false;
+#else
     private readonly bool _smoke = Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"
         && Environment.GetEnvironmentVariable("SPOTLESS_CI_SMOKE")=="1"
         && Environment.GetEnvironmentVariable("RUNNER_TEMP") is { Length:>0 } qaTemp && Path.IsPathFullyQualified(qaTemp)
         && Environment.GetCommandLineArgs().Contains("--smoke-test",StringComparer.Ordinal);
+#endif
     private IReadOnlyList<LyricLine> _lyricLines = Array.Empty<LyricLine>();
     private string? _lyricTrack, _requestedLyricTrack;
     private bool _hasTimedLyrics;
@@ -174,9 +178,13 @@ public sealed partial class MainWindow : Window
         StartupTrace.Mark("window:render");
         Rebuild();
         StartupTrace.Mark("window:render-built");
+#if !SPOTLESS_MUSIC_SOURCES || SPOTLESS_MUSIC_SOURCES_SMOKE
         StartSmokeIfRequested();
+#endif
     }
+#if !SPOTLESS_MUSIC_SOURCES || SPOTLESS_MUSIC_SOURCES_SMOKE
     private partial void StartSmokeIfRequested();
+#endif
 
     private async Task InitializeLibraryAsync()
     {

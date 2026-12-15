@@ -609,6 +609,7 @@ public sealed partial class MainWindow
         if(_screen=="spotify")_spotifyBody?.Children.Clear();
     }
 
+#if !SPOTLESS_MUSIC_SOURCES || SPOTLESS_MUSIC_SOURCES_SMOKE
     // The caller supplies a fake read-only source. Not callable by normal UI or build
     // flags alone; the installed CI test uses a separate isolated profile by design.
     private async Task<bool> LoadSpotifySmokeFixtureAsync(ISpotifyLibrarySource source,string accountId)
@@ -621,4 +622,5 @@ public sealed partial class MainWindow
         await SyncSpotifyAsync(null);
         return _spotifySession.View.Snapshot is not null;
     }
+#endif
 }

@@ -178,6 +178,7 @@ public sealed partial class MainWindow
         actions.Children.Add(connect);
 #else
         var sources = WelcomeButton("Music sources", "disc", highContrast);
+        AutomationProperties.SetAutomationId(sources, "SpotlessWelcomeSources");
         sources.Click += (_,_) => { FinishWelcome(); Navigate("sources"); };
         actions.Children.Add(sources);
 #endif
@@ -220,15 +221,21 @@ public sealed partial class MainWindow
         demoLabel.Children.Add(demoText);
         if (!highContrast) demoLabel.Children.Add(Ui.Icon("forward", "#393237", 17));
         var demo = Ui.Action("Try the demo", demoLabel, radius: 21, padding: new Thickness(16, 8, 16, 8));
+        AutomationProperties.SetAutomationId(demo, "SpotlessWelcomeDemo");
         _welcomeDemoButton = demo;
         demo.HorizontalAlignment = HorizontalAlignment.Center;
         demo.Margin = new Thickness(0, 7, 0, 0);
         demo.MinHeight = demo.MinWidth = 48;
         demo.IsEnabled = !_welcomeBusy;
         content.Children.Add(demo);
-        var skipText = Ui.Text("Continue without Spotify", 13, "#514950", wrap: true);
+#if SPOTLESS_MUSIC_SOURCES
+        const string skipLabel = "Explore without adding music";
+#else
+        const string skipLabel = "Continue without Spotify";
+#endif
+        var skipText = Ui.Text(skipLabel, 13, "#514950", wrap: true);
         if (highContrast) skipText.Foreground = typeBrush;
-        var skip = _welcomeSkipButton = Ui.Action("Continue without Spotify", skipText, () =>
+        var skip = _welcomeSkipButton = Ui.Action(skipLabel, skipText, () =>
             {
                 if (_spotifyOperation != null || _welcomeBusy) return;
                 FinishWelcome();
@@ -272,6 +279,9 @@ public sealed partial class MainWindow
             actions.Spacing = pair ? 16 : 10;
             double buttonWidth = pair ? 260 : Math.Clamp(width - 58, 125, 300);
             add.Width = connect.Width = buttonWidth;
+#if SPOTLESS_MUSIC_SOURCES
+            sources.Width = buttonWidth;
+#endif
             title.FontSize = width >= 1130 ? 74 : width >= 870 ? 62 : width >= 650 ? 53 : width >= 500 ? 45 : 39;
             frame.MinHeight = Math.Max(0, height - 61);
             if (galleryViewport != null)

@@ -84,6 +84,10 @@ Name: "{userprograms}\{#SetupName}"; Filename: "{app}\{#Program}"; WorkingDir: "
 Name: "{userprograms}\Spotless Preview"; Filename: "{app}\{#Program}"; WorkingDir: "{app}"
 #endif
 
+#ifdef MusicSources
+[Run]
+Filename: "{app}\{#Program}"; Description: "Open Spotless Music Sources"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+#endif
 #ifdef PersonalTrial
 [Run]
 Filename: "{app}\{#Program}"; Description: "Open Spotless"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent

@@ -1,7 +1,7 @@
-name: Spotless Windows · Verify music sources
+name: Spotless Windows · Owner test installer
 on:
   push:
-    branches: [work/spotless-windows-music-sources]
+    branches: [work/windows-sources-owner-test]
     paths:
       - 'windows/**'
       - '.github/workflows/spotless-windows-music-sources.yml'
@@ -10,12 +10,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: spotless-windows-music-sources
+  group: windows-sources-owner-test
   cancel-in-progress: true
 
 jobs:
   verify:
-    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/work/spotless-windows-music-sources' && !github.event.deleted
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/work/windows-sources-owner-test' && !github.event.deleted
     runs-on: windows-2025
     timeout-minutes: 25
     env:
@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $base = 'fb7272275191c7d0531d3c3532f053eaf81ac0de'
+          $base = '68e83df22b37c894f66dc29ff1d43aa1b316e1ae'
           git merge-base --is-ancestor $base HEAD
           if ($LASTEXITCODE -ne 0) { throw 'Unexpected base commit' }
           $names = git diff --name-only --no-renames $base HEAD
@@ -66,13 +66,13 @@ jobs:
           }
           node tests-youtube/check-player.cjs
           if ($LASTEXITCODE -ne 0) { throw 'YouTube JS contract failed' }
-      - name: Build self-contained native test binary (no release)
+      - name: Build a clean desktop binary without test-only adapters
         working-directory: windows
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:RUNNER_TEMP SpotlessQA
-          dotnet publish Spotless.Windows/Spotless.Windows.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:SpotlessMusicSources=true -p:PublishTrimmed=false -p:SpotlessMusicSourcesSmoke=true -o "$dir/app" 2>&1 | Tee-Object "$dir/evidence/build.log"
+          dotnet publish Spotless.Windows/Spotless.Windows.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:SpotlessMusicSources=true -p:PublishTrimmed=false -p:SpotlessMusicSourcesSmoke=false -o "$dir/app" 2>&1 | Tee-Object "$dir/evidence/build.log"
           if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
           if (Test-Path "$dir/app/Assets/SpotifyProbe") { throw 'Restricted assets in separate build' }
       - name: Verify self-contained EXE installs separately from Preview 2
@@ -100,21 +100,80 @@ jobs:
             signature=(Get-AuthenticodeSignature -LiteralPath $exe.FullName).Status.ToString();
             separateInstall=$true; identity=$registration.DisplayName
           } | ConvertTo-Json | Set-Content -LiteralPath "$dir/evidence/installer.json"
-      - name: Exercise source pages, native decoder and queue ownership
-        working-directory: windows
-        shell: pwsh
+      - name: Inspect installed binary and exercise the normal GUI entry point
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:RUNNER_TEMP SpotlessQA
-          $env:SPOTLESS_CI_SMOKE = '1'
-          $p = Start-Process -FilePath "$dir/sources installed/Spotless.Windows.exe" -WorkingDirectory "$dir/sources installed" -ArgumentList '--smoke-test','--verify-music-sources' -PassThru
-          if (!$p.WaitForExit(235000)) { $p.Kill(); throw 'Sources test timed out' }
-          Get-Content "$dir/evidence/music-sources.json"
-          if ($p.ExitCode -ne 0 -or !(Test-Path "$dir/evidence/music-sources.json")) { throw "Sources test failed with $($p.ExitCode)" }
+          $installed = Join-Path $dir 'sources installed'
+          $metadata = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$installed/Spotless.Windows.dll"))
+          foreach ($name in @('UiSpotifyOfflineFixture','WelcomeSpotifyWire','JamendoSmokeWire','RunNavidromeSourceSmokeAsync','RunSourcesSmokeAsync','ProbeYouTubeAsync','LoadSpotifySmokeFixtureAsync','StartSmokeIfRequested')) {
+            if ($metadata.Contains($name)) { throw "Test-only code in delivery: $name" }
+          }
+          foreach ($name in @('ShowNavidrome','ShowJamendo','ShowYouTube','LoadDemoAsync','PlaybackSourcesPage')) {
+            if (!$metadata.Contains($name)) { throw "Missing route: $name" }
+          }
+          $manifest = Get-Content "$installed/Assets/Demo/demo.json" -Raw | ConvertFrom-Json
+          if ($manifest.Count -ne 5) { throw 'Missing demo tracks' }
+          foreach ($track in $manifest) {
+            foreach ($asset in @($track.path,$track.art,$track.lyrics)) {
+              if ((Get-FileHash "$installed/Assets/Demo/$asset").Hash -ne (Get-FileHash "windows/Spotless.Windows/Assets/Demo/$asset").Hash) { throw 'Demo differs' }
+            }
+          }
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          $app = Start-Process "$installed/Spotless.Windows.exe" -WorkingDirectory "$installed" -PassThru
+          try {
+            $until=(Get-Date).AddSeconds(40)
+            do {
+              Start-Sleep -Milliseconds 350
+              $app.Refresh()
+              if ($app.HasExited) { throw "Spotless exited with code $($app.ExitCode)" }
+            } until ($app.MainWindowHandle -ne [IntPtr]::Zero -or (Get-Date) -gt $until)
+            if ($app.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Ordinary launch did not open a window' }
+            $window=[Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+            function Find-Ui($id) {
+              $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,$id)
+              $window.FindFirst([Windows.Automation.TreeScope]::Descendants,$filter)
+            }
+            $until=(Get-Date).AddSeconds(20)
+            do {
+              Start-Sleep -Milliseconds 350
+              $demo = Find-Ui 'SpotlessWelcomeDemo'
+              $sources = Find-Ui 'SpotlessWelcomeSources'
+            } until (($demo -and $sources -and $demo.Current.IsEnabled) -or (Get-Date) -gt $until)
+            if (!$sources -or !$demo) { throw 'First-run controls unavailable' }
+            if (Find-Ui 'SpotlessWelcomeConnect') { throw 'Wrong provider route in Sources build' }
+            $demo.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $until=(Get-Date).AddSeconds(30)
+            do {
+              Start-Sleep -Milliseconds 500
+              $home = Find-Ui 'SpotlessHomeArtist0'
+            } until ($home -or (Get-Date) -gt $until)
+            if (!$home) { throw 'Demo did not navigate into native Home' }
+            $app.Refresh()
+            if ($app.HasExited -or !$app.Responding) { throw 'Native app did not stay responsive' }
+            Write-Host 'Normal launch: source control visible, demo activated, native Home loaded.'
+          } finally {
+            if (!$app.HasExited) {
+              $null=$app.CloseMainWindow()
+              if (!$app.WaitForExit(10000)) { $app.Kill() }
+            }
+          }
+          Get-Content "$dir/evidence/installer.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
         with:
-          name: Spotless-Music-Sources-Evidence
+          name: Spotless-Sources-Owner-Test-x64
+          path: |
+            ${{ runner.temp }}/SpotlessQA/stage/Spotless-0.1.0-sources.1-win-x64-Setup.exe
+            ${{ runner.temp }}/SpotlessQA/evidence/installer.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: Build-report
           path: ${{ runner.temp }}/SpotlessQA/evidence/
-          if-no-files-found: warn
-          retention-days: 7
+          if-no-files-found: ignore
+          retention-days: 1

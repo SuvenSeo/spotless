@@ -47,7 +47,7 @@
     <Content Remove="Assets\YouTube\**\*.*" />
   </ItemGroup>
   <ItemGroup Condition="'$(SpotlessMusicSources)' == 'true' And '$(SpotlessMusicSourcesSmoke)' != 'true'">
-    <Compile Remove="MainWindow.*Smoke.cs;Views\YouTubeSmoke.cs" />
+    <Compile Remove="**\*Smoke.cs" />
   </ItemGroup>
   <Target Name="SeparateStreamingIntegrations" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(SpotlessMusicSources)' == 'true' And ('$(SpotlessSpotifyTicketBuild)' == 'true' Or '$(SpotlessSpotifyPrivateBuild)' == 'true' Or '$(SpotlessSpotifyRuntimeProbe)' == 'true' Or '$(SpotlessSpotifySdkTrial)' == 'true')"

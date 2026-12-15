@@ -16,6 +16,10 @@ concurrency:
 jobs:
   verify:
     if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/work/spotless-windows-preview2-installer-e2e' && !github.event.deleted
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [install, upgrade, shortcut]
     runs-on: windows-2025
     timeout-minutes: 15
     env:
@@ -37,25 +41,22 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python -I windows/tests/preview2_installer_e2e.py download
           if ($LASTEXITCODE -ne 0) { throw 'Artifact verification failed' }
-      - name: Run the exact unsigned installers on a disposable machine
+      - name: Verify exact installer and user journey in isolation
         shell: pwsh
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
           $ErrorActionPreference = 'Stop'
-          python -I windows/tests/preview2_installer_e2e.py install
-          if ($LASTEXITCODE -ne 0) { throw 'Standalone installer E2E failed' }
-      - name: Inspect the Start menu shortcut and launch without smoke-test flags
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          python -I windows/tests/preview2_installer_e2e.py shortcut
-          if ($LASTEXITCODE -ne 0) { throw 'Standalone shortcut test failed' }
+          python -I windows/tests/preview2_installer_e2e.py $env:SUITE
+          if ($LASTEXITCODE -ne 0) { throw "Standalone $env:SUITE E2E failed" }
       - name: Report only bounded, synthetic receipts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: spotless-windows-installer-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          name: spotless-windows-installer-e2e-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/Preview2Standalone/install.json
             ${{ runner.temp }}/Preview2Standalone/shortcut.json
+            ${{ runner.temp }}/Preview2Standalone/upgrade.json
           if-no-files-found: warn
           retention-days: 7

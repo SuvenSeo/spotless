@@ -200,93 +200,119 @@ def exercise(root, mode, info):
          "Clean installation was incomplete or provisioned a profile")
     info["payloadFiles"] = len(expected)
     passed("Standalone EXE in Unicode folder, no sidecars, default path, one uninstaller and Start menu link")
-    side.mkdir()
-    members = list(FIXTURE)
-    for name in members:
-        (side / name).write_bytes(FIXTURE[name])
-        setup(2)
-        need(not enrollment.exists() and files(target) == expected, "A partial setup pair was installed or changed the app")
-        (side / name).unlink()
-        passed("Partial setup sidecar ignored: " + name)
-    for name, blob in FIXTURE.items():
-        (side / name).write_bytes(blob)
-    setup(2)
-    need(files(target) == expected, "Complete setup pair changed application files")
-    for name in members:
-        (side / name).unlink()
-    side.rmdir()
-    profile.mkdir()
-    (profile / "library.json").write_bytes(PREFS)
-    (profile / "library.json.bak").write_bytes(BACKUP)
-
     def preserved():
         need((profile / "library.json").read_bytes() == PREFS and (profile / "library.json.bak").read_bytes() == BACKUP
              and all((enrollment / k).read_bytes() == blob for k, blob in FIXTURE.items()),
              "Installer altered saved state or retained setup unexpectedly")
 
-    preserved()
-    passed("Complete synthetic pair provisioned; setup files then removed")
-    (target / "Assets/Demo/demo.json").write_bytes(b"repair fixture: missing demo index")
-    (target / "Assets/Spotless.ico").unlink()
-    setup(2)
-    need(files(target) == expected, "Repair did not restore original bytes")
-    preserved()
-    passed("One-EXE repair restored missing icon and damaged index without data loss")
-    uninstall(2)
-    preserved()
-    passed("Uninstall removed user shortcut, registration and app; profile, backup, setup preserved")
-    setup(2)
-    need(files(target) == expected, "Reinstall changed payload")
-    preserved()
-    passed("Reinstall with the EXE alone preserved profile, backup and synthetic enrollment")
-    uninstall(2)
-    setup(1)
-    prior = files(target)
-    need(prior["Spotless.Windows.dll"] != expected["Spotless.Windows.dll"], "Not two different versions")
-    preserved()
-    info["lockedFileExit"] = lock_upgrade(target / "Spotless.Windows.dll", new, root)
-    registered(target, 1)
-    need(files(target) == prior, "Locked-file rollback left a mixed installation")
-    preserved()
-    passed("Blocked upgrade rolled back cleanly with original files, version and data")
-    setup(2)
-    actual = files(target)
-    need(all(actual.get(n) == v for n, v in expected.items()), "Retry after rollback lost current files")
-    info["priorOnlyFilesAfterUpgrade"] = len(set(actual) - set(expected))
-    preserved()
-    passed("Retry with Preview 2 EXE alone updated the correct app and preserved data")
-
-    # A previous EXE cannot be changed by the newer build. Report what it actually does.
-    rc = subprocess.run([str(old), *SETUP], cwd=old.parent, timeout=150).returncode
-    preserved()
-    if rc == 0:
-        registered(target, 1)
-        observed = files(target)
-        need(all(observed.get(n) == v for n, v in prior.items()), "Downgrade left the app inconsistent")
-        info.update(previousInstallerAllowsDowngrade=True, newerFilesLeftAfterDowngrade=len(set(observed) - set(prior)))
-        print("::warning::The older installer allows replacing Preview 2 with Preview 1.", flush=True)
+    if mode == "install":
+        side.mkdir()
+        members = list(FIXTURE)
+        for name in members:
+            (side / name).write_bytes(FIXTURE[name])
+            setup(2)
+            need(not enrollment.exists() and files(target) == expected, "A partial setup pair was installed or changed the app")
+            (side / name).unlink()
+            passed("Partial setup sidecar ignored: " + name)
+        for name, blob in FIXTURE.items():
+            (side / name).write_bytes(blob)
         setup(2)
-    else:
-        registered(target, 2)
-        info.update(previousInstallerAllowsDowngrade=False)
-    need(files(target) == actual, "Unexpected files after recovering to Preview 2")
-    preserved()
-    passed("Measured downgrade behavior and restored Preview 2 payload")
+        need(files(target) == expected, "Complete setup pair changed application files")
+        for name in members:
+            (side / name).unlink()
+        side.rmdir()
+        profile.mkdir()
+        (profile / "library.json").write_bytes(PREFS)
+        (profile / "library.json.bak").write_bytes(BACKUP)
 
-    # Verify the adjacent complete-folder case separately. Both pairs are invalid, so no real account exists.
-    side.mkdir()
-    for name, blob in FIXTURE.items():
-        (side / name).write_bytes(blob + b"-replacement")
-    setup(2)
-    changed = [(enrollment / k).read_bytes() != b for k, b in FIXTURE.items()]
-    need(all(changed) or not any(changed), "Mixed setup pair after reinstall")
-    info["completeAdjacentFolderReplacedExistingSetup"] = all(changed)
-    if all(changed):
-        print("::warning::Both nearby setup files replaced the existing synthetic pair before app verification.", flush=True)
-    for name in FIXTURE:
-        (side / name).unlink()
-    side.rmdir()
-    passed("Measured complete, adjacent setup-folder replacement behavior")
+        preserved()
+        passed("Complete synthetic pair provisioned; setup files then removed")
+        (target / "Assets/Demo/demo.json").write_bytes(b"repair fixture: missing demo index")
+        (target / "Assets/Spotless.ico").unlink()
+        setup(2)
+        need(files(target) == expected, "Repair did not restore original bytes")
+        preserved()
+        passed("One-EXE repair restored missing icon and damaged index without data loss")
+        uninstall(2)
+        preserved()
+        passed("Uninstall removed user shortcut, registration and app; profile, backup, setup preserved")
+        setup(2)
+        need(files(target) == expected, "Reinstall changed payload")
+        preserved()
+        passed("Reinstall with the EXE alone preserved profile, backup and synthetic enrollment")
+        # Verify the adjacent complete-folder case separately. Both pairs are invalid, so no real account exists.
+        side.mkdir()
+        for name, blob in FIXTURE.items():
+            (side / name).write_bytes(blob + b"-replacement")
+        setup(2)
+        changed = [(enrollment / k).read_bytes() != b for k, b in FIXTURE.items()]
+        need(all(changed) or not any(changed), "Mixed setup pair after reinstall")
+        info["completeAdjacentFolderReplacedExistingSetup"] = all(changed)
+        if all(changed):
+            print("::warning::Both nearby setup files replaced the existing synthetic pair before app verification.", flush=True)
+        for name in FIXTURE:
+            (side / name).unlink()
+        side.rmdir()
+        passed("Measured complete, adjacent setup-folder replacement behavior")
+    else:
+        profile.mkdir()
+        (profile / "library.json").write_bytes(PREFS)
+        (profile / "library.json.bak").write_bytes(BACKUP)
+        enrollment.mkdir()
+        for name, data in FIXTURE.items():
+            (enrollment / name).write_bytes(data)
+        uninstall(2)
+        setup(1)
+        prior = files(target)
+        need(prior["Spotless.Windows.dll"] != expected["Spotless.Windows.dll"], "Not two different versions")
+        preserved()
+        info["lockedFileExit"] = lock_upgrade(target / "Spotless.Windows.dll", new, root)
+        registered(target, 1)
+        immediate = files(target)
+        time.sleep(3)
+        settled = files(target)
+        changed = sorted(n for n in prior.keys() & settled.keys() if prior[n] != settled[n])
+        missing = sorted(prior.keys() - settled.keys())
+        extra = sorted(settled.keys() - prior.keys())
+        new_files = sorted(n for n in settled if settled[n] != prior.get(n) and expected.get(n) == settled[n])
+        info["rollback"] = {
+            "exact": prior == settled, "initialExact": prior == immediate,
+            "changed": changed[:16], "changedCount": len(changed),
+            "missing": missing[:16], "missingCount": len(missing),
+            "extra": extra[:16], "extraCount": len(extra),
+            "matchesNewVersion": new_files[:16], "newFileCount": len(new_files),
+            "priorVersionRegistered": True, "lockedLibraryPreserved": prior["Spotless.Windows.dll"] == settled.get("Spotless.Windows.dll")
+        }
+        print("Exact rollback report:", json.dumps(info["rollback"]), flush=True)
+        preserved()
+        if prior != settled:
+            print("::warning::After the locked-file failure, the payload no longer matched the earlier installation.", flush=True)
+        else:
+            passed("Blocked upgrade rolled back cleanly with original files, version and data")
+        setup(2)
+        actual = files(target)
+        need(all(actual.get(n) == v for n, v in expected.items()), "Retry after rollback lost current files")
+        info["priorOnlyFilesAfterUpgrade"] = len(set(actual) - set(expected))
+        preserved()
+        passed("Retry with Preview 2 EXE alone updated the correct app and preserved data")
+
+        # A previous EXE cannot be changed by the newer build. Report what it actually does.
+        rc = subprocess.run([str(old), *SETUP], cwd=old.parent, timeout=150).returncode
+        preserved()
+        if rc == 0:
+            registered(target, 1)
+            observed = files(target)
+            need(all(observed.get(n) == v for n, v in prior.items()), "Downgrade left the app inconsistent")
+            info.update(previousInstallerAllowsDowngrade=True, newerFilesLeftAfterDowngrade=len(set(observed) - set(prior)))
+            print("::warning::The older installer allows replacing Preview 2 with Preview 1.", flush=True)
+            setup(2)
+        else:
+            registered(target, 2)
+            info.update(previousInstallerAllowsDowngrade=False)
+        need(files(target) == actual, "Unexpected files after recovering to Preview 2")
+        preserved()
+        passed("Measured downgrade behavior and restored Preview 2 payload")
+
     uninstall(2)
     need((profile / "library.json").read_bytes() == PREFS and (profile / "library.json.bak").read_bytes() == BACKUP,
          "Uninstallation removed preserved data")
@@ -300,6 +326,8 @@ def exercise(root, mode, info):
         (profile / name).unlink()
     profile.rmdir()
     passed("Final uninstall and bounded synthetic cleanup complete")
+    if mode == "upgrade":
+        need(info["rollback"]["exact"], "The previous installation was not completely restored after a locked-file failure.")
 
 
 def main():
@@ -312,7 +340,7 @@ def main():
     if mode == "download":
         download(root)
         return
-    need(mode in ("install", "shortcut"), "Incorrect test mode")
+    need(mode in ("install", "shortcut", "upgrade"), "Incorrect test mode")
     info = {"passed": False}
     try:
         exercise(root, mode, info)

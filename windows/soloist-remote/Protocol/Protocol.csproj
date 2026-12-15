@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RoomDial.Protocol</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RoomDial.Tests"/>
+    <InternalsVisibleTo Include="RoomDial.WindowTests"/>
+  </ItemGroup>
+</Project>

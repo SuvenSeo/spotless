@@ -1,0 +1,51 @@
+name: Personal local receiver verification
+on:
+  push:
+    branches: [work/windows-soloist-local-control-probe]
+    paths:
+      - 'windows/soloist-remote/**'
+      - '.github/workflows/verify-soloist-remote.yml'
+permissions:
+  contents: read
+concurrency:
+  group: local-receiver-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/work/windows-soloist-local-control-probe' && !github.event.deleted
+    runs-on: windows-2025
+    timeout-minutes: 8
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - name: Check out the isolated verification target
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /windows/global.json
+            /windows/soloist-remote/
+            /.github/workflows/verify-soloist-remote.yml
+      - name: Use .NET 8
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '8.0.428'
+      - name: Synthetic WebSocket and desktop control tests
+        working-directory: windows/soloist-remote
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet run --project Tests/Tests.csproj --configuration Release
+          dotnet run --project WindowTests/WindowTests.csproj --configuration Release
+          if (!(Test-Path receipts/active.png) -or !(Test-Path receipts/narrow.png)) { throw 'Missing desktop evidence.' }
+          Get-FileHash receipts/*.png -Algorithm SHA256
+      - name: Save only synthetic screen evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: receiver-visual-checks-${{ github.run_id }}-${{ github.run_attempt }}
+          path: windows/soloist-remote/receipts/*.png
+          if-no-files-found: error
+          retention-days: 3

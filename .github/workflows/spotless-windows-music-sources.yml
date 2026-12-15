@@ -148,9 +148,9 @@ jobs:
             $until=(Get-Date).AddSeconds(30)
             do {
               Start-Sleep -Milliseconds 500
-              $home = Find-Ui 'SpotlessHomeArtist0'
-            } until ($home -or (Get-Date) -gt $until)
-            if (!$home) { throw 'Demo did not navigate into native Home' }
+              $homeArtist = Find-Ui 'SpotlessHomeArtist0'
+            } until ($homeArtist -or (Get-Date) -gt $until)
+            if (!$homeArtist) { throw 'Demo did not navigate into native Home' }
             $app.Refresh()
             if ($app.HasExited -or !$app.Responding) { throw 'Native app did not stay responsive' }
             Write-Host 'Normal launch: source control visible, demo activated, native Home loaded.'

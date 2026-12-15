@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window
     private readonly LibraryStore _store;
     private readonly PlaybackQueue _queue = new();
     private readonly AudioEngine _audio;
+    private readonly WindowMotion _motion;
     private readonly TaskCompletionSource<bool> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly DispatcherQueueTimer _timer, _saveTimer, _searchTimer;
     private readonly SemaphoreSlim _saveLock = new(1,1);
@@ -82,11 +83,19 @@ public sealed partial class MainWindow : Window
         _audio.PreviousRequested += async () => await AdvanceAsync(previous:true);
 
         StartupTrace.Mark("window:preferences");
-        StartupTrace.Optional("window:preferences",() =>
+        StartupTrace.Optional("window:preferences",() => Ui.HighContrast=new AccessibilitySettings().HighContrast);
+        _motion = new WindowMotion(DispatcherQueue, _smoke, enabled =>
         {
-            Ui.Motion=new UISettings().AnimationsEnabled&&!_smoke;
-            Ui.HighContrast=new AccessibilitySettings().HighContrast;
+            if(!enabled && _followLyrics && _lyricScroll is not null)
+            {
+                _activeLyric=int.MinValue;
+                UpdateLyrics(_audio.Position);
+            }
         });
+        Activated += (_,e) =>
+        {
+            if(e.WindowActivationState!=WindowActivationState.Deactivated)_motion.Refresh();
+        };
         Title="Spotless";
         StartupTrace.Mark("window:presenter");
         StartupTrace.Optional("window:presenter",()=>
@@ -145,6 +154,7 @@ public sealed partial class MainWindow : Window
             _closed=true;
             _lifetime.Cancel(); _lyricRequest?.Cancel();
             _timer.Stop(); _saveTimer.Stop(); _searchTimer.Stop();
+            _motion.Dispose();
             DisposeSpotifyLibrary();
             _audio.Dispose();
         };
@@ -210,7 +220,7 @@ public sealed partial class MainWindow : Window
             _tracks.Sort((a,b)=>string.Compare(a.Title,b.Title,StringComparison.CurrentCultureIgnoreCase));
             _albums=LibraryIndex.Albums(_tracks);_artists=LibraryIndex.Artists(_tracks);
             var welcomeCompleted=AdvanceWelcomeOnLibraryReady();
-            if(!_closed)Rebuild(animate:welcomeCompleted);
+            if(!_closed)Rebuild(welcomeCompleted ? MotionPolicy.Navigation("welcome","home") : null);
             if(showNotice) Notice(added==1?"1 track in your library":$"{added} tracks in your library",
                 skipped>0?$"Skipped {skipped} unreadable or unsupported item{(skipped==1?"":"s")}.":"Your music stays on this PC.",
                 skipped>0?InfoBarSeverity.Warning:InfoBarSeverity.Success);
@@ -309,8 +319,9 @@ public sealed partial class MainWindow : Window
         _layout=next;Rebuild();
     }
 
-    private void Navigate(string screen, string? key=null, bool remember=true)
+    private void Navigate(string screen, string? key=null, bool remember=true, bool backwards=false)
     {
+        if(_closed||_closing)return;
         if(screen.Equals(_screen,StringComparison.Ordinal)&&key==_key)
         {
             if(screen=="search")_searchBox?.Focus(FocusState.Programmatic);
@@ -322,9 +333,15 @@ public sealed partial class MainWindow : Window
         if(remember){_back.Push((_screen,_key));_forward.Clear();}
         if(screen=="lyrics")_followLyrics=true;
         else if(_screen=="lyrics"){_lyricRequest?.Cancel();_requestedLyricTrack=null;}
+        var previous=_screen;
         _screen=screen;_key=key;_limit=70;
-        Rebuild(animate:true);
-        if(screen=="search") DispatcherQueue.TryEnqueue(()=>_searchBox?.Focus(FocusState.Programmatic));
+        Rebuild(MotionPolicy.Navigation(previous,screen,backwards));
+        if(screen=="search" && _searchBox is { } box)
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if(!_closed && !_closing && _screen=="search" && ReferenceEquals(_searchBox,box))
+                    box.Focus(FocusState.Programmatic);
+            });
     }
     private void GoBack(bool reverse=false)
     {
@@ -332,10 +349,10 @@ public sealed partial class MainWindow : Window
         var to=reverse?_back:_forward;
         if(from.Count==0)
         {
-            if(!reverse&&_screen!="home")Navigate("home");
+            if(!reverse&&_screen!="home")Navigate("home",backwards:true);
             return;
         }
-        var last=from.Pop();to.Push((_screen,_key));Navigate(last.View,last.Key,remember:false);
+        var last=from.Pop();to.Push((_screen,_key));Navigate(last.View,last.Key,remember:false,backwards:!reverse);
     }
 
     private async Task PlayTracksAsync(IReadOnlyList<Track> tracks, int startIndex=0)
@@ -365,7 +382,7 @@ public sealed partial class MainWindow : Window
         _loadedTrack=track;
         MarkRecent(track);
         _lyricTrack=null;_lyricLines=Array.Empty<LyricLine>();_hasTimedLyrics=false;
-        Rebuild(animate:_screen is "player");
+        Rebuild();
         SaveSoon();
         try
         {

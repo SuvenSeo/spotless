@@ -15,6 +15,7 @@ FLOW = ".github/workflows/spotless-windows-motion-proof.yml"
 FILES = {FLOW, *(f"windows/Spotless.Windows/{name}" for name in (
     "MainWindow.Smoke.cs", "MainWindow.xaml.cs", "Views/Shell.cs",
     "Motion/MotionPolicy.cs", "Motion/WindowMotion.cs", "Motion/MainWindow.MotionSmoke.cs",
+    "SpotifyOfficial/PersonalTrialChecks.cs",
 )), *(f"windows/tests-motion/{name}" for name in (
     "Program.cs", "Spotless.MotionChecks.csproj", "README.md", "verify-proof.py",
 ))}

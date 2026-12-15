@@ -93,8 +93,16 @@ internal static class PersonalTrialChecks
         Check(SpotifyTrialTicket.Verify(valid,new byte[]{137,80,78,71,13,10,26,10,4},pub,now)==null,"changed attribution");
         Check(SpotifyTrialTicket.Verify(Envelope(signer,Payload(now.AddSeconds(-1))),mark,pub,now)==null,"expired ticket");
         Check(SpotifyTrialTicket.Verify(Envelope(signer,Payload(now.AddDays(8))),mark,pub,now)==null,"overlong ticket");
-        valid[^4]^=1;
-        Check(SpotifyTrialTicket.Verify(valid,mark,pub,now)==null,"tampered signature");
+        using var validEnvelope = JsonDocument.Parse(valid);
+        var ticketRoot = validEnvelope.RootElement;
+        byte[] changedSignature = Convert.FromBase64String(ticketRoot.GetProperty("signature").GetString()!);
+        changedSignature[^1] ^= 1;
+        byte[] tampered = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            payload = ticketRoot.GetProperty("payload").GetString(),
+            signature = Convert.ToBase64String(changedSignature)
+        });
+        Check(SpotifyTrialTicket.Verify(tampered,mark,pub,now)==null,"tampered signature");
         Check(SpotifyTrialTicket.Verify("not a ticket"u8,mark,pub,now)==null,"invalid enrollment file");
 
         var evidence=new SpotifySdkTrialEvidence();

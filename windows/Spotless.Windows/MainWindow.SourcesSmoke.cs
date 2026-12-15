@@ -12,6 +12,16 @@ public sealed partial class MainWindow
     {
         var report = Path.Combine(root,"evidence","music-sources.json");
         Directory.CreateDirectory(Path.GetDirectoryName(report)!);
+        var independentFailures = new List<string>();
+        async Task<object?> RunIndependent(string name,Func<Task<object>> run)
+        {
+            try { return await run(); }
+            catch (Exception e)
+            {
+                independentFailures.Add(name);
+                return new { error=e.GetType().Name, detail=e.Message };
+            }
+        }
         try
         {
             _ = await _ready.Task.WaitAsync(TimeSpan.FromSeconds(20));
@@ -67,7 +77,7 @@ public sealed partial class MainWindow
             }
             var demoFlac = Directory.EnumerateFiles(_demoPath,"*.flac",SearchOption.AllDirectories).First();
             var sample = await File.ReadAllBytesAsync(demoFlac);
-            var navidrome = await RunNavidromeSourceSmokeAsync(sample);
+            var navidrome = await RunIndependent("Navidrome",()=>RunNavidromeSourceSmokeAsync(sample));
             string sourceMime = "";
             using (var inspect = new MemoryStream(sample,writable:false).AsRandomAccessStream())
             {
@@ -143,14 +153,14 @@ public sealed partial class MainWindow
                 StopExternalAudio();
                 await pendingSource;
             }
-            var jamendoControls = await RunJamendoControlSmokeAsync(demoFlac,sample);
-            var youtube = await ProbeYouTubeAsync();
+            var jamendoControls = await RunIndependent("Jamendo",()=>RunJamendoControlSmokeAsync(demoFlac,sample));
+            var youtube = await RunIndependent("YouTube",ProbeYouTubeAsync);
             var evidence = new { nativePages=3, nativeWidths, spotifyAbsent=true, windowOpened=true, decoderOpened=opened,
                 decoderFormat=format, durationSeconds=seconds, decoderError=error, rapidWindows, sourceMime, navidrome, jamendoControls, youtube,
-                audioRenderEndpoints, pausedNextRejected, failedNewSourceRetainedPriorControls, actualHardwarePlaybackVerified=false, liveAccountVerified=false };
+                audioRenderEndpoints, independentFailures, pausedNextRejected, failedNewSourceRetainedPriorControls, actualHardwarePlaybackVerified=false, liveAccountVerified=false };
             await File.WriteAllTextAsync(report,JsonSerializer.Serialize(evidence));
             await SaveAsync();
-            Environment.Exit(0);
+            Environment.Exit(independentFailures.Count==0 ? 0 : 1);
         }
         catch (Exception e)
         {

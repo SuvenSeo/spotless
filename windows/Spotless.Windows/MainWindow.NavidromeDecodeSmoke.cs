@@ -10,13 +10,15 @@ namespace Spotless.Windows;
 public sealed partial class MainWindow
 {
     // Hosted Windows runners commonly expose no render endpoint. Decode the actual
-    // staged lease separately; never equate a successful decode with speaker output.
-    private static async Task<object> DecodeNavidromeLeaseAsync(string lease)
+    // exact fixture bytes separately; the transcoder must not lock the production lease.
+    private static async Task<object> DecodeNavidromeLeaseAsync(byte[] verifiedBytes)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var independent = Path.Combine(Path.GetTempPath(),$"Spotless-Navidrome-QA-{Guid.NewGuid():N}.flac");
         try
         {
-            return await DecodeNavidromeFixtureAsync(lease, timeout.Token).WaitAsync(TimeSpan.FromSeconds(16));
+            await File.WriteAllBytesAsync(independent,verifiedBytes,timeout.Token);
+            return await DecodeNavidromeFixtureAsync(independent, timeout.Token).WaitAsync(TimeSpan.FromSeconds(16));
         }
         catch (Exception e) when (e is OperationCanceledException or TimeoutException)
         {
@@ -25,6 +27,11 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             return new { decoded = false, exactPcm = false, reason = e.GetType().Name, hresult = $"0x{e.HResult:X8}" };
+        }
+        finally
+        {
+            try { File.Delete(independent); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 

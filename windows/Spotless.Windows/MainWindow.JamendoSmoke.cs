@@ -82,6 +82,8 @@ public sealed partial class MainWindow
             invoke.Invoke();
         }
 
+        Task Observe(JamendoSmokeStep step) =>
+            Until(() => step.Observed.Task.IsCompletedSuccessfully, "The native control did not send its request.");
         string Status() => (FindUi(Shell, "JamendoStatus") as TextBlock)?.Text ?? "";
         Task Problem(JamendoProblem problem) => Until(() => Status() == new JamendoException(problem).Message,
             "The expected " + problem + " state was not surfaced.");
@@ -112,7 +114,7 @@ public sealed partial class MainWindow
             var field = ClientId();
             field.Password = fakeId;
             await Click("JamendoConnect");
-            await suspended.Observed.Task.WaitAsync(token);
+            await Observe(suspended);
             await Problem(JamendoProblem.Suspended);
             RequireUi(field.Password.Length == 0 && _jamendo == null && !Status().Contains(fakeId, StringComparison.Ordinal),
                 "Jamendo retained or exposed credentials after a failed connect.");
@@ -120,7 +122,7 @@ public sealed partial class MainWindow
             var connection = wire.Metadata("order", "popularity_week", "mp32", _ => FromJson(Page("mp32")));
             field.Password = fakeId;
             await Click("JamendoConnect");
-            await connection.Observed.Task.WaitAsync(token);
+            await Observe(connection);
             await Until(() => Search() is {IsLoaded:true} && _jamendo != null && _jamLoading == null,
                 "Connect did not open the library.");
             RequireUi(field.Password.Length == 0, "Jamendo retained client ID in its setup control.");
@@ -132,7 +134,7 @@ public sealed partial class MainWindow
             });
             Search().Text = "Canceled search";
             await Click("JamendoFind");
-            await stalled.Observed.Task.WaitAsync(token);
+            await Observe(stalled);
             await Click("JamendoCancel");
             await Until(() => Status() == "Request canceled." && _jamLoading == null,
                 "Cancel did not abort the underlying API request.");
@@ -143,7 +145,7 @@ public sealed partial class MainWindow
             var filtered = wire.Metadata("search", query, "mp32", _ => FromJson(Page("mp32")));
             Search().Text = query;
             await Click("JamendoFind");
-            await filtered.Observed.Task.WaitAsync(token);
+            await Observe(filtered);
             await Until(() => _jamLoading == null && _jamSubmitted == query &&
                 FindUi(Shell, "JamendoPlay" + firstId) is Button {IsLoaded:true}, "Unicode search did not show the results.");
             await Until(() => FindUi(Shell,"JamendoArt" + firstId) is { } art &&
@@ -162,7 +164,7 @@ public sealed partial class MainWindow
             _ = Song(firstId,firstName,firstSeconds);
             var networkFailure = wire.Storage(firstId, _ => throw new HttpRequestException("Private upstream: " + fakeId));
             await Click("JamendoPlay" + firstId);
-            await networkFailure.Observed.Task.WaitAsync(token);
+            await Observe(networkFailure);
             await Problem(JamendoProblem.Network);
             RequireUi(_sourcePlayer == null && _jamOpening == null && !Status().Contains(fakeId,StringComparison.Ordinal),
                 "A failed load opened a player or exposed details.");
@@ -176,7 +178,7 @@ public sealed partial class MainWindow
                 return JamendoSmokeWire.Blob(sample,"audio/flac");
             });
             await Click("JamendoPlay" + firstId);
-            await superseded.Observed.Task.WaitAsync(token);
+            await Observe(superseded);
             RequireUi(_jamOpening != null,"The selected recording was not pending.");
             ClaimExternalAudioIntent();
             release.SetResult(true);
@@ -189,9 +191,11 @@ public sealed partial class MainWindow
             await Until(() => IsExternalAudioActive("Jamendo"), "Verified FLAC did not reach the native transport.");
             var player = _sourcePlayer!;
             var window = (DependencyObject)player.Content;
-            RequireUi(VisibleUi<HyperlinkButton>(window).Any(x => x.NavigateUri?.AbsoluteUri == trackLink) &&
-                VisibleUi<HyperlinkButton>(window).Any(x => x.NavigateUri?.AbsoluteUri == licenseLink),
-                "Now Playing did not retain the track's source and license.");
+            await Until(() => VisibleUi<HyperlinkButton>(window).Any(x => x.NavigateUri?.AbsoluteUri == trackLink) &&
+                VisibleUi<HyperlinkButton>(window).Any(x => x.NavigateUri?.AbsoluteUri == licenseLink) &&
+                VisibleUi<TextBlock>(window).Any(x => x.Text == firstName) &&
+                VisibleUi<TextBlock>(window).Any(x => x.Text == artist),
+                "Now Playing did not retain the recording and its credits.");
             await Until(() => _jamOpening == null && !player.Audio.IsLoading, "First decoder did not resolve.",23);
             bool opened = player.Audio.IsOpen && player.Audio.Error.Length == 0;
             string decoderError = player.Audio.Error;
@@ -209,7 +213,7 @@ public sealed partial class MainWindow
             _ = Song(secondId,secondName,nextSeconds);
             var unavailable = wire.Storage(secondId, _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)));
             await Click("Next",window,byName:true);
-            await unavailable.Observed.Task.WaitAsync(token);
+            await Observe(unavailable);
             await Until(() => _jamOpening == null, "Unavailable Next did not settle.");
             RequireUi(ReferenceEquals(_sourcePlayer,player) && _jamIndex == 0,
                 "Failed Next replaced the current player or advanced the queue.");
@@ -222,6 +226,7 @@ public sealed partial class MainWindow
             await Until(() => _jamOpening == null && !next.Audio.IsLoading, "Next decoder did not resolve.",23);
             bool nextOpened = next.Audio.IsOpen && next.Audio.Error.Length == 0;
             double nextDecodedSeconds = next.Audio.Duration.TotalSeconds;
+            string nextDecoderError = next.Audio.Error;
             if (nextOpened)
             {
                 RequireUi(Math.Abs(nextDecodedSeconds - nextSeconds) <= 2, "Next playback was truncated.");
@@ -242,7 +247,7 @@ public sealed partial class MainWindow
                 cancelRetainedResults = true, creditsVisible = true, decodedCover = true, networkFailureRecovered = true,
                 staleAudioIgnored = true, nextRetried = true, disconnected = true, localQueuePreserved = true,
                 decoderOpened = opened, decodedSeconds, decoderError, pauseRetained,
-                nextDecoderOpened = nextOpened, nextDecodedSeconds, nextDecoderError = next.Audio.Error,
+                nextDecoderOpened = nextOpened, nextDecodedSeconds, nextDecoderError,
                 syntheticAudioBytes = new[] {sample.Length,nextAudio.Length}, requestCount = wire.Requests,
                 liveProviderVerified = false, speakersVerified = false };
         }

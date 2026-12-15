@@ -27,7 +27,6 @@ internal static class Ui
     internal static readonly FontFamily DisplayFont = new("ms-appx:///Assets/Ui/cal_sans.ttf#Cal Sans");
     internal static readonly GridLength Star = new(1, GridUnitType.Star), Auto = GridLength.Auto;
     private static readonly Dictionary<string,SolidColorBrush> Brushes=new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string,Geometry> IconGeometries=new();
     private static readonly Dictionary<(string File,int Width,long Version),WeakReference<BitmapImage>> CoverCache=new();
     internal static bool HighContrast { get; set; }
     internal static bool Motion { get; set; } = true;
@@ -196,12 +195,9 @@ internal static class Ui
     public static FrameworkElement Icon(string name,string fill=Ink,double size=20)
     {
         if (!Paths.TryGetValue(name, out var d)) d=Paths["dots"];
-        if(!IconGeometries.TryGetValue(name,out var geometry))
-        {
-            var parsed=(ShapePath)XamlReader.Load("<Path xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Data='"+d+"' />");
-            IconGeometries[name]=geometry=parsed.Data;
-        }
-        var glyph=new ShapePath {Data=geometry};
+        // In WinUI geometry stays owned by its original Path. Reusing Path.Data
+        // on a second control throws E_INVALIDARG; keep the freshly parsed Path.
+        var glyph=(ShapePath)XamlReader.Load("<Path xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Data='"+d+"' />");
         glyph.Stroke=Brush(fill); glyph.StrokeLineJoin=PenLineJoin.Round;glyph.StrokeStartLineCap=PenLineCap.Round;
         glyph.StrokeEndLineCap=PenLineCap.Round;glyph.StrokeThickness=name is "dots" or "pause"?3.2:1.75;
         glyph.Stretch=Stretch.None;

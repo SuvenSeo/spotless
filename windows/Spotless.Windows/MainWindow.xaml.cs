@@ -157,6 +157,7 @@ public sealed partial class MainWindow : Window
         try
         {
             _state=await _store.LoadAsync();
+            PrepareFirstRunWelcome();
             _queue.Restore(_state.Queue);
             if(_state.Settings.TryGetValue("volume",out var volume) &&
                 double.TryParse(volume,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var parsedVolume) &&
@@ -201,7 +202,8 @@ public sealed partial class MainWindow : Window
             foreach(var track in found.Values){_tracks.Add(track);_trackIndex[track.Id]=track;}
             _tracks.Sort((a,b)=>string.Compare(a.Title,b.Title,StringComparison.CurrentCultureIgnoreCase));
             _albums=LibraryIndex.Albums(_tracks);_artists=LibraryIndex.Artists(_tracks);
-            if(!_closed)Rebuild();
+            var welcomeCompleted=AdvanceWelcomeOnLibraryReady();
+            if(!_closed)Rebuild(animate:welcomeCompleted);
             if(showNotice) Notice(added==1?"1 track in your library":$"{added} tracks in your library",
                 skipped>0?$"Skipped {skipped} unreadable or unsupported item{(skipped==1?"":"s")}.":"Your music stays on this PC.",
                 skipped>0?InfoBarSeverity.Warning:InfoBarSeverity.Success);

@@ -45,6 +45,8 @@ public sealed partial class MainWindow
             RequireUi(Shell.IsLoaded, "App did not load its XAML root.");
             if (restart)
             {
+                RequireUi(_screen == "home" && _state.Settings.GetValueOrDefault(WelcomeCompletedKey) == "yes",
+                    "Reinstall lost first-run completion.");
                 RequireUi(_tracks.Count >= 5 && Current is { } current && _state.Favorites.Contains(current.Id)
                     && _queue.Items.Count == _tracks.Count + 1 && _state.Playlists.Count > 0,
                     "Reinstall lost the seeded library, saved queue, favorite or playlist.");
@@ -55,9 +57,17 @@ public sealed partial class MainWindow
             }
             RequireUi(_tracks.Count == 0 && _state.Playlists.Count == 0, "CI requires a blank isolated test profile.");
             Stage("Capture empty library");
-            await CaptureAsync("empty", evidence);
+            var emptyHash = await CaptureAsync("empty", evidence);
+            Stage("Pearl welcome");
+            OpenWelcome();
+            RequireUi(_screen == "welcome" && Shell.Children.Count > 0 && !_state.Settings.ContainsKey(WelcomeCompletedKey),
+                "Pearl welcome missing or completed before import.");
+            var welcomeHash = await CaptureAsync("welcome", evidence);
+            RequireUi(welcomeHash != emptyHash, "Welcome rendered the empty library instead.");
             Stage("Import demo");
             await LoadDemoAsync();
+            RequireUi(_screen == "home" && _state.Settings.GetValueOrDefault(WelcomeCompletedKey) == "yes",
+                "Demo import did not complete first run and return to Home.");
             RequireUi(_tracks.Count >= 5 && _state.Playlists.Count == 1 && Current != null,
                 "Demo import/playlist did not complete.");
             var first = Current!;
@@ -126,10 +136,15 @@ public sealed partial class MainWindow
                 Navigate("home");
                 await CaptureAsync("home-" + width, evidence);
             }
+            Stage("Reopen welcome and return to Home");
+            OpenWelcome();
+            RequireUi(_screen == "welcome" && Shell.Children.Count > 0, "Missing returning-user welcome.");
+            GoBack();
+            RequireUi(_screen == "home" && Current?.Id == first.Id, "Welcome replaced the user's queue or return route.");
             await SaveAsync();
             await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
             {
-                ui = "passed", tracks = _tracks.Count, screens, transitions, captures,
+                ui = "passed", tracks = _tracks.Count, screens, transitions, captures, welcomeSha256 = welcomeHash,
                 capture = "Rendered WinUI XAML, not the desktop. Test animations disabled."
             }));
             Stage("Windows decoder and transport");

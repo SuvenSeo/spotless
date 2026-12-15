@@ -39,12 +39,13 @@ public sealed partial class MainWindow
         Shell.Children.Clear();
         Shell.RequestedTheme=ElementTheme.Light;
         Shell.Background=Ui.Brush(Ui.HighContrast?"#272727":"#00FFFFFF");
-        if(immersed) DrawStage();
+        if(_screen=="welcome") DrawWelcome();
+        else if(immersed) DrawStage();
         else DrawLibraryShell();
         _info = new InfoBar
         {
             HorizontalAlignment=HorizontalAlignment.Right, VerticalAlignment=VerticalAlignment.Bottom,
-            Margin=new Thickness(15,10,22,immersed?122:110), MaxWidth=380, IsClosable=true,
+            Margin=new Thickness(15,10,22,_screen=="welcome"?24:immersed?122:110), MaxWidth=380, IsClosable=true,
             CornerRadius=new CornerRadius(13)
         };
         if(_screen!="mini")Shell.Children.Add(_info);

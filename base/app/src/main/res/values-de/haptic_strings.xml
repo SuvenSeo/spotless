@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">Haptisches Feedback</string>
+    <string name="settings_haptics_detail">Spüre das Tippen und Gesten in Spotless. Dabei gelten die Vibrationseinstellungen deines Telefons.</string>
+    <string name="settings_haptics_subtle">Dezent</string>
+    <string name="settings_haptics_crisp">Deutlich</string>
+</resources>

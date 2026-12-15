@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">Reakcja haptyczna</string>
+    <string name="settings_haptics_detail">Poczuj dotknięcia i gesty w Spotless. Ta opcja używa ustawień wibracji telefonu.</string>
+    <string name="settings_haptics_subtle">Delikatna</string>
+    <string name="settings_haptics_crisp">Wyraźna</string>
+</resources>

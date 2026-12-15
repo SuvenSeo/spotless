@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">हैप्टिक फ़ीडबैक</string>
+    <string name="settings_haptics_detail">Spotless में टैप और जेस्चर का एहसास पाएं। यह आपके फ़ोन की वाइब्रेशन सेटिंग का इस्तेमाल करता है।</string>
+    <string name="settings_haptics_subtle">हल्का</string>
+    <string name="settings_haptics_crisp">स्पष्ट</string>
+</resources>

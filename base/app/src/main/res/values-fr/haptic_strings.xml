@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">Retour haptique</string>
+    <string name="settings_haptics_detail">Ressentez les pressions et les gestes dans Spotless. Utilise les réglages de vibration de votre téléphone.</string>
+    <string name="settings_haptics_subtle">Léger</string>
+    <string name="settings_haptics_crisp">Marqué</string>
+</resources>

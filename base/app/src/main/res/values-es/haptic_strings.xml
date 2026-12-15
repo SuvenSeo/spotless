@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">Respuesta háptica</string>
+    <string name="settings_haptics_detail">Siente los toques y gestos en Spotless. Usa los ajustes de vibración de tu teléfono.</string>
+    <string name="settings_haptics_subtle">Sutil</string>
+    <string name="settings_haptics_crisp">Marcada</string>
+</resources>

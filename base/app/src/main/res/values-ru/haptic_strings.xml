@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">Тактильный отклик</string>
+    <string name="settings_haptics_detail">Ощущайте нажатия и жесты в Spotless. Используются настройки вибрации телефона.</string>
+    <string name="settings_haptics_subtle">Мягкий</string>
+    <string name="settings_haptics_crisp">Чёткий</string>
+</resources>

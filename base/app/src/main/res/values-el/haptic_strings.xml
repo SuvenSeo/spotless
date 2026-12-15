@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">Απτική ανάδραση</string>
+    <string name="settings_haptics_detail">Νιώστε τα αγγίγματα και τις χειρονομίες στο Spotless. Χρησιμοποιεί τις ρυθμίσεις δόνησης του τηλεφώνου σας.</string>
+    <string name="settings_haptics_subtle">Ήπια</string>
+    <string name="settings_haptics_crisp">Έντονη</string>
+</resources>

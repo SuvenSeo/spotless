@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="flac_play_spotify_once">Spotify पर चलाएँ</string>
+    <string name="flac_spotify_backup_session">इस सत्र में ज़रूरत पर Spotify चलाएँ</string>
+    <string name="spotify_backup_not_started">Spotify शुरू नहीं हो सका। आपकी क्यू वहीं है।</string>
     <string name="flac_queue_paused">FLAC शुरू नहीं हो सका। आपकी क्यू वहीं है। फिर से कोशिश करने के लिए प्ले दबाएँ।</string>
 </resources>

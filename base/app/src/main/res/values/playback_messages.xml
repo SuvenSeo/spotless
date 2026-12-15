@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="source_playback_interrupted" tools:ignore="MissingTranslation">Stream interrupted. Tap Play to retry or choose another source.</string>
-    <string name="flac_play_spotify_once" tools:ignore="MissingTranslation">Play on Spotify</string>
+    <string name="flac_spotify_backup_session" tools:ignore="MissingTranslation">Use Spotify as backup this session</string>
+    <string name="spotify_backup_not_started" tools:ignore="MissingTranslation">Spotify couldn’t start. Your queue is still here.</string>
     <string name="flac_queue_paused" tools:ignore="MissingTranslation">FLAC couldn’t start. Your queue is still here. Tap Play to retry.</string>
 </resources>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="flac_play_spotify_once">Spotify இல் இயக்கவும்</string>
+    <string name="flac_spotify_backup_session">இந்த அமர்வில் தேவைப்பட்டால் Spotify பயன்படுத்தவும்</string>
+    <string name="spotify_backup_not_started">Spotify தொடங்கவில்லை. உங்கள் பாடல் வரிசை மாறவில்லை.</string>
     <string name="flac_queue_paused">FLAC தொடங்கவில்லை. உங்கள் பாடல் வரிசை மாறவில்லை. மீண்டும் முயல இயக்கு என்பதைத் தட்டவும்.</string>
 </resources>

@@ -62,9 +62,53 @@ object LocalPlayer {
     /** The decoder may be intentionally paused while a replacement source is pending. */
     internal fun awaitingExtensionRecovery(): Boolean = streamRetry != null
     private var streamSteady: Runnable? = null
+    private var streamStartDeadline: Runnable? = null
+
+    private fun clearStreamStartDeadline() {
+        streamStartDeadline?.let(handler::removeCallbacks)
+        streamStartDeadline = null
+    }
+
+    /**
+     * A queued item enters through Media3, not the foreground source picker. Give a hung
+     * first open the same deadline after consent. Never switch a recording already heard,
+     * a paused/suppressed player, a different row, a radio or an episode.
+     */
+    private fun watchStreamStart(p: ExoPlayer) {
+        if (exo !== p) return
+        if (errors.started || p.isPlaying || (!p.playWhenReady && streamRetry == null)) {
+            clearStreamStartDeadline()
+            return
+        }
+        if (streamStartDeadline != null || !active.value || !SongPlayer.canContinueOnSpotify()) return
+        if (p.playbackState != Player.STATE_BUFFERING && streamRetry == null) return
+        val track = current() ?: return
+        if (track.isRadio || track.speech || track.uri.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) return
+        val generation = errors.generation
+        val owner = queueOwner
+        val revision = SongPlayer.spotifyRecoveryRevision
+        val deadline = object : Runnable {
+            override fun run() {
+                if (streamStartDeadline !== this) return
+                streamStartDeadline = null
+                if (exo !== p || !active.value || queueOwner !== owner || current() !== track ||
+                    !errors.accepts(generation) || errors.started || p.isPlaying ||
+                    p.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE ||
+                    (!p.playWhenReady && streamRetry == null) ||
+                    (p.playbackState != Player.STATE_BUFFERING && streamRetry == null) ||
+                    p.currentMediaItem?.localConfiguration?.uri != track.uri ||
+                    revision != SongPlayer.spotifyRecoveryRevision || !SongPlayer.canContinueOnSpotify()) return
+                log("FLAC start deadline: trying the approved Spotify backup")
+                SongPlayer.playUnavailableOnSpotify(track, p.currentPosition)
+            }
+        }
+        streamStartDeadline = deadline
+        handler.postDelayed(deadline, LosslessFallbackSession.START_BUDGET_MS)
+    }
     private const val STREAM_STEADY_MS = 10_000L
 
     private fun cancelStreamWork() {
+        clearStreamStartDeadline()
         streamRetry?.cancel(); streamRetry = null
         streamSteady?.let(handler::removeCallbacks); streamSteady = null
     }
@@ -287,6 +331,7 @@ object LocalPlayer {
             if (p.isPlaying && !errors.started && !CastPlayback.active &&
                 current()?.uri?.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME &&
                 !hasNonFlacTrack(p, p.currentTracks)) errors.markStarted()
+            watchStreamStart(p)
             // Fades change deck gain every ~20 ms. Gain isn't part of our notification,
             // widgets or session state. A batch with any other event must still publish.
             if (events.size() == 1 && events.contains(Player.EVENT_VOLUME_CHANGED)) return
@@ -491,6 +536,7 @@ object LocalPlayer {
                 }
             }
         }
+        watchStreamStart(p)
         publish(includeQueue = false)
     }
 
@@ -560,12 +606,13 @@ object LocalPlayer {
         val preferred = com.music.spotui.data.preferences.StrictLosslessPref.on
         val selected = com.music.spotui.extensions.Extensions.sessionSource.value
         val announce = com.music.spotui.extensions.LosslessRoutePolicy.requiresFlac(preferred, selected)
-        if (SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) {
-            if (announce) com.music.spotui.ui.feedback.Feedback.show(Graph.app, app.myspoti.engine.R.string.source_flac_playback_failed_fallback, long = true)
+        val mayPlay = playbackRequested && p.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        if (mayPlay && SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) {
+            if (announce && !SongPlayer.canContinueOnSpotify()) com.music.spotui.ui.feedback.Feedback.show(Graph.app, app.myspoti.engine.R.string.source_flac_playback_failed_fallback, long = true)
             return
         }
         if (announce) {
-            val mayAdvance = StrictLosslessPref.skipUnavailable && playbackRequested && !t.isRadio && !t.speech
+            val mayAdvance = StrictLosslessPref.skipUnavailable && mayPlay && !t.isRadio && !t.speech
             val next = if (mayAdvance) nextMusic(p, t) else null
             if (next != null && flacQueue.claim(t, next, repeat, playbackRequested)) {
                 log("skipped ${t.title}: FLAC did not start; moving to the next queue entry")
@@ -578,7 +625,7 @@ object LocalPlayer {
                 return
             }
             log("stopped on ${t.title}: FLAC did not start; queue kept")
-            if (playbackRequested && !StrictLosslessPref.onlyOn && !t.isRadio && !t.speech) {
+            if (mayPlay && !StrictLosslessPref.onlyOn && !t.isRadio && !t.speech) {
                 p.pause()
                 SongPlayer.showQueuedFlacRecovery(t, p.currentPosition)
             } else pauseUnavailableLossless(p)

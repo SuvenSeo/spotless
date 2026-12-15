@@ -597,6 +597,7 @@ object Extensions {
         val r = _registry.value
         val lead = id?.let { SessionSource.pick(it, savedLine(r, Action.AUDIO_SOURCE)) { x -> r.find(x)?.enabled == true } }
         if (lead == _sessionSource.value) return
+        com.music.spotui.di.SongPlayer.resetSpotifyRecovery()
         _sessionSource.value = lead
         Logbook.log("audio: ${lead?.let { "$it first for this session" } ?: "back to the order of Settings"}")
         refreshProvided()
@@ -606,6 +607,7 @@ object Extensions {
     private fun keepSessionSource(r: Registry) {
         val lead = _sessionSource.value ?: return
         if (SessionSource.valid(lead, savedLine(r, Action.AUDIO_SOURCE)) { r.find(it)?.enabled == true } != null) return
+        com.music.spotui.di.SongPlayer.resetSpotifyRecovery()
         _sessionSource.value = null
         Logbook.log("audio: $lead no longer a source, back to the order of Settings")
     }

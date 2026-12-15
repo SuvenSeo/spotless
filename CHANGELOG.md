@@ -4,6 +4,10 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.9
+
+- **Keep the queue playing:** After you approve Spotify as a backup, each new track still tries lossless first and can fall back to Spotify without another prompt during the listening session. Your saved quality setting stays the same, and FLAC-only still never falls back to Spotify.
+
 ## 15.0.8
 
 - **Studio layout:** Try the bright Home, charcoal mini-player and record-sleeve Now Playing as one experiment under Settings → Display. It's off by default.

@@ -48,6 +48,7 @@ object StrictLosslessPref {
     }
 
     fun set(c: Context, enabled: Boolean) {
+        if (strict != enabled) com.music.spotui.di.SongPlayer.resetSpotifyRecovery()
         strict = enabled
         checked = enabled
         prefs(c).edit().putBoolean(KEY, enabled).apply()

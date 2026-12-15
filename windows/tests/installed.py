@@ -1,0 +1,133 @@
+"""Run the real unpackaged Windows installer, WinUI app and per-user uninstaller on disposable CI only."""
+from __future__ import annotations
+from pathlib import Path
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+
+SETUP = 'Spotless-0.1.0-preview.1-win-x64-Setup.exe'
+CLIENT = 'Spotless.Windows.exe'
+EXPECTED = {CLIENT, 'Spotless.Windows.dll', 'Spotless.Core.dll', 'coreclr.dll', 'hostfxr.dll',
+            'Microsoft.ui.xaml.dll', 'Microsoft.WindowsAppRuntime.dll', 'Assets/Spotless.ico',
+            'Assets/Demo/demo.json'}
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def digest(path: Path) -> str:
+    with path.open('rb') as file:
+        return hashlib.file_digest(file, 'sha256').hexdigest()
+
+
+def manifest(folder: Path) -> dict[str, str]:
+    rows = {}
+    for path in folder.rglob('*'):
+        require(not path.is_symlink() and not path.is_junction(), 'Unexpected link: ' + path.name)
+        if not path.is_file() or path.suffix.lower() == '.pdb':
+            continue
+        require(path.suffix.lower() not in {'.pfx', '.key', '.pem', '.jks', '.keystore', '.apk', '.log', '.user'},
+                'Unexpected private/build file: ' + path.name)
+        rows[path.relative_to(folder).as_posix()] = digest(path)
+    missing = {name.lower() for name in EXPECTED} - {name.lower() for name in rows}
+    require(not missing, 'Incomplete self-contained output: ' + ', '.join(sorted(missing)))
+    return rows
+
+
+def install_check() -> None:
+    require(sys.platform == 'win32' and os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted',
+            'Run installation smoke only on a disposable GitHub-hosted Windows runner.')
+    root = Path(os.environ['RUNNER_TEMP']).resolve() / 'SpotlessQA'
+    published, staging = root / 'app', root / 'stage'
+    evidence = root / 'evidence'
+    evidence.mkdir(parents=True, exist_ok=True)
+    profile = root / 'profile'
+    target = root / 'Installed Spotless'
+    fixtures = root / 'fixtures'
+    require(not profile.exists() and not target.exists() and not staging.exists(), 'Stale QA directory')
+    require((fixtures / 'tone.wav').is_file() and (fixtures / 'tone.flac').is_file(), 'Missing generated media')
+    songs = {p: digest(p) for p in fixtures.iterdir() if p.is_file()}
+    staging.mkdir()
+    expected = manifest(published)
+
+    compiler = Path(os.environ['ProgramFiles(x86)']) / 'Inno Setup 6' / 'ISCC.exe'
+    require(compiler.is_file(), 'Windows image is missing Inno Setup 6.')
+    subprocess.run([str(compiler), '/Qp', '/DProductDir=' + str(published), '/DInstallerDir=' + str(staging),
+                    str(Path('installer/Spotless.iss').resolve())], check=True, timeout=480)
+    setup = staging / SETUP
+    require(setup.is_file() and setup.stat().st_size > 1_000_000, 'Installer did not build')
+    status = subprocess.check_output(
+        ['pwsh', '-NoProfile', '-NonInteractive', '-Command',
+         '(Get-AuthenticodeSignature -LiteralPath $env:SPOTLESS_SETUP_FILE).Status.ToString()'],
+        env={**os.environ, 'SPOTLESS_SETUP_FILE': str(setup)}, text=True, timeout=60).strip()
+    require(status == 'NotSigned', 'Unexpected evaluation signature state: ' + status)
+    fingerprint = digest(setup)
+    print(f'Unsigned, CI-only setup: {setup.stat().st_size} bytes / SHA-256 {fingerprint}', flush=True)
+
+    def run(path: Path, args: list[str], timeout: int, smoke: bool = False) -> None:
+        env = os.environ.copy()
+        if smoke:
+            env.update(SPOTLESS_CI_SMOKE='1', SPOTLESS_QA_FIXTURES=str(fixtures),
+                       SPOTLESS_QA_EVIDENCE=str(evidence), SPOTLESS_QA_DATA=str(profile))
+        print('Running:', path.name, *args, flush=True)
+        try:
+            subprocess.run([str(path), *args], env=env, check=True, cwd=path.parent, timeout=timeout)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            failure = evidence / 'failure.txt'
+            if failure.exists():
+                print(failure.read_text(encoding='utf-8')[:8000])
+            raise
+
+    quiet = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-']
+    for attempt in (1, 2):
+        run(setup, [*quiet, '/NOICONS', '/DIR=' + str(target),
+                    '/LOG=' + str(evidence / f'install-{attempt}.log')], 240)
+        installed = manifest(target)
+        require(all(installed.get(n) == sha for n, sha in expected.items()), 'Installed payload bytes differ from publish output')
+        if attempt == 1:
+            run(target / CLIENT, ['--smoke-test'], 200, smoke=True)
+            ui = json.loads((evidence / 'ui.json').read_text(encoding='utf-8'))
+            require(ui['ui'] == 'passed' and ui['transitions'] >= 44 and len(ui['screens']) >= 11, 'Missing UI evidence')
+            for name in ui['screens']:
+                png = evidence / (name + '.png')
+                require(png.is_file() and digest(png) == ui['captures'][name].lower(), 'Capture unavailable: ' + name)
+            audio = json.loads((evidence / 'audio.json').read_text(encoding='utf-8'))
+            require(audio['decode'] == 'passed' and audio['transport'] in ('passed', 'no-audio-device'), 'Audio self-test failed')
+            print(json.dumps(audio), flush=True)
+            if audio['transport'] == 'no-audio-device':
+                print('::warning::Windows decoded FLAC, but there is no rendering endpoint. Audible transport is untested.')
+            require((profile / 'library.json').is_file(), 'First run did not persist its isolated library.')
+        else:
+            run(target / CLIENT, ['--smoke-test', '--verify-restart'], 90, smoke=True)
+            require(json.loads((evidence / 'restart.json').read_text(encoding='utf-8'))['restart'] == 'passed',
+                    'Second launch did not recover data.')
+    retained = digest(profile / 'library.json')
+    uninstallers = list(target.glob('unins*.exe'))
+    require(len(uninstallers) == 1, 'Expected one in-place installation.')
+    run(uninstallers[0], [*quiet, '/LOG=' + str(evidence / 'uninstall.log')], 180)
+    deadline = time.monotonic() + 20
+    while (target / CLIENT).exists() and time.monotonic() < deadline:
+        time.sleep(0.2)
+    require(not any((target / name).exists() for name in expected), 'Uninstall left application files behind.')
+    require(digest(profile / 'library.json') == retained, 'Uninstaller removed or changed the QA library.')
+    require(all(digest(p) == sha for p, sha in songs.items()), 'Uninstaller removed or changed a source file.')
+    package = dict(sha256=fingerprint, signature=status, filesCompared=len(expected),
+                   install='passed', reinstall='passed', uninstall='passed', isolatedData='preserved',
+                   build=os.environ['GITHUB_SHA'], release='not published')
+    (evidence / 'package.json').write_text(json.dumps(package, indent=2), encoding='utf-8')
+    print(json.dumps(package))
+    with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a', encoding='utf-8') as summary:
+        summary.write('### Windows verification only\n')
+        summary.write(f'- Installed and compared {len(expected)} files twice. Relaunch recovered the test library. Uninstall preserved it.\n')
+        summary.write(f'- {len(ui["screens"])} rendered XAML screens and {ui["transitions"]} resize/navigation steps.\n')
+        summary.write(f'- Windows FLAC decode: {audio["decode"]}. Render endpoint transport: {audio["transport"]}.\n')
+        summary.write('- No signed-in account or physical laptop tested. No installer published.\n')
+
+
+if __name__ == '__main__':
+    install_check()

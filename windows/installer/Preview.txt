@@ -1,0 +1,12 @@
+Spotless for Windows | Personal evaluation build
+
+This preview is unsigned. It is not an official Spotify or Microsoft application.
+Do not disable Windows security protections.
+
+Windows 10 build 19041 or newer, x64. The installer includes the .NET
+and Windows App SDK runtimes and requires the Microsoft Visual C++ x64
+Redistributable. Setup runs for your account only. It does not add startup
+tasks, take file associations, or install background services.
+
+Uninstalling removes the application files. Songs outside the installation
+folder and your Spotless library settings are kept.

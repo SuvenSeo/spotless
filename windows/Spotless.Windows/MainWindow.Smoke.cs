@@ -1,0 +1,173 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Spotless.Windows.Playback;
+using global::Windows.Graphics.Imaging;
+using global::Windows.Storage.Streams;
+
+namespace Spotless.Windows;
+
+public sealed partial class MainWindow
+{
+    // Test only the explicitly requested, isolated CI profile. No desktop captures,
+    // external accounts, user music or production library are read by this harness.
+    private partial void StartSmokeIfRequested()
+    {
+        if (!_smoke) return;
+        if (Environment.GetEnvironmentVariable("RUNNER_TEMP") is not { Length: > 0 } temp ||
+            !Path.IsPathFullyQualified(temp) || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
+        {
+            Environment.Exit(2);
+            return;
+        }
+        _ = RunSmokeAsync(Path.Combine(temp, "SpotlessQA"));
+    }
+
+    private static void RequireUi(bool condition, string detail)
+    {
+        if (!condition) throw new InvalidOperationException(detail);
+    }
+
+    private async Task RunSmokeAsync(string root)
+    {
+        var evidence = Path.Combine(root, "evidence");
+        var restart = Environment.GetCommandLineArgs().Contains("--verify-restart", StringComparer.Ordinal);
+        var report = Path.Combine(evidence, restart ? "restart.json" : "ui.json");
+        try
+        {
+            Directory.CreateDirectory(evidence);
+            await _ready.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            RequireUi(Shell.IsLoaded, "App did not load its XAML root.");
+            if (restart)
+            {
+                RequireUi(_tracks.Count >= 5 && Current is { } current && _state.Favorites.Contains(current.Id)
+                    && _queue.Items.Count == _tracks.Count + 1 && _state.Playlists.Count > 0,
+                    "Reinstall lost the seeded library, saved queue, favorite or playlist.");
+                RequireUi(!_audio.IsPlaying && !_audio.WantsPlay, "Unexpected playback after restarting.");
+                await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new { restart = "passed", tracks = _tracks.Count }));
+                Close();
+                return;
+            }
+            RequireUi(_tracks.Count == 0 && _state.Playlists.Count == 0, "CI requires a blank isolated test profile.");
+            await CaptureAsync("empty", evidence);
+            await LoadDemoAsync();
+            RequireUi(_tracks.Count >= 5 && _state.Playlists.Count == 1 && Current != null,
+                "Demo import/playlist did not complete.");
+            var first = Current!;
+            ToggleFavorite(first);
+            AddToQueue(first, true);
+            RequireUi(_state.Favorites.Contains(first.Id) && _queue.Items[1].TrackId == first.Id &&
+                _queue.Items[1].Id != _queue.Current?.Id, "Favorite or distinct duplicate queue occurrence missing.");
+            var before = _queue.Items.ToArray();
+            ToggleShuffle();
+            ToggleShuffle();
+            CycleRepeat();
+            CycleRepeat();
+            CycleRepeat();
+            RequireUi(!_queue.Shuffle && _queue.Items.SequenceEqual(before) &&
+                _queue.Repeat == Spotless.Core.RepeatMode.Off, "Shuffle/repeat cycle changed the queue.");
+
+            string[] screens = ["home", "library", "album", "artist", "playlist", "player", "lyrics", "queue", "mini", "search", "settings"];
+            var captures = new Dictionary<string, string>();
+            foreach (var screen in screens)
+            {
+                string? key = screen switch
+                {
+                    "album" => first.Id, "artist" => first.Artist,
+                    "playlist" => _state.Playlists[0].Id.ToString("D"), _ => null
+                };
+                if (screen == "home") Rebuild();
+                Navigate(screen, key);
+                if (screen == "lyrics")
+                {
+                    var clock = Stopwatch.StartNew();
+                    while (_lyricLines.Count == 0 && clock.Elapsed < TimeSpan.FromSeconds(6)) await Task.Delay(50);
+                    RequireUi(_lyricTrack == first.Id && _lyricLines.Count > 1, "Sidecar lyrics failed to appear.");
+                }
+                if (screen == "search")
+                {
+                    RequireUi(_searchBox != null, "Search field missing.");
+                    _searchBox!.Text = first.Title;
+                    await Task.Delay(280);
+                    RequireUi(_query == first.Title, "Search did not track text changes.");
+                }
+                RequireUi(_screen == screen && Shell.Children.Count > 0 && _motionFrame?.Children.Count > 0,
+                    "Missing screen: " + screen);
+                captures[screen] = await CaptureAsync(screen, evidence);
+            }
+            RequireUi(captures.Values.Distinct().Count() == screens.Length, "Two routes rendered identical frames.");
+            GoBack();
+            RequireUi(_screen == "search", "Back navigation.");
+            GoBack(reverse: true);
+            RequireUi(_screen == "settings", "Forward navigation.");
+
+            int transitions = 0;
+            foreach (var (width, height) in new[] { (620, 750), (810, 780), (1040, 810), (1390, 915) })
+            {
+                AppWindow.Resize(new global::Windows.Graphics.SizeInt32(width, height));
+                await Task.Delay(240);
+                foreach (var screen in screens)
+                {
+                    Navigate(screen);
+                    await Task.Delay(20);
+                    RequireUi(_screen == screen && Shell.Children.Count > 0 && Shell.ActualHeight > 0 &&
+                        Shell.ActualWidth > 0 && Current?.Id == first.Id, "Resize/navigation: " + screen);
+                    ++transitions;
+                }
+                Navigate("home");
+                await CaptureAsync("home-" + width, evidence);
+            }
+            await SaveAsync();
+            await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
+            {
+                ui = "passed", tracks = _tracks.Count, screens, transitions, captures,
+                capture = "Rendered WinUI XAML, not the desktop. Test animations disabled."
+            }));
+            var audio = await AudioSelfTest.RunAsync(Path.Combine(root, "fixtures")).WaitAsync(TimeSpan.FromSeconds(120));
+            await File.WriteAllTextAsync(Path.Combine(evidence, "audio.json"), audio);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            // The workflow archives only the isolated QA directory, never a user profile.
+            try { await File.WriteAllTextAsync(Path.Combine(evidence, "failure.txt"), ex.ToString()); }
+            finally { Environment.Exit(1); }
+        }
+    }
+
+    private async Task<string> CaptureAsync(string name, string evidence)
+    {
+        await Task.Delay(350);
+        Shell.UpdateLayout();
+        var frame = new RenderTargetBitmap();
+        await frame.RenderAsync(Shell);
+        RequireUi(frame.PixelWidth > 250 && frame.PixelHeight > 250, "Invalid XAML frame: " + name);
+        var pixels = await frame.GetPixelsAsync();
+        using var reader = DataReader.FromBuffer(pixels);
+        var rgba = new byte[checked((int)reader.UnconsumedBufferLength)];
+        reader.ReadBytes(rgba);
+        RequireUi(rgba.Length == frame.PixelWidth * frame.PixelHeight * 4, "Bad pixel count: " + name);
+        int min = 255, max = 0;
+        for (int i = 0; i < rgba.Length; i += 4 * 11)
+        {
+            if (rgba[i + 3] < 100) continue;
+            min = Math.Min(min, rgba[i + 1]);
+            max = Math.Max(max, rgba[i + 1]);
+        }
+        RequireUi(max - min >= 24, "Blank capture: " + name);
+        using var stream = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)frame.PixelWidth,
+            (uint)frame.PixelHeight, 96, 96, rgba);
+        await encoder.FlushAsync();
+        stream.Seek(0);
+        using var input = new DataReader(stream);
+        var size = checked((uint)stream.Size);
+        RequireUi(await input.LoadAsync(size) == size, "Short PNG read.");
+        var bytes = new byte[checked((int)size)];
+        input.ReadBytes(bytes);
+        await File.WriteAllBytesAsync(Path.Combine(evidence, name + ".png"), bytes);
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
+}

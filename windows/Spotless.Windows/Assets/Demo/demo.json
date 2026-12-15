@@ -1,0 +1,47 @@
+[
+  {
+    "path": "warm/First Light.flac",
+    "art": "warm/cover.jpg",
+    "lyrics": "warm/First Light.lrc",
+    "title": "First Light",
+    "artist": "Glass Tapes",
+    "album": "First Light",
+    "seconds": 24
+  },
+  {
+    "path": "ocean/Blue Hour.flac",
+    "art": "ocean/cover.jpg",
+    "lyrics": "ocean/Blue Hour.lrc",
+    "title": "Blue Hour",
+    "artist": "Paper Signal",
+    "album": "Blue Hour",
+    "seconds": 26
+  },
+  {
+    "path": "prism/Soft Focus.flac",
+    "art": "prism/cover.jpg",
+    "lyrics": "prism/Soft Focus.lrc",
+    "title": "Soft Focus",
+    "artist": "Kite & Thread",
+    "album": "Soft Focus",
+    "seconds": 22
+  },
+  {
+    "path": "noir/Night Lines.flac",
+    "art": "noir/cover.jpg",
+    "lyrics": "noir/Night Lines.lrc",
+    "title": "Night Lines",
+    "artist": "Nocturne Study",
+    "album": "Night Lines",
+    "seconds": 25
+  },
+  {
+    "path": "mint/Open Window.flac",
+    "art": "mint/cover.jpg",
+    "lyrics": "mint/Open Window.lrc",
+    "title": "Open Window",
+    "artist": "Paper Signal",
+    "album": "Open Window",
+    "seconds": 23
+  }
+]

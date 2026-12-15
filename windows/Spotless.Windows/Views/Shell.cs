@@ -1,0 +1,381 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Spotless.Core;
+using Windows.Foundation;
+using Windows.System;
+
+namespace Spotless.Windows;
+
+public sealed partial class MainWindow
+{
+    private TextBlock? _elapsed, _duration, _format;
+    private Slider? _scrub;
+    private Button? _playButton;
+    private Grid? _motionFrame;
+    private Border[] _waveBars=Array.Empty<Border>();
+    private bool _ticking;
+    private double _lastProgress=-1,_beforeMute=.7;
+    private bool? _shownPlaying;
+    private Slider? _volumeSlider;
+
+    private void Rebuild(bool animate=false)
+    {
+        if(_closed)return;
+        var immersed=_screen is "player" or "lyrics" or "queue" or "mini";
+        _scrub=null;_playButton=null;_elapsed=null;_duration=null;_format=null;_shownPlaying=null;_volumeSlider=null;
+        _lyricScroll=null;_lyricLabels.Clear();_waveBars=Array.Empty<Border>();_searchBox=null;_searchHost=null;
+        _lastProgress=-1;
+        Shell.Children.Clear();
+        Shell.RequestedTheme=ElementTheme.Light;
+        Shell.Background=Ui.Brush(Ui.HighContrast?"#272727":"#D3C8C3");
+        if(immersed) DrawStage();
+        else DrawLibraryShell();
+        _info = new InfoBar
+        {
+            HorizontalAlignment=HorizontalAlignment.Right, VerticalAlignment=VerticalAlignment.Bottom,
+            Margin=new Thickness(15,10,22,immersed?122:110), MaxWidth=380, IsClosable=true,
+            CornerRadius=new CornerRadius(13)
+        };
+        if(_screen!="mini")Shell.Children.Add(_info);
+        UpdatePlayhead();
+        if(animate && Ui.Motion && _motionFrame is not null)
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(_motionFrame);
+            var fade=visual.Compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0,.80f);fade.InsertKeyFrame(1,1f);fade.Duration=TimeSpan.FromMilliseconds(190);
+            visual.StartAnimation("Opacity",fade);
+        }
+    }
+
+    private void DrawLibraryShell()
+    {
+        SetCaption(immersed:false);
+        var canvas=Ui.Rows(Ui.Star,Ui.Px(_layout>=2?104:91));
+        canvas.Background=Ui.Gradient(new Point(0,0),new Point(1,1),("#AD9C91",0),("#E5DBD0",.43),("#B5AEC0",.79),("#8F8B95",1));
+        var centre=Ui.Grid(Ui.Px(_layout>=2?218:_layout==1?68:0),Ui.Star);
+        centre.Margin=new Thickness(_layout>=2?20:8,_layout>=2?20:8,_layout>=2?20:8,0);
+        var surround=Ui.Card(new AcrylicBrush{TintColor=Ui.C("#322D34"),TintOpacity=.88,TintLuminosityOpacity=.43,FallbackColor=Ui.C("#39343B")},
+            _layout>=2?27:20,centre,"#4CFFFFFF");
+        Ui.Put(canvas,surround);
+        if(_layout>0)Ui.Put(centre,Sidebar(_layout==1));
+        var frame=Ui.Rows(Ui.Px(_layout>=2?69:55),Ui.Star);
+        var paper=Ui.Card(Ui.Brush(Ui.Paper),_layout>=2?27:19,frame);
+        Ui.Put(centre,paper,1);
+        Ui.Put(frame,Header(false));
+        _motionFrame=new Grid{Margin=new Thickness(_layout>=2?30:16,0,_layout>=2?25:16,20)};
+        var screen=_screen switch
+        {
+            "home"=>Home(),
+            "library"=>Library(),
+            "album"=>AlbumPage(),
+            "artist"=>ArtistPage(),
+            "playlist"=>PlaylistPage(),
+            "search"=>Search(),
+            "settings"=>Settings(),
+            _=>Home()
+        };
+        _motionFrame.Children.Add(screen);
+        Ui.Put(frame,_motionFrame,row:1);
+        var dock=Dock(false);
+        dock.Margin=new Thickness(_layout>=2?95:10,13,_layout>=2?95:10,16);
+        Ui.Put(canvas,dock,row:1);
+        Shell.Children.Add(canvas);
+    }
+
+    private void DrawStage()
+    {
+        SetCaption(immersed:true);
+        var stage=Ui.Rows(Ui.Px(_screen=="mini"?48:84),Ui.Star,Ui.Px(_screen=="mini"?12:133));
+        stage.Background=Ui.ArtGradient(Ui.C("#C77922"));
+        if(Current is { } current) ApplyPalette(stage,current.ArtPath);
+        Ui.Put(stage,Header(true));
+        _motionFrame=new Grid();
+        _motionFrame.Children.Add(_screen switch { "player"=>CoverFlow(),"lyrics"=>LyricsPage(),"queue"=>QueuePage(),_=>CompactPlayer() });
+        Ui.Put(stage,_motionFrame,row:1);
+        if(_screen!="mini")
+        {
+            var dock=Dock(true);
+            dock.Margin=new Thickness(_layout>=2?86:12,15,_layout>=2?86:12,30);
+            Ui.Put(stage,dock,row:2);
+        }
+        Shell.Children.Add(stage);
+    }
+
+    private void SetCaption(bool immersed)
+    {
+        if(!AppWindowTitleBar.IsCustomizationSupported())return;
+        var cap=AppWindow.TitleBar;
+        cap.ButtonBackgroundColor=Colors.Transparent;
+        cap.ButtonInactiveBackgroundColor=Colors.Transparent;
+        cap.ButtonForegroundColor=immersed?Colors.White:Ui.C(Ui.Ink);
+        cap.ButtonInactiveForegroundColor=immersed?Ui.C("#FFE6D6"):Ui.C(Ui.Muted);
+        cap.ButtonHoverBackgroundColor=Ui.C(immersed?"#36FFFFFF":"#18000000");
+        cap.ButtonPressedBackgroundColor=Ui.C(immersed?"#55FFFFFF":"#30000000");
+        cap.ButtonHoverForegroundColor=cap.ButtonForegroundColor;
+        cap.ButtonPressedForegroundColor=cap.ButtonForegroundColor;
+    }
+
+    private Grid Header(bool immersed)
+    {
+        var foreground=immersed?Ui.White:Ui.Ink;
+        var h=Ui.Grid(Ui.Auto,Ui.Auto,Ui.Star,Ui.Px(_fullscreenPreview?16:150));
+        h.Margin=new Thickness(_layout>=2?24:8,immersed?0:4,0,0);
+        var left=Ui.HStack(5);Ui.Put(h,left);
+        if(immersed)
+        {
+            left.Children.Add(BrandButton(_layout==0||_screen=="mini"));
+        }
+        else
+        {
+            left.Children.Add(Ui.IconButton("back","Back",()=>GoBack(),foreground,size:36));
+            if(_layout>0)left.Children.Add(Ui.IconButton("forward","Forward",()=>GoBack(true),foreground,size:36));
+            if(_layout==0)
+            {
+                left.Children.Add(Ui.IconButton("home","Home",()=>Navigate("home"),foreground,size:36));
+                left.Children.Add(Ui.IconButton("search","Search",()=>Navigate("search"),foreground,size:36));
+                left.Children.Add(Ui.IconButton("library","Library",()=>Navigate("library"),foreground,size:36));
+            }
+        }
+        var tabs=Ui.HStack(3);
+        tabs.Margin=new Thickness(immersed?16:_layout>=2?18:5,0,0,0);
+        if(immersed&&_screen!="mini")
+        {
+            foreach(var (view,label,icon) in new[]{("player","Now Playing","wave"),("lyrics","Lyrics","lyrics"),("queue","Queue","queue")})
+            {
+                bool selected=_screen==view;
+                if(_layout<=1)
+                    tabs.Children.Add(Ui.IconButton(icon,label,()=>Navigate(view),Ui.White,selected?"#4CFFFFFF":null,size:39));
+                else
+                    tabs.Children.Add(Ui.Action(label,Ui.Text(label,13,Ui.White,bold:selected),()=>Navigate(view),selected?"#4CFFFFFF":null,
+                        radius:24,padding:new Thickness(18,9,18,9)));
+            }
+        }
+        else if(!immersed&&_layout>=2)
+        {
+            foreach(var (view,label) in new[]{("home","For you"),("library","Albums"),("playlist","Playlists")})
+            {
+                bool selected=_screen==view||view=="library"&&_screen=="album";
+                tabs.Children.Add(Ui.Action(label,Ui.Text(label,14,selected?Ui.Ink:Ui.Muted,bold:selected),()=>Navigate(view),
+                    selected?"#0E352C33":null,radius:12,padding:new Thickness(13,8,13,8)));
+            }
+        }
+        else if(_screen=="mini")tabs.Children.Add(Ui.IconButton("expand","Return to full player",CloseMini,Ui.White,size:38));
+        Ui.Put(h,tabs,1);
+        var drag=new Grid { Background=Ui.Brush("#00FFFFFF"),HorizontalAlignment=HorizontalAlignment.Stretch };
+        Ui.Put(h,drag,2);
+        SetTitleBar(drag);
+        return h;
+    }
+
+    private Button BrandButton(bool compact=false)
+    {
+        var brand=Ui.HStack(9);
+        brand.Children.Add(Ui.Artwork("ms-appx:///Assets/Ui/Spotless.png",36,10));
+        if(!compact)brand.Children.Add(Ui.Text("Spotless",24,Ui.White,title:true,bold:true));
+        return Ui.Action("Spotless home",brand,()=>Navigate("home"),radius:9,padding:new Thickness(3,2,9,2));
+    }
+    private FrameworkElement Sidebar(bool compact)
+    {
+        var rail=Ui.Rows(Ui.Auto,Ui.Star,Ui.Auto);
+        rail.Margin=new Thickness(compact?6:16,18,compact?6:16,17);
+        var brand=BrandButton(compact);Ui.Put(rail,brand);
+        var group=Ui.VStack(3);group.Margin=new Thickness(0,16,0,0);
+        group.Children.Add(Nav("search","Search","search",compact));
+        if(!compact)group.Children.Add(Ui.Line("#1EFFFFFF"));
+        group.Children.Add(Nav("home","Home","home",compact));
+        group.Children.Add(Nav("library","Library","library",compact));
+        group.Children.Add(Nav("player","Now Playing","wave",compact));
+        group.Children.Add(Nav("queue","Queue","queue",compact));
+        if(!compact)
+        {
+            var section=Ui.Caption("Your music",Ui.RailSub);section.Margin=new Thickness(11,17,0,4);group.Children.Add(section);
+            group.Children.Add(Nav("playlist","Liked Songs","heart",false,"liked"));
+            group.Children.Add(Nav("library","Albums","disc",false));
+            group.Children.Add(Nav("artist","Artists","artist",false));
+            group.Children.Add(Nav("playlist","Recently played","history",false,"recent"));
+            var lists=Ui.Grid(Ui.Star,Ui.Auto);lists.Margin=new Thickness(11,15,1,3);
+            Ui.Put(lists,Ui.Caption("Playlists",Ui.RailSub));
+            Ui.Put(lists,Ui.IconButton("add","New playlist",async()=>await NewPlaylistAsync(),Ui.RailSub,size:32),1);
+            group.Children.Add(lists);
+            foreach(var pl in _state.Playlists.Take(30))
+            {
+                var tracks=TracksFor(pl.TrackIds);
+                group.Children.Add(Nav("playlist",pl.Name,"queue",false,pl.Id.ToString("D"),tracks.FirstOrDefault()?.ArtPath));
+            }
+        }
+        Ui.Put(rail,Ui.Scroll(group),row:1);
+        var settings=Nav("settings",compact?"Settings":"Settings & library","settings",compact);
+        settings.Margin=new Thickness(0,10,0,0);Ui.Put(rail,settings,row:2);
+        return rail;
+    }
+    private Button Nav(string view,string name,string icon,bool compact,string? key=null,string? art=null)
+    {
+        var on=_screen==view && ((_key??"")== (key??""));
+        var row=Ui.HStack(12);
+        row.Children.Add(art is not null?Ui.Artwork(art,27,6):Ui.Icon(icon,on?"#9FF9BA":Ui.RailText,19));
+        if(!compact)row.Children.Add(Ui.Text(name,14,Ui.RailText,bold:on));
+        var button=Ui.Action(name,row,()=>Navigate(view,key),on?"#2BFFFFFF":null,
+            radius:11,padding:new Thickness(compact?8:11,3,compact?8:6,3));
+        button.HorizontalAlignment=HorizontalAlignment.Stretch;button.HorizontalContentAlignment=compact?HorizontalAlignment.Center:HorizontalAlignment.Left;
+        button.Height=39;ToolTipService.SetToolTip(button,name);
+        return button;
+    }
+
+    private Border Dock(bool immersive)
+    {
+        var glass=new AcrylicBrush
+        {
+            TintColor=Ui.C(immersive?"#614230":"#2B282E"), TintOpacity=immersive?.46:.89,
+            TintLuminosityOpacity=immersive?.51:.35, FallbackColor=Ui.C(immersive?"#493329":"#302B33")
+        };
+        bool wide=_layout>=2, tight=_layout==0;
+        var dock=Ui.Grid(Ui.Px(tight?82:wide?212:154),Ui.Auto,Ui.Star,Ui.Auto);
+        dock.ColumnSpacing=wide?15:5;
+        var raised=Ui.Card(glass,44,dock,"#5CFFFFFF",new Thickness(wide?17:8,0,wide?16:8,0));
+        var now=Ui.Grid(Ui.Auto,Ui.Star);now.ColumnSpacing=9;
+        var current=Current;
+        Ui.Put(now,Ui.Artwork(current?.ArtPath,wide?48:38,wide?11:8));
+        if(!tight)
+        {
+            var name=Ui.VStack(3);name.VerticalAlignment=VerticalAlignment.Center;
+            name.Children.Add(Ui.Text(current?.Title??"Not playing",13.7,Ui.White,bold:true));
+            name.Children.Add(Ui.Text(current?.Artist??"Local library",11.8,"#DCD3D6"));
+            Ui.Put(now,name,1);
+        }
+        var go=Ui.Action("Open player",now,()=>Navigate("player"),radius:13,padding:new Thickness(4));
+        go.HorizontalAlignment=HorizontalAlignment.Stretch;go.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        Ui.Put(dock,go);
+        var buttons=Ui.HStack(2);
+        if(wide)buttons.Children.Add(Ui.IconButton("shuffle","Shuffle",ToggleShuffle,_queue.Shuffle?"#9DF3AE":"#E0D6D6",size:35));
+        buttons.Children.Add(Ui.IconButton("previous","Previous track",async()=>await AdvanceAsync(previous:true),Ui.White,size:wide?40:35));
+        _playButton=Ui.IconButton("play","Play",async()=>await ToggleAsync(),Ui.Ink,"#F5FAF3",size:wide?47:42);
+        buttons.Children.Add(_playButton);
+        buttons.Children.Add(Ui.IconButton("next","Next track",async()=>await AdvanceAsync(),Ui.White,size:wide?40:35));
+        if(wide)buttons.Children.Add(Ui.IconButton("repeat","Repeat",CycleRepeat,_queue.Repeat==RepeatMode.Off?"#E0D6D6":"#9DF3AE",size:35));
+        Ui.Put(dock,buttons,1);
+
+        Ui.Put(dock,Progress(wide),2);
+        var tools=Ui.HStack(wide?5:1);
+        if(!tight)tools.Children.Add(Ui.IconButton("lyrics","Lyrics",()=>Navigate("lyrics"),_screen=="lyrics"?"#9DF3AE":Ui.White,size:wide?37:32));
+        tools.Children.Add(Ui.IconButton("queue","Queue",()=>Navigate("queue"),_screen=="queue"?"#9DF3AE":Ui.White,size:wide?37:32));
+        if(wide)
+        {
+            var volume=Ui.IconButton(_audio.Volume<=0?"mute":"speaker","Mute or unmute",ink:Ui.White,size:34);
+            volume.Click+=(_,_)=>{
+                if(_audio.Volume>0){_beforeMute=_audio.Volume;_audio.Volume=0;}else _audio.Volume=_beforeMute;
+                volume.Content=Ui.Icon(_audio.Volume<=0?"mute":"speaker",Ui.White);
+                if(_volumeSlider is not null)_volumeSlider.Value=_audio.Volume*100;
+                SaveSoon();
+            };
+            tools.Children.Add(volume);
+            var range=new Slider{ Width=74,Value=Math.Clamp(_audio.Volume,0,1)*100,Minimum=0,Maximum=100,
+                Height=28,VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Brush("#ECF1EA") };
+            _volumeSlider=range;
+            AutomationProperties.SetName(range,"Volume");
+            range.ValueChanged+=(_,e)=>{_audio.Volume=e.NewValue/100;volume.Content=Ui.Icon(e.NewValue<=0?"mute":"speaker",Ui.White);SaveSoon();};
+            tools.Children.Add(range);
+        }
+        if(!tight)tools.Children.Add(Ui.IconButton("screen","Compact player",OpenMini,Ui.White,size:wide?39:33));
+        Ui.Put(dock,tools,3);
+        return raised;
+    }
+
+    private FrameworkElement Progress(bool wide)
+    {
+        var holder=Ui.Grid(Ui.Auto,Ui.Star,Ui.Auto);holder.ColumnSpacing=wide?9:4;
+        _elapsed=Ui.Text("0:00",11.5,"#F5EDEF");_duration=Ui.Text("0:00",11.5,"#F5EDEF");
+        if(_layout>0){Ui.Put(holder,_elapsed);Ui.Put(holder,_duration,2);}
+        var sliderBox=new Grid{MinWidth=12,Height=43,VerticalAlignment=VerticalAlignment.Center};
+        var wave=new Grid { Height=38,VerticalAlignment=VerticalAlignment.Center,ColumnSpacing=1.4,IsHitTestVisible=false };
+        int num=wide?66:25;
+        _waveBars=new Border[num];
+        for(int i=0;i<num;i++)
+        {
+            wave.ColumnDefinitions.Add(new ColumnDefinition{Width=Ui.Star});
+            var shape=new Border
+            {
+                Height=4+(4+18*Math.Pow(Math.Sin(i*.36+1),2))*(.28+.72*(.5+.5*Math.Sin(i*74.154+1))),
+                VerticalAlignment=VerticalAlignment.Center,CornerRadius=new CornerRadius(3),Background=Ui.Brush("#73FFFFFF")
+            };
+            Ui.Put(wave,shape,i);_waveBars[i]=shape;
+        }
+        _scrub=new Slider{Minimum=0,Maximum=100,SmallChange=1,LargeChange=5,StepFrequency=.1,
+            VerticalAlignment=VerticalAlignment.Center,Height=42,
+            Opacity=Ui.HighContrast?1:.009,IsThumbToolTipEnabled=false};
+        AutomationProperties.SetName(_scrub,"Playback position");
+        _scrub.PointerEntered+=(_,_)=>{if(_scrub is not null&&!Ui.HighContrast)_scrub.Opacity=.20;};
+        _scrub.PointerExited+=(_,_)=>{if(_scrub is not null&&!Ui.HighContrast)_scrub.Opacity=.009;};
+        _scrub.ValueChanged+=(_,e)=>
+        {
+            if(_ticking||_audio.IsLoading||!_audio.CanSeek || _audio.Duration<=TimeSpan.Zero)return;
+            _isSeeking=true;
+            try{
+                _audio.Seek(TimeSpan.FromTicks((long)(_audio.Duration.Ticks*(e.NewValue/100))));
+                DrawWave(e.NewValue/100);
+            }finally{_isSeeking=false;}
+        };
+        sliderBox.Children.Add(wave);sliderBox.Children.Add(_scrub);
+        Ui.Put(holder,sliderBox,1);
+        return holder;
+    }
+    private void DrawWave(double progress)
+    {
+        if(Math.Abs(_lastProgress-progress)<.005)return;
+        _lastProgress=progress;
+        var lit=Ui.Brush("#FFF9F2"); var idle=Ui.Brush("#68FFFFFF");
+        for(int i=0;i<_waveBars.Length;i++)_waveBars[i].Background=(double)(i+1)/_waveBars.Length<=progress?lit:idle;
+    }
+    private void UpdatePlayhead()
+    {
+        if(_closed)return;
+        var opened= !_audio.IsLoading && _audio.Duration>TimeSpan.Zero;
+        var pos=opened?_audio.Position:TimeSpan.Zero;
+        var dur=opened?_audio.Duration:Current?.Duration??TimeSpan.Zero;
+        var playing=_audio.IsLoading?_audio.WantsPlay:_audio.IsPlaying;
+        if(_shownPlaying!=playing&&_playButton is not null)
+        {
+            _shownPlaying=playing;_playButton.Content=Ui.Icon(playing?"pause":"play",Ui.Ink,21);
+            AutomationProperties.SetName(_playButton,playing?"Pause":"Play");
+            ToolTipService.SetToolTip(_playButton,playing?"Pause":"Play");
+        }
+        if(_elapsed is not null)_elapsed.Text=Clock(pos);
+        if(_duration is not null)_duration.Text=Clock(dur);
+        if(_format is not null)_format.Text=opened&&!string.IsNullOrEmpty(_audio.Format)?_audio.Format=="Local"?"Local file":_audio.Format+" · Local":"Local file";
+        if(_scrub is not null && !_isSeeking)
+        {
+            var p=dur>TimeSpan.Zero?Math.Clamp(pos.TotalMilliseconds/dur.TotalMilliseconds,0,1):0;
+            _ticking=true;_scrub.IsEnabled=opened&&_audio.CanSeek;_scrub.Value=p*100;_ticking=false;DrawWave(p);
+        }
+        UpdateLyrics(pos);
+    }
+    private global::Windows.Graphics.RectInt32? _expanded;
+    private void OpenMini()
+    {
+        if(!_smoke)
+        {
+            var p=AppWindow.Position;var s=AppWindow.Size;
+            _expanded=new global::Windows.Graphics.RectInt32(p.X,p.Y,s.Width,s.Height);
+            AppWindow.Resize(new global::Windows.Graphics.SizeInt32(530,235));
+            if(AppWindow.Presenter is OverlappedPresenter o)o.IsAlwaysOnTop=true;
+        }
+        Navigate("mini");
+    }
+    private void CloseMini() => Navigate("player");
+
+    private void RestoreMiniWindow()
+    {
+        if(AppWindow.Presenter is OverlappedPresenter o)o.IsAlwaysOnTop=false;
+        if(_expanded is { } p){_expanded=null;AppWindow.MoveAndResize(p);}
+    }
+}

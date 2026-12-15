@@ -1,0 +1,75 @@
+# A verification-only staging job. No tags, release writes, signing secrets or EXE uploads.
+name: Spotless Windows · verification only
+on:
+  push:
+    branches: [work/spotless-windows]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/spotless-windows-preview.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spotless-windows-qa
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/work/spotless-windows' && !github.event.deleted
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - name: Fetch Windows sources and read-only Android channel parser
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /windows/
+            /.github/workflows/spotless-windows-preview.yml
+            /base/app/src/main/java/com/music/spotui/data/api/UpdateChecker.kt
+      - name: Enforce approved tree and Android release boundaries
+        run: python -I windows/tests/verify_scope.py
+      - name: Use the pinned .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.428'
+      - name: Generate reference media and run portable stress suite
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP SpotlessQA
+          $null = New-Item -ItemType Directory -Path "$base/evidence" -Force
+          python -I tests/make_tones.py "$base/fixtures"
+          if ($LASTEXITCODE -ne 0) { throw "Fixture generation failed." }
+          dotnet run --project tests/Spotless.Checks.csproj -c Release -- "$base/fixtures" Spotless.Windows/Assets/Demo 2>&1 | Tee-Object "$base/evidence/core.log"
+          if ($LASTEXITCODE -ne 0) { throw "Core tests failed." }
+      - name: Build self-contained WinUI application, not a single-file host
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP SpotlessQA
+          dotnet publish Spotless.Windows/Spotless.Windows.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o "$base/app" 2>&1 | Tee-Object "$base/evidence/build.log"
+          if ($LASTEXITCODE -ne 0) { throw "Windows publish output not produced." }
+      - name: Test Inno Setup, installed WinUI, WinRT audio, relaunch and uninstall
+        working-directory: windows
+        run: python -I tests/installed.py
+      - name: Save test evidence only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spotless-windows-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/SpotlessQA/evidence/*.json
+            ${{ runner.temp }}/SpotlessQA/evidence/*.png
+            ${{ runner.temp }}/SpotlessQA/evidence/*.log
+            ${{ runner.temp }}/SpotlessQA/evidence/failure.txt
+          if-no-files-found: warn
+          retention-days: 7

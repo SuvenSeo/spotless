@@ -104,10 +104,21 @@ public sealed partial class MainWindow
                 }
                 if (screen == "search")
                 {
-                    RequireUi(_searchBox != null, "Search field missing.");
-                    _searchBox!.Text = first.Title;
-                    await Task.Delay(280);
-                    RequireUi(_query == first.Title, "Search did not track text changes.");
+                    // A user cannot type until the new TextBox has a template and is on screen.
+                    // Wait for the real TextChanged handler AND the debounced results, not a fixed delay.
+                    var clock = Stopwatch.StartNew();
+                    while (_searchBox is not { IsLoaded: true, ActualWidth: > 0 } && clock.Elapsed < TimeSpan.FromSeconds(5))
+                        await Task.Delay(25);
+                    RequireUi(_searchBox is { IsLoaded: true, ActualWidth: > 0 }, "Search field did not load.");
+                    var box = _searchBox!;
+                    box.Text = first.Title;
+                    var resultCount = Spotless.Core.LibraryIndex.Search(_tracks, first.Title).Take(100).Count();
+                    bool HasResults() => ReferenceEquals(_searchBox, box) && box.Text == first.Title && _query == first.Title
+                        && resultCount > 0 && _searchHost?.Children.Count == resultCount + 1;
+                    clock.Restart();
+                    while (!HasResults() && clock.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(25);
+                    RequireUi(HasResults(), $"Search changed={_query == first.Title}, text={box.Text == first.Title}, " +
+                        $"same field={ReferenceEquals(_searchBox, box)}, children={_searchHost?.Children.Count}, expected={resultCount + 1}.");
                 }
                 RequireUi(_screen == screen && Shell.Children.Count > 0 && _motionFrame?.Children.Count > 0,
                     "Missing screen: " + screen);

@@ -1,59 +1,89 @@
 package com.music.spotui.ui.components
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Color
+import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import java.util.WeakHashMap
+
+private class BarOwner(var darkIcons: Boolean)
+
+private class FullBleedBars(
+    val statusColor: Int,
+    val navigationColor: Int,
+    val lightStatus: Boolean,
+    val lightNavigation: Boolean,
+) {
+    val active = mutableListOf<BarOwner>()
+}
+
+// Transitions can keep a player and the page below it mounted at the same time. The top
+// owner controls contrast while it is visible. Each Activity has its own original icons.
+private val fullBleedWindows = WeakHashMap<Window, FullBleedBars>()
+
+private tailrec fun screenWindow(context: Context?): Window? = when (context) {
+    is Activity -> context.window
+    is ContextWrapper -> {
+        val base = context.baseContext
+        if (base === context) null else screenWindow(base)
+    }
+    else -> null
+}
 
 /**
- * The colours the app had before any page went full-bleed, and how many such pages are showing.
- * Two full-bleed pages can be on screen at once (an artist opened from an album): the second one
- * mounts while the first has already made the bars transparent, so it must not save *that* as the
- * colours to put back - it would restore a transparent bar to a page that needs it opaque. Only the
- * first page in saves, and only the last one out restores.
- */
-private var showing = 0
-private var savedStatusBar: Int? = null
-private var savedNavigationBar: Int? = null
-private var savedLightStatusBars = false
-private var savedLightNavigationBars = false
-
-/**
- * Lets a screen draw behind the status and navigation bars while it is shown, and puts the app's
- * own colours back when it leaves. Used by the pages whose artwork runs to the screen's edges (the
- * player, an album or a playlist): their content carries the bars itself, so the system painting
- * an opaque strip over it would cut the art.
- *
- * [darkIcons] is for a light backdrop, where the status bar's glyphs have to turn dark to be seen.
+ * Lets a page draw behind the status and navigation bars, then restores the underlying page's
+ * icons (or the Activity's defaults). [darkIcons] keeps the glyphs visible over light artwork.
  */
 @Composable
 fun ClearSystemBars(darkIcons: Boolean = false) {
     val view = LocalView.current
-    DisposableEffect(view, darkIcons) {
-        val window = (view.context as? android.app.Activity)?.window
-        if (window == null) return@DisposableEffect onDispose { }
+    val window = screenWindow(view.context) ?: return
+    val owner = remember(window) { BarOwner(darkIcons) }
+    DisposableEffect(window, view, owner) {
         val controller = WindowCompat.getInsetsController(window, view)
-        if (showing == 0) {
-            savedStatusBar = window.statusBarColor
-            savedNavigationBar = window.navigationBarColor
-            savedLightStatusBars = controller.isAppearanceLightStatusBars
-            savedLightNavigationBars = controller.isAppearanceLightNavigationBars
+        val layer = fullBleedWindows.getOrPut(window) {
+            FullBleedBars(
+                window.statusBarColor,
+                window.navigationBarColor,
+                controller.isAppearanceLightStatusBars,
+                controller.isAppearanceLightNavigationBars,
+            )
         }
-        showing++
+        layer.active.add(owner)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
-        controller.isAppearanceLightStatusBars = darkIcons
-        controller.isAppearanceLightNavigationBars = darkIcons
+        controller.isAppearanceLightStatusBars = owner.darkIcons
+        controller.isAppearanceLightNavigationBars = owner.darkIcons
         onDispose {
-            showing--
-            // Back to the app's own bars only when the last full-bleed page has gone.
-            if (showing <= 0) {
-                showing = 0
-                savedStatusBar?.let { window.statusBarColor = it }
-                savedNavigationBar?.let { window.navigationBarColor = it }
-                controller.isAppearanceLightStatusBars = savedLightStatusBars
-                controller.isAppearanceLightNavigationBars = savedLightNavigationBars
+            val wasTop = layer.active.lastOrNull() === owner
+            layer.active.remove(owner)
+            val next = layer.active.lastOrNull()
+            if (next == null) {
+                fullBleedWindows.remove(window)
+                window.statusBarColor = layer.statusColor
+                window.navigationBarColor = layer.navigationColor
+                controller.isAppearanceLightStatusBars = layer.lightStatus
+                controller.isAppearanceLightNavigationBars = layer.lightNavigation
+            } else if (wasTop) {
+                controller.isAppearanceLightStatusBars = next.darkIcons
+                controller.isAppearanceLightNavigationBars = next.darkIcons
+            }
+        }
+    }
+    SideEffect {
+        if (owner.darkIcons != darkIcons) {
+            owner.darkIcons = darkIcons
+            if (fullBleedWindows[window]?.active?.lastOrNull() === owner) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = darkIcons
+                controller.isAppearanceLightNavigationBars = darkIcons
             }
         }
     }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="studio_home_albums" tools:ignore="MissingTranslation">Albums</string>
+    <string name="studio_home_song_list" tools:ignore="MissingTranslation">Song List</string>
+    <string name="studio_home_no_songs" tools:ignore="MissingTranslation">Play music to see your recent songs here.</string>
+    <string name="studio_home_navigation" tools:ignore="MissingTranslation">Navigation</string>
+    <string name="studio_home_browse" tools:ignore="MissingTranslation">Browse Home</string>
+    <string name="studio_home_see_all_section" tools:ignore="MissingTranslation">See all: %1$s</string>
+</resources>

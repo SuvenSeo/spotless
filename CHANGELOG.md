@@ -4,6 +4,11 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.8
+
+- **Studio layout:** Try the bright Home, charcoal mini-player and record-sleeve Now Playing as one experiment under Settings → Display. It's off by default.
+- **Your previous look stays saved:** Turn Studio off to return to your existing Home and player choices. Studio does not change your library, audio source, queue or downloads.
+
 ## 15.0.7
 
 - **Spotless 13 look:** Bring back the original 13.0.1 Home, player, album and playlist layouts, plus the original large-screen navigation, with one switch under Display. The current look remains the default.

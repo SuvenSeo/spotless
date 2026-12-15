@@ -984,6 +984,9 @@
     <string name="player_broken_detail">Spotify changed its web player, and Spotless can\'t start playback until it is updated. Browsing still works.</string>
     <string name="player_broken_dismiss">Not now</string>
     <string name="settings_home_screen_section" tools:ignore="MissingTranslation">Home screen</string>
+    <string name="settings_studio_layout_title" tools:ignore="MissingTranslation">Studio layout (experimental)</string>
+    <string name="settings_studio_layout_detail" tools:ignore="MissingTranslation">Use a light Home and music player on your phone in portrait.</string>
+    <string name="settings_studio_layout_override" tools:ignore="MissingTranslation">Your choice stays saved while Studio is on.</string>
     <string name="settings_spotless_13_look_title" tools:ignore="MissingTranslation">Spotless 13 look</string>
     <string name="settings_spotless_13_look_detail" tools:ignore="MissingTranslation">Bring back the 13.0.1 appearance. Your music, downloads and playback settings stay the same.</string>
     <string name="settings_spotless_13_player_override" tools:ignore="MissingTranslation">Spotless 13 look is using the original player. This choice applies when that look is off.</string>

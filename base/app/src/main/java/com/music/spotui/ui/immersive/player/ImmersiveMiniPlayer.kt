@@ -67,7 +67,9 @@ import com.bumptech.glide.integration.compose.CrossFade
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import com.bumptech.glide.integration.compose.placeholder
+import com.music.spotui.data.art.Artwork
 import com.music.spotui.di.Haptics
+import com.music.spotui.ui.immersive.studioMusicPlayerActive
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.immersive.Immersive
@@ -108,6 +110,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
     val title = outgoing?.title ?: vm.currentSongTitle.value
     val singer = outgoing?.artist ?: vm.currentSongSinger.value
     val cover = vm.currentSongCoverUri.value
+    val studioActive = studioMusicPlayerActive()
     val playing = vm.currentSongPlayingState.value
     val adPlaying = SongPlayer.adPlaying
     val buffering = SongPlayer.isBuffering
@@ -135,12 +138,13 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             }
             measured
         } else null
-        // Original still uses the finger-held anchor. Only Full Bleed transfers its artwork.
-        val artworkFrame = if (anchor != null && immersiveFullBleedPlayer) rememberGraphicsLayer() else null
+        // Same cover identity as the full player's continuity check, including enhanced artwork fallback.
+        val handoffModel = if (studioActive) Artwork.cover(null, cover) else cover
+        val artworkFrame = if (anchor != null && (studioActive || immersiveFullBleedPlayer)) rememberGraphicsLayer() else null
         if (anchor != null && artworkFrame != null) {
             SideEffect {
                 anchor.previewArtwork = artworkFrame
-                anchor.previewModel = cover
+                anchor.previewModel = handoffModel
             }
             DisposableEffect(anchor, artworkFrame) {
                 onDispose {
@@ -149,17 +153,42 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 }
             }
         }
+        val positionAnchor = Modifier.miniPlayerAnchor()
+            .then(if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.bar = it.boundsInWindow() })
+            .miniPlayerGestures(anchor)
+        val coverAnchor = if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.cover = it.boundsInWindow() }
+        val recordedArt = if (anchor != null && artworkFrame != null) Modifier.recordMiniArtwork(anchor, artworkFrame) else Modifier
+        val mini = modifier.semantics { testTagsAsResourceId = true }
+            .testTag("spotless_mini_player")
+            .fillMaxWidth()
+        fun toggleStudioPlayPause() {
+            val nowPlaying = vm.currentSongPlayingState.value || SongPlayer.playbackRequested
+            Haptics.click()
+            if (nowPlaying) SongPlayer.pause() else SongPlayer.play()
+            vm.updateSongState(cover, vm.currentSongTitle.value, vm.currentSongSinger.value, !nowPlaying, vm.currentSongId.value, vm.currentSongIndex.value, vm.currentSongAlbum.value)
+        }
+        if (studioActive) {
+            StudioMiniPlayerContent(
+                modifier = mini.then(positionAnchor),
+                coverModifier = coverAnchor.then(recordedArt),
+                title = title,
+                artist = singer,
+                cover = cover,
+                playing = playing,
+                buffering = buffering,
+                playbackRequested = playbackRequested,
+                blend = blend,
+                textAlpha = { (blend?.wordsAlpha() ?: 1f) * (anchor?.dockedTextAlpha() ?: 1f) },
+                onOpen = PlayerSheet::show,
+                onPrevious = { Haptics.click(); SongPlayer.previous() },
+                onTogglePlayPause = ::toggleStudioPlayPause,
+                onNext = { Haptics.click(); SongPlayer.swipeNext() },
+            )
+            return@AnimatedVisibility
+        }
         Row(
-            modifier = modifier
-                .semantics { testTagsAsResourceId = true }
-                .testTag("spotless_mini_player")
-                .fillMaxWidth()
-                // At least the capsule's height; a larger font size makes it taller rather than clipped.
-                .heightIn(min = MINI_HEIGHT)
-                // Where the full player rises from and sinks back to; cleared with this capsule.
-                .miniPlayerAnchor()
-                .then(if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.bar = it.boundsInWindow() })
-                .miniPlayerGestures(anchor)
+            modifier = mini.heightIn(min = MINI_HEIGHT)
+                .then(positionAnchor)
                 .immersiveBrowsingChromeSurface(shape, interactionSource = capsuleSource)
                 .clip(shape)
                 .clickable(interactionSource = capsuleSource, indication = null) { PlayerSheet.show() }
@@ -168,9 +197,9 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         ) {
             Box(
                 Modifier.size(40.dp)
-                    .then(if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.cover = it.boundsInWindow() })
+                    .then(coverAnchor)
                     .clip(RoundedCornerShape(ART_CORNER))
-                    .then(if (anchor != null && artworkFrame != null) Modifier.recordMiniArtwork(anchor, artworkFrame) else Modifier)
+                    .then(recordedArt)
                     .background(Immersive.Scrim.copy(alpha = 0.18f)),
             ) {
                 GlideImage(

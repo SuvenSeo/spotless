@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.navigation.compose.rememberNavController
@@ -55,6 +57,7 @@ class ArtistLikedSongsToggleTest {
         fun openDisplay() {
             rule.runOnIdle { settings.value = true }
             rule.onNodeWithText(display).performClick()
+            rule.onNodeWithTag("spotless_display_settings_list").performScrollToKey("group:artist-pages")
         }
         fun goArtist() = rule.runOnIdle { settings.value = false }
         try {

@@ -34,6 +34,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import com.music.spotui.ui.immersive.launch.dismissLaunchOnTouch
+import com.music.spotui.ui.immersive.studioHomeActive
+import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.MainBottomNavigation
 import app.myspoti.AppFrames
 import app.myspoti.FrameMaterial
@@ -225,8 +227,12 @@ private fun ImmersiveShell(navController: androidx.navigation.NavHostController,
         )
         // Permissions skipped by the two-step setup, asked once when first needed.
         com.music.spotui.ui.immersive.components.FirstUsePermissions()
-        // Offline: a slim capsule under the top bar, behind the player.
-        com.music.spotui.ui.immersive.components.OfflinePill(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
+        // Studio Home carries its own offline state and Downloads action inside the feed.
+        val studioHome = studioHomeActive() &&
+            navController.currentBackStackEntryAsState().value?.destination?.route == Routes.Home.route
+        if (!studioHome) {
+            com.music.spotui.ui.immersive.components.OfflinePill(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
+        }
         com.music.spotui.ui.immersive.player.ImmersivePlayerOverlay(navController)
         // Spotify changed its web player under the app: said at once, over everything.
         com.music.spotui.ui.immersive.components.PlayerHealthNotice(Modifier.align(androidx.compose.ui.Alignment.TopCenter))

@@ -54,6 +54,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.studioHomeActive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.Routes
@@ -177,6 +178,17 @@ fun ImmersiveBottomChrome(
     // The keyboard is up (a search, a name to type): the bar and the mini player would sit on it or
     // over the results right above it, so they step aside until it goes.
     if (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0) return
+    val route = navController.currentBackStackEntryAsState().value?.destination?.route
+    // Studio Home has its own accessible navigation menu and uses the full-width capsule.
+    // Other pages keep the exact existing tab bar, including when Spotless 13 is selected.
+    if (route == Routes.Home.route && studioHomeActive()) {
+        Box(
+            modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            contentAlignment = Alignment.BottomCenter,
+        ) { miniPlayer(Modifier) }
+        return
+    }
     // Large windows (tablets, foldables, DeX): the tabs are in the rail on the left edge
     // (ImmersiveNavRail), so only the mini player floats here, centred at its capped width. From
     // 840 dp, while something plays, it sits at the foot of the now-playing pane instead.
@@ -219,7 +231,6 @@ fun ImmersiveBottomChrome(
     val minimized = chrome?.minimized == true
 
     // A new page starts at its top, with everything showing.
-    val route = navController.currentBackStackEntryAsState().value?.destination?.route
     LaunchedEffect(route) { chrome?.expand() }
 
     val progress = remember { Animatable(if (minimized) 1f else 0f) }

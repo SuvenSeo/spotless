@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -89,6 +90,7 @@ class PreviousHomeLayoutTest {
         fun openDisplay() {
             rule.runOnIdle { settings.value = true }
             rule.onNodeWithText(opening).performClick()
+            rule.onNodeWithTag("spotless_display_settings_list").performScrollToKey("group:home-screen")
         }
         fun goHome() = rule.runOnIdle { settings.value = false }
 

@@ -6,6 +6,7 @@
 package com.music.spotui.ui.immersive.screens
 
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
+import com.music.spotui.ui.immersive.studioHomeActive
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -152,7 +153,10 @@ fun ImmersiveHomeScreen(navController: NavController) {
     LaunchedEffect(Unit) { ProfileCache.ensure(context) }
     // The inbox's unread count, for the bell in the header (see MessageStore.init).
     LaunchedEffect(Unit) { com.music.spotui.data.local.MessageStore.init(context) }
-    val frontRow = frontRowForFacet(Spotless13LookPref.homeLayout(HomeLayoutPref.current) != HomeLayout.PREVIOUS, facet)
+    val frontRow = frontRowForFacet(
+        studioHomeActive() || Spotless13LookPref.homeLayout(HomeLayoutPref.current) != HomeLayout.PREVIOUS,
+        facet,
+    )
     var recentsRefresh by remember { mutableStateOf(0) }
     // An old feed is read again when Home shows again (see HomeViewModel.refreshIfStale).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -193,6 +197,16 @@ internal fun ImmersiveHomeContent(
 ) {
     val context = LocalContext.current
     val feed = (home as? Response.Success)?.data
+    // All Home renderers share the live feed, account, filters, retry and navigation.
+    val hideDj = com.music.spotui.data.preferences.HideDjPref.hidden
+    val sections = remember(feed, hideDj) {
+        val visible = feed?.let { visibleSections(it) }.orEmpty()
+        if (hideDj) visible.withoutDj() else visible
+    }
+    if (studioHomeActive()) {
+        StudioHome(navController, home, sections, facet, selectFacet, retry, frontSession)
+        return
+    }
     val layout = Spotless13LookPref.homeLayout(HomeLayoutPref.current)
     val previous = layout == HomeLayout.PREVIOUS
     // The stock v13.0.1 Home used the fixed greeting header and no experimental
@@ -260,9 +274,6 @@ internal fun ImmersiveHomeContent(
         }
     }
 
-    // Podcasts can be off: their shows and episodes then leave the feed.
-    val hideDj = com.music.spotui.data.preferences.HideDjPref.hidden
-    val sections = remember(feed, hideDj) { feed?.let { visibleSections(it) }.orEmpty().let { if (hideDj) it.withoutDj() else it } }
     // Only the untitled section the web home starts with is a shortcut grid; a titled lead
     // section is a carousel like any other.
     val gridSection = sections.firstOrNull()?.takeIf { it.title.isBlank() }

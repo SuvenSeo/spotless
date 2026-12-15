@@ -325,6 +325,7 @@ fun ImmersivePlayer(
     actions: ImmersivePlayerActions,
     modifier: Modifier = Modifier,
     navController: NavController? = null,
+    studioActive: Boolean = false,
 ) {
     // The player's style is a choice (Settings > Display, both looks): the sleeve as the page, or
     // the card it was. Each is its own drawing, so switching shows the other whole.
@@ -336,7 +337,9 @@ fun ImmersivePlayer(
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         // Full bleed portrait draws AppleMusicPlayer, Full bleed landscape draws
         // FullBleedImmersivePlayer, everything else draws OriginalImmersivePlayer.
-        if (immersiveFullBleedPlayer) {
+        if (studioActive && !landscape && maxWidth >= 320.dp && !state.isEpisode && !state.adPlaying) {
+            StudioPlayer(state, actions, navController = navController)
+        } else if (immersiveFullBleedPlayer) {
             val panel = rememberSaveable { mutableIntStateOf(Panel.NONE) }
             if (landscape) FullBleedImmersivePlayer(state, actions, Modifier, navController, panel)
             else AppleMusicPlayer(state, actions, Modifier, navController, panel)

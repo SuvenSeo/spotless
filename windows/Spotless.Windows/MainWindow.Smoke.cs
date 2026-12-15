@@ -237,6 +237,9 @@ public sealed partial class MainWindow
             }
             AppWindow.Resize(originalSize);
             await Task.Delay(240);
+            Stage("Inspect standalone local playlist occurrence and breakpoint access");
+            await ProbeDuplicateRemovalAsync(evidence);
+            await ProbeLocalBreakpointsAsync(evidence);
             Stage("Reopen welcome and return to Home");
             OpenWelcome();
             RequireUi(_screen == "welcome" && Shell.Children.Count > 0, "Missing returning-user welcome.");

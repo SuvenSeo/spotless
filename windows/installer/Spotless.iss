@@ -22,8 +22,13 @@
 #endif
 
 [Setup]
+#ifdef MusicSources
 AppId={#SetupId}
 AppName={#SetupName}
+#else
+AppId=Spotless.Windows.Preview
+AppName=Spotless Preview
+#endif
 AppVersion={#Version}
 AppVerName=Spotless for Windows {#Version}
 AppPublisher=Spotless
@@ -31,8 +36,13 @@ VersionInfoVersion={#VersionNumber}
 VersionInfoProductName={#SetupName}
 VersionInfoProductVersion={#VersionNumber}
 VersionInfoDescription=Spotless for Windows - unsigned preview installer
+#ifdef MusicSources
 DefaultDirName={localappdata}\Programs\{#SetupName}
 DefaultGroupName={#SetupName}
+#else
+DefaultDirName={localappdata}\Programs\Spotless Preview
+DefaultGroupName=Spotless Preview
+#endif
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os

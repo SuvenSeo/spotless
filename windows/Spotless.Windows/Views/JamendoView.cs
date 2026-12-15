@@ -1,5 +1,4 @@
 #if SPOTLESS_MUSIC_SOURCES
-#if SPOTLESS_MUSIC_SOURCES
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -61,6 +60,7 @@ public sealed partial class MainWindow
         _jamendo?.Dispose();
         _jamendo = null;
         _jamResults = null;
+        _jamOpeningTrack = null;
         _jamQuery = _jamSubmitted = "";
         _jamOffset = 0;
         _jamQueue = Array.Empty<JamendoTrack>();
@@ -94,9 +94,12 @@ public sealed partial class MainWindow
             {
                 StopExternalAudio("Jamendo");
                 var page = _jamBody;
+                var viewport = _jamViewport;
                 CloseJamendo();
                 _jamBody = page;
+                _jamViewport = viewport;
                 DrawJamendoPage();
+                viewport?.ChangeView(null,0,null,true);
             }, edge:Ui.Fine, radius:16, padding:new Thickness(12,6,12,6));
             AutomationProperties.SetAutomationId(disconnect, "JamendoDisconnect");
             disconnect.VerticalAlignment = VerticalAlignment.Center;
@@ -467,6 +470,4 @@ public sealed partial class MainWindow
         return false;
     }
 }
-#endif
-
 #endif

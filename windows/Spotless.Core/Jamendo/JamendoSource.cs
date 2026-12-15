@@ -109,7 +109,7 @@ public sealed class JamendoSource : IDisposable
                 fresh.Id != track.Id || fresh.Artist != track.Artist || fresh.Title != track.Title ||
                 fresh.Duration != track.Duration || fresh.License != track.License)
                 throw new JamendoException(JamendoProblem.Unavailable);
-            using var response = await GetMediaAsync(stream, false, token).ConfigureAwait(false);
+            using var response = await GetMediaAsync(stream, false, token, track.Id, format == JamendoFormat.Flac ? "flac" : "mp32").ConfigureAwait(false);
             string? type = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant();
             if (type is not (null or "application/octet-stream" or "binary/octet-stream" or "audio/mpeg" or "audio/mp3"
                 or "audio/flac" or "audio/x-flac" or "application/flac"))
@@ -238,12 +238,27 @@ public sealed class JamendoSource : IDisposable
 
     // First-hop URLs are tied to the selected Jamendo recording, not a URL or
     // an external search match supplied by another catalog. Never use download links.
-    private static bool MatchesTrack(Uri audio, string id, string codec)
+    private static bool MatchesTrack(Uri audio, string id, string codec, bool redirect = false)
     {
-        var parameters = audio.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
-        var ids = parameters.Where(p => p.StartsWith("trackid=", StringComparison.OrdinalIgnoreCase)).ToList();
-        var formats = parameters.Where(p => p.StartsWith("format=", StringComparison.OrdinalIgnoreCase)).ToList();
-        return ids.Count == 1 && ids[0] == "trackid=" + id && formats.Count == 1 && formats[0] == "format=" + codec;
+        bool track = false, format = false;
+        foreach (string part in audio.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int separator = part.IndexOf('=');
+            string key = Uri.UnescapeDataString(separator < 0 ? part : part[..separator]);
+            if (key.Equals("trackid",StringComparison.OrdinalIgnoreCase))
+            {
+                if (track || part != "trackid=" + id) return false;
+                track = true;
+            }
+            if (key.Equals("format",StringComparison.OrdinalIgnoreCase))
+            {
+                if (format || part != "format=" + codec) return false;
+                format = true;
+            }
+        }
+        // The storage CDN can use opaque paths. If a redirect explicitly
+        // identifies a recording or format, it may not contradict our selection.
+        return redirect || (track && format);
     }
 
     private Uri? MediaUri(string? text, bool artwork)
@@ -265,7 +280,8 @@ public sealed class JamendoSource : IDisposable
         return uri;
     }
 
-    private async Task<HttpResponseMessage> GetMediaAsync(Uri url, bool artwork, CancellationToken token)
+    private async Task<HttpResponseMessage> GetMediaAsync(Uri url, bool artwork, CancellationToken token,
+        string trackId = "", string codec = "")
     {
         for (int redirects = 0; ; redirects++)
         {
@@ -276,7 +292,8 @@ public sealed class JamendoSource : IDisposable
                     or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
                 {
                     if (redirects >= 3 || reply.Headers.Location is not { } location ||
-                        !Uri.TryCreate(url, location, out var next) || MediaUri(next.AbsoluteUri, artwork) is not { } safe)
+                        !Uri.TryCreate(url, location, out var next) || MediaUri(next.AbsoluteUri, artwork) is not { } safe ||
+                        (!artwork && !MatchesTrack(safe,trackId,codec,redirect:true)))
                         throw new JamendoException(JamendoProblem.Protocol);
                     url = safe;
                     reply.Dispose();
@@ -304,7 +321,8 @@ public sealed class JamendoSource : IDisposable
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             throw new JamendoException(metadata ? JamendoProblem.ClientId : JamendoProblem.Unavailable);
         if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentRange != null ||
-            response.Content.Headers.ContentEncoding.Count != 0 || response.Content.Headers.ContentDisposition?.DispositionType == "attachment")
+            response.Content.Headers.ContentEncoding.Count != 0 ||
+            string.Equals(response.Content.Headers.ContentDisposition?.DispositionType,"attachment",StringComparison.OrdinalIgnoreCase))
             throw new JamendoException(metadata ? JamendoProblem.Service : JamendoProblem.Unavailable);
     }
 

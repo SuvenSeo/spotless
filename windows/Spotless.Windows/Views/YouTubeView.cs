@@ -65,7 +65,7 @@ internal sealed class YouTubeVideoWindow : Window
         HorizontalAlignment = HorizontalAlignment.Stretch
     };
     private readonly TextBlock _status = Ui.Text("Video stays in this window. Minimizing stops playback.", 12, Ui.Muted, wrap:true);
-    private readonly FrameworkElement _intro, _heading, _footer;
+    private readonly FrameworkElement _intro, _heading, _titleRow, _footer;
     private readonly Button _load, _stop;
     private readonly HyperlinkButton _external;
     private WebView2? _web;
@@ -87,17 +87,14 @@ internal sealed class YouTubeVideoWindow : Window
             presenter.PreferredMinimumWidth = 592;
             presenter.PreferredMinimumHeight = 550;
         }
-        AppWindow.Resize(new SizeInt32(920, 700));
+        _layout.Loaded += OnFirstLayout;
+        _layout.SizeChanged += (_, _) => ApplyChrome();
         string icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Ui", "Spotless.ico");
         if (File.Exists(icon)) StartupTrace.Optional("youtube:icon", () => AppWindow.SetIcon(icon));
 
         var head = Ui.VStack(12);
-        var title = Ui.Grid(Ui.Star, Ui.Auto);
-        Ui.Put(title, Ui.Text("YouTube", 30, title:true));
-        _external = Link("Watch on YouTube", null);
-        _external.Visibility = Visibility.Collapsed;
-        Ui.Put(title, _external, 1);
-        head.Children.Add(title);
+        _titleRow = Ui.Text("YouTube", 30, title:true);
+        head.Children.Add(_titleRow);
         var controls = Ui.Grid(Ui.Star, Ui.Auto, Ui.Auto);
         controls.ColumnSpacing = 10;
         _load = Ui.Pill("Load video", "", async () => await LoadAsync());
@@ -137,10 +134,15 @@ internal sealed class YouTubeVideoWindow : Window
         };
         AutomationProperties.SetName(_consent, "Agree to Spotless privacy policy and YouTube Terms of Service");
         AutomationProperties.SetAutomationId(_consent, "SpotlessYouTubeConsent");
-        policy.Children.Add(_consent);
         var about = Ui.Scroll(policy);
         about.VerticalContentAlignment = VerticalAlignment.Center;
-        _intro = Ui.Card(Ui.Brush("#F1EFEC"), 18, about, pad:new Thickness(22));
+        // Keep the opt-in visible even when the privacy text needs scrolling.
+        var intro = Ui.Rows(Ui.Star, Ui.Auto);
+        intro.MaxWidth = 620;
+        intro.RowSpacing = 12;
+        Ui.Put(intro, about);
+        Ui.Put(intro, _consent, row:1);
+        _intro = Ui.Card(Ui.Brush("#F1EFEC"), 18, intro, pad:new Thickness(22));
         _stage.Children.Add(_intro);
         _stage.SizeChanged += (_, _) =>
         {
@@ -158,7 +160,10 @@ internal sealed class YouTubeVideoWindow : Window
         links.Children.Add(policyLink);
         links.Children.Add(Link("YouTube Terms", new Uri(YouTubeLink.Terms)));
         links.Children.Add(Link("Google Privacy", new Uri(YouTubeLink.GooglePolicy)));
-        foot.Children.Add(links);
+        _external = Link("Watch on YouTube", null);
+        _external.Visibility = Visibility.Collapsed;
+        links.Children.Add(_external);
+        foot.Children.Add(Ui.Scroll(links, horizontal:true));
         _footer = foot;
         Ui.Put(_layout, foot, row:2);
         Content = _layout;
@@ -176,6 +181,39 @@ internal sealed class YouTubeVideoWindow : Window
             ++_attempt;
             ReleaseWebView();
         };
+    }
+
+    private void OnFirstLayout(object sender, RoutedEventArgs args)
+    {
+        _layout.Loaded -= OnFirstLayout;
+        if (_closed) return;
+        // AppWindow measures physical pixels, unlike XAML. On a 200% display
+        // an unscaled 920px window leaves less than 480 DIPs for the video.
+        StartupTrace.Optional("youtube:size", () =>
+        {
+            var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
+            if (display == null) return;
+            var area = display.WorkArea;
+            var scale = _layout.XamlRoot?.RasterizationScale ?? 1.0;
+            int width = Math.Min(area.Width, (int)Math.Round(920 * scale));
+            int height = Math.Min(area.Height, (int)Math.Round(700 * scale));
+            if (width <= 0 || height <= 0) return;
+            // WorkArea.X/Y are relative to the selected monitor, not the desktop.
+            AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width)/2,
+                area.Y + (area.Height - height)/2, width, height), display);
+        });
+        ApplyChrome();
+    }
+
+    private void ApplyChrome()
+    {
+        if (_closed) return;
+        bool compact = _layout.ActualHeight < 510;
+        _heading.Visibility = _footer.Visibility = _fullscreen ? Visibility.Collapsed : Visibility.Visible;
+        _titleRow.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        _layout.Padding = _fullscreen ? new Thickness(0)
+            : compact ? new Thickness(12,2,12,2) : new Thickness(24,16,24,12);
+        _layout.RowSpacing = _fullscreen ? 0 : compact ? 2 : 14;
     }
 
     private static HyperlinkButton Link(string label, Uri? target)
@@ -229,12 +267,10 @@ internal sealed class YouTubeVideoWindow : Window
         }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException)
         {
-            _fullscreen = enter = false;
+            _fullscreen = false;
             _status.Text = "Windows couldn’t change the video window size.";
         }
-        _heading.Visibility = _footer.Visibility = enter ? Visibility.Collapsed : Visibility.Visible;
-        _layout.Padding = enter ? new Thickness(0) : new Thickness(24,16,24,12);
-        _layout.RowSpacing = enter ? 0 : 14;
+        ApplyChrome();
     }
 
     private void Reset(string status)

@@ -16,6 +16,7 @@ internal sealed class ExternalAudioWindow : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _timer;
     private readonly string _provider;
     private bool _refreshing, _moving, _closed;
+    private (string Text, long Until)? _transient;
     internal string Provider => _provider;
     internal AudioEngine Audio { get; } = new();
 
@@ -85,16 +86,17 @@ internal sealed class ExternalAudioWindow : Window
                 return;
             }
             _moving=true;
+            Refresh();
             try
             {
                 if (!await move(previous) && !_closed && !automatic)
-                    _status.Text=previous ? "No previous track from this source." : "No next track from this source.";
+                    ShowTransient(previous ? "Previous track unavailable." : "Next track unavailable.");
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
-                if(!_closed) _status.Text="Couldn’t open the next source track.";
+                if(!_closed) ShowTransient("Couldn’t change tracks. Try again.");
             }
-            finally { _moving=false; }
+            finally { _moving=false; if(!_closed) Refresh(); }
         }
 
         void AddLink(string label, Uri? uri)
@@ -103,6 +105,8 @@ internal sealed class ExternalAudioWindow : Window
                 panel.Children.Add(new HyperlinkButton { Content=label, NavigateUri=uri });
         }
     }
+
+    private void ShowTransient(string text) => _transient=(text,Environment.TickCount64+3000);
 
     private static string Bound(string value) => value.Length>220?value[..220]:value;
 
@@ -122,7 +126,9 @@ internal sealed class ExternalAudioWindow : Window
             }
             _toggle.IsEnabled = Audio.Error.Length==0 && (Audio.IsLoading || Audio.Duration>TimeSpan.Zero);
             string format = Audio.Format is "" or "Local" ? _provider : _provider + " · " + Audio.Format;
-            var status = Audio.Error.Length>0 ? Audio.Error : Audio.IsLoading ? "Opening audio…" :
+            var status = Audio.Error.Length>0 ? Audio.Error : _moving ? "Opening another track…" :
+                _transient is { } toast && Environment.TickCount64 < toast.Until ? toast.Text :
+                Audio.IsLoading ? "Opening audio…" :
                 $"{format} · {Audio.Position:m\\:ss} / {Audio.Duration:m\\:ss}";
             if (_status.Text != status) _status.Text = status;
         }
@@ -158,8 +164,20 @@ internal sealed class ExternalAudioWindow : Window
     internal static void DeleteLease(string? path)
     {
         if (path is null || !IsNavidromeLease(path)) return;
-        try { File.Delete(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (!TryDelete(path)) _ = RetryAsync(path);
+        static bool TryDelete(string lease)
+        {
+            try { File.Delete(lease); return true; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        }
+        static async Task RetryAsync(string lease)
+        {
+            foreach (var delay in new[] { 120, 350, 950 })
+            {
+                await Task.Delay(delay).ConfigureAwait(false);
+                if (TryDelete(lease)) return;
+            }
+        }
     }
 }
 #endif

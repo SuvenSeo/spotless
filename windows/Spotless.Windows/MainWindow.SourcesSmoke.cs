@@ -15,6 +15,14 @@ public sealed partial class MainWindow
         try
         {
             _ = await _ready.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            int audioRenderEndpoints;
+            try
+            {
+                string selector = global::Windows.Media.Devices.MediaDevice.GetAudioRenderSelector();
+                var endpoints = await global::Windows.Devices.Enumeration.DeviceInformation.FindAllAsync(selector);
+                audioRenderEndpoints = endpoints.Count(x=>x.IsEnabled);
+            }
+            catch { audioRenderEndpoints = -1; }
             Navigate("sources");
             await Task.Delay(250);
             foreach (var source in new[] {"Locallibrary","Navidrome","Jamendo","YouTube"})
@@ -43,16 +51,19 @@ public sealed partial class MainWindow
                 w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(64000);
                 for (int frame=0;frame<32000;++frame) w.Write((short)(5000*Math.Sin(2*Math.PI*330*frame/16000)));
             }
-            var buffer = new InMemoryRandomAccessStream();
-            using (var writer = new DataWriter(buffer))
+            var demoFlac = Directory.EnumerateFiles(_demoPath,"*.flac",SearchOption.AllDirectories).First();
+            var sample = await File.ReadAllBytesAsync(demoFlac);
+            var navidrome = await RunNavidromeSourceSmokeAsync(sample);
+            string sourceMime = "";
+            using (var inspect = new MemoryStream(sample,writable:false).AsRandomAccessStream())
             {
-                writer.WriteBytes(bytes);
-                await writer.StoreAsync();
-                await writer.FlushAsync();
-                writer.DetachStream();
+                var media = await global::Windows.Media.MediaProperties.MediaEncodingProfile.CreateFromStreamAsync(inspect);
+                sourceMime = media?.Audio?.Subtype ?? "";
+                RequireUi(string.Equals(sourceMime,"FLAC",StringComparison.OrdinalIgnoreCase),"WinRT did not recognize the original source as FLAC.");
             }
-            buffer.Seek(0);
-            await PlayExternalAudioAsync(buffer,"audio/wav","Sources test tone","Fixture","Jamendo");
+            // Jamendo entry uses the same buffered memory stream adapter.
+            var buffer = new MemoryStream(sample,writable:false).AsRandomAccessStream();
+            await PlayExternalAudioAsync(buffer,"audio/flac","Original FLAC test","Fixture","Jamendo");
             RequireUi(_sourcePlayer?.Audio is not null, "External source did not create its isolated controls.");
             var decoder = _sourcePlayer!.Audio;
             // Hosted Windows may have no audio endpoint. Record the actual result;
@@ -91,8 +102,8 @@ public sealed partial class MainWindow
             }
             var youtube = await ProbeYouTubeAsync();
             var evidence = new { nativePages=3, spotifyAbsent=true, windowOpened=true, decoderOpened=opened,
-                decoderFormat=format, durationSeconds=seconds, decoderError=error, rapidWindows, youtube,
-                actualHardwarePlaybackVerified=false, liveAccountVerified=false };
+                decoderFormat=format, durationSeconds=seconds, decoderError=error, rapidWindows, sourceMime, navidrome, youtube,
+                audioRenderEndpoints, actualHardwarePlaybackVerified=false, liveAccountVerified=false };
             await File.WriteAllTextAsync(report,JsonSerializer.Serialize(evidence));
             await SaveAsync();
             Environment.Exit(0);

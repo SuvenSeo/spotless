@@ -472,7 +472,12 @@ public sealed class AudioEngine : IDisposable
                 MediaPlayerError.Aborted => "Windows interrupted playback.",
                 _ => "Windows couldn’t play this file. Check the audio output device."
             };
-            if (args.ExtendedErrorCode is { } error) message += $" (0x{error.HResult:X8})";
+            if (args.ExtendedErrorCode is { } error)
+            {
+                if (error.HResult == unchecked((int)0xC00D36FA))
+                    message = "Windows couldn’t open an audio output. Check your speakers or headphones, then try again.";
+                message += $" (0x{error.HResult:X8})";
+            }
             owner.Post(this, () => owner.Fail(this, message));
         }
 

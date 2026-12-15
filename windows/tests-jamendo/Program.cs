@@ -134,6 +134,8 @@ foreach (var url in new [] {"http://prod-1.storage.jamendo.com/?trackid=71&forma
     "https://prod-1.storage.jamendo.com/download/track/71/flac/?trackid=71&format=flac",
     "https://prod-1.storage.jamendo.com/?trackid=71&trackid=72&format=flac",
     "https://prod-1.storage.jamendo.com/?trackid=71&format=flac&client_id=local-check-id",
+    "https://prod-1.storage.jamendo.com/?trackid=71&format=flac&%74rackid=72",
+    "https://prod-1.storage.jamendo.com/?trackid=71&format=flac&f%6Frmat=mp32",
     "https://prod-1.storage.jamendo.com:8443/?trackid=71&format=flac",""})
 {
     var api = new Sequence();
@@ -164,6 +166,9 @@ foreach (var (response,problem) in new (Func<HttpResponseMessage>,JamendoProblem
     (() => Blob("not-a-stream"u8.ToArray(),"text/html"),JamendoProblem.Audio),
     (() => Blob(fixture.Bytes[..33],"audio/flac"),JamendoProblem.Audio),
     (() => Redirect("https://example.invalid/not-a-stream"),JamendoProblem.Protocol),
+    (() => Redirect("https://prod-2.storage.jamendo.com/?trackid=72&format=flac"),JamendoProblem.Protocol),
+    (() => Redirect("https://prod-2.storage.jamendo.com/?trackid=71&format=mp32"),JamendoProblem.Protocol),
+    (() => { var b=Blob(fixture.Bytes,"audio/flac"); b.Content.Headers.ContentDisposition = new("Attachment"); return b; },JamendoProblem.Unavailable),
     (() => { var b=Blob(fixture.Bytes,"audio/flac"); b.Content.Headers.ContentLength=200_000_000; return b; },JamendoProblem.TooLarge),
     (() => { var b=Blob(fixture.Bytes,"audio/flac"); b.Content.Headers.ContentLength=fixture.Bytes.Length+1; return b; },JamendoProblem.Network),
     (() => throw new HttpRequestException("local-check-id not-a-stream"), JamendoProblem.Network)

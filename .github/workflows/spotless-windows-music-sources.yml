@@ -75,6 +75,31 @@ jobs:
           dotnet publish Spotless.Windows/Spotless.Windows.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:SpotlessMusicSources=true -p:PublishTrimmed=false -p:SpotlessMusicSourcesSmoke=true -o "$dir/app" 2>&1 | Tee-Object "$dir/evidence/build.log"
           if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
           if (Test-Path "$dir/app/Assets/SpotifyProbe") { throw 'Restricted assets in separate build' }
+      - name: Verify self-contained EXE installs separately from Preview 2
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP SpotlessQA
+          $stage = Join-Path $dir stage
+          $installed = Join-Path $dir 'sources installed'
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path -LiteralPath $compiler)) { throw 'Inno Setup missing' }
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          & $compiler /Qp /DMusicSources=1 "/DProductDir=$dir/app" "/DInstallerDir=$stage" (Resolve-Path installer/Spotless.iss).Path
+          if ($LASTEXITCODE -ne 0) { throw 'Standalone EXE could not be compiled' }
+          $exe = Get-Item -LiteralPath "$stage/Spotless-0.1.0-sources.1-win-x64-Setup.exe"
+          $proc = Start-Process -FilePath $exe.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="' + $installed + '"')) -PassThru
+          if (!$proc.WaitForExit(95000)) { $proc.Kill(); throw 'Standalone install timed out' }
+          if ($proc.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$installed/Spotless.Windows.exe")) { throw 'Standalone install failed' }
+          if ((Get-FileHash -LiteralPath "$installed/Spotless.Windows.dll").Hash -ne (Get-FileHash -LiteralPath "$dir/app/Spotless.Windows.dll").Hash) { throw 'Installed image differs' }
+          $registration = Get-ItemProperty -LiteralPath 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/Spotless.Windows.MusicSources.Preview_is1'
+          if ($registration.DisplayVersion -ne '0.1.0-sources.1') { throw 'Wrong uninstall identity' }
+          [pscustomobject]@{
+            packageName=$exe.Name; bytes=$exe.Length; sha256=(Get-FileHash -LiteralPath $exe.FullName).Hash;
+            signature=(Get-AuthenticodeSignature -LiteralPath $exe.FullName).Status.ToString();
+            separateInstall=$true; identity=$registration.DisplayName
+          } | ConvertTo-Json | Set-Content -LiteralPath "$dir/evidence/installer.json"
       - name: Exercise source pages, native decoder and queue ownership
         working-directory: windows
         shell: pwsh
@@ -82,8 +107,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:RUNNER_TEMP SpotlessQA
           $env:SPOTLESS_CI_SMOKE = '1'
-          $p = Start-Process -FilePath "$dir/app/Spotless.Windows.exe" -WorkingDirectory "$dir/app" -ArgumentList '--smoke-test','--verify-music-sources' -PassThru
-          if (!$p.WaitForExit(85000)) { $p.Kill(); throw 'Sources test timed out' }
+          $p = Start-Process -FilePath "$dir/sources installed/Spotless.Windows.exe" -WorkingDirectory "$dir/sources installed" -ArgumentList '--smoke-test','--verify-music-sources' -PassThru
+          if (!$p.WaitForExit(145000)) { $p.Kill(); throw 'Sources test timed out' }
           Get-Content "$dir/evidence/music-sources.json"
           if ($p.ExitCode -ne 0 -or !(Test-Path "$dir/evidence/music-sources.json")) { throw "Sources test failed with $($p.ExitCode)" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

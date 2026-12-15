@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flac_spotify_backup_session">Usar o Spotify como alternativa nesta sessão</string>
+    <string name="spotify_backup_not_started">Não foi possível iniciar o Spotify. Sua fila foi mantida.</string>
+</resources>

@@ -11,7 +11,7 @@ import java.security.MessageDigest
 /** A partial file belongs to exactly one release asset; its full digest is always rechecked. */
 internal class UpdateDownload(
     private val http: OkHttpClient,
-    private val maxBytes: Long = 200L * 1024 * 1024,
+    private val maxBytes: Long = UpdatePayloads.MAX_BYTES,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val contentRange = Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)")
@@ -26,6 +26,9 @@ internal class UpdateDownload(
         etagFile(file).delete()
     }
 
+    fun usablePartial(file: File): Boolean =
+        file.isFile && file.length() in 1..maxBytes && now() - file.lastModified() in 0..PARTIAL_TTL_MS
+
     fun download(
         release: UpdateChecker.Release,
         file: File,
@@ -33,10 +36,15 @@ internal class UpdateDownload(
         downloading: (Long, Long) -> Unit,
         verifying: () -> Unit,
         onCall: (Call) -> Unit = {},
+        check: () -> Unit = {},
+        exactBytes: Boolean = false,
     ) {
         val expected = release.apkSha256
         val canResume = resumable(release)
         if (expected.isNotEmpty() && !canResume) throw InvalidDownload("Invalid update checksum")
+        if (exactBytes && (!canResume || release.apkBytes !in 1..maxBytes)) throw InvalidDownload("Invalid transfer size")
+        val limit = if (exactBytes) release.apkBytes else maxBytes
+        check()
         val dir = checkNotNull(file.parentFile).apply { mkdirs() }
         val metadata = etagFile(file)
         // Keep only the active release's partial, and do not revive old or implausible data.
@@ -44,12 +52,12 @@ internal class UpdateDownload(
             it.isFile && it != file && it != metadata &&
                 (it.name.endsWith(".part.apk") || it.name.endsWith(".part.apk.etag") || it.name.matches(Regex("myspoti-[0-9].*\\.apk")))
         }?.forEach { it.delete() }
-        if (!canResume || file.length() >= maxBytes || now() - file.lastModified() > PARTIAL_TTL_MS) forget(file)
+        if (!canResume || !usablePartial(file) || file.length() > limit) forget(file)
         try {
             // A hidden download may already be complete. Never trust the size alone.
             // The caller re-checks package, version and signers even on this path.
             if (canResume && file.length() > 0 && (release.apkBytes == 0L || release.apkBytes == file.length())) {
-                if (hashFile(file) == expected) {
+                if (UpdateReconstruction.sha256(file, check) == expected) {
                     verifying()
                     return
                 }
@@ -84,7 +92,7 @@ internal class UpdateDownload(
                             val all = m?.groupValues?.get(3)?.toLongOrNull()
                             // A resume must be contiguous and cover the entire remaining archive.
                             if (offset == 0L || start != offset || all == null || all <= offset ||
-                                all > maxBytes || end != all - 1 || (length >= 0 && length != all - offset) ||
+                                all > limit || end != all - 1 || (length >= 0 && length != all - offset) ||
                                 (validator != null && validator != tag)) return@use false
                             all
                         }
@@ -92,7 +100,9 @@ internal class UpdateDownload(
                         response.code == 416 && offset > 0 -> return@use false
                         else -> throw IOException("HTTP ${response.code}")
                     }
-                    if (total > maxBytes) throw InvalidDownload("Update is too large")
+                    if (total > limit || exactBytes && total >= 0 && total != limit)
+                        throw InvalidDownload("Unexpected transfer size")
+                    val progressTotal = if (exactBytes) limit else total
                     file.outputStreamForUpdate(append = resumed).buffered(64 * 1024).use { out ->
                         if (!resumed) {
                             // Only write the new validator after truncating the old data.
@@ -101,24 +111,25 @@ internal class UpdateDownload(
                         }
                         var done = if (resumed) offset else 0
                         var shown = -1L
-                        downloading(done, total)
+                        downloading(done, progressTotal)
                         body.byteStream().use { input ->
                             val buffer = ByteArray(64 * 1024)
                             while (true) {
+                                check()
                                 val n = input.read(buffer)
                                 if (n < 0) break
                                 done += n
-                                if (done > maxBytes || (total >= 0 && done > total))
+                                if (done > limit || (total >= 0 && done > total))
                                     throw InvalidDownload("Update is too large")
                                 out.write(buffer, 0, n)
-                                val tick = if (total > 0) done * 100 / total else done / 262144
+                                val tick = if (progressTotal > 0) done * 100 / progressTotal else done / 262144
                                 if (tick != shown) {
                                     shown = tick
-                                    downloading(done, total)
+                                    downloading(done, progressTotal)
                                 }
                             }
                         }
-                        if (total >= 0 && done != total) throw java.io.EOFException("Update download was interrupted")
+                        if (progressTotal >= 0 && done != progressTotal) throw java.io.EOFException("Update download was interrupted")
                     }
                     true
                 }
@@ -128,7 +139,7 @@ internal class UpdateDownload(
                     throw InvalidDownload("Invalid update download range")
                 }
                 verifying()
-                if (canResume && hashFile(file) != expected) {
+                if (canResume && UpdateReconstruction.sha256(file, check) != expected) {
                     // A stale or damaged partial gets one clean attempt before failing.
                     forget(file)
                     if (offset > 0 && mayRestart) { mayRestart = false; continue }
@@ -154,17 +165,5 @@ internal class UpdateDownload(
         private const val PARTIAL_TTL_MS = 48L * 60 * 60 * 1000
         private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
         private fun hashString(value: String) = hex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)))
-        private fun hashFile(file: File): String {
-            val hash = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { src ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = src.read(buffer)
-                    if (read < 0) break
-                    hash.update(buffer, 0, read)
-                }
-            }
-            return hex(hash.digest())
-        }
     }
 }

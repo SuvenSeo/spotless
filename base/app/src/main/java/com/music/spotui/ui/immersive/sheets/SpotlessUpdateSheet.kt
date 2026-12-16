@@ -304,7 +304,8 @@ private fun UpdateActions(
             is AppUpdater.State.Failed -> R.string.update_retry
             else -> R.string.spotless_update_now
         })
-        val size = if (state == AppUpdater.State.Idle && release.apkUrl.isNotBlank() && release.apkBytes > 0)
+        // The full APK is a fallback, not the promised transfer size when a smaller asset exists.
+        val size = if (state == AppUpdater.State.Idle && release.apkUrl.isNotBlank() && release.apkBytes > 0 && release.transports.isEmpty())
             Formatter.formatShortFileSize(context, release.apkBytes) else null
         Text(buildAnnotatedString {
             append(label)

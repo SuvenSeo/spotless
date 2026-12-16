@@ -155,6 +155,7 @@ class SpotlessUpdateSheetTest {
             when (BuildConfig.VERSION_NAME) {
                 "14.1.9" -> assertEquals(listOf("Home top bar", "About"), notes.map { it.title })
                 "15.0.13" -> assertEquals(listOf("Lyrics and Queue glass"), notes.map { it.title })
+                "15.0.14" -> assertEquals(listOf("Smaller update downloads"), notes.map { it.title })
                 "15.0.12" -> assertEquals(listOf("Aperture Home", "Album and playlist glass", "Bottom navigation"), notes.map { it.title })
                 "15.0.11" -> assertEquals(listOf("Aperture Home", "Fluid Motion and Back", "Scrolling", "Liquid Glass", "Diagnostics"), notes.map { it.title })
                 "15.0.10" -> assertEquals(listOf("Lossless recovery", "Fluid Motion", "Aperture Home", "Haptics"), notes.map { it.title })

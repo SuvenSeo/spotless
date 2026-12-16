@@ -4,6 +4,10 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.14
+
+- **Smaller update downloads:** After this update, Spotless can download a compressed copy or only what changed when an update supports it. This saves download data, not installed storage. The full APK is still available.
+
 ## 15.0.13
 
 - **Lyrics and Queue glass:** The small buttons now use the same album tint as Favorite and More instead of turning black. Selected buttons still stand out.

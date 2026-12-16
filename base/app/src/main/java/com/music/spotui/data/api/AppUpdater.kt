@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -61,7 +62,8 @@ object AppUpdater {
 
     private const val ACTION = "app.myspoti.UPDATE_STATUS"
     private val http by lazy {
-        app.myspoti.host.android.SharedHttp.base.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+        app.myspoti.host.android.SharedHttp.base.newBuilder().followSslRedirects(false)
+            .connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     }
 
     /** Android lets this app install packages (the "Install unknown apps" switch). */
@@ -79,6 +81,7 @@ object AppUpdater {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val downloads by lazy { UpdateDownload(http) }
+    private val transfer by lazy { UpdateTransfer(downloads) }
 
     // One transfer at a time. Keep Pausing busy until the old call has closed its file:
     // a quick resume must never create a second writer to the same partial.
@@ -132,31 +135,30 @@ object AppUpdater {
         pauseRequested = false
         _state.value = State.Connecting
         scope.launch {
-            val apk = downloads.fileFor(File(app.cacheDir, "updates"), release)
+            val directory = File(app.cacheDir, "updates")
+            val apk = downloads.fileFor(directory, release)
             var verifiedTransfer = false
             var outcome: State? = null
             try {
                 withContext(Dispatchers.IO) {
-                    fun transfer() = downloads.download(
-                        release, apk,
+                    // The OS accepted this package/signature at install; only the byte-exact
+                    // monolithic APK can be a patch base, never another package or a split.
+                    val appInfo = app.applicationInfo
+                    val base = appInfo.sourceDir?.takeIf { appInfo.splitSourceDirs.isNullOrEmpty() }?.let(::File)
+                    transfer.prepare(
+                        directory, release, base,
                         connecting = { progress(State.Connecting) },
                         downloading = { bytes, total -> progress(State.Downloading(bytes, total)) },
                         verifying = { progress(State.Verifying) },
                         onCall = ::watch,
+                        check = {
+                            coroutineContext.ensureActive()
+                            if (pauseRequested) throw java.io.InterruptedIOException("Paused")
+                        },
                     )
-                    try {
-                        transfer()
-                    } catch (e: java.io.IOException) {
-                        // A single automatic resume for an interrupted stream. HTTP failures are
-                        // still reported normally; do not spin or repeatedly redownload.
-                        if (pauseRequested || !apk.exists() || apk.length() <= 0 ||
-                            e !is java.net.SocketException && e !is java.net.SocketTimeoutException &&
-                            e !is java.net.ProtocolException && e !is java.io.EOFException) throw e
-                        transfer()
-                    }
                 }
                 verifiedTransfer = true
-                verify(app, apk)
+                verify(app, apk, release.version.takeIf { UpdatePayloads.usable(release).isNotEmpty() })
                 if (beginInstall()) install(app, apk)
                 else outcome = State.Ready
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -221,12 +223,14 @@ object AppUpdater {
      * The downloaded APK is this app, newer, and signed with the same key as the installed copy. Android checks the
      * key too, but only after the user confirms; this stops a wrong file before the install dialog appears.
      */
-    private suspend fun verify(context: Context, apk: File) = withContext(Dispatchers.IO) {
+    private suspend fun verify(context: Context, apk: File, expectedVersion: String?) = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val info = pm.getPackageArchiveInfo(apk.path, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
             ?: throw java.io.IOException("the download is not an app")
         if (info.packageName != context.packageName) throw java.io.IOException("the download is another app (${info.packageName})")
         val installed = pm.getPackageInfo(context.packageName, 0)
+        if (expectedVersion != null && info.versionName != expectedVersion)
+            throw java.io.IOException("The download is not the offered version")
         if (info.longVersionCode <= installed.longVersionCode) throw java.io.IOException("the download is not newer than this version")
         val signers = info.signingInfo?.apkContentsSigners.orEmpty()
         if (signers.isEmpty() || signers.any { !pm.hasSigningCertificate(context.packageName, it.toByteArray(), android.content.pm.PackageManager.CERT_INPUT_RAW_X509) })
@@ -239,9 +243,8 @@ object AppUpdater {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(apk.length())
-            // User action stays required (the default): without the
-            // UPDATE_PACKAGES_WITHOUT_USER_ACTION permission a NOT_REQUIRED flag
-            // would be ignored anyway; the confirmation is the user's last check.
+            // A smaller network transfer never gives permission to install automatically.
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         }
         val id = installer.createSession(params)
         var committed = false

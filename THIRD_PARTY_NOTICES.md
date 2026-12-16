@@ -13,6 +13,11 @@ beat-this-small0-int8.onnx`); upstream publishes the code and the weights under 
 The log-mel front end in `base/automix/.../BeatThis.kt` follows its input contract. The training
 recordings are not bundled.
 
+## XZ for Java — BSD Zero Clause (0BSD)
+https://tukaani.org/xz/java.html
+
+The updater uses the pure Java XZ 1.12 decoder to restore the same signed APK from a smaller download.
+
 ## ONNX Runtime — MIT
 https://github.com/microsoft/onnxruntime
 

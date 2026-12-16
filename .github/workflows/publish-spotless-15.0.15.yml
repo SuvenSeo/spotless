@@ -24,7 +24,8 @@ env:
 
 jobs:
   release:
-    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/release/spotless-15.0.15'
+    # Hold until the combined-filter Apply route has passed the Android UI check.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Signing secrets belong to this environment: give it a required reviewer in Settings → Environments.

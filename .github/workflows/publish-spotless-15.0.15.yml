@@ -103,6 +103,43 @@ jobs:
           echo "::error::Could not fetch a verified Android unit test runtime"
           exit 1
 
+      - name: Bootstrap the verified Android updater dependency
+        run: |
+          set -euo pipefail
+          # Scope this to the already pinned XZ for Java artifact. No source or runtime version change.
+          verified="$RUNNER_TEMP/spotless-verified-maven"
+          coord=org/tukaani/xz/1.12
+          jar=xz-1.12.jar
+          digest=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b
+          mkdir -p "$verified/$coord"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 60 "$repo/$coord/$jar" -o "$verified/$coord/$jar.part" &&
+               printf '%s  %s\n' "$digest" "$verified/$coord/$jar.part" | sha256sum -c; then
+              mv "$verified/$coord/$jar.part" "$verified/$coord/$jar"
+              break
+            fi
+          done
+          test -s "$verified/$coord/$jar"
+          echo "SPOTLESS_VERIFIED_MAVEN=$verified" >> "$GITHUB_ENV"
+          initdir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$initdir"
+          cat > "$initdir/spotless-xz-verified.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              if (settings.rootProject.name != "Myspoti") return
+              def repos = settings.dependencyResolutionManagement.repositories
+              repos.exclusiveContent {
+                  forRepository {
+                      repos.maven {
+                          name = "SpotlessVerifiedXz"
+                          url = new File(System.getenv("SPOTLESS_VERIFIED_MAVEN")).toURI()
+                          metadataSources { artifact() }
+                      }
+                  }
+                  filter { includeVersion("org.tukaani", "xz", "1.12") }
+              }
+          }
+          GRADLE
+
       - name: Unit tests and screenshot comparison
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2

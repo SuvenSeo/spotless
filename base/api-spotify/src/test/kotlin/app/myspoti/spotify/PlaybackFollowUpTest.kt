@@ -122,6 +122,16 @@ class PlaybackFollowUpTest {
     }
 
     @Test fun `while playback is held, each song the page moves on to by itself is paused once`() = runBlocking {
+        // Host-to-bridge readiness alone does not guarantee the player's event collector is live.
+        // A non-track event gives us an acknowledgement without touching the pause expectations.
+        withTimeout(4_000) {
+            while (!player.drmMissing.value) {
+                host.post("""{"type":"drm","ok":false}""")
+                delay(20)
+            }
+        }
+        host.post("""{"type":"drm","ok":true}""")
+        waitFor("player event collector ready") { !player.drmMissing.value }
         player.playbackHeld = { true }
         host.post("""{"type":"ready"}""")
         host.post(state(track("A")))

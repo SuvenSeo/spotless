@@ -64,6 +64,11 @@ class ImmersiveTabSpringTest {
     }
 
     private fun show(reduce: Boolean, rtl: Boolean = false) {
+        // Historical frame goldens use dark legacy glass. The adaptive material has its own tests.
+        rule.runOnUiThread {
+            com.music.spotui.data.preferences.ThemeModePref.set(app, com.music.spotui.data.preferences.ThemeMode.DARK)
+            com.music.spotui.data.preferences.AdaptiveLiquidGlassPref.set(app, false)
+        }
         rule.setContent {
             CompositionLocalProvider(
                 LocalLook provides Look.IMMERSIVE,

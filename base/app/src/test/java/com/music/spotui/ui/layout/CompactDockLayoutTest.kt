@@ -38,8 +38,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import app.myspoti.engine.R
-import com.music.spotui.data.preferences.AppFont
-import com.music.spotui.data.preferences.AppFontPref
 import com.music.spotui.data.preferences.RadioTabPref
 import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.data.preferences.StudioLayoutPref
@@ -82,7 +80,6 @@ class CompactDockLayoutTest {
     private fun mount() {
         rule.runOnUiThread {
             val context = rule.activity.applicationContext
-            AppFontPref.set(context, AppFont.SPOTLESS)
             RadioTabPref.set(context, false)
             StudioLayoutPref.set(context, false)
             Spotless13LookPref.set(context, false)

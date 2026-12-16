@@ -78,8 +78,19 @@ jobs:
           # The emulator above already verified the signed upgrade. Debug + test packages use
           # separate app IDs, offline synthetic data and no account. They cannot enter the release.
           adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a
-          ./gradlew :app:connectedDebugAndroidTest -Pabis=arm64-v8a \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.music.spotui.ui.layout.LikedFiltersDeviceTest
+          if ! ./gradlew :app:connectedDebugAndroidTest -Pabis=arm64-v8a \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.music.spotui.ui.layout.LikedFiltersDeviceTest; then
+            python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for p in Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml"):
+              for case in ET.parse(p).iter("testcase"):
+                  for error in case:
+                      if error.tag in {"failure", "error"}:
+                          print(case.attrib, error.get("message"), (error.text or "")[:8000])
+          PYTHON
+            exit 1
+          fi
           python3 - <<'PYTHON'
           from pathlib import Path
           import xml.etree.ElementTree as ET

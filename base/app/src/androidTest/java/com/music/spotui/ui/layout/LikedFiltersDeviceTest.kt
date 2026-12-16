@@ -1,19 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.layout
 
-import android.graphics.Rect
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
-import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -84,33 +85,33 @@ class LikedFiltersDeviceTest {
         field.performImeAction()
     }
 
-    private fun find(root: AccessibilityNodeInfo?, label: String, checkbox: Boolean): Rect? {
-        if (root == null || !root.isVisibleToUser) return null
-        val text = root.text?.toString().orEmpty()
-        val description = root.contentDescription?.toString().orEmpty()
-        if (root.isEnabled && (text == label || description == label || checkbox && text.contains(label)) &&
-            (!checkbox || root.isCheckable)) {
-            val bounds = Rect().apply(root::getBoundsInScreen)
-            if (!bounds.isEmpty) return bounds
-        }
-        for (i in 0 until root.childCount) find(root.getChild(i), label, checkbox)?.let { return it }
-        return null
-    }
-
     private fun tapOnScreen(label: String, checkbox: Boolean = false) {
-        var at: Rect? = null
+        val displayedLabel = hasText(label) or hasContentDescription(label)
+        val match = if (checkbox) displayedLabel and isToggleable() else displayedLabel and hasClickAction()
+        val target = rule.onNode(match and isEnabled()).assertIsDisplayed().assertIsEnabled()
+        val node = target.fetchSemanticsNode("Find visible pointer target: " + label)
+        val owner = (node.root as ViewRootForTest).view
         rule.waitUntil(timeoutMillis = 10_000) {
-            at = find(automation.rootInActiveWindow, label, checkbox)
-            at != null
+            rule.runOnIdle {
+                owner.hasWindowFocus() &&
+                    ViewCompat.getRootWindowInsets(owner)?.isVisible(WindowInsetsCompat.Type.ime()) != true
+            }
         }
-        val bounds = checkNotNull(at)
+        // Compose only identifies the correct Activity/Dialog root and view-relative bounds.
+        // Verify platform hit testing by sending raw touchscreen events through InputDispatcher.
+        val (x, y) = rule.runOnIdle {
+            val bounds = node.boundsInRoot
+            check(!bounds.isEmpty && owner.isAttachedToWindow) { "No screen bounds for " + label }
+            val origin = IntArray(2).also(owner::getLocationOnScreen)
+            (origin[0] + bounds.center.x) to (origin[1] + bounds.center.y)
+        }
         val downAt = SystemClock.uptimeMillis()
         fun send(action: Int) {
-            val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action,
-                bounds.exactCenterX(), bounds.exactCenterY(), 0)
+            val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             try {
-                assertTrue("Injecting system touch for " + label, automation.injectInputEvent(event, true))
+                assertTrue("Injecting system touch for " + label + " at (" + x + ", " + y + ")",
+                    automation.injectInputEvent(event, true))
             } finally { event.recycle() }
         }
         send(MotionEvent.ACTION_DOWN)

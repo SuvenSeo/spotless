@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">ସବୁ</string>
+    <string name="liked_filter_recent_short">ନିକଟରେ ପସନ୍ଦ କରିଥିବା</string>
+    <string name="liked_filter_recent">ଗତ 30 ଦିନରେ ପସନ୍ଦ କରିଥିବା</string>
+    <string name="liked_filter_downloaded">ଡାଉନଲୋଡ୍ କରିଥିବା</string>
+    <string name="liked_filter_explicit">ଅଶ୍ଳୀଳ ବିଷୟବସ୍ତୁ ଭାବେ ଚିହ୍ନିତ</string>
+    <string name="liked_filter_played">ଏହି ଡିଭାଇସରେ ଚଲାଇଥିବା</string>
+    <string name="liked_filter_recent_plays">ଗତ 30 ଦିନରେ ଏଠାରେ ଚଲାଇଥିବା</string>
+    <string name="liked_filter_short">3 ମିନିଟରୁ କମ୍</string>
+    <string name="liked_filter_medium">ଅତି କମରେ 3 ମିନିଟ୍, କିନ୍ତୁ 5 ମିନିଟରୁ କମ୍</string>
+    <string name="liked_filter_long">5 ମିନିଟ୍ କିମ୍ବା ଅଧିକ</string>
+    <string name="liked_filter_group_saved">ପସନ୍ଦ କରିବା ତାରିଖ</string>
+    <string name="liked_filter_group_download">ଡାଉନଲୋଡ୍</string>
+    <string name="liked_filter_group_tag">ଆପଣଙ୍କ ଟ୍ୟାଗ୍</string>
+    <string name="liked_filter_group_artist">ଗୀତରେ ଅଂଶ ନେଇଥିବା କଳାକାର</string>
+    <string name="liked_filter_group_album">ଆଲବମ୍</string>
+    <string name="liked_filter_group_year">ରିଲିଜ୍ ବର୍ଷ</string>
+    <string name="liked_filter_group_length">ଗୀତର ଅବଧି</string>
+    <string name="liked_filter_group_content">ବିଷୟବସ୍ତୁ</string>
+    <string name="liked_filter_group_history">ଗୀତ ଶୁଣିବାର ଇତିହାସ</string>
+    <string name="liked_filter_choose">ପସନ୍ଦର ଗୀତ ଫିଲ୍ଟର୍ କରନ୍ତୁ</string>
+    <string name="liked_filter_search">ଫିଲ୍ଟର୍ ଖୋଜନ୍ତୁ</string>
+    <string name="liked_filter_explanation">ଆପଣ ବାଛିଥିବା ପ୍ରତ୍ୟେକ ଗୋଷ୍ଠୀର ଅତି କମରେ ଗୋଟିଏ ବିକଳ୍ପ ସହ ଗୀତଟି ମେଳ ଖାଇବା ଦରକାର।</string>
+    <string name="liked_filter_no_choices">ଆପଣଙ୍କ ସନ୍ଧାନ ସହ କୌଣସି ଫିଲ୍ଟର୍ ମେଳ ଖାଉନାହିଁ।</string>
+    <string name="liked_filter_no_songs">ପସନ୍ଦର କୌଣସି ଗୀତ ଏହି ଫିଲ୍ଟର୍‌ଗୁଡ଼ିକ ସହ ମେଳ ଖାଉନାହିଁ।</string>
+    <string name="liked_filter_clear">ଫିଲ୍ଟର୍ ହଟାନ୍ତୁ</string>
+    <string name="liked_filter_apply">ପ୍ରୟୋଗ କରନ୍ତୁ</string>
+    <string name="liked_recent_covers_a11y">ନିକଟରେ ପସନ୍ଦ କରିଥିବା ଗୀତର ଆଲବମ୍ କଭର୍</string>
+    <string name="liked_recent_covers_pause">କଭର୍‌ର ଗତି ରୋକନ୍ତୁ</string>
+    <string name="liked_recent_covers_resume">କଭର୍‌ର ଗତି ପୁଣି ଆରମ୍ଭ କରନ୍ତୁ</string>
+</resources>

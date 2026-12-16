@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Alle</string>
+    <string name="liked_filter_recent_short">Nylig likt</string>
+    <string name="liked_filter_recent">Likt de siste 30 dagene</string>
+    <string name="liked_filter_downloaded">Lastet ned</string>
+    <string name="liked_filter_explicit">Merket med eksplisitt innhold</string>
+    <string name="liked_filter_played">Spilt på denne enheten</string>
+    <string name="liked_filter_recent_plays">Spilt her de siste 30 dagene</string>
+    <string name="liked_filter_short">Kortere enn 3 minutter</string>
+    <string name="liked_filter_medium">3:00–4:59 min</string>
+    <string name="liked_filter_long">5 minutter eller mer</string>
+    <string name="liked_filter_group_saved">Dato du likte sangen</string>
+    <string name="liked_filter_group_download">Nedlastinger</string>
+    <string name="liked_filter_group_tag">Taggene dine</string>
+    <string name="liked_filter_group_artist">Oppførte artister</string>
+    <string name="liked_filter_group_album">Album</string>
+    <string name="liked_filter_group_year">Utgivelsesår</string>
+    <string name="liked_filter_group_length">Sanglengde</string>
+    <string name="liked_filter_group_content">Innhold</string>
+    <string name="liked_filter_group_history">Lyttehistorikk</string>
+    <string name="liked_filter_choose">Filtrer likte sanger</string>
+    <string name="liked_filter_search">Finn et filter</string>
+    <string name="liked_filter_explanation">Sangen må samsvare med minst ett valg i hver gruppe du velger.</string>
+    <string name="liked_filter_no_choices">Ingen filtre samsvarer med søket ditt.</string>
+    <string name="liked_filter_no_songs">Ingen likte sanger samsvarer med disse filtrene.</string>
+    <string name="liked_filter_clear">Tøm filtre</string>
+    <string name="liked_filter_apply">Bruk</string>
+    <string name="liked_recent_covers_a11y">Albumomslag for sanger du nylig har likt</string>
+    <string name="liked_recent_covers_pause">Sett omslagenes bevegelse på pause</string>
+    <string name="liked_recent_covers_resume">Gjenoppta omslagenes bevegelse</string>
+</resources>

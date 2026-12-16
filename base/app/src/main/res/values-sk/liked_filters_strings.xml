@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Všetky</string>
+    <string name="liked_filter_recent_short">Nové v obľúbených</string>
+    <string name="liked_filter_recent">Pridané medzi obľúbené za posledných 30 dní</string>
+    <string name="liked_filter_downloaded">Stiahnuté</string>
+    <string name="liked_filter_explicit">Označené ako explicitné</string>
+    <string name="liked_filter_played">Prehrané v tomto zariadení</string>
+    <string name="liked_filter_recent_plays">Prehrané v tomto zariadení za posledných 30 dní</string>
+    <string name="liked_filter_short">Menej ako 3 minúty</string>
+    <string name="liked_filter_medium">Od 3 do necelých 5 minút</string>
+    <string name="liked_filter_long">5 minút a viac</string>
+    <string name="liked_filter_group_saved">Dátum pridania medzi obľúbené</string>
+    <string name="liked_filter_group_download">Stiahnuté skladby</string>
+    <string name="liked_filter_group_tag">Tvoje značky</string>
+    <string name="liked_filter_group_artist">Uvedení interpreti</string>
+    <string name="liked_filter_group_album">Albumy</string>
+    <string name="liked_filter_group_year">Roky vydania</string>
+    <string name="liked_filter_group_length">Dĺžka skladby</string>
+    <string name="liked_filter_group_content">Obsah</string>
+    <string name="liked_filter_group_history">História počúvania</string>
+    <string name="liked_filter_choose">Filtrovať obľúbené skladby</string>
+    <string name="liked_filter_search">Vyhľadať filter</string>
+    <string name="liked_filter_explanation">Skladba musí spĺňať aspoň jednu podmienku z každej vybranej skupiny.</string>
+    <string name="liked_filter_no_choices">Hľadaniu nezodpovedá žiadny filter.</string>
+    <string name="liked_filter_no_songs">Týmto filtrom nezodpovedá žiadna obľúbená skladba.</string>
+    <string name="liked_filter_clear">Vymazať filtre</string>
+    <string name="liked_filter_apply">Použiť</string>
+    <string name="liked_recent_covers_a11y">Obaly albumov skladieb nedávno pridaných medzi obľúbené</string>
+    <string name="liked_recent_covers_pause">Pozastaviť pohyb obalov</string>
+    <string name="liked_recent_covers_resume">Obnoviť pohyb obalov</string>
+</resources>

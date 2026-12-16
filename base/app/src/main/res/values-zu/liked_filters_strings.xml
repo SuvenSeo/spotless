@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Konke</string>
+    <string name="liked_filter_recent_short">Osanda kuzithanda</string>
+    <string name="liked_filter_recent">Ozithandile ezinsukwini ezingu-30 ezedlule</string>
+    <string name="liked_filter_downloaded">Ezilandiwe</string>
+    <string name="liked_filter_explicit">Eziphawulwe njengezinokuqukethwe okuyingcaca</string>
+    <string name="liked_filter_played">Ezidlalwe kule divayisi</string>
+    <string name="liked_filter_recent_plays">Ezidlalwe lapha ezinsukwini ezingu-30 ezedlule</string>
+    <string name="liked_filter_short">Ngaphansi kwemizuzu engu-3</string>
+    <string name="liked_filter_medium">Kusukela emizuzwini engu-3 kuya ngaphansi kwengu-5</string>
+    <string name="liked_filter_long">Imizuzu engu-5 noma ngaphezulu</string>
+    <string name="liked_filter_group_saved">Usuku owathanda ngalo ingoma</string>
+    <string name="liked_filter_group_download">Okulandiwe</string>
+    <string name="liked_filter_group_tag">Omaka bakho</string>
+    <string name="liked_filter_group_artist">Abaculi ababaliwe</string>
+    <string name="liked_filter_group_album">Ama-albhamu</string>
+    <string name="liked_filter_group_year">Iminyaka ezakhishwa ngayo</string>
+    <string name="liked_filter_group_length">Ubude bengoma</string>
+    <string name="liked_filter_group_content">Okuqukethwe</string>
+    <string name="liked_filter_group_history">Umlando wokulalela</string>
+    <string name="liked_filter_choose">Hlunga izingoma ozithandile</string>
+    <string name="liked_filter_search">Sesha isihlungi</string>
+    <string name="liked_filter_explanation">Ingoma kufanele ihambisane nokukodwa okungenani kokukhethile eqenjini ngalinye olikhethile.</string>
+    <string name="liked_filter_no_choices">Azikho izihlungi ezifana nosesho lwakho.</string>
+    <string name="liked_filter_no_songs">Azikho izingoma ozithandile ezihambisana nalezi zihlungi.</string>
+    <string name="liked_filter_clear">Sula izihlungi</string>
+    <string name="liked_filter_apply">Sebenzisa</string>
+    <string name="liked_recent_covers_a11y">Amakhava ama-albhamu ezingoma osanda kuzithanda</string>
+    <string name="liked_recent_covers_pause">Misa ukunyakaza kwamakhava isikhashana</string>
+    <string name="liked_recent_covers_resume">Qhubeka nokunyakaza kwamakhava</string>
+</resources>

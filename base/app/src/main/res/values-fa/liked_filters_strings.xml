@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">همه</string>
+    <string name="liked_filter_recent_short">اخیراً پسندیده‌ام</string>
+    <string name="liked_filter_recent">در ۳۰ روز گذشته پسندیده‌ام</string>
+    <string name="liked_filter_downloaded">دانلودشده</string>
+    <string name="liked_filter_explicit">دارای برچسب محتوای صریح</string>
+    <string name="liked_filter_played">پخش‌شده در این دستگاه</string>
+    <string name="liked_filter_recent_plays">پخش‌شده در اینجا طی ۳۰ روز گذشته</string>
+    <string name="liked_filter_short">کمتر از ۳ دقیقه</string>
+    <string name="liked_filter_medium">از ۳ تا کمتر از ۵ دقیقه</string>
+    <string name="liked_filter_long">۵ دقیقه یا بیشتر</string>
+    <string name="liked_filter_group_saved">تاریخ پسندیدن</string>
+    <string name="liked_filter_group_download">دانلودها</string>
+    <string name="liked_filter_group_tag">برچسب‌های شما</string>
+    <string name="liked_filter_group_artist">هنرمندان ذکرشده</string>
+    <string name="liked_filter_group_album">آلبوم‌ها</string>
+    <string name="liked_filter_group_year">سال‌های انتشار</string>
+    <string name="liked_filter_group_length">مدت آهنگ</string>
+    <string name="liked_filter_group_content">محتوا</string>
+    <string name="liked_filter_group_history">سابقه گوش دادن</string>
+    <string name="liked_filter_choose">فیلتر کردن آهنگ‌های پسندیده</string>
+    <string name="liked_filter_search">جستجوی فیلتر</string>
+    <string name="liked_filter_explanation">هر آهنگ باید در هر گروهی که انتخاب می‌کنید، دست‌کم با یکی از گزینه‌های انتخابی شما مطابقت داشته باشد.</string>
+    <string name="liked_filter_no_choices">هیچ فیلتری با جستجوی شما مطابقت ندارد.</string>
+    <string name="liked_filter_no_songs">هیچ‌یک از آهنگ‌های پسندیده با این فیلترها مطابقت ندارد.</string>
+    <string name="liked_filter_clear">پاک کردن فیلترها</string>
+    <string name="liked_filter_apply">اعمال</string>
+    <string name="liked_recent_covers_a11y">جلد آلبوم آهنگ‌هایی که به‌تازگی پسندیده‌اید</string>
+    <string name="liked_recent_covers_pause">توقف موقت حرکت جلدها</string>
+    <string name="liked_recent_covers_resume">ادامه حرکت جلدها</string>
+</resources>

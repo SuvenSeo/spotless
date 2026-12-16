@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Alles</string>
+    <string name="liked_filter_recent_short">Onlangs van gehou</string>
+    <string name="liked_filter_recent">In die afgelope 30 dae van gehou</string>
+    <string name="liked_filter_downloaded">Afgelaai</string>
+    <string name="liked_filter_explicit">As eksplisiet gemerk</string>
+    <string name="liked_filter_played">Op hierdie toestel gespeel</string>
+    <string name="liked_filter_recent_plays">In die afgelope 30 dae hier gespeel</string>
+    <string name="liked_filter_short">Korter as 3 minute</string>
+    <string name="liked_filter_medium">3 tot net onder 5 minute</string>
+    <string name="liked_filter_long">5 minute of langer</string>
+    <string name="liked_filter_group_saved">Datum as gunsteling gemerk</string>
+    <string name="liked_filter_group_download">Aflaaie</string>
+    <string name="liked_filter_group_tag">Jou merkers</string>
+    <string name="liked_filter_group_artist">Vermelde kunstenaars</string>
+    <string name="liked_filter_group_album">Albums</string>
+    <string name="liked_filter_group_year">Vrystellingsjare</string>
+    <string name="liked_filter_group_length">Liedjielengte</string>
+    <string name="liked_filter_group_content">Inhoud</string>
+    <string name="liked_filter_group_history">Luistergeskiedenis</string>
+    <string name="liked_filter_choose">Filtreer liedjies waarvan jy hou</string>
+    <string name="liked_filter_search">Soek ’n filter</string>
+    <string name="liked_filter_explanation">’n Liedjie moet by minstens een keuse in elke gekose groep pas.</string>
+    <string name="liked_filter_no_choices">Geen filters pas by jou soektog nie.</string>
+    <string name="liked_filter_no_songs">Geen liedjies waarvan jy hou, pas by hierdie filters nie.</string>
+    <string name="liked_filter_clear">Vee filters uit</string>
+    <string name="liked_filter_apply">Pas toe</string>
+    <string name="liked_recent_covers_a11y">Albumomslae van liedjies waarvan jy onlangs gehou het</string>
+    <string name="liked_recent_covers_pause">Onderbreek die beweging van die omslae</string>
+    <string name="liked_recent_covers_resume">Hervat die beweging van die omslae</string>
+</resources>

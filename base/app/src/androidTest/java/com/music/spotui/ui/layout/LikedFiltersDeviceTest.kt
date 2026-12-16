@@ -56,6 +56,7 @@ class LikedFiltersDeviceTest {
         tapOnScreen("Tyler, The Creator", checkbox = true)
         rule.onNode(hasText("Tyler, The Creator") and isToggleable()).assertIsOn()
         tapOnScreen(text(R.string.liked_filter_apply))
+        rule.onNodeWithTag("liked-filter-search").assertDoesNotExist()
         rule.onNodeWithText("In the rain").assertIsDisplayed()
         rule.onNodeWithText("Sailing away").assertDoesNotExist()
         rule.onNodeWithText("Stargazing").assertDoesNotExist()
@@ -70,9 +71,15 @@ class LikedFiltersDeviceTest {
         tapOnScreen(text(R.string.liked_filter_apply))
         val empty = text(R.string.liked_filter_no_songs)
         val zero = rule.activity.resources.getQuantityString(R.plurals.liked_songs_header_metadata_text, 0, 0)
+        rule.onNodeWithTag("liked-filter-search").assertDoesNotExist()
         rule.onNodeWithText(zero).assertIsDisplayed()
-        rule.onNodeWithText(empty).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(text(R.string.collection_play)).assertIsNotEnabled()
+        val emptyNotice = rule.onNodeWithText(empty)
+        if (rule.onAllNodes(hasText(empty)).fetchSemanticsNodes().isEmpty() || !emptyNotice.isDisplayed()) {
+            rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText(zero)))
+                .performScrollToKey("liked-filter-empty")
+        }
+        emptyNotice.assertIsDisplayed()
         tapOnScreen(text(R.string.liked_filter_clear))
         rule.onNodeWithText("In the rain").assertIsDisplayed()
         rule.onNodeWithText(text(R.string.collection_play)).assertIsEnabled()
@@ -92,16 +99,6 @@ class LikedFiltersDeviceTest {
         val target = rule.onNode(match and isEnabled()).assertIsDisplayed().assertIsEnabled()
         val node = target.fetchSemanticsNode("Find visible pointer target: " + label)
         val owner = (node.root as ViewRootForTest).view
-        // Wait for the search keyboard before selecting a search result. The Apply button
-        // is already laid out inside imePadding; its own screen hit test must be authoritative.
-        if (checkbox || label == text(R.string.liked_filter_choose)) {
-            rule.waitUntil(timeoutMillis = 10_000) {
-                rule.runOnIdle {
-                    owner.hasWindowFocus() &&
-                        ViewCompat.getRootWindowInsets(owner)?.isVisible(WindowInsetsCompat.Type.ime()) != true
-                }
-            }
-        }
         // Compose only identifies the correct Activity/Dialog root and view-relative bounds.
         // Verify platform hit testing by sending raw touchscreen events through InputDispatcher.
         val (x, y) = rule.runOnIdle {

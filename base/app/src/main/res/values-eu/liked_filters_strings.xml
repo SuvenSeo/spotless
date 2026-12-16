@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Guztiak</string>
+    <string name="liked_filter_recent_short">Berriki gustuko gisa markatuak</string>
+    <string name="liked_filter_recent">Azken 30 egunetan gustuko gisa markatuak</string>
+    <string name="liked_filter_downloaded">Deskargatuta</string>
+    <string name="liked_filter_explicit">Esplizitu gisa markatuak</string>
+    <string name="liked_filter_played">Gailu honetan erreproduzituak</string>
+    <string name="liked_filter_recent_plays">Azken 30 egunetan hemen erreproduzituak</string>
+    <string name="liked_filter_short">3 minutu baino gutxiago</string>
+    <string name="liked_filter_medium">3 minutu edo gehiago, baina 5 baino gutxiago</string>
+    <string name="liked_filter_long">5 minutu edo gehiago</string>
+    <string name="liked_filter_group_saved">Gustuko gisa markatutako data</string>
+    <string name="liked_filter_group_download">Deskargak</string>
+    <string name="liked_filter_group_tag">Zure etiketak</string>
+    <string name="liked_filter_group_artist">Kredituetako artistak</string>
+    <string name="liked_filter_group_album">Albumak</string>
+    <string name="liked_filter_group_year">Argitalpen-urteak</string>
+    <string name="liked_filter_group_length">Abestiaren iraupena</string>
+    <string name="liked_filter_group_content">Edukia</string>
+    <string name="liked_filter_group_history">Entzute-historia</string>
+    <string name="liked_filter_choose">Iragazi gustuko abestiak</string>
+    <string name="liked_filter_search">Bilatu iragazki bat</string>
+    <string name="liked_filter_explanation">Abestiek hautatutako talde bakoitzeko aukera batekin gutxienez bat etorri behar dute.</string>
+    <string name="liked_filter_no_choices">Ez dago bilaketarekin bat datorren iragazkirik.</string>
+    <string name="liked_filter_no_songs">Ez dago iragazki hauekin bat datorren gustuko abestirik.</string>
+    <string name="liked_filter_clear">Garbitu iragazkiak</string>
+    <string name="liked_filter_apply">Aplikatu</string>
+    <string name="liked_recent_covers_a11y">Berriki gustuko gisa markatutako abestien album-azalak</string>
+    <string name="liked_recent_covers_pause">Pausatu azalen mugimendua</string>
+    <string name="liked_recent_covers_resume">Berrekin azalen mugimenduari</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Vše</string>
+    <string name="liked_filter_recent_short">Nedávno oblíbené</string>
+    <string name="liked_filter_recent">Oblíbené za posledních 30 dní</string>
+    <string name="liked_filter_downloaded">Stažené</string>
+    <string name="liked_filter_explicit">Označené jako explicitní</string>
+    <string name="liked_filter_played">Přehrané na tomto zařízení</string>
+    <string name="liked_filter_recent_plays">Přehrané zde za posledních 30 dní</string>
+    <string name="liked_filter_short">Méně než 3 minuty</string>
+    <string name="liked_filter_medium">Od 3 do méně než 5 minut</string>
+    <string name="liked_filter_long">5 minut a více</string>
+    <string name="liked_filter_group_saved">Datum přidání mezi oblíbené</string>
+    <string name="liked_filter_group_download">Stažené skladby</string>
+    <string name="liked_filter_group_tag">Vaše štítky</string>
+    <string name="liked_filter_group_artist">Uvedení interpreti</string>
+    <string name="liked_filter_group_album">Alba</string>
+    <string name="liked_filter_group_year">Roky vydání</string>
+    <string name="liked_filter_group_length">Délka skladby</string>
+    <string name="liked_filter_group_content">Obsah</string>
+    <string name="liked_filter_group_history">Historie poslechu</string>
+    <string name="liked_filter_choose">Filtrovat oblíbené skladby</string>
+    <string name="liked_filter_search">Najít filtr</string>
+    <string name="liked_filter_explanation">Skladby odpovídají alespoň jedné volbě z každé vybrané skupiny a všem vybraným skupinám.</string>
+    <string name="liked_filter_no_choices">Hledání neodpovídají žádné filtry.</string>
+    <string name="liked_filter_no_songs">Těmto filtrům neodpovídají žádné oblíbené skladby.</string>
+    <string name="liked_filter_clear">Vymazat filtry</string>
+    <string name="liked_filter_apply">Použít</string>
+    <string name="liked_recent_covers_a11y">Obaly nedávno oblíbených skladeb</string>
+    <string name="liked_recent_covers_pause">Pozastavit pohyb obalů</string>
+    <string name="liked_recent_covers_resume">Pokračovat v pohybu obalů</string>
+</resources>

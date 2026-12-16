@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">All</string>
+    <string name="liked_filter_recent_short">Recently liked</string>
+    <string name="liked_filter_recent">Liked in the last 30 days</string>
+    <string name="liked_filter_downloaded">Downloaded</string>
+    <string name="liked_filter_explicit">Marked explicit</string>
+    <string name="liked_filter_played">Played on this device</string>
+    <string name="liked_filter_recent_plays">Played here in the last 30 days</string>
+    <string name="liked_filter_short">Under 3 minutes</string>
+    <string name="liked_filter_medium">3 to under 5 minutes</string>
+    <string name="liked_filter_long">5 minutes or longer</string>
+    <string name="liked_filter_group_saved">Date liked</string>
+    <string name="liked_filter_group_download">Downloads</string>
+    <string name="liked_filter_group_tag">Your tags</string>
+    <string name="liked_filter_group_artist">Artist credits</string>
+    <string name="liked_filter_group_album">Albums</string>
+    <string name="liked_filter_group_year">Release years</string>
+    <string name="liked_filter_group_length">Song length</string>
+    <string name="liked_filter_group_content">Content</string>
+    <string name="liked_filter_group_history">Listening history</string>
+    <string name="liked_filter_choose">Filter liked songs</string>
+    <string name="liked_filter_search">Find a filter</string>
+    <string name="liked_filter_explanation">Songs match any choice in each group, and every group you select.</string>
+    <string name="liked_filter_no_choices">No filters match your search.</string>
+    <string name="liked_filter_no_songs">No liked songs match these filters.</string>
+    <string name="liked_filter_clear">Clear filters</string>
+    <string name="liked_filter_apply">Apply</string>
+    <string name="liked_recent_covers_a11y">Recently liked album covers</string>
+    <string name="liked_recent_covers_pause">Pause cover motion</string>
+    <string name="liked_recent_covers_resume">Resume cover motion</string>
+</resources>

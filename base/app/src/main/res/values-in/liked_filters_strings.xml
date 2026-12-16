@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Semua</string>
+    <string name="liked_filter_recent_short">Baru disukai</string>
+    <string name="liked_filter_recent">Disukai dalam 30 hari terakhir</string>
+    <string name="liked_filter_downloaded">Sudah diunduh</string>
+    <string name="liked_filter_explicit">Ditandai eksplisit</string>
+    <string name="liked_filter_played">Diputar di perangkat ini</string>
+    <string name="liked_filter_recent_plays">Diputar di sini dalam 30 hari terakhir</string>
+    <string name="liked_filter_short">Kurang dari 3 menit</string>
+    <string name="liked_filter_medium">3 hingga kurang dari 5 menit</string>
+    <string name="liked_filter_long">5 menit atau lebih</string>
+    <string name="liked_filter_group_saved">Tanggal disukai</string>
+    <string name="liked_filter_group_download">Unduhan</string>
+    <string name="liked_filter_group_tag">Tag kamu</string>
+    <string name="liked_filter_group_artist">Artis yang tercantum</string>
+    <string name="liked_filter_group_album">Album</string>
+    <string name="liked_filter_group_year">Tahun rilis</string>
+    <string name="liked_filter_group_length">Durasi lagu</string>
+    <string name="liked_filter_group_content">Konten</string>
+    <string name="liked_filter_group_history">Riwayat mendengarkan</string>
+    <string name="liked_filter_choose">Filter lagu yang disukai</string>
+    <string name="liked_filter_search">Cari filter</string>
+    <string name="liked_filter_explanation">Lagu harus cocok dengan setidaknya satu pilihan di setiap grup yang kamu pilih.</string>
+    <string name="liked_filter_no_choices">Tidak ada filter yang cocok dengan pencarianmu.</string>
+    <string name="liked_filter_no_songs">Tak satu pun lagu yang kamu sukai cocok dengan filter ini.</string>
+    <string name="liked_filter_clear">Hapus filter</string>
+    <string name="liked_filter_apply">Terapkan</string>
+    <string name="liked_recent_covers_a11y">Sampul album dari lagu yang baru disukai</string>
+    <string name="liked_recent_covers_pause">Jeda gerakan sampul</string>
+    <string name="liked_recent_covers_resume">Lanjutkan gerakan sampul</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Sve</string>
+    <string name="liked_filter_recent_short">Nedavno dodane u omiljene</string>
+    <string name="liked_filter_recent">Označene sa „Sviđa mi se” u zadnjih 30 dana</string>
+    <string name="liked_filter_downloaded">Preuzete</string>
+    <string name="liked_filter_explicit">Označene kao eksplicitne</string>
+    <string name="liked_filter_played">Reproducirane na ovom uređaju</string>
+    <string name="liked_filter_recent_plays">Ovdje reproducirane u zadnjih 30 dana</string>
+    <string name="liked_filter_short">Kraće od 3 minute</string>
+    <string name="liked_filter_medium">3:00–4:59 min</string>
+    <string name="liked_filter_long">5 minuta ili dulje</string>
+    <string name="liked_filter_group_saved">Datum označavanja sa „Sviđa mi se”</string>
+    <string name="liked_filter_group_download">Preuzimanja</string>
+    <string name="liked_filter_group_tag">Tvoje oznake</string>
+    <string name="liked_filter_group_artist">Navedeni izvođači</string>
+    <string name="liked_filter_group_album">Albumi</string>
+    <string name="liked_filter_group_year">Godine izdanja</string>
+    <string name="liked_filter_group_length">Trajanje pjesme</string>
+    <string name="liked_filter_group_content">Sadržaj</string>
+    <string name="liked_filter_group_history">Povijest slušanja</string>
+    <string name="liked_filter_choose">Filtriraj pjesme koje ti se sviđaju</string>
+    <string name="liked_filter_search">Pronađi filtar</string>
+    <string name="liked_filter_explanation">Pjesma mora odgovarati barem jednom odabiru u svakoj odabranoj grupi.</string>
+    <string name="liked_filter_no_choices">Nijedan filtar ne odgovara tvojem pretraživanju.</string>
+    <string name="liked_filter_no_songs">Nijedna pjesma koja ti se sviđa ne odgovara ovim filtrima.</string>
+    <string name="liked_filter_clear">Ukloni filtre</string>
+    <string name="liked_filter_apply">Primijeni</string>
+    <string name="liked_recent_covers_a11y">Naslovnice albuma pjesama koje su ti se nedavno svidjele</string>
+    <string name="liked_recent_covers_pause">Pauziraj pomicanje naslovnica</string>
+    <string name="liked_recent_covers_resume">Nastavi pomicanje naslovnica</string>
+</resources>

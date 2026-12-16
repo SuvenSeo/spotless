@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Alle</string>
+    <string name="liked_filter_recent_short">Senest liket</string>
+    <string name="liked_filter_recent">Liket inden for de sidste 30 dage</string>
+    <string name="liked_filter_downloaded">Downloadet</string>
+    <string name="liked_filter_explicit">Markeret med eksplicit indhold</string>
+    <string name="liked_filter_played">Afspillet på denne enhed</string>
+    <string name="liked_filter_recent_plays">Afspillet her inden for de sidste 30 dage</string>
+    <string name="liked_filter_short">Under 3 minutter</string>
+    <string name="liked_filter_medium">3:00–4:59 min.</string>
+    <string name="liked_filter_long">5 minutter eller længere</string>
+    <string name="liked_filter_group_saved">Dato for like</string>
+    <string name="liked_filter_group_download">Downloadet musik</string>
+    <string name="liked_filter_group_tag">Dine tags</string>
+    <string name="liked_filter_group_artist">Angivne kunstnere</string>
+    <string name="liked_filter_group_album">Albummer</string>
+    <string name="liked_filter_group_year">Udgivelsesår</string>
+    <string name="liked_filter_group_length">Sangens længde</string>
+    <string name="liked_filter_group_content">Indhold</string>
+    <string name="liked_filter_group_history">Lyttehistorik</string>
+    <string name="liked_filter_choose">Filtrér likede sange</string>
+    <string name="liked_filter_search">Find et filter</string>
+    <string name="liked_filter_explanation">Sangen skal matche mindst ét valg i hver gruppe, du vælger.</string>
+    <string name="liked_filter_no_choices">Ingen filtre matcher din søgning.</string>
+    <string name="liked_filter_no_songs">Ingen likede sange matcher disse filtre.</string>
+    <string name="liked_filter_clear">Ryd filtre</string>
+    <string name="liked_filter_apply">Anvend</string>
+    <string name="liked_recent_covers_a11y">Albumcovers til sange, du for nylig har liket</string>
+    <string name="liked_recent_covers_pause">Sæt bevægelsen af albumcovers på pause</string>
+    <string name="liked_recent_covers_resume">Genoptag bevægelsen af albumcovers</string>
+</resources>

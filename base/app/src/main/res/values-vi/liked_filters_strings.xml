@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Tất cả</string>
+    <string name="liked_filter_recent_short">Mới thích</string>
+    <string name="liked_filter_recent">Đã thích trong 30 ngày qua</string>
+    <string name="liked_filter_downloaded">Đã tải xuống</string>
+    <string name="liked_filter_explicit">Có nhãn nội dung nhạy cảm</string>
+    <string name="liked_filter_played">Đã phát trên thiết bị này</string>
+    <string name="liked_filter_recent_plays">Đã phát trên thiết bị này trong 30 ngày qua</string>
+    <string name="liked_filter_short">Dưới 3 phút</string>
+    <string name="liked_filter_medium">Từ 3 đến dưới 5 phút</string>
+    <string name="liked_filter_long">Từ 5 phút trở lên</string>
+    <string name="liked_filter_group_saved">Ngày thích</string>
+    <string name="liked_filter_group_download">Bản tải xuống</string>
+    <string name="liked_filter_group_tag">Thẻ của bạn</string>
+    <string name="liked_filter_group_artist">Nghệ sĩ tham gia</string>
+    <string name="liked_filter_group_album">Album</string>
+    <string name="liked_filter_group_year">Năm phát hành</string>
+    <string name="liked_filter_group_length">Thời lượng bài hát</string>
+    <string name="liked_filter_group_content">Nội dung</string>
+    <string name="liked_filter_group_history">Lịch sử nghe</string>
+    <string name="liked_filter_choose">Lọc bài hát đã thích</string>
+    <string name="liked_filter_search">Tìm bộ lọc</string>
+    <string name="liked_filter_explanation">Bài hát phải khớp với ít nhất một lựa chọn trong mỗi nhóm bạn đã chọn.</string>
+    <string name="liked_filter_no_choices">Không tìm thấy bộ lọc phù hợp.</string>
+    <string name="liked_filter_no_songs">Không có bài hát đã thích nào khớp với các bộ lọc này.</string>
+    <string name="liked_filter_clear">Xóa bộ lọc</string>
+    <string name="liked_filter_apply">Áp dụng</string>
+    <string name="liked_recent_covers_a11y">Ảnh bìa album của các bài hát mới thích</string>
+    <string name="liked_recent_covers_pause">Tạm dừng chuyển động của ảnh bìa</string>
+    <string name="liked_recent_covers_resume">Tiếp tục chuyển động của ảnh bìa</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">ಎಲ್ಲವೂ</string>
+    <string name="liked_filter_recent_short">ಇತ್ತೀಚೆಗೆ ಇಷ್ಟಪಟ್ಟವು</string>
+    <string name="liked_filter_recent">ಕಳೆದ 30 ದಿನಗಳಲ್ಲಿ ಇಷ್ಟಪಟ್ಟವು</string>
+    <string name="liked_filter_downloaded">ಡೌನ್‌ಲೋಡ್ ಮಾಡಿದವು</string>
+    <string name="liked_filter_explicit">ಅಶ್ಲೀಲ ವಿಷಯವಿದೆ ಎಂದು ಗುರುತಿಸಿದವು</string>
+    <string name="liked_filter_played">ಈ ಸಾಧನದಲ್ಲಿ ಪ್ಲೇ ಮಾಡಿದವು</string>
+    <string name="liked_filter_recent_plays">ಕಳೆದ 30 ದಿನಗಳಲ್ಲಿ ಇಲ್ಲಿ ಪ್ಲೇ ಮಾಡಿದವು</string>
+    <string name="liked_filter_short">3 ನಿಮಿಷಕ್ಕಿಂತ ಕಡಿಮೆ</string>
+    <string name="liked_filter_medium">ಕನಿಷ್ಠ 3, ಆದರೆ 5 ನಿಮಿಷಕ್ಕಿಂತ ಕಡಿಮೆ</string>
+    <string name="liked_filter_long">5 ನಿಮಿಷ ಅಥವಾ ಹೆಚ್ಚು</string>
+    <string name="liked_filter_group_saved">ಇಷ್ಟಪಟ್ಟ ದಿನಾಂಕ</string>
+    <string name="liked_filter_group_download">ಡೌನ್‌ಲೋಡ್‌ಗಳು</string>
+    <string name="liked_filter_group_tag">ನಿಮ್ಮ ಟ್ಯಾಗ್‌ಗಳು</string>
+    <string name="liked_filter_group_artist">ಹಾಡಿಗೆ ಕೊಡುಗೆ ನೀಡಿದ ಕಲಾವಿದರು</string>
+    <string name="liked_filter_group_album">ಆಲ್ಬಮ್‌ಗಳು</string>
+    <string name="liked_filter_group_year">ಬಿಡುಗಡೆಯಾದ ವರ್ಷಗಳು</string>
+    <string name="liked_filter_group_length">ಹಾಡಿನ ಅವಧಿ</string>
+    <string name="liked_filter_group_content">ವಿಷಯ</string>
+    <string name="liked_filter_group_history">ಕೇಳಿದ ಹಾಡುಗಳ ಇತಿಹಾಸ</string>
+    <string name="liked_filter_choose">ಇಷ್ಟಪಟ್ಟ ಹಾಡುಗಳನ್ನು ಫಿಲ್ಟರ್ ಮಾಡಿ</string>
+    <string name="liked_filter_search">ಫಿಲ್ಟರ್ ಹುಡುಕಿ</string>
+    <string name="liked_filter_explanation">ನೀವು ಆಯ್ಕೆ ಮಾಡಿದ ಪ್ರತಿಯೊಂದು ಗುಂಪಿನಲ್ಲೂ ಕನಿಷ್ಠ ಒಂದು ಆಯ್ಕೆಗೆ ಹಾಡು ಹೊಂದಿಕೆಯಾಗಬೇಕು.</string>
+    <string name="liked_filter_no_choices">ನಿಮ್ಮ ಹುಡುಕಾಟಕ್ಕೆ ಹೊಂದುವ ಫಿಲ್ಟರ್‌ಗಳಿಲ್ಲ.</string>
+    <string name="liked_filter_no_songs">ಇಷ್ಟಪಟ್ಟ ಯಾವುದೇ ಹಾಡು ಈ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಹೊಂದಿಕೆಯಾಗುವುದಿಲ್ಲ.</string>
+    <string name="liked_filter_clear">ಫಿಲ್ಟರ್‌ಗಳನ್ನು ತೆಗೆದುಹಾಕಿ</string>
+    <string name="liked_filter_apply">ಅನ್ವಯಿಸಿ</string>
+    <string name="liked_recent_covers_a11y">ಇತ್ತೀಚೆಗೆ ಇಷ್ಟಪಟ್ಟ ಹಾಡುಗಳ ಆಲ್ಬಮ್ ಕವರ್‌ಗಳು</string>
+    <string name="liked_recent_covers_pause">ಕವರ್‌ಗಳ ಚಲನೆಯನ್ನು ನಿಲ್ಲಿಸಿ</string>
+    <string name="liked_recent_covers_resume">ಕವರ್‌ಗಳ ಚಲನೆಯನ್ನು ಮುಂದುವರಿಸಿ</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Hamısı</string>
+    <string name="liked_filter_recent_short">Son bəyənilənlər</string>
+    <string name="liked_filter_recent">Son 30 gündə bəyənilənlər</string>
+    <string name="liked_filter_downloaded">Endirilənlər</string>
+    <string name="liked_filter_explicit">Açıq-saçıq məzmunlu kimi işarələnənlər</string>
+    <string name="liked_filter_played">Bu cihazda səsləndirilənlər</string>
+    <string name="liked_filter_recent_plays">Son 30 gündə burada səsləndirilənlər</string>
+    <string name="liked_filter_short">3 dəqiqədən az</string>
+    <string name="liked_filter_medium">Ən azı 3, amma 5 dəqiqədən az</string>
+    <string name="liked_filter_long">5 dəqiqə və ya daha çox</string>
+    <string name="liked_filter_group_saved">Bəyənilmə tarixi</string>
+    <string name="liked_filter_group_download">Endirmələr</string>
+    <string name="liked_filter_group_tag">Teqləriniz</string>
+    <string name="liked_filter_group_artist">Adı qeyd olunan ifaçılar</string>
+    <string name="liked_filter_group_album">Albomlar</string>
+    <string name="liked_filter_group_year">Buraxılış illəri</string>
+    <string name="liked_filter_group_length">Mahnının müddəti</string>
+    <string name="liked_filter_group_content">Məzmun</string>
+    <string name="liked_filter_group_history">Dinləmə tarixçəsi</string>
+    <string name="liked_filter_choose">Bəyənilən mahnıları filtrlə</string>
+    <string name="liked_filter_search">Filtr axtar</string>
+    <string name="liked_filter_explanation">Mahnı seçdiyiniz hər qrupda ən azı bir seçimə uyğun gəlməlidir.</string>
+    <string name="liked_filter_no_choices">Axtarışınıza uyğun filtr tapılmadı.</string>
+    <string name="liked_filter_no_songs">Bəyənilən mahnılar arasında bu filtrlərə uyğun mahnı yoxdur.</string>
+    <string name="liked_filter_clear">Filtrləri təmizlə</string>
+    <string name="liked_filter_apply">Tətbiq et</string>
+    <string name="liked_recent_covers_a11y">Son bəyənilən mahnıların albom üzlükləri</string>
+    <string name="liked_recent_covers_pause">Üzlüklərin hərəkətini dayandır</string>
+    <string name="liked_recent_covers_resume">Üzlüklərin hərəkətini davam etdir</string>
+</resources>

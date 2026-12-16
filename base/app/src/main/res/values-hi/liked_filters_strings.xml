@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">सभी</string>
+    <string name="liked_filter_recent_short">हाल ही में पसंद किए</string>
+    <string name="liked_filter_recent">पिछले 30 दिनों में पसंद किए</string>
+    <string name="liked_filter_downloaded">डाउनलोड किए गए</string>
+    <string name="liked_filter_explicit">अश्लील सामग्री के रूप में चिह्नित</string>
+    <string name="liked_filter_played">इस डिवाइस पर चलाए गए</string>
+    <string name="liked_filter_recent_plays">पिछले 30 दिनों में यहाँ चलाए गए</string>
+    <string name="liked_filter_short">3 मिनट से कम</string>
+    <string name="liked_filter_medium">3 मिनट या ज़्यादा, लेकिन 5 से कम</string>
+    <string name="liked_filter_long">5 मिनट या ज़्यादा</string>
+    <string name="liked_filter_group_saved">पसंद करने की तारीख</string>
+    <string name="liked_filter_group_download">डाउनलोड</string>
+    <string name="liked_filter_group_tag">आपके टैग</string>
+    <string name="liked_filter_group_artist">गीत से जुड़े कलाकार</string>
+    <string name="liked_filter_group_album">एल्बम</string>
+    <string name="liked_filter_group_year">रिलीज़ के साल</string>
+    <string name="liked_filter_group_length">गाने की अवधि</string>
+    <string name="liked_filter_group_content">सामग्री</string>
+    <string name="liked_filter_group_history">सुनने का इतिहास</string>
+    <string name="liked_filter_choose">पसंद किए गए गाने फ़िल्टर करें</string>
+    <string name="liked_filter_search">फ़िल्टर खोजें</string>
+    <string name="liked_filter_explanation">गाना आपके चुने हुए हर समूह में कम से कम एक विकल्प से मेल खाना चाहिए।</string>
+    <string name="liked_filter_no_choices">आपकी खोज से कोई फ़िल्टर मेल नहीं खाता।</string>
+    <string name="liked_filter_no_songs">पसंद किया गया कोई भी गाना इन फ़िल्टर से मेल नहीं खाता।</string>
+    <string name="liked_filter_clear">फ़िल्टर हटाएँ</string>
+    <string name="liked_filter_apply">लागू करें</string>
+    <string name="liked_recent_covers_a11y">हाल ही में पसंद किए गए गानों के एल्बम कवर</string>
+    <string name="liked_recent_covers_pause">कवर की हलचल रोकें</string>
+    <string name="liked_recent_covers_resume">कवर की हलचल फिर शुरू करें</string>
+</resources>

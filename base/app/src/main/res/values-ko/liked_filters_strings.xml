@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">전체</string>
+    <string name="liked_filter_recent_short">최근 좋아요 표시</string>
+    <string name="liked_filter_recent">최근 30일 이내에 좋아요를 표시한 곡</string>
+    <string name="liked_filter_downloaded">다운로드한 곡</string>
+    <string name="liked_filter_explicit">노골적인 표현이 있다고 표시된 곡</string>
+    <string name="liked_filter_played">이 기기에서 재생한 곡</string>
+    <string name="liked_filter_recent_plays">최근 30일 이내에 이 기기에서 재생한 곡</string>
+    <string name="liked_filter_short">3분 미만</string>
+    <string name="liked_filter_medium">3분 이상 5분 미만</string>
+    <string name="liked_filter_long">5분 이상</string>
+    <string name="liked_filter_group_saved">좋아요를 표시한 날짜</string>
+    <string name="liked_filter_group_download">다운로드</string>
+    <string name="liked_filter_group_tag">내 태그</string>
+    <string name="liked_filter_group_artist">참여 아티스트</string>
+    <string name="liked_filter_group_album">앨범</string>
+    <string name="liked_filter_group_year">발매 연도</string>
+    <string name="liked_filter_group_length">곡 길이</string>
+    <string name="liked_filter_group_content">콘텐츠</string>
+    <string name="liked_filter_group_history">청취 기록</string>
+    <string name="liked_filter_choose">좋아요를 표시한 곡 필터링</string>
+    <string name="liked_filter_search">필터 검색</string>
+    <string name="liked_filter_explanation">선택한 그룹마다 하나 이상의 조건을 충족하는 곡만 표시됩니다.</string>
+    <string name="liked_filter_no_choices">검색어와 일치하는 필터가 없습니다.</string>
+    <string name="liked_filter_no_songs">좋아요를 표시한 곡 중 이 필터에 맞는 곡이 없습니다.</string>
+    <string name="liked_filter_clear">필터 초기화</string>
+    <string name="liked_filter_apply">적용</string>
+    <string name="liked_recent_covers_a11y">최근 좋아요를 표시한 곡의 앨범 커버</string>
+    <string name="liked_recent_covers_pause">커버 움직임 일시 정지</string>
+    <string name="liked_recent_covers_resume">커버 움직임 다시 시작</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">అన్నీ</string>
+    <string name="liked_filter_recent_short">ఇటీవల నచ్చినవి</string>
+    <string name="liked_filter_recent">గత 30 రోజుల్లో నచ్చినవి</string>
+    <string name="liked_filter_downloaded">డౌన్‌లోడ్ చేసినవి</string>
+    <string name="liked_filter_explicit">అసభ్య కంటెంట్‌గా గుర్తించినవి</string>
+    <string name="liked_filter_played">ఈ పరికరంలో ప్లే చేసినవి</string>
+    <string name="liked_filter_recent_plays">గత 30 రోజుల్లో ఇక్కడ ప్లే చేసినవి</string>
+    <string name="liked_filter_short">3 నిమిషాల కంటే తక్కువ</string>
+    <string name="liked_filter_medium">కనీసం 3, కానీ 5 నిమిషాల కంటే తక్కువ</string>
+    <string name="liked_filter_long">5 నిమిషాలు లేదా అంతకంటే ఎక్కువ</string>
+    <string name="liked_filter_group_saved">నచ్చినట్లు గుర్తించిన తేదీ</string>
+    <string name="liked_filter_group_download">డౌన్‌లోడ్‌లు</string>
+    <string name="liked_filter_group_tag">మీ ట్యాగ్‌లు</string>
+    <string name="liked_filter_group_artist">పాటకు సహకరించిన కళాకారులు</string>
+    <string name="liked_filter_group_album">ఆల్బమ్‌లు</string>
+    <string name="liked_filter_group_year">విడుదలైన సంవత్సరాలు</string>
+    <string name="liked_filter_group_length">పాట నిడివి</string>
+    <string name="liked_filter_group_content">కంటెంట్</string>
+    <string name="liked_filter_group_history">విన్న పాటల చరిత్ర</string>
+    <string name="liked_filter_choose">నచ్చిన పాటలను ఫిల్టర్ చేయండి</string>
+    <string name="liked_filter_search">ఫిల్టర్‌ను వెతకండి</string>
+    <string name="liked_filter_explanation">మీరు ఎంచుకున్న ప్రతి గ్రూప్‌లో కనీసం ఒక ఎంపికతో పాట సరిపోలాలి.</string>
+    <string name="liked_filter_no_choices">మీ శోధనకు సరిపోలే ఫిల్టర్‌లు లేవు.</string>
+    <string name="liked_filter_no_songs">మీకు నచ్చిన పాటలేవీ ఈ ఫిల్టర్‌లకు సరిపోలలేదు.</string>
+    <string name="liked_filter_clear">ఫిల్టర్‌లను తీసివేయండి</string>
+    <string name="liked_filter_apply">వర్తింపజేయండి</string>
+    <string name="liked_recent_covers_a11y">ఇటీవల నచ్చిన పాటల ఆల్బమ్ కవర్లు</string>
+    <string name="liked_recent_covers_pause">కవర్ల కదలికను ఆపండి</string>
+    <string name="liked_recent_covers_resume">కవర్ల కదలికను కొనసాగించండి</string>
+</resources>

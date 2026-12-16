@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">அனைத்தும்</string>
+    <string name="liked_filter_recent_short">சமீபத்தில் பிடித்தவை</string>
+    <string name="liked_filter_recent">கடந்த 30 நாட்களில் பிடித்தவை</string>
+    <string name="liked_filter_downloaded">பதிவிறக்கியவை</string>
+    <string name="liked_filter_explicit">ஆபாசமான உள்ளடக்கம் எனக் குறிக்கப்பட்டவை</string>
+    <string name="liked_filter_played">இந்தச் சாதனத்தில் இயக்கியவை</string>
+    <string name="liked_filter_recent_plays">கடந்த 30 நாட்களில் இங்கே இயக்கியவை</string>
+    <string name="liked_filter_short">3 நிமிடங்களுக்குக் குறைவானவை</string>
+    <string name="liked_filter_medium">குறைந்தது 3, ஆனால் 5 நிமிடங்களுக்குக் குறைவானவை</string>
+    <string name="liked_filter_long">5 நிமிடங்கள் அல்லது அதற்கு மேல்</string>
+    <string name="liked_filter_group_saved">பிடித்ததாகக் குறித்த தேதி</string>
+    <string name="liked_filter_group_download">பதிவிறக்கங்கள்</string>
+    <string name="liked_filter_group_tag">உங்கள் குறிச்சொற்கள்</string>
+    <string name="liked_filter_group_artist">பாடலில் பங்கேற்ற கலைஞர்கள்</string>
+    <string name="liked_filter_group_album">ஆல்பங்கள்</string>
+    <string name="liked_filter_group_year">வெளியான ஆண்டுகள்</string>
+    <string name="liked_filter_group_length">பாடலின் நீளம்</string>
+    <string name="liked_filter_group_content">உள்ளடக்கம்</string>
+    <string name="liked_filter_group_history">கேட்ட பாடல்களின் வரலாறு</string>
+    <string name="liked_filter_choose">பிடித்த பாடல்களை வடிகட்டவும்</string>
+    <string name="liked_filter_search">வடிகட்டியைத் தேடவும்</string>
+    <string name="liked_filter_explanation">தேர்ந்தெடுத்த ஒவ்வொரு குழுவிலும் குறைந்தது ஒரு விருப்பத்துடனாவது பாடல் பொருந்த வேண்டும்.</string>
+    <string name="liked_filter_no_choices">உங்கள் தேடலுக்குப் பொருந்தும் வடிகட்டிகள் இல்லை.</string>
+    <string name="liked_filter_no_songs">இந்த வடிகட்டிகளுக்குப் பொருந்தும் பிடித்த பாடல்கள் இல்லை.</string>
+    <string name="liked_filter_clear">வடிகட்டிகளை நீக்கவும்</string>
+    <string name="liked_filter_apply">பயன்படுத்து</string>
+    <string name="liked_recent_covers_a11y">சமீபத்தில் பிடித்த பாடல்களின் ஆல்ப அட்டைகள்</string>
+    <string name="liked_recent_covers_pause">அட்டைகளின் நகர்வை நிறுத்தவும்</string>
+    <string name="liked_recent_covers_resume">அட்டைகளின் நகர்வைத் தொடரவும்</string>
+</resources>

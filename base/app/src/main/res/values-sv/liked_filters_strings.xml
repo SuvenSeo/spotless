@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Alla</string>
+    <string name="liked_filter_recent_short">Nyligen gillade</string>
+    <string name="liked_filter_recent">Gillade de senaste 30 dagarna</string>
+    <string name="liked_filter_downloaded">Nedladdade</string>
+    <string name="liked_filter_explicit">Märkta med explicit innehåll</string>
+    <string name="liked_filter_played">Spelade på den här enheten</string>
+    <string name="liked_filter_recent_plays">Spelade här de senaste 30 dagarna</string>
+    <string name="liked_filter_short">Kortare än 3 minuter</string>
+    <string name="liked_filter_medium">3:00–4:59 min</string>
+    <string name="liked_filter_long">5 minuter eller längre</string>
+    <string name="liked_filter_group_saved">Datum du gillade låten</string>
+    <string name="liked_filter_group_download">Nedladdningar</string>
+    <string name="liked_filter_group_tag">Dina taggar</string>
+    <string name="liked_filter_group_artist">Angivna artister</string>
+    <string name="liked_filter_group_album">Album</string>
+    <string name="liked_filter_group_year">Utgivningsår</string>
+    <string name="liked_filter_group_length">Låtlängd</string>
+    <string name="liked_filter_group_content">Innehåll</string>
+    <string name="liked_filter_group_history">Lyssningshistorik</string>
+    <string name="liked_filter_choose">Filtrera gillade låtar</string>
+    <string name="liked_filter_search">Sök efter ett filter</string>
+    <string name="liked_filter_explanation">Låten måste matcha minst ett val i varje grupp du väljer.</string>
+    <string name="liked_filter_no_choices">Inga filter matchar din sökning.</string>
+    <string name="liked_filter_no_songs">Inga gillade låtar matchar de här filtren.</string>
+    <string name="liked_filter_clear">Rensa filter</string>
+    <string name="liked_filter_apply">Tillämpa</string>
+    <string name="liked_recent_covers_a11y">Skivomslag för låtar du nyligen gillat</string>
+    <string name="liked_recent_covers_pause">Pausa omslagens rörelse</string>
+    <string name="liked_recent_covers_resume">Återuppta omslagens rörelse</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">ਸਾਰੇ</string>
+    <string name="liked_filter_recent_short">ਹਾਲ ਹੀ ਵਿੱਚ ਪਸੰਦ ਕੀਤੇ</string>
+    <string name="liked_filter_recent">ਪਿਛਲੇ 30 ਦਿਨਾਂ ਵਿੱਚ ਪਸੰਦ ਕੀਤੇ</string>
+    <string name="liked_filter_downloaded">ਡਾਊਨਲੋਡ ਕੀਤੇ</string>
+    <string name="liked_filter_explicit">ਅਸ਼ਲੀਲ ਸਮੱਗਰੀ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਾਏ</string>
+    <string name="liked_filter_played">ਇਸ ਡੀਵਾਈਸ ਉੱਤੇ ਚਲਾਏ</string>
+    <string name="liked_filter_recent_plays">ਪਿਛਲੇ 30 ਦਿਨਾਂ ਵਿੱਚ ਇੱਥੇ ਚਲਾਏ</string>
+    <string name="liked_filter_short">3 ਮਿੰਟ ਤੋਂ ਘੱਟ</string>
+    <string name="liked_filter_medium">ਘੱਟੋ-ਘੱਟ 3 ਪਰ 5 ਮਿੰਟ ਤੋਂ ਘੱਟ</string>
+    <string name="liked_filter_long">5 ਮਿੰਟ ਜਾਂ ਵੱਧ</string>
+    <string name="liked_filter_group_saved">ਪਸੰਦ ਕਰਨ ਦੀ ਤਾਰੀਖ</string>
+    <string name="liked_filter_group_download">ਡਾਊਨਲੋਡ</string>
+    <string name="liked_filter_group_tag">ਤੁਹਾਡੇ ਟੈਗ</string>
+    <string name="liked_filter_group_artist">ਗੀਤ ਨਾਲ ਜੁੜੇ ਕਲਾਕਾਰ</string>
+    <string name="liked_filter_group_album">ਐਲਬਮਾਂ</string>
+    <string name="liked_filter_group_year">ਰਿਲੀਜ਼ ਦੇ ਸਾਲ</string>
+    <string name="liked_filter_group_length">ਗੀਤ ਦੀ ਲੰਬਾਈ</string>
+    <string name="liked_filter_group_content">ਸਮੱਗਰੀ</string>
+    <string name="liked_filter_group_history">ਸੁਣੇ ਗੀਤਾਂ ਦਾ ਇਤਿਹਾਸ</string>
+    <string name="liked_filter_choose">ਪਸੰਦੀਦਾ ਗੀਤ ਫਿਲਟਰ ਕਰੋ</string>
+    <string name="liked_filter_search">ਫਿਲਟਰ ਲੱਭੋ</string>
+    <string name="liked_filter_explanation">ਗੀਤ ਤੁਹਾਡੇ ਚੁਣੇ ਹਰ ਗਰੁੱਪ ਦੇ ਘੱਟੋ-ਘੱਟ ਇੱਕ ਵਿਕਲਪ ਨਾਲ ਮੇਲ ਖਾਂਦਾ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।</string>
+    <string name="liked_filter_no_choices">ਕੋਈ ਫਿਲਟਰ ਤੁਹਾਡੀ ਖੋਜ ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ।</string>
+    <string name="liked_filter_no_songs">ਕੋਈ ਪਸੰਦੀਦਾ ਗੀਤ ਇਨ੍ਹਾਂ ਫਿਲਟਰਾਂ ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ।</string>
+    <string name="liked_filter_clear">ਫਿਲਟਰ ਹਟਾਓ</string>
+    <string name="liked_filter_apply">ਲਾਗੂ ਕਰੋ</string>
+    <string name="liked_recent_covers_a11y">ਹਾਲ ਹੀ ਵਿੱਚ ਪਸੰਦ ਕੀਤੇ ਗੀਤਾਂ ਦੇ ਐਲਬਮ ਕਵਰ</string>
+    <string name="liked_recent_covers_pause">ਕਵਰਾਂ ਦੀ ਹਿਲਜੁਲ ਰੋਕੋ</string>
+    <string name="liked_recent_covers_resume">ਕਵਰਾਂ ਦੀ ਹਿਲਜੁਲ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ</string>
+</resources>

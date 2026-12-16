@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">সব</string>
+    <string name="liked_filter_recent_short">সম্প্রতি পছন্দ করা</string>
+    <string name="liked_filter_recent">গত 30 দিনে পছন্দ করা</string>
+    <string name="liked_filter_downloaded">ডাউনলোড করা</string>
+    <string name="liked_filter_explicit">অশ্লীল কন্টেন্ট হিসেবে চিহ্নিত</string>
+    <string name="liked_filter_played">এই ডিভাইসে চালানো</string>
+    <string name="liked_filter_recent_plays">গত 30 দিনে এখানে চালানো</string>
+    <string name="liked_filter_short">3 মিনিটের কম</string>
+    <string name="liked_filter_medium">অন্তত 3 মিনিট, তবে 5 মিনিটের কম</string>
+    <string name="liked_filter_long">5 মিনিট বা তার বেশি</string>
+    <string name="liked_filter_group_saved">পছন্দ করার তারিখ</string>
+    <string name="liked_filter_group_download">ডাউনলোড</string>
+    <string name="liked_filter_group_tag">আপনার ট্যাগ</string>
+    <string name="liked_filter_group_artist">গানের সঙ্গে যুক্ত শিল্পী</string>
+    <string name="liked_filter_group_album">অ্যালবাম</string>
+    <string name="liked_filter_group_year">প্রকাশের বছর</string>
+    <string name="liked_filter_group_length">গানের দৈর্ঘ্য</string>
+    <string name="liked_filter_group_content">কন্টেন্ট</string>
+    <string name="liked_filter_group_history">গান শোনার ইতিহাস</string>
+    <string name="liked_filter_choose">পছন্দের গান ফিল্টার করুন</string>
+    <string name="liked_filter_search">ফিল্টার খুঁজুন</string>
+    <string name="liked_filter_explanation">আপনার বেছে নেওয়া প্রতিটি গ্রুপের অন্তত একটি বিকল্পের সঙ্গে গানটি মিলতে হবে।</string>
+    <string name="liked_filter_no_choices">আপনার খোঁজের সঙ্গে মেলে এমন কোনো ফিল্টার নেই।</string>
+    <string name="liked_filter_no_songs">পছন্দের কোনো গান এই ফিল্টারগুলোর সঙ্গে মেলে না।</string>
+    <string name="liked_filter_clear">ফিল্টার সরান</string>
+    <string name="liked_filter_apply">প্রয়োগ করুন</string>
+    <string name="liked_recent_covers_a11y">সম্প্রতি পছন্দ করা গানের অ্যালবাম কভার</string>
+    <string name="liked_recent_covers_pause">কভারের নড়াচড়া থামান</string>
+    <string name="liked_recent_covers_resume">কভারের নড়াচড়া আবার শুরু করুন</string>
+</resources>

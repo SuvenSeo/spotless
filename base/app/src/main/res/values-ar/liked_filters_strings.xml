@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">الكل</string>
+    <string name="liked_filter_recent_short">أعجبتني مؤخرًا</string>
+    <string name="liked_filter_recent">أعجبتني خلال آخر 30 يومًا</string>
+    <string name="liked_filter_downloaded">تم تنزيلها</string>
+    <string name="liked_filter_explicit">مصنّفة كمحتوى فاضح</string>
+    <string name="liked_filter_played">تم تشغيلها على هذا الجهاز</string>
+    <string name="liked_filter_recent_plays">تم تشغيلها هنا خلال آخر 30 يومًا</string>
+    <string name="liked_filter_short">أقل من 3 دقائق</string>
+    <string name="liked_filter_medium">من 3 دقائق إلى أقل من 5 دقائق</string>
+    <string name="liked_filter_long">5 دقائق أو أكثر</string>
+    <string name="liked_filter_group_saved">تاريخ الإعجاب</string>
+    <string name="liked_filter_group_download">التنزيلات</string>
+    <string name="liked_filter_group_tag">علاماتك</string>
+    <string name="liked_filter_group_artist">الفنانون المشاركون</string>
+    <string name="liked_filter_group_album">الألبومات</string>
+    <string name="liked_filter_group_year">سنوات الإصدار</string>
+    <string name="liked_filter_group_length">مدة الأغنية</string>
+    <string name="liked_filter_group_content">المحتوى</string>
+    <string name="liked_filter_group_history">سجلّ الاستماع</string>
+    <string name="liked_filter_choose">تصفية الأغاني التي أعجبتني</string>
+    <string name="liked_filter_search">البحث عن فلتر</string>
+    <string name="liked_filter_explanation">يجب أن تطابق الأغنية خيارًا واحدًا على الأقل من خياراتك في كل مجموعة تحدّدها.</string>
+    <string name="liked_filter_no_choices">لا توجد فلاتر تطابق بحثك.</string>
+    <string name="liked_filter_no_songs">لا تطابق أيّ من الأغاني التي أعجبتني هذه الفلاتر.</string>
+    <string name="liked_filter_clear">مسح الفلاتر</string>
+    <string name="liked_filter_apply">تطبيق</string>
+    <string name="liked_recent_covers_a11y">أغلفة ألبومات الأغاني التي أعجبتني مؤخرًا</string>
+    <string name="liked_recent_covers_pause">إيقاف حركة الأغلفة مؤقتًا</string>
+    <string name="liked_recent_covers_resume">استئناف حركة الأغلفة</string>
+</resources>

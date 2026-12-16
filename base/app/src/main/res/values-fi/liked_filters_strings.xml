@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Kaikki</string>
+    <string name="liked_filter_recent_short">Äskettäin tykätyt</string>
+    <string name="liked_filter_recent">Viimeisten 30 päivän aikana tykätyt</string>
+    <string name="liked_filter_downloaded">Ladatut</string>
+    <string name="liked_filter_explicit">Sopimattoman sisällön merkintä</string>
+    <string name="liked_filter_played">Tällä laitteella soitetut</string>
+    <string name="liked_filter_recent_plays">Täällä viimeisten 30 päivän aikana soitetut</string>
+    <string name="liked_filter_short">Alle 3 minuuttia</string>
+    <string name="liked_filter_medium">3:00–4:59 min</string>
+    <string name="liked_filter_long">Vähintään 5 minuuttia</string>
+    <string name="liked_filter_group_saved">Tykkäyspäivä</string>
+    <string name="liked_filter_group_download">Lataukset</string>
+    <string name="liked_filter_group_tag">Omat tunnisteet</string>
+    <string name="liked_filter_group_artist">Nimetyt esittäjät</string>
+    <string name="liked_filter_group_album">Albumit</string>
+    <string name="liked_filter_group_year">Julkaisuvuodet</string>
+    <string name="liked_filter_group_length">Kappaleen kesto</string>
+    <string name="liked_filter_group_content">Sisältö</string>
+    <string name="liked_filter_group_history">Kuunteluhistoria</string>
+    <string name="liked_filter_choose">Suodata tykättyjä kappaleita</string>
+    <string name="liked_filter_search">Etsi suodatinta</string>
+    <string name="liked_filter_explanation">Kappaleen on täytettävä vähintään yksi ehto jokaisesta valitusta ryhmästä.</string>
+    <string name="liked_filter_no_choices">Hakua vastaavia suodattimia ei löytynyt.</string>
+    <string name="liked_filter_no_songs">Yksikään tykätty kappale ei vastaa näitä suodattimia.</string>
+    <string name="liked_filter_clear">Tyhjennä suodattimet</string>
+    <string name="liked_filter_apply">Käytä</string>
+    <string name="liked_recent_covers_a11y">Äskettäin tykättyjen kappaleiden albumien kannet</string>
+    <string name="liked_recent_covers_pause">Keskeytä kansien liike</string>
+    <string name="liked_recent_covers_resume">Jatka kansien liikettä</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">બધાં</string>
+    <string name="liked_filter_recent_short">તાજેતરમાં ગમેલાં</string>
+    <string name="liked_filter_recent">છેલ્લા 30 દિવસમાં ગમેલાં</string>
+    <string name="liked_filter_downloaded">ડાઉનલોડ કરેલાં</string>
+    <string name="liked_filter_explicit">અશ્લીલ સામગ્રી તરીકે ચિહ્નિત</string>
+    <string name="liked_filter_played">આ ડિવાઇસ પર વગાડેલાં</string>
+    <string name="liked_filter_recent_plays">છેલ્લા 30 દિવસમાં અહીં વગાડેલાં</string>
+    <string name="liked_filter_short">3 મિનિટથી ઓછાં</string>
+    <string name="liked_filter_medium">ઓછામાં ઓછી 3 પણ 5 મિનિટથી ઓછી અવધિ</string>
+    <string name="liked_filter_long">5 મિનિટ અથવા વધુ</string>
+    <string name="liked_filter_group_saved">ગમ્યાની તારીખ</string>
+    <string name="liked_filter_group_download">ડાઉનલોડ</string>
+    <string name="liked_filter_group_tag">તમારા ટૅગ</string>
+    <string name="liked_filter_group_artist">ગીત સાથે જોડાયેલા કલાકારો</string>
+    <string name="liked_filter_group_album">આલ્બમ</string>
+    <string name="liked_filter_group_year">રિલીઝનાં વર્ષ</string>
+    <string name="liked_filter_group_length">ગીતની અવધિ</string>
+    <string name="liked_filter_group_content">સામગ્રી</string>
+    <string name="liked_filter_group_history">સાંભળેલાં ગીતોનો ઇતિહાસ</string>
+    <string name="liked_filter_choose">ગમતાં ગીતો ફિલ્ટર કરો</string>
+    <string name="liked_filter_search">ફિલ્ટર શોધો</string>
+    <string name="liked_filter_explanation">તમે પસંદ કરેલા દરેક જૂથના ઓછામાં ઓછા એક વિકલ્પ સાથે ગીત મેળ ખાતું હોવું જોઈએ.</string>
+    <string name="liked_filter_no_choices">તમારી શોધ સાથે કોઈ ફિલ્ટર મેળ ખાતું નથી.</string>
+    <string name="liked_filter_no_songs">તમને ગમતું કોઈ ગીત આ ફિલ્ટર સાથે મેળ ખાતું નથી.</string>
+    <string name="liked_filter_clear">ફિલ્ટર દૂર કરો</string>
+    <string name="liked_filter_apply">લાગુ કરો</string>
+    <string name="liked_recent_covers_a11y">તાજેતરમાં ગમેલાં ગીતોનાં આલ્બમ કવર</string>
+    <string name="liked_recent_covers_pause">કવરની હિલચાલ રોકો</string>
+    <string name="liked_recent_covers_resume">કવરની હિલચાલ ફરી શરૂ કરો</string>
+</resources>

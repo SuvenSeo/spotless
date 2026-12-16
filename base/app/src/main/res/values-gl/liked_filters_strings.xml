@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Todas</string>
+    <string name="liked_filter_recent_short">Gústames recentes</string>
+    <string name="liked_filter_recent">Gústames dos últimos 30 días</string>
+    <string name="liked_filter_downloaded">Descargadas</string>
+    <string name="liked_filter_explicit">Marcadas como explícitas</string>
+    <string name="liked_filter_played">Escoitadas neste dispositivo</string>
+    <string name="liked_filter_recent_plays">Escoitadas aquí nos últimos 30 días</string>
+    <string name="liked_filter_short">Menos de 3 minutos</string>
+    <string name="liked_filter_medium">De 3 a menos de 5 minutos</string>
+    <string name="liked_filter_long">5 minutos ou máis</string>
+    <string name="liked_filter_group_saved">Data do gústame</string>
+    <string name="liked_filter_group_download">Descargas</string>
+    <string name="liked_filter_group_tag">As túas etiquetas</string>
+    <string name="liked_filter_group_artist">Artistas nos créditos</string>
+    <string name="liked_filter_group_album">Álbums</string>
+    <string name="liked_filter_group_year">Anos de publicación</string>
+    <string name="liked_filter_group_length">Duración da canción</string>
+    <string name="liked_filter_group_content">Contido</string>
+    <string name="liked_filter_group_history">Historial de escoita</string>
+    <string name="liked_filter_choose">Filtrar as cancións que che gustan</string>
+    <string name="liked_filter_search">Buscar un filtro</string>
+    <string name="liked_filter_explanation">As cancións coinciden con algunha opción de cada grupo e con todos os grupos que selecciones.</string>
+    <string name="liked_filter_no_choices">Ningún filtro coincide coa busca.</string>
+    <string name="liked_filter_no_songs">Ningunha canción que che gusta coincide con estes filtros.</string>
+    <string name="liked_filter_clear">Borrar filtros</string>
+    <string name="liked_filter_apply">Aplicar</string>
+    <string name="liked_recent_covers_a11y">Portadas das cancións que che gustaron recentemente</string>
+    <string name="liked_recent_covers_pause">Pausar o movemento das portadas</string>
+    <string name="liked_recent_covers_resume">Continuar o movemento das portadas</string>
+</resources>

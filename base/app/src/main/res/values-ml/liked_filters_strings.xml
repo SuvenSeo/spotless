@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">എല്ലാം</string>
+    <string name="liked_filter_recent_short">അടുത്തിടെ ഇഷ്ടപ്പെട്ടവ</string>
+    <string name="liked_filter_recent">കഴിഞ്ഞ 30 ദിവസത്തിനിടെ ഇഷ്ടപ്പെട്ടവ</string>
+    <string name="liked_filter_downloaded">ഡൗൺലോഡ് ചെയ്തവ</string>
+    <string name="liked_filter_explicit">അശ്ലീല ഉള്ളടക്കമെന്ന് അടയാളപ്പെടുത്തിയവ</string>
+    <string name="liked_filter_played">ഈ ഉപകരണത്തിൽ പ്ലേ ചെയ്തവ</string>
+    <string name="liked_filter_recent_plays">കഴിഞ്ഞ 30 ദിവസത്തിനിടെ ഇവിടെ പ്ലേ ചെയ്തവ</string>
+    <string name="liked_filter_short">3 മിനിറ്റിൽ താഴെ</string>
+    <string name="liked_filter_medium">കുറഞ്ഞത് 3 മിനിറ്റ്, എന്നാൽ 5 മിനിറ്റിൽ താഴെ</string>
+    <string name="liked_filter_long">5 മിനിറ്റോ അതിലധികമോ</string>
+    <string name="liked_filter_group_saved">ഇഷ്ടപ്പെട്ട തീയതി</string>
+    <string name="liked_filter_group_download">ഡൗൺലോഡുകൾ</string>
+    <string name="liked_filter_group_tag">നിങ്ങളുടെ ടാഗുകൾ</string>
+    <string name="liked_filter_group_artist">പാട്ടിൽ പങ്കെടുത്ത കലാകാരന്മാർ</string>
+    <string name="liked_filter_group_album">ആൽബങ്ങൾ</string>
+    <string name="liked_filter_group_year">പുറത്തിറങ്ങിയ വർഷങ്ങൾ</string>
+    <string name="liked_filter_group_length">പാട്ടിന്റെ ദൈർഘ്യം</string>
+    <string name="liked_filter_group_content">ഉള്ളടക്കം</string>
+    <string name="liked_filter_group_history">കേട്ട പാട്ടുകളുടെ ചരിത്രം</string>
+    <string name="liked_filter_choose">ഇഷ്ടപ്പെട്ട പാട്ടുകൾ ഫിൽട്ടർ ചെയ്യുക</string>
+    <string name="liked_filter_search">ഫിൽട്ടർ തിരയുക</string>
+    <string name="liked_filter_explanation">നിങ്ങൾ തിരഞ്ഞെടുത്ത ഓരോ ഗ്രൂപ്പിലെയും ഒരു ഓപ്ഷനുമായെങ്കിലും പാട്ട് പൊരുത്തപ്പെടണം.</string>
+    <string name="liked_filter_no_choices">തിരയലുമായി പൊരുത്തപ്പെടുന്ന ഫിൽട്ടറുകളില്ല.</string>
+    <string name="liked_filter_no_songs">ഇഷ്ടപ്പെട്ട പാട്ടുകളൊന്നും ഈ ഫിൽട്ടറുകളുമായി പൊരുത്തപ്പെടുന്നില്ല.</string>
+    <string name="liked_filter_clear">ഫിൽട്ടറുകൾ നീക്കുക</string>
+    <string name="liked_filter_apply">പ്രയോഗിക്കുക</string>
+    <string name="liked_recent_covers_a11y">അടുത്തിടെ ഇഷ്ടപ്പെട്ട പാട്ടുകളുടെ ആൽബം കവറുകൾ</string>
+    <string name="liked_recent_covers_pause">കവറുകളുടെ ചലനം നിർത്തുക</string>
+    <string name="liked_recent_covers_resume">കവറുകളുടെ ചലനം തുടരുക</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Semua</string>
+    <string name="liked_filter_recent_short">Baru disukai</string>
+    <string name="liked_filter_recent">Disukai dalam 30 hari lalu</string>
+    <string name="liked_filter_downloaded">Dimuat turun</string>
+    <string name="liked_filter_explicit">Ditandai sebagai eksplisit</string>
+    <string name="liked_filter_played">Dimainkan pada peranti ini</string>
+    <string name="liked_filter_recent_plays">Dimainkan di sini dalam 30 hari lalu</string>
+    <string name="liked_filter_short">Kurang daripada 3 minit</string>
+    <string name="liked_filter_medium">3 hingga kurang daripada 5 minit</string>
+    <string name="liked_filter_long">5 minit atau lebih</string>
+    <string name="liked_filter_group_saved">Tarikh disukai</string>
+    <string name="liked_filter_group_download">Muat turun</string>
+    <string name="liked_filter_group_tag">Teg anda</string>
+    <string name="liked_filter_group_artist">Artis yang dikreditkan</string>
+    <string name="liked_filter_group_album">Album</string>
+    <string name="liked_filter_group_year">Tahun keluaran</string>
+    <string name="liked_filter_group_length">Tempoh lagu</string>
+    <string name="liked_filter_group_content">Kandungan</string>
+    <string name="liked_filter_group_history">Sejarah mendengar</string>
+    <string name="liked_filter_choose">Tapis lagu yang disukai</string>
+    <string name="liked_filter_search">Cari penapis</string>
+    <string name="liked_filter_explanation">Lagu mesti sepadan dengan sekurang-kurangnya satu pilihan dalam setiap kumpulan yang anda pilih.</string>
+    <string name="liked_filter_no_choices">Tiada penapis yang sepadan dengan carian anda.</string>
+    <string name="liked_filter_no_songs">Tiada lagu yang disukai sepadan dengan penapis ini.</string>
+    <string name="liked_filter_clear">Kosongkan penapis</string>
+    <string name="liked_filter_apply">Gunakan</string>
+    <string name="liked_recent_covers_a11y">Kulit album bagi lagu yang baru disukai</string>
+    <string name="liked_recent_covers_pause">Jeda pergerakan kulit album</string>
+    <string name="liked_recent_covers_resume">Sambung pergerakan kulit album</string>
+</resources>

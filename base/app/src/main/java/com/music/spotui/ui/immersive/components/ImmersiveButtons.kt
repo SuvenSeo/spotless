@@ -31,11 +31,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,11 +46,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.myspoti.engine.R
+import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
+import com.music.spotui.ui.immersive.player.LocalPlayerTint
+import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
+import com.music.spotui.ui.immersive.shell.rememberGlassPress
 import com.music.spotui.ui.look.rememberReduceMotion
+import com.music.spotui.ui.navigation.LocalInsidePlayerOverlay
 
 /**
  * The least height of the page action buttons (Play / Shuffle), and what their skeleton reserves.
@@ -126,13 +134,11 @@ fun ImmersiveCircleButton(
     }
 }
 
-/**
- * A round 36 dp state chip over the lyrics or the queue: lit white while [on], the look's own
- * glass while it is not. The glass is the bars' material — same circle, same rim, same shadow,
- * same press — so an off chip is a small piece of the bars rather than a flat translucent disc;
- * where nothing can be sampled it is that material's flat plate. [loading] keeps the chip and
- * shows a spinner in the glyph's place (the glyph's own contrast on the lit disc).
- */
+// The portrait full-bleed player opts in only beneath its inline panels. Separate sheets have
+// a real source to sample and keep their existing glass. The value is a bright-art contrast shade.
+internal val LocalInlinePlayerPlate = staticCompositionLocalOf<Float?> { null }
+
+/** A round 36 dp Lyrics or Queue action. The selected disc stays lit; loading replaces its glyph. */
 @Composable
 fun ImmersiveToggleChip(
     icon: ImageVector,
@@ -143,6 +149,10 @@ fun ImmersiveToggleChip(
     loading: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
+    val shade = LocalInlinePlayerPlate.current
+    val matchPlayer = shade != null && LocalInsidePlayerOverlay.current &&
+        LocalImmersiveBackdrop.current != null && !Immersive.light && !SolidSurfacesPref.on
+    val playerTint = LocalPlayerTint.current
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -153,6 +163,28 @@ fun ImmersiveToggleChip(
                         .clip(CircleShape)
                         .background(Immersive.Text)
                         .immersiveClickable(onClick = onClick, enabled = !loading, pressedScale = 0.9f)
+                } else if (matchPlayer) {
+                    // A child cannot refract its own player recording. Match the translucent
+                    // plate used by Favorite and More instead of drawing the black fallback.
+                    val press = rememberGlassPress(source)
+                    Modifier
+                        .then(if (press == null) Modifier else Modifier.graphicsLayer {
+                            val scale = 1f - .04f * press()
+                            scaleX = scale
+                            scaleY = scale
+                        })
+                        .clip(CircleShape)
+                        .drawBehind {
+                            if (shade > 0f) drawRect(Color.Black.copy(alpha = shade))
+                            drawRect(playerTint.value.copy(alpha = .18f))
+                        }
+                        .clickable(
+                            interactionSource = source,
+                            indication = null,
+                            enabled = !loading,
+                            role = Role.Button,
+                            onClick = onClick,
+                        )
                 } else {
                     Modifier
                         // A plate of its own under the glass: the material's body is a dark
@@ -170,14 +202,19 @@ fun ImmersiveToggleChip(
                 },
             ),
     ) {
+        val ink = when {
+            on -> Immersive.Page
+            matchPlayer -> playerTint.value
+            else -> Immersive.Text
+        }
         if (loading) {
             CircularProgressIndicator(
-                color = if (on) Immersive.Page else Immersive.Text,
+                color = ink,
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(18.dp),
             )
         } else {
-            Icon(icon, contentDescription = contentDescription, tint = if (on) Immersive.Page else Immersive.Text, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = contentDescription, tint = ink, modifier = Modifier.size(20.dp))
         }
     }
 }

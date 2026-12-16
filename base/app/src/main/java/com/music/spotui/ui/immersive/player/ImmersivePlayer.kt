@@ -16,6 +16,7 @@ package com.music.spotui.ui.immersive.player
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import com.music.spotui.ui.immersive.components.LocalInlinePlayerPlate
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -446,10 +447,13 @@ private fun AppleMusicPlayer(
                         // Both lists already own a 20 dp gutter. Do not double it on small windows.
                         val side = if (maxWidth < 320.dp) 0.dp else left
                         val inset = PaddingValues(start = side, end = side, top = 12.dp, bottom = 12.dp)
-                        when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize().testTag("fullBleedInlineLyrics"), inset, blend = state.blend)
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize().testTag("fullBleedInlineQueue"), inset, state, actions)
-                            else -> Box(Modifier.fillMaxSize())
+                        val shade = remember(tintPalette) { inlinePlayerPlateShade(artLuminance(tintPalette)) }
+                        CompositionLocalProvider(LocalInlinePlayerPlate provides shade) {
+                            when (shown) {
+                                Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize().testTag("fullBleedInlineLyrics"), inset, blend = state.blend)
+                                Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize().testTag("fullBleedInlineQueue"), inset, state, actions)
+                                else -> Box(Modifier.fillMaxSize())
+                            }
                         }
                     }
 
@@ -843,6 +847,11 @@ private fun FullBleedImmersivePlayer(
         )
     }
 }
+
+/** Keep the standard tint until a sleeve becomes bright enough to wash out its glyphs. */
+internal fun inlinePlayerPlateShade(peak: Float): Float =
+    ((peak - .68f) / .12f).coerceIn(0f, 1f) * .36f +
+        ((peak - .80f) / .20f).coerceIn(0f, 1f) * .20f
 
 /** The sleeve's brightest sampled colour (0..1): how much scrim its words need over it. */
 private fun artLuminance(palette: MeshPalette): Float =

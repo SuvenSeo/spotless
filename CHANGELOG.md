@@ -4,6 +4,10 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.13
+
+- **Lyrics and Queue glass:** The small buttons now use the same album tint as Favorite and More instead of turning black. Selected buttons still stand out.
+
 ## 15.0.12
 
 - **Aperture Home:** The title, actions and Glass Rail filters can sit higher together in fullscreen on supported centered-camera layouts. The original spacing stays the same, and other layouts keep the existing safe position.

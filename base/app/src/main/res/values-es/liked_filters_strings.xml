@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Todos</string>
+    <string name="liked_filter_recent_short">Me gusta recientes</string>
+    <string name="liked_filter_recent">Me gusta de los últimos 30 días</string>
+    <string name="liked_filter_downloaded">Descargadas</string>
+    <string name="liked_filter_explicit">Marcadas como explícitas</string>
+    <string name="liked_filter_played">Reproducidas en este dispositivo</string>
+    <string name="liked_filter_recent_plays">Reproducidas aquí en los últimos 30 días</string>
+    <string name="liked_filter_short">Menos de 3 minutos</string>
+    <string name="liked_filter_medium">De 3 a menos de 5 minutos</string>
+    <string name="liked_filter_long">5 minutos o más</string>
+    <string name="liked_filter_group_saved">Fecha del Me gusta</string>
+    <string name="liked_filter_group_download">Descargas</string>
+    <string name="liked_filter_group_tag">Tus etiquetas</string>
+    <string name="liked_filter_group_artist">Créditos de artistas</string>
+    <string name="liked_filter_group_album">Álbumes</string>
+    <string name="liked_filter_group_year">Años de lanzamiento</string>
+    <string name="liked_filter_group_length">Duración de la canción</string>
+    <string name="liked_filter_group_content">Contenido</string>
+    <string name="liked_filter_group_history">Historial de reproducción</string>
+    <string name="liked_filter_choose">Filtrar canciones que te gustan</string>
+    <string name="liked_filter_search">Buscar un filtro</string>
+    <string name="liked_filter_explanation">Las canciones coinciden con alguna opción de cada grupo y con todos los grupos que selecciones.</string>
+    <string name="liked_filter_no_choices">Ningún filtro coincide con la búsqueda.</string>
+    <string name="liked_filter_no_songs">Ninguna canción que te gusta coincide con estos filtros.</string>
+    <string name="liked_filter_clear">Borrar filtros</string>
+    <string name="liked_filter_apply">Aplicar</string>
+    <string name="liked_recent_covers_a11y">Portadas de tus Me gusta recientes</string>
+    <string name="liked_recent_covers_pause">Pausar el movimiento de las portadas</string>
+    <string name="liked_recent_covers_resume">Reanudar el movimiento de las portadas</string>
+</resources>

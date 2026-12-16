@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Wszystkie</string>
+    <string name="liked_filter_recent_short">Ostatnio polubione</string>
+    <string name="liked_filter_recent">Polubione w ostatnich 30 dniach</string>
+    <string name="liked_filter_downloaded">Pobrane</string>
+    <string name="liked_filter_explicit">Oznaczone jako treści dla dorosłych</string>
+    <string name="liked_filter_played">Odtworzone na tym urządzeniu</string>
+    <string name="liked_filter_recent_plays">Odtworzone tutaj w ostatnich 30 dniach</string>
+    <string name="liked_filter_short">Mniej niż 3 minuty</string>
+    <string name="liked_filter_medium">Od 3 do mniej niż 5 minut</string>
+    <string name="liked_filter_long">5 minut lub więcej</string>
+    <string name="liked_filter_group_saved">Data polubienia</string>
+    <string name="liked_filter_group_download">Pobrane utwory</string>
+    <string name="liked_filter_group_tag">Twoje tagi</string>
+    <string name="liked_filter_group_artist">Wykonawcy w opisie utworu</string>
+    <string name="liked_filter_group_album">Albumy</string>
+    <string name="liked_filter_group_year">Lata wydania</string>
+    <string name="liked_filter_group_length">Długość utworu</string>
+    <string name="liked_filter_group_content">Treści</string>
+    <string name="liked_filter_group_history">Historia słuchania</string>
+    <string name="liked_filter_choose">Filtruj polubione utwory</string>
+    <string name="liked_filter_search">Wyszukaj filtr</string>
+    <string name="liked_filter_explanation">Utwory pasują do co najmniej jednej opcji w każdej grupie i do wszystkich wybranych grup.</string>
+    <string name="liked_filter_no_choices">Żaden filtr nie pasuje do wyszukiwania.</string>
+    <string name="liked_filter_no_songs">Żaden polubiony utwór nie pasuje do tych filtrów.</string>
+    <string name="liked_filter_clear">Wyczyść filtry</string>
+    <string name="liked_filter_apply">Zastosuj</string>
+    <string name="liked_recent_covers_a11y">Okładki ostatnio polubionych utworów</string>
+    <string name="liked_recent_covers_pause">Wstrzymaj ruch okładek</string>
+    <string name="liked_recent_covers_resume">Wznów ruch okładek</string>
+</resources>

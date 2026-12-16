@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Все</string>
+    <string name="liked_filter_recent_short">Недавно отмеченные</string>
+    <string name="liked_filter_recent">Отмеченные за последние 30 дней</string>
+    <string name="liked_filter_downloaded">Скачанные</string>
+    <string name="liked_filter_explicit">С пометкой о ненормативной лексике</string>
+    <string name="liked_filter_played">Прослушанные на этом устройстве</string>
+    <string name="liked_filter_recent_plays">Прослушанные здесь за последние 30 дней</string>
+    <string name="liked_filter_short">Меньше 3 минут</string>
+    <string name="liked_filter_medium">От 3 до менее 5 минут</string>
+    <string name="liked_filter_long">5 минут и дольше</string>
+    <string name="liked_filter_group_saved">Дата отметки</string>
+    <string name="liked_filter_group_download">Загрузки</string>
+    <string name="liked_filter_group_tag">Ваши теги</string>
+    <string name="liked_filter_group_artist">Указанные исполнители</string>
+    <string name="liked_filter_group_album">Альбомы</string>
+    <string name="liked_filter_group_year">Годы выпуска</string>
+    <string name="liked_filter_group_length">Длительность трека</string>
+    <string name="liked_filter_group_content">Контент</string>
+    <string name="liked_filter_group_history">История прослушивания</string>
+    <string name="liked_filter_choose">Фильтры любимых треков</string>
+    <string name="liked_filter_search">Поиск фильтра</string>
+    <string name="liked_filter_explanation">Треки соответствуют хотя бы одному варианту в каждой выбранной группе и всем выбранным группам.</string>
+    <string name="liked_filter_no_choices">Нет подходящих фильтров.</string>
+    <string name="liked_filter_no_songs">Нет любимых треков, соответствующих этим фильтрам.</string>
+    <string name="liked_filter_clear">Сбросить фильтры</string>
+    <string name="liked_filter_apply">Применить</string>
+    <string name="liked_recent_covers_a11y">Обложки недавно отмеченных треков</string>
+    <string name="liked_recent_covers_pause">Приостановить движение обложек</string>
+    <string name="liked_recent_covers_resume">Возобновить движение обложек</string>
+</resources>

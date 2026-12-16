@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Tutti</string>
+    <string name="liked_filter_recent_short">Preferiti recenti</string>
+    <string name="liked_filter_recent">Aggiunti ai preferiti negli ultimi 30 giorni</string>
+    <string name="liked_filter_downloaded">Scaricati</string>
+    <string name="liked_filter_explicit">Contrassegnati come espliciti</string>
+    <string name="liked_filter_played">Ascoltati su questo dispositivo</string>
+    <string name="liked_filter_recent_plays">Ascoltati qui negli ultimi 30 giorni</string>
+    <string name="liked_filter_short">Meno di 3 minuti</string>
+    <string name="liked_filter_medium">Da 3 a meno di 5 minuti</string>
+    <string name="liked_filter_long">5 minuti o più</string>
+    <string name="liked_filter_group_saved">Data di aggiunta ai preferiti</string>
+    <string name="liked_filter_group_download">Download</string>
+    <string name="liked_filter_group_tag">Le tue etichette</string>
+    <string name="liked_filter_group_artist">Crediti degli artisti</string>
+    <string name="liked_filter_group_album">Album</string>
+    <string name="liked_filter_group_year">Anni di uscita</string>
+    <string name="liked_filter_group_length">Durata del brano</string>
+    <string name="liked_filter_group_content">Contenuti</string>
+    <string name="liked_filter_group_history">Cronologia di ascolto</string>
+    <string name="liked_filter_choose">Filtra i brani preferiti</string>
+    <string name="liked_filter_search">Cerca un filtro</string>
+    <string name="liked_filter_explanation">I brani corrispondono ad almeno una scelta per gruppo e a tutti i gruppi selezionati.</string>
+    <string name="liked_filter_no_choices">Nessun filtro corrisponde alla ricerca.</string>
+    <string name="liked_filter_no_songs">Nessun brano preferito corrisponde a questi filtri.</string>
+    <string name="liked_filter_clear">Cancella filtri</string>
+    <string name="liked_filter_apply">Applica</string>
+    <string name="liked_recent_covers_a11y">Copertine dei preferiti recenti</string>
+    <string name="liked_recent_covers_pause">Metti in pausa il movimento delle copertine</string>
+    <string name="liked_recent_covers_resume">Riprendi il movimento delle copertine</string>
+</resources>

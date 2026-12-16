@@ -75,6 +75,12 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import kotlinx.coroutines.ensureActive
+import java.time.Instant
+import com.music.spotui.ui.components.spotifyImageUrl
+import com.music.spotui.data.offline.OfflineAccounts
+import com.music.spotui.data.index.LibraryIndex
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -273,6 +279,7 @@ internal fun albumSleeve(maxWidth: Dp, maxHeight: Dp): Dp = maxWidth.coerceAtMos
 internal fun appleSleeve(maxWidth: Dp, maxHeight: Dp): Dp = (maxWidth * 0.86f).coerceAtMost(maxHeight * 0.5f)
 
 private fun likedStackHeight(art: Dp): Dp = likedStackHeightDp(art.value).dp
+private fun compactLikedStage(art: Dp): Dp = likedStackHeight(art).coerceAtMost(258.dp)
 
 /**
  * Nothing is known of the page yet: the artwork's own place and the track list stand as shimmer.
@@ -328,12 +335,12 @@ internal fun ContextLoading(
                                 ) { identity() }
                             }
                         } else {
-                            Spacer(Modifier.height(immersiveTopContentPadding()))
+                            Spacer(Modifier.height(immersiveTopContentPadding() - if (likedStack) 9.dp else 0.dp))
                             val inset = if (editorial) sleeve * .87f else sleeve
                             if (likedStack) Box(
-                                Modifier.fillMaxWidth().height(likedStackHeight(sleeve)), contentAlignment = Alignment.Center,
+                                Modifier.fillMaxWidth().height(compactLikedStage(sleeve)), contentAlignment = Alignment.Center,
                             ) {
-                                ImmersiveShimmerBox(Modifier.size(likedStackHeight(sleeve) * .68f), AppleSleeveShape)
+                                ImmersiveShimmerBox(Modifier.size(compactLikedStage(sleeve) * .68f), AppleSleeveShape)
                             } else if (sharedCover == null) ImmersiveShimmerBox(Modifier.size(inset), AppleSleeveShape)
                             else ImmersiveCover(
                                 sharedCover.coverUrl, Modifier.size(inset).then(sharedCover.artworkModifier()),
@@ -394,6 +401,18 @@ private fun ImmersiveContextContent(
     val likedCovers = remember(useLikedStack, p.tracks) {
         if (useLikedStack) likedSleeveCovers(p.tracks) else emptyList()
     }
+    val confirmedProfile = if (useLikedStack) LibraryIndex.ready.collectAsState().value else null
+    val actualLikes = remember(useLikedStack, p.tracks) {
+        derivedStateOf {
+            if (useLikedStack) p.tracks.filter { SongPlayer.library["spotify:track:" + it.spotifyTrackId] != false }
+            else emptyList()
+        }
+    }.value
+    val coverResult by produceState<Pair<Long?, List<String>>?>(null, actualLikes, confirmedProfile) {
+        val usable = withContext(Dispatchers.Default) { latestLikedArtwork(actualLikes, Instant.now(), ::spotifyImageUrl) }
+        if (confirmedProfile == LibraryIndex.ready.value) value = confirmedProfile to usable
+    }
+    val recent = coverResult?.takeIf { it.first == confirmedProfile }?.second.orEmpty()
     var likedIntroPlayed by rememberSaveable(p.uri) { mutableStateOf(false) }
     // Liked Songs used to keep this effect on its inline Download control. It must
     // still run when the native collection menu (the new home of Download) is closed.
@@ -549,8 +568,8 @@ private fun ImmersiveContextContent(
             requested to requested.apply(original.second, index)
         }
     }
-    // Keep a coherent old frame while a new sort is computed. Tapping a song always
-    // plays the full order actually on screen, not a search subset or an unfinished sort.
+    // Keep a coherent old frame while a new sort is computed. Only an explicitly
+    // filtered Liked Songs view sends a narrower playback queue.
     val (activeOrder, ordered) = if (requested.isCustom) original else prepared
     val full = remember(ordered, isLiked) {
         derivedStateOf {
@@ -561,18 +580,46 @@ private fun ImmersiveContextContent(
         }
     }.value
     val all = full.first
-    val term = if (findable) find else ""
-    var filtered by remember(full) { mutableStateOf<Pair<List<SongsModel>, List<String>>?>(null) }
-    LaunchedEffect(full, term) {
-        val source = full
-        filtered = if (term.isBlank()) null else withContext(Dispatchers.Default) {
-            source.findInRows(term) { query, song -> query.matches(song.title, song.singer, song.album) }
+    val filterReady = useLikedStack && p.complete
+    val profile = if (filterReady) confirmedProfile else null
+    val account = if (profile != null) LibraryIndex.ownerKey else null
+    val indexed = if (account != null) LibraryIndex.items.collectAsState().value else emptyMap()
+    val downloads = if (account != null) OfflineStore.tracks.toMap() else emptyMap()
+    var selected by remember(p.uri, profile) { mutableStateOf(emptySet<LikedFacetOption>()) }
+    var showFilters by remember(p.uri, profile) { mutableStateOf(false) }
+    val indexResult by produceState<Pair<Long?, LikedFacetIndex>?>(null, filterReady, actualLikes, profile, indexed, downloads) {
+        if (!filterReady) { value = null; return@produceState }
+        val ownDownloads = withContext(Dispatchers.IO) {
+            if (account != null && OfflineAccounts.ownedBy(context, account)) downloads.keys else emptySet()
+        }
+        val catalog = withContext(Dispatchers.Default) {
+            LikedFacetIndex.build(actualLikes, indexed, ownDownloads, Instant.now()) { ensureActive() }
+        }
+        if (profile == LibraryIndex.ready.value) value = profile to catalog
+    }
+    val facetIndex = indexResult?.takeIf { it.first == profile && filterReady }?.second
+    val narrowing = filterReady && selected.isNotEmpty()
+    val faceted = remember(full, facetIndex, selected, narrowing) {
+        if (!narrowing) full
+        else withRowKeys(facetIndex?.matching(all, selected.mapTo(HashSet(), LikedFacetOption::key)).orEmpty()) {
+            if (it.rowUid.isNotBlank()) PlaylistReorder.key(it) else it.id.toString()
         }
     }
-    // Clearing restores the rows and keys together in this frame, without a stale result
-    // ever supplying keys for a different list or being eligible for manual reordering.
-    val shown = if (term.isBlank()) full else filtered ?: full
+    val term = if (findable) find else ""
+    var filtered by remember(faceted, term.takeIf { narrowing }) {
+        mutableStateOf<Pair<List<SongsModel>, List<String>>?>(null)
+    }
+    LaunchedEffect(faceted, term) {
+        filtered = if (term.isBlank()) null else withContext(Dispatchers.Default) {
+            faceted.findInRows(term) { query, song -> query.matches(song.title, song.singer, song.album) }
+        }
+    }
+    val shown = if (term.isBlank()) faceted else filtered ?: if (narrowing) emptyList<SongsModel>() to emptyList() else faceted
     val rows = shown.first
+    if (showFilters && filterReady) LikedFilterSheet(
+        options = facetIndex?.options.orEmpty(), selected = selected,
+        onDismiss = { showFilters = false }, onApply = { selected = it; showFilters = false },
+    )
 
     var moving by remember(p.uri) { mutableStateOf(false) }
     val editable = vm.editableContext.value
@@ -585,7 +632,25 @@ private fun ImmersiveContextContent(
 
     // What the Play pill does: pause / resume this list, else start it (smart shuffle if it is on).
     // The player is read as the tap runs: it may have moved since this page was drawn.
+    var startedSubset by remember(p.uri, profile) { mutableStateOf<List<SongsModel>?>(null) }
+    fun thisSubset(): Boolean = thisContext.value && startedSubset == rows && rows.any { it.id == playerVm.currentSongId.value }
+    fun playRow(song: SongsModel) {
+        if (!narrowing) {
+            startedSubset = null
+            if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song)
+            else vm.play(p, song, activeOrder, ordered)
+            return
+        }
+        if (song !in rows) return
+        if (SmartShuffle.on.value == p.uri) SmartShuffle.on.value = null
+        startedSubset = rows
+        // This transient subset is used only for playback, never for saved-library updates or downloads.
+        vm.play(p.copy(type = "liked-filtered", tracks = rows, complete = true, freshForSync = false, syncSession = null),
+            song, activeOrder, rows)
+    }
     fun onPlay() = when {
+        narrowing && rows.isEmpty() -> Unit
+        narrowing && !thisSubset() -> playRow(if (shuffle) rows.random() else rows.first())
         thisContext.value && playerVm.currentSongPlayingState.value -> SongPlayer.pause()
         thisContext.value -> SongPlayer.play()
         p.tracks.isNotEmpty() && SmartShuffle.on.value == p.uri -> vm.playSmart(p, null)
@@ -593,6 +658,7 @@ private fun ImmersiveContextContent(
         else -> Unit
     }
     fun toggleSmart() {
+        if (narrowing) return
         if (smart) {
             SmartShuffle.on.value = null
             playerVm.updateShuffleState(false)
@@ -607,6 +673,13 @@ private fun ImmersiveContextContent(
     // Discord: in 2.2.0 a tap while the list played only turned shuffle on or off). Turning
     // shuffle off is the player's shuffle button; smart shuffle has its own button under the pill.
     fun onShuffle() {
+        if (narrowing) {
+            if (rows.isEmpty()) return
+            playerVm.updateShuffleState(true)
+            val others = if (thisSubset()) rows.filterNot { it.id == playerVm.currentSongId.value } else rows
+            playRow(others.ifEmpty { rows }.random())
+            return
+        }
         if (p.tracks.isEmpty()) return
         if (smart) return vm.playSmart(p, null)
         playerVm.updateShuffleState(true)
@@ -615,6 +688,12 @@ private fun ImmersiveContextContent(
     }
 
     val listState = rememberLazyListState()
+    val stage = compactLikedStage(art)
+    val visualThreshold = with(LocalDensity.current) { (stage * .75f).roundToPx() }
+    val animateRecent by remember(listState, visualThreshold) {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 &&
+            listState.firstVisibleItemScrollOffset < visualThreshold && !listState.isScrollInProgress }
+    }
     // Where the large title sits in the window, written by its layout: the bar folds in once the
     // title has gone under it, whatever its length or the lines below it.
     val titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
@@ -699,7 +778,7 @@ private fun ImmersiveContextContent(
             item(key = "header") {
                 // The header's own share of the player: read in the item, so a track change or a
                 // pause redraws this one item and not the page's list around it.
-                val isThisContext = thisContext.value
+                val isThisContext = if (narrowing) thisSubset() else thisContext.value
                 val playing = playerVm.currentSongPlayingState.value
                 if (apple) AppleContextHeader(
                     navController = navController,
@@ -707,12 +786,20 @@ private fun ImmersiveContextContent(
                     artworkModifier = sharedCover?.artworkModifier() ?: Modifier,
                     p = p,
                     likedArtwork = if (useLikedStack) ({
-                        LikedSongsSleeves(
+                        if (recent.size >= 2) LikedRecentMarquee(recent, active = animateRecent && settled && !showFilters,
+                            ground = editorialGround, modifier = Modifier.fillMaxWidth().height(stage))
+                        else LikedSongsSleeves(
                             likedCovers, editorialGround, adaptive?.ground, settled, likedIntroPlayed,
                             onIntroPlayed = { likedIntroPlayed = true },
-                            modifier = Modifier.fillMaxWidth().height(likedStackHeight(art)),
+                            modifier = Modifier.fillMaxWidth().height(stage),
                         )
                     }) else null,
+                    likedFilters = if (useLikedStack) ({
+                        LikedUnderlineRail(facetIndex?.options.orEmpty(), selected,
+                            onSelect = { selected = it }, onBrowse = { showFilters = true })
+                    }) else null,
+                    filteredCount = if (narrowing) faceted.first.size else null,
+                    playbackEnabled = !narrowing || rows.isNotEmpty(),
                     art = art,
                     titleTop = titleTop,
                     editorial = editorial,
@@ -795,6 +882,13 @@ private fun ImmersiveContextContent(
                     modifier = Modifier.padding(horizontal = Immersive.Gutter, vertical = 8.dp),
                 )
             }
+            if (rows.isEmpty() && narrowing && term.isBlank()) item(key = "liked-filter-empty") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.liked_filter_no_songs), style = Immersive.Subhead)
+                    TextButton(onClick = { selected = emptySet() }) { Text(stringResource(R.string.liked_filter_clear)) }
+                }
+            }
             if (rows.isEmpty() && find.isNotBlank()) item(key = "find-empty") {
                 ImmersiveMessageState(stringResource(R.string.assisted_curation_search_empty_view_no_result_title, find.trim()))
             }
@@ -858,7 +952,7 @@ private fun ImmersiveContextContent(
                             current = thisSong,
                             onClick = {
                                 dismissKeyboard()
-                                tapper.tap(song) { if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song) else vm.play(p, song, activeOrder, ordered) }
+                                tapper.tap(song) { playRow(song) }
                             },
                             onMore = { menuSong = song },
                             trackNumber = if (numbered) index + 1 else null,
@@ -875,7 +969,7 @@ private fun ImmersiveContextContent(
                             current = thisSong,
                             onClick = {
                                 dismissKeyboard()
-                                tapper.tap(song) { if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song) else vm.play(p, song, activeOrder, ordered) }
+                                tapper.tap(song) { playRow(song) }
                             },
                             onMore = { menuSong = song },
                             trackNumber = if (numbered) index + 1 else null,
@@ -971,7 +1065,7 @@ private fun ImmersiveContextContent(
                         icon = Icons.Rounded.SwapVert,
                         onClick = { collectionTools = false; sortMenu = true },
                     )
-                    if (SmartShuffle.canPlay(p.uri)) EditorialCollectionItem(
+                    if (!narrowing && SmartShuffle.canPlay(p.uri)) EditorialCollectionItem(
                         label = stringResource(R.string.smart_shuffle_title),
                         icon = Icons.Rounded.AutoAwesome,
                         onClick = { collectionTools = false; toggleSmart() },
@@ -1180,6 +1274,9 @@ private fun AppleContextHeader(
     artworkModifier: Modifier,
     p: ContextPageModel,
     likedArtwork: (@Composable () -> Unit)?,
+    likedFilters: (@Composable () -> Unit)? = null,
+    filteredCount: Int? = null,
+    playbackEnabled: Boolean = true,
     art: Dp,
     titleTop: androidx.compose.runtime.MutableFloatState,
     editorial: Boolean,
@@ -1209,8 +1306,9 @@ private fun AppleContextHeader(
     /** The "sort by" menu, drawn under the circle that opens it. */
     sortSheet: (@Composable () -> Unit)? = null,
 ) {
+    val compact = likedArtwork != null
     Column(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = if (compact) 2.dp else 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val identity: @Composable () -> Unit = {
@@ -1228,12 +1326,13 @@ private fun AppleContextHeader(
                     .padding(horizontal = Immersive.Gutter)
                     .onGloballyPositioned { titleTop.floatValue = it.positionInRoot().y },
             )
-            HeaderOwnerAndMeta(navController, p, members, onMembers, apple = true, editorial = editorial)
+            HeaderOwnerAndMeta(navController, p, members, onMembers, apple = true, editorial = editorial,
+                metaOverride = filteredCount?.let { pluralStringResource(R.plurals.liked_songs_header_metadata_text, it, it) })
         }
         if (likedArtwork != null) {
-            Spacer(Modifier.height(immersiveTopContentPadding()))
+            Spacer(Modifier.height(immersiveTopContentPadding() - 9.dp))
             likedArtwork()
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(5.dp))
             identity()
         } else if (hero != null) {
             Box(Modifier.fillMaxWidth().heightIn(min = hero)) {
@@ -1264,16 +1363,17 @@ private fun AppleContextHeader(
         }
         if (p.tracks.isNotEmpty()) {
             val thisPlaying = isThisContext && playing
-            Spacer(Modifier.height(if (editorial) 14.dp else 20.dp))
+            Spacer(Modifier.height(if (compact) 11.dp else if (editorial) 14.dp else 20.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (editorial) 12.dp else 18.dp)) {
                 AppleGlassCircle(
                     icon = if (shuffled && smart) Icons.Rounded.AutoAwesome else Icons.Rounded.Shuffle,
                     contentDescription = stringResource(R.string.immersive_shell_shuffle),
                     onClick = onShuffle,
+                    enabled = playbackEnabled,
                     tint = if (shuffled) Immersive.AccentInk else Immersive.Text,
                     size = if (editorial) 52.dp else 46.dp,
                 )
-                ApplePlayPill(playing = thisPlaying, onClick = onPlay, editorial = editorial)
+                ApplePlayPill(playing = thisPlaying, onClick = onPlay, editorial = editorial, enabled = playbackEnabled)
                 if (p.type == "liked") {
                     // Nothing to add or save on Liked Songs, but the capsule stays the middle of three.
                     Spacer(Modifier.size(if (editorial) 52.dp else 46.dp))
@@ -1289,7 +1389,8 @@ private fun AppleContextHeader(
                     )
                 }
             }
-            Spacer(Modifier.height(if (editorial) 14.dp else 12.dp))
+            Spacer(Modifier.height(if (compact) 8.dp else if (editorial) 14.dp else 12.dp))
+            likedFilters?.invoke()
             if (!editorial) {
                 // The page's other controls, a step smaller than the three above them, as they were.
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1331,7 +1432,7 @@ private fun AppleContextHeader(
             }
         }
         if (p.description.isNotBlank()) AppleDescription(p.description)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
     }
 }
 
@@ -1435,7 +1536,7 @@ private fun PageDownloadButton(
  * grows around it instead of cutting it (Dynamic Type).
  */
 @Composable
-private fun ApplePlayPill(playing: Boolean, onClick: () -> Unit, editorial: Boolean = false) {
+private fun ApplePlayPill(playing: Boolean, onClick: () -> Unit, editorial: Boolean = false, enabled: Boolean = true) {
     val adaptive = LocalEditorialArtwork.current
     val face = adaptive?.ink ?: Immersive.Text
     val label = if (adaptive?.ink == Color(0xFF141216)) Color.White else Color(0xFF141216)
@@ -1445,8 +1546,8 @@ private fun ApplePlayPill(playing: Boolean, onClick: () -> Unit, editorial: Bool
             .widthIn(min = if (editorial) 162.dp else 132.dp)
             .heightIn(min = if (editorial) 54.dp else 46.dp)
             .clip(CircleShape)
-            .background(face)
-            .clickable(role = Role.Button, onClick = onClick)
+            .background(if (enabled) face else face.copy(alpha = .4f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = if (editorial) 8.dp else 0.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -1477,6 +1578,7 @@ private fun HeaderOwnerAndMeta(
     onMembers: () -> Unit,
     apple: Boolean = false,
     editorial: Boolean = false,
+    metaOverride: String? = null,
 ) {
     val artwork = LocalEditorialArtwork.current
     val ink = artwork?.ink ?: Immersive.Text
@@ -1512,7 +1614,7 @@ private fun HeaderOwnerAndMeta(
             )
         }
     } else if (p.ownerName.isNotBlank()) {
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(if (editorial && p.type == "liked") 5.dp else 8.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.immersiveClickable(onClick = {
@@ -1536,7 +1638,8 @@ private fun HeaderOwnerAndMeta(
             )
         }
     }
-    if (p.metaLine.isNotBlank() || p.explicit) {
+    val meta = metaOverride ?: p.metaLine
+    if (meta.isNotBlank() || p.explicit) {
         Spacer(Modifier.height(if (apple) 3.dp else 4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (p.explicit && p.type == "album") {
@@ -1544,7 +1647,7 @@ private fun HeaderOwnerAndMeta(
                 Spacer(Modifier.width(6.dp))
             }
             Text(
-                text = p.metaLine,
+                text = meta,
                 style = metaStyle,
                 textAlign = TextAlign.Center,
                 maxLines = 1,

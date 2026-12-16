@@ -499,15 +499,16 @@ internal fun AppleGlassCircle(
     modifier: Modifier = Modifier,
     size: Dp = 46.dp,
     tint: Color = Immersive.Text,
+    enabled: Boolean = true,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
             .immersiveGlassSurface(CircleShape)
-            .immersiveClickable(onClick = onClick),
+            .immersiveClickable(onClick = onClick, enabled = enabled),
     ) {
-        GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size * 0.46f)) }
+        GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = .4f), modifier = Modifier.size(size * 0.46f)) }
     }
 }
 

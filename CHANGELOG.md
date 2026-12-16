@@ -4,6 +4,11 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.15
+
+- **Liked Songs:** Recently liked covers glide in two rows, with a tighter layout and Underline filters directly below Play. Cover motion pauses off-screen, with Reduce Motion or Battery Saver, or when you tap Pause.
+- **Real library filters:** Browse recently liked songs, downloads, your tags, artist credits, albums, known release years, song lengths, explicit tracks and listening on this device. Combine choices or tap All to reset. Play and Shuffle use the matching songs when filters are on. Options depend on available data; Spotify’s mood labels are not supplied.
+
 ## 15.0.14
 
 - **Smaller update downloads:** After this update, Spotless can download a compressed copy or only what changed when an update supports it. This saves download data, not installed storage. The full APK is still available.

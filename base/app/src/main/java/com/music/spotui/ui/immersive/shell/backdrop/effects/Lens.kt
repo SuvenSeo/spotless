@@ -18,7 +18,9 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
+import com.music.spotui.ui.immersive.shell.ChromeGlassOptics
 import com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope
+import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectChromeShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectRefractionShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectRefractionWithDispersionShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RuntimeShaderEffect
@@ -29,6 +31,20 @@ fun BackdropEffectScope.lens(
     @FloatRange(from = 0.0) refractionAmount: Float,
     depthEffect: Boolean = false,
     chromaticAberration: Boolean = false
+) = roundedLens(refractionHeight, refractionAmount, depthEffect, chromaticAberration, null)
+
+internal fun BackdropEffectScope.chromeLens(
+    refractionHeight: Float,
+    refractionAmount: Float,
+    optics: ChromeGlassOptics,
+) = roundedLens(refractionHeight, refractionAmount, depthEffect = true, chromaticAberration = true, optics = optics)
+
+private fun BackdropEffectScope.roundedLens(
+    refractionHeight: Float,
+    refractionAmount: Float,
+    depthEffect: Boolean,
+    chromaticAberration: Boolean,
+    optics: ChromeGlassOptics?,
 ) {
     if (!isRuntimeShaderSupported()) return
     if (refractionHeight <= 0f || refractionAmount <= 0f) return
@@ -41,7 +57,9 @@ fun BackdropEffectScope.lens(
     val effect =
         if (cornerRadii != null) {
             val shader =
-                if (!chromaticAberration) {
+                if (optics != null) {
+                    obtainRuntimeShader("ChromeLens", RoundedRectChromeShaderString)
+                } else if (!chromaticAberration) {
                     obtainRuntimeShader(
                         "Refraction",
                         RoundedRectRefractionShaderString
@@ -60,7 +78,13 @@ fun BackdropEffectScope.lens(
                 setFloatUniform("refractionAmount", -refractionAmount)
                 setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
                 if (chromaticAberration) {
-                    setFloatUniform("chromaticAberration", 1f)
+                    setFloatUniform("chromaticAberration", if (optics == null) 1f else 0.58f)
+                }
+                if (optics != null) {
+                    setColorUniform("chromeTint", optics.tint.copy(alpha = optics.baseAlpha))
+                    // At least a pixel on the downsampled layer to avoid a jagged rim.
+                    setFloatUniform("chromeOptics", if (optics.light) 1f else 0f,
+                        optics.groundLuma, (2.15f * density * contentScale).coerceAtLeast(1.05f))
                 }
             }
             RuntimeShaderEffect(shader, "content")

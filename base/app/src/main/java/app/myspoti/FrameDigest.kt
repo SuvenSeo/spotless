@@ -3,12 +3,19 @@ package app.myspoti
 
 /** Never retain a route, URI, identifier, search query or JankStats object. */
 internal enum class FrameSurface {
-    START, WELCOME, LOGIN, INTRO, HOME, LIBRARY, SEARCH, COLLECTION, PLAYER, QUEUE, LYRICS, SETTINGS, OTHER;
+    START, WELCOME, LOGIN, INTRO, HOME, LIBRARY, SEARCH, COLLECTION, PLAYER_OPEN, PLAYER, PLAYER_BACK, PLAYER_CLOSE, QUEUE, LYRICS, SETTINGS, OTHER;
 
     companion object {
-        fun from(route: String?, player: Boolean, intro: Boolean): FrameSurface = when {
+        fun from(
+            route: String?, player: Boolean, intro: Boolean,
+            overlay: FrameSurface? = null, inlinePanel: FrameSurface? = null,
+        ): FrameSurface = when {
             intro -> INTRO
-            player -> PLAYER
+            overlay == PLAYER_OPEN || overlay == PLAYER_BACK || overlay == PLAYER_CLOSE -> overlay
+            overlay == PLAYER || player -> when (inlinePanel) {
+                LYRICS, QUEUE -> inlinePanel
+                else -> PLAYER
+            }
             else -> when (route?.substringBefore('/')?.substringBefore('?')) {
                 null -> START
                 "home" -> HOME

@@ -47,6 +47,30 @@ class FrameDigestTest {
         assertEquals(FrameSurface.INTRO, FrameSurface.from("home", false, true))
     }
 
+    @Test fun inPlacePanelsAndOverlayPhasesDoNotFallIntoTheirUnderlyingRoute() {
+        fun visible(phase: FrameSurface?, panel: FrameSurface? = null) =
+            FrameSurface.from("playlist/private-id", false, false, phase, panel)
+        assertEquals(FrameSurface.PLAYER_OPEN, visible(FrameSurface.PLAYER_OPEN, FrameSurface.LYRICS))
+        assertEquals(FrameSurface.LYRICS, visible(FrameSurface.PLAYER, FrameSurface.LYRICS))
+        assertEquals(FrameSurface.QUEUE, visible(FrameSurface.PLAYER, FrameSurface.QUEUE))
+        assertEquals(FrameSurface.PLAYER_BACK, visible(FrameSurface.PLAYER_BACK, FrameSurface.LYRICS))
+        assertEquals(FrameSurface.PLAYER_CLOSE, visible(FrameSurface.PLAYER_CLOSE, FrameSurface.QUEUE))
+        assertEquals(FrameSurface.COLLECTION, visible(null, FrameSurface.QUEUE))
+    }
+
+    @Test fun stalePaneDisposalDoesNotEraseTheNewOwnersLabel() {
+        var visible: FrameSurface? = null
+        val reporter = com.music.spotui.ui.navigation.FrameOwner { visible = it }
+        val lyrics = Any()
+        val queue = Any()
+        reporter.update(lyrics, FrameSurface.LYRICS)
+        reporter.update(queue, FrameSurface.QUEUE)
+        reporter.update(lyrics, null)
+        assertEquals(FrameSurface.QUEUE, visible)
+        reporter.update(queue, null)
+        assertEquals(null, visible)
+    }
+
     @Test fun saverClearsBothCompetingHintsWhenReversed() {
         assertEquals(RefreshHint(4, 0f), refreshHint(4, 0f))
         assertEquals(RefreshHint(0, 60f), refreshHint(4, 60f))

@@ -188,6 +188,7 @@ fun ImmersiveLyricsPanel(
     val picked by vm.picked.collectAsState()
     // Back and closing the panel end the picking before anything else.
     val activePane = com.music.spotui.ui.immersive.player.LocalPlayerPanelActive.current
+    com.music.spotui.ui.navigation.RecordPlayerPanelFrames(app.myspoti.FrameSurface.LYRICS, activePane)
     androidx.activity.compose.BackHandler(enabled = activePane && selecting) { vm.stopSelecting() }
     // The old list remains composed for the exit fade. Release its selection at handoff,
     // not at eventual disposal (which may be after a fresh selection in the new pane).
@@ -693,7 +694,7 @@ private fun PanelRow(
             !synced || !blurOk || listeningFocus || browsing || isActive || index == focusLine -> 0.dp
             else -> LINE_FALLOFF_BLUR[focusStep]
         },
-        animationSpec = if (isActive) androidx.compose.animation.core.snap() else tween(BLUR_SWITCH_MS, easing = LYRIC_EASING),
+        animationSpec = if (reduceMotion || isActive) androidx.compose.animation.core.snap() else tween(BLUR_SWITCH_MS, easing = LYRIC_EASING),
         label = "lyricBlur",
     )
     val lineAlpha = animateFloatAsState(
@@ -705,7 +706,7 @@ private fun PanelRow(
             listeningFocus -> LyricsListeningFocus.rowAlpha(activeRow, index, selected)
             else -> LINE_FALLOFF_ALPHA[step].coerceAtLeast(0.70f)
         },
-        animationSpec = if (isActive || listeningFocus) androidx.compose.animation.core.snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+        animationSpec = if (reduceMotion || isActive || listeningFocus) androidx.compose.animation.core.snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
         label = "lyricAlpha",
     )
 
@@ -763,13 +764,13 @@ private fun PanelRow(
     // The bloom on the line being sung fades in and out with the line rather than switching.
     val glow by animateFloatAsState(
         targetValue = if (isActive && glowing && !listeningFocus) GLOW_ALPHA else 0f,
-        animationSpec = tween(durationMillis = 420),
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else tween(durationMillis = 420),
         label = "lyricGlow",
     )
     val pickedFill by animateColorAsState(
         // The line under the finger: a lift of the page's own ink, so it reads in either appearance.
         if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent,
-        tween(180), label = "lyricPicked",
+        if (reduceMotion) androidx.compose.animation.core.snap() else tween(180), label = "lyricPicked",
     )
     val shape = Modifier
         .fillMaxWidth()

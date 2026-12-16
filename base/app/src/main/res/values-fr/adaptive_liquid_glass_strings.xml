@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">Liquid Glass</string>
+    <string name="settings_adaptive_liquid_glass_detail">Teinte et contours adaptatifs des commandes flottantes. La désactivation conserve le verre d’origine.</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">Sélectionnez Verre ci-dessus pour utiliser cet effet.</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">Le style Spotless 13 conserve le verre d’origine.</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">Le nouveau verre nécessite Android 13 ou une version ultérieure.</string>
+</resources>

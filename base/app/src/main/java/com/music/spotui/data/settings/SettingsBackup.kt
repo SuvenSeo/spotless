@@ -1,6 +1,7 @@
 package com.music.spotui.data.settings
 
 import android.content.Context
+import com.music.spotui.data.preferences.AdaptiveLiquidGlassPref
 import com.music.spotui.data.preferences.HapticModePref
 import com.music.spotui.data.preferences.StudioLayoutPref
 import org.json.JSONArray
@@ -80,6 +81,9 @@ object SettingsBackup {
                 if (name == "settings_prefs" && key == StudioLayoutPref.KEY) {
                     require(value is Boolean) { "invalid Studio layout setting" }
                 }
+                if (name == "settings_prefs" && key == AdaptiveLiquidGlassPref.KEY) {
+                    require(value is Boolean) { "invalid Liquid Glass setting" }
+                }
                 decodeValue(value)?.let { values[key] = it }
             }
             if (values.isNotEmpty()) edits[name] = values
@@ -112,6 +116,9 @@ object SettingsBackup {
         }
         if (edits["settings_prefs"]?.containsKey(StudioLayoutPref.KEY) == true) {
             StudioLayoutPref.init(context)
+        }
+        if (edits["settings_prefs"]?.containsKey(AdaptiveLiquidGlassPref.KEY) == true) {
+            AdaptiveLiquidGlassPref.init(context)
         }
         if (edits["settings_prefs"]?.keys?.any { it == HapticModePref.KEY || it == "haptics" } == true) {
             HapticModePref.init(context)

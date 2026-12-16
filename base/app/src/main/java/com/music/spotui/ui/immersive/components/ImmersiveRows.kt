@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -314,11 +315,34 @@ fun Modifier.hangIntoGutter(outset: Dp): Modifier = layout { measurable, constra
     layout(width, placeable.height) { placeable.place(0, 0) }
 }
 
+// A row coming on screen should not parse a format string and box each number. Keep
+// Formatter's original behavior for locales with other digits, even after a locale switch.
+private class DurationDigits(val locale: Locale) {
+    val latin = "%d".format(locale, 0) == "0"
+}
+
+@Volatile
+private var durationDigits: DurationDigits? = null
+
 /** 213000 ms -> "3:33". */
 internal fun formatDuration(ms: Int): String {
     val total = ms / 1000
     val h = total / 3600
     val m = (total % 3600) / 60
     val s = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    val locale = Locale.getDefault(Locale.Category.FORMAT)
+    val digits = durationDigits?.takeIf { it.locale == locale }
+        ?: DurationDigits(locale).also { durationDigits = it }
+    if (!digits.latin || ms < 0) {
+        return if (h > 0) "%d:%02d:%02d".format(locale, h, m, s) else "%d:%02d".format(locale, m, s)
+    }
+    return buildString(9) {
+        if (h > 0) {
+            append(h).append(':')
+            if (m < 10) append('0')
+        }
+        append(m).append(':')
+        if (s < 10) append('0')
+        append(s)
+    }
 }

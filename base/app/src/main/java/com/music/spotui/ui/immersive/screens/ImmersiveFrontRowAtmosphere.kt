@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
-import com.bumptech.glide.load.resource.bitmap.TransformationUtils
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 import com.music.spotui.data.preferences.SolidSurfacesPref
@@ -63,32 +62,6 @@ private object FrontRowFrost : BitmapTransformation() {
     }
     override fun equals(other: Any?) = other === this
     override fun hashCode() = 17383431
-}
-
-/** A separate cache key and square crop for Aperture, leaving Front Row's 12px frost intact. */
-private data class OpticalGradient(val light: Boolean) : BitmapTransformation() {
-    override fun transform(pool: BitmapPool, source: Bitmap, outWidth: Int, outHeight: Int): Bitmap {
-        val width = ApertureOptics.EDGE
-        val square = TransformationUtils.centerCrop(pool, source, width, width)
-        val pixels = IntArray(width * width)
-        square.getPixels(pixels, 0, width, 0, 0, width, width)
-        if (square !== source) pool.put(square)
-        val optical = ApertureOptics.render(pixels, light)
-        return pool.get(width, width, Bitmap.Config.ARGB_8888).apply {
-            setHasAlpha(true)
-            setPixels(optical, 0, width, 0, 0, width, width)
-        }
-    }
-
-    override fun updateDiskCacheKey(digest: MessageDigest) {
-        digest.update("app.spotless.aperture.optical.v3.$light".toByteArray(Charsets.UTF_8))
-    }
-}
-
-@Composable
-internal fun rememberApertureGradient(cover: String?): Bitmap? {
-    val light = Immersive.light
-    return rememberHomeFrost(cover, remember(light) { OpticalGradient(light) })
 }
 
 @Composable

@@ -216,6 +216,7 @@ fun ImmersiveQueuePanel(
     val removed = remember { mutableStateListOf<String>() }
     // Select songs: rows are ticked instead of played, and a bar at the foot acts on all of them.
     val activePane = com.music.spotui.ui.immersive.player.LocalPlayerPanelActive.current
+    com.music.spotui.ui.navigation.RecordPlayerPanelFrames(app.myspoti.FrameSurface.QUEUE, activePane)
     var selecting by remember(activePane) { mutableStateOf(false) }
     val picked = remember(activePane) { mutableStateListOf<String>() }
     androidx.activity.compose.BackHandler(enabled = activePane && selecting) {

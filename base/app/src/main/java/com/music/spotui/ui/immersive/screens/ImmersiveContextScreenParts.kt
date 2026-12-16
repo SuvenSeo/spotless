@@ -85,6 +85,7 @@ import com.music.spotui.ui.components.wideClickable
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBarContentHeight
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.immersive.shell.immersiveTopBarHeight
+import com.music.spotui.ui.immersive.shell.scrollProjection
 import androidx.compose.foundation.layout.offset
 
 // The Apple Music collection page: its wash, its floating circles and its rows.
@@ -277,12 +278,13 @@ internal fun AlbumBackdrop(
 ) {
     val model = spotifyImageUrl(coverUrl)
     val artHeightPx = with(LocalDensity.current) { artHeight.toPx() }
+    val headerTop = listState.rememberHeaderTop(artHeightPx)
     Box(modifier.clip(androidx.compose.ui.graphics.RectangleShape)) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(artHeight)
-                .offset { IntOffset(0, listState.headerTop(artHeightPx).roundToInt()) },
+                .offset { IntOffset(0, headerTop().roundToInt()) },
         ) {
             Box(
                 Modifier.matchParentSize().background(
@@ -334,11 +336,17 @@ internal fun AlbumBackdrop(
 internal fun applePagePage(tint: Color): Color = lerp(tint, Immersive.Scrim, 0.72f)
 
 @Composable
-internal fun rememberImmersiveArtworkCollapse(titleTop: FloatState, fade: Dp = 30.dp): () -> Float {
+internal fun rememberImmersiveArtworkCollapse(
+    titleTop: FloatState,
+    fade: Dp = 30.dp,
+    listState: LazyListState? = null,
+): () -> Float {
     val footPx = with(LocalDensity.current) { immersiveTopBarHeight().toPx() }
     val fadePx = with(LocalDensity.current) { fade.toPx() }
-    return remember(titleTop, footPx, fadePx) {
-        {
+    return remember(titleTop, footPx, fadePx, listState) {
+        scrollProjection {
+            // A restored scroll or a jump can skip the hero's last layout pass entirely.
+            if (listState != null && listState.firstVisibleItemIndex > 0) return@scrollProjection 1f
             val top = titleTop.floatValue
             if (top.isNaN()) 0f else ((footPx - top) / fadePx).coerceIn(0f, 1f)
         }

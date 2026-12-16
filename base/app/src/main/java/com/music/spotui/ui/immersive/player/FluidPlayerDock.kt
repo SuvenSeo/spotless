@@ -27,6 +27,16 @@ import androidx.compose.ui.util.lerp
 
 private const val MINI_TEXT_END = 0.18f
 
+/**
+ * Lead the height with the artwork's width: the moving sheet starts as a wide bar,
+ * so a square thumbnail flying up its edge leaves a large empty plate. At both
+ * endpoints the existing mini/full composition is exact. Only the crop changes.
+ */
+internal fun fullBleedDockWidth(fraction: Float): Float {
+    val p = fraction.coerceIn(0f, 1f)
+    return p + 0.90f * p * (1f - p)
+}
+
 /** Live only while the mini is attached. No bitmap, Activity or layout node survives the hand-off. */
 internal class FluidMiniAnchor {
     var bar = Rect.Zero
@@ -63,6 +73,7 @@ internal val LocalFluidPlayerDock = staticCompositionLocalOf<FluidPlayerDock?> {
 /** Freeze the *actual* bar and sleeve once. A moving bottom rail must not steer a finger-held player. */
 internal class FluidPlayerDock(
     val continuousDock: Boolean = false,
+    private val widthLeads: Boolean = false,
     private val fraction: () -> Float,
 ) {
     private var capsule by mutableStateOf(Rect.Zero)
@@ -80,8 +91,33 @@ internal class FluidPlayerDock(
 
     fun usingContinuity(): Boolean = !capsule.isEmpty && capturedMini?.previewArtwork?.isReleased == false
     fun hasMovingArtwork(): Boolean = usingContinuity() && expansion() > 0f
-    fun backgroundOpacity(): Float = if (usingContinuity()) playerBlend(expansion(), 0f, 0.30f) else 1f
+    fun backgroundOpacity(): Float = if (usingContinuity()) {
+        // Let the recorded cover and existing page be the bridge; avoid putting an
+        // opaque, mostly unoccupied color field on screen before the sleeve arrives.
+        playerBlend(expansion(), 0f, if (widthLeads) 0.50f else 0.30f)
+    } else 1f
+    private fun artWidthProgress(progress: Float): Float {
+        if (!widthLeads || sheetWidth <= 0) return progress
+        // The sleeve must stay inside the translated sheet on both sides, including
+        // when a folded rail leaves the mini narrower and shifted toward the edge.
+        val left = capsule.left / sleeve.left.coerceAtLeast(1f)
+        val right = (sheetWidth - capsule.right) / (sheetWidth - sleeve.right).coerceAtLeast(1f)
+        val insetRatio = maxOf(left, right).coerceIn(0f, 1f)
+        val limit = 1f - insetRatio * (1f - progress)
+        return minOf(fullBleedDockWidth(progress), limit)
+    }
     fun controlsOpacity(): Float = if (usingContinuity()) playerBlend(expansion(), 0.42f, 0.87f) else 1f
+
+    /**
+     * The large player travels, but the capsule starts with its transport already in view.
+     * Let the real player controls ride into its visible lower area instead of making the
+     * user wait for a mostly empty plate to fill the screen. Never move the settled layout.
+     */
+    fun transportLift(): Float {
+        if (!widthLeads || !usingContinuity()) return 0f
+        val t = expansion()
+        return 0.60f * capsule.top * (1f - t) * playerBlend(t, 0.28f, 0.62f)
+    }
     // A 40 dp thumbnail is already several times its original size by mid-flight.
     // Let the sharp layer take over sooner; the real mini remains underneath if
     // the full image is still decoding or unavailable.
@@ -93,7 +129,7 @@ internal class FluidPlayerDock(
         if (owner.previewModel != model || !hasMovingArtwork() || size.minDimension <= 0f) return
         val frame = owner.previewArtwork ?: return
         val t = expansion()
-        val displayed = Size(lerp(sleeve.width, size.width, t), lerp(sleeve.height, size.height, t))
+        val displayed = Size(lerp(sleeve.width, size.width, artWidthProgress(t)), lerp(sleeve.height, size.height, t))
         drawMiniArtwork(frame, dockSleeveCrop(size, displayed).bounds)
     }
 
@@ -104,8 +140,9 @@ internal class FluidPlayerDock(
         if (!usingContinuity()) return 0f
         val t = expansion()
         if (t <= 0f || t >= MINI_TEXT_END) return 0f
-        return if (sleeve.center.x > capsule.center.x) -sleeve.left * t
-        else (sheetWidth - sleeve.right).coerceAtLeast(0f) * t
+        val x = artWidthProgress(t)
+        return if (sleeve.center.x > capsule.center.x) -sleeve.left * x
+        else (sheetWidth - sleeve.right).coerceAtLeast(0f) * x
     }
 
     fun capture(rest: Float, height: Int, width: Int) {
@@ -193,13 +230,14 @@ internal class FluidPlayerDock(
         val t = if (usingContinuity()) p else playerBlend(p, 0f, 0.90f)
         if (t >= 1f || size.minDimension <= 0f) return@with
         val art = sleeve
-        val w = lerp(art.width, size.width, t)
+        val x = if (usingContinuity()) artWidthProgress(t) else t
+        val w = lerp(art.width, size.width, x)
         val h = lerp(art.height, size.height, t)
         val crop = dockSleeveCrop(size, Size(w, h))
         val zoom = crop.scale
         scaleX = zoom
         scaleY = zoom
-        translationX = (art.center.x - left - size.width * 0.5f) * (1f - t)
+        translationX = (art.center.x - left - size.width * 0.5f) * (1f - x)
         translationY = (art.center.y - capsule.top - top - size.height * 0.5f) * (1f - t)
         shape = DockClip(crop.bounds, 8.dp.toPx() * (1f - t) / zoom)
         clip = true

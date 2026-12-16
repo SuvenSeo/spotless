@@ -14,6 +14,7 @@ object Graph {
         app = application
         com.music.spotui.data.api.InstalledReleaseHistory.observe(application)
         com.music.spotui.data.preferences.FluidMotionPref.init(application)
+        com.music.spotui.data.preferences.AdaptiveLiquidGlassPref.init(application)
         com.music.spotui.data.preferences.HapticModePref.init(application)
         com.music.spotui.data.preferences.Spotless13LookPref.init(application)
         com.music.spotui.data.preferences.StudioLayoutPref.init(application)

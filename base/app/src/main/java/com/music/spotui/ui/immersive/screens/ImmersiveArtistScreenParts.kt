@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.music.spotui.ui.immersive.shell.scrollProjection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -104,8 +106,13 @@ private val WashTail = 150.dp
  * picture behind it needs. Once it isn't, the picture parks two artwork-heights up — far enough
  * that no part of it comes back down.
  */
-internal fun LazyListState.headerTop(artHeightPx: Float): Float =
-    if (firstVisibleItemIndex == 0) -firstVisibleItemScrollOffset.toFloat() else -artHeightPx * 2f
+@Composable
+internal fun LazyListState.rememberHeaderTop(artHeightPx: Float): () -> Float =
+    remember(this, artHeightPx) {
+        scrollProjection {
+            if (firstVisibleItemIndex == 0) -firstVisibleItemScrollOffset.toFloat() else -artHeightPx * 2f
+        }
+    }
 
 /**
  * Everything on an artist page that is colour rather than words: the photo, full bleed up under
@@ -133,6 +140,7 @@ internal fun ArtistBackdrop(
 ) {
     val model = spotifyImageUrl(imageUrl)
     val artHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { artHeight.toPx() }
+    val headerTop = listState.rememberHeaderTop(artHeightPx)
     val softenFoot = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val tail = if (washTint != null) WashTail else 0.dp
     val palette = if (washTint != null) rememberArtworkColors(imageUrl?.takeIf { it.isNotBlank() }) else null
@@ -141,7 +149,7 @@ internal fun ArtistBackdrop(
             Modifier
                 .fillMaxWidth()
                 .height(artHeight + tail)
-                .offset { IntOffset(0, listState.headerTop(artHeightPx).roundToInt()) },
+                .offset { IntOffset(0, headerTop().roundToInt()) },
         ) {
             if (washTint != null && palette != null) {
                 ApplePageWash(palette, trackKey = imageUrl, tint = washTint, modifier = Modifier.matchParentSize())

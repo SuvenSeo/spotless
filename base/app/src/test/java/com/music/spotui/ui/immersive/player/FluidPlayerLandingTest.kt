@@ -10,6 +10,19 @@ import org.junit.Test
 import kotlin.math.abs
 
 class FluidPlayerLandingTest {
+    @Test fun fullBleedCoverFillsTheGrowingBarWithoutMissingEitherEndpoint() {
+        org.junit.Assert.assertEquals(0f, fullBleedDockWidth(0f), 0f)
+        org.junit.Assert.assertEquals(1f, fullBleedDockWidth(1f), 0f)
+        var last = 0f
+        repeat(1001) { i ->
+            val input = i / 1000f
+            val current = fullBleedDockWidth(input)
+            org.junit.Assert.assertTrue(current >= input && current >= last && current <= 1f)
+            last = current
+        }
+        org.junit.Assert.assertTrue(fullBleedDockWidth(0.25f) >= 0.40f)
+    }
+
     @Test fun theBarHasOneArrivalTimeOnLowAndHighDensityPhones() {
         for (height in listOf(480f, 860f, 1980f, 3400f)) {
             assertEquals(420, FluidPlayerLanding(height, 0f, height, 0f).millis)

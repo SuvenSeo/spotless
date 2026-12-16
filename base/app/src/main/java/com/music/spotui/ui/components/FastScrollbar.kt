@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -79,17 +80,22 @@ fun FastScrollbar(state: LazyListState, modifier: Modifier = Modifier, minItems:
             }
         }
     }
+    // On long lists many rows fit into a single thumb pixel. Observe the final, rounded
+    // position in placement, leaving the finger and seek calculations at full precision.
+    val thumbY = remember(requests) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val travel = (state.layoutInfo.viewportSize.height - thumbPx).coerceAtLeast(0f)
+            val fraction = if (finger >= 0f) finger else state.measureThumb { first, hidden, last, tail, _ ->
+                thumbProgress(total, first, hidden, last, tail, state.canScrollBackward, state.canScrollForward)
+            }
+            (fraction * travel).roundToInt()
+        }
+    }
     Box(modifier.fillMaxHeight().width(28.dp).graphicsLayer { alpha = opacity.value }) {
         Box(
             Modifier
                 .align(androidx.compose.ui.Alignment.TopEnd)
-                .offset {
-                    val travel = (state.layoutInfo.viewportSize.height - thumbPx).coerceAtLeast(0f)
-                    val fraction = if (finger >= 0f) finger else state.measureThumb { first, hidden, last, tail, _ ->
-                        thumbProgress(total, first, hidden, last, tail, state.canScrollBackward, state.canScrollForward)
-                    }
-                    IntOffset(0, (fraction * travel).roundToInt())
-                }
+                .offset { IntOffset(0, thumbY.value) }
                 .padding(end = 3.dp)
                 .size(width = 5.dp, height = 56.dp)
                 .background(AppText.copy(alpha = if (dragging) 0.8f else 0.5f), RoundedCornerShape(50))

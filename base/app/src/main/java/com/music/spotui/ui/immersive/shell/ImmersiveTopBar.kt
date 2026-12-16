@@ -38,6 +38,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
@@ -279,16 +280,26 @@ fun ImmersiveTopBar(
     actions = actions,
 )
 
+/**
+ * Observe the value a layer actually renders. Once a bar is folded or artwork is parked,
+ * changing rows must not schedule the same layer/placement again. The calculation stays
+ * live, including the very first pixel back into the fade; there is no time or velocity gate.
+ * Call from remember, keyed by the state and any dimensions captured by [calculate].
+ */
+internal fun scrollProjection(calculate: () -> Float): () -> Float {
+    val rendered = derivedStateOf(structuralEqualityPolicy(), calculate)
+    return { rendered.value }
+}
+
 /** The collapse fraction (0..1) of a [LazyListState] page: 1 once past the first item. */
 @Composable
 fun rememberTopBarCollapse(state: LazyListState, distance: Dp = 40.dp): () -> Float {
     val distancePx = with(LocalDensity.current) { distance.toPx() }
     return remember(state, distancePx) {
-        val fraction: () -> Float = {
+        scrollProjection {
             if (state.firstVisibleItemIndex > 0) 1f
             else (state.firstVisibleItemScrollOffset / distancePx).coerceIn(0f, 1f)
         }
-        fraction
     }
 }
 
@@ -297,8 +308,7 @@ fun rememberTopBarCollapse(state: LazyListState, distance: Dp = 40.dp): () -> Fl
 fun rememberTopBarCollapse(state: ScrollState, distance: Dp = 40.dp): () -> Float {
     val distancePx = with(LocalDensity.current) { distance.toPx() }
     return remember(state, distancePx) {
-        val fraction: () -> Float = { (state.value / distancePx).coerceIn(0f, 1f) }
-        fraction
+        scrollProjection { (state.value / distancePx).coerceIn(0f, 1f) }
     }
 }
 

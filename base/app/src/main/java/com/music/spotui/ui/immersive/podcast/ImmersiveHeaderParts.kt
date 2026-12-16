@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.spotui.ui.immersive.components.rememberImmersiveOverscrollFactory
 import com.music.spotui.ui.immersive.shell.immersiveTopBarHeight
+import com.music.spotui.ui.immersive.shell.scrollProjection
 import com.music.spotui.ui.look.rememberArtworkColors
 
 /**
@@ -33,7 +34,7 @@ fun rememberHeaderCollapse(listState: LazyListState): () -> Float {
     val barPx = with(LocalDensity.current) { immersiveTopBarHeight().toPx() }
     val fadePx = with(LocalDensity.current) { 40.dp.toPx() }
     return remember(listState, barPx, fadePx) {
-        val fraction: () -> Float = {
+        scrollProjection {
             if (listState.firstVisibleItemIndex > 0) 1f
             else {
                 val header = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.toFloat() ?: 0f
@@ -41,7 +42,6 @@ fun rememberHeaderCollapse(listState: LazyListState): () -> Float {
                 else ((listState.firstVisibleItemScrollOffset - (header - barPx - fadePx)) / fadePx).coerceIn(0f, 1f)
             }
         }
-        fraction
     }
 }
 

@@ -548,11 +548,18 @@ private fun AppleMusicPlayer(
                     val dismissLabel = stringResource(
                         if (panel == Panel.NONE) R.string.immersive_player_dismiss else R.string.immersive_player_return
                     )
+                    // At the start the player handle sits over the old mini's tap
+                    // target, but its glyph is not visible. Don't let it reverse an
+                    // opening on the same coordinates when someone taps twice.
+                    val dismissReady by remember(dock) {
+                        derivedStateOf { (dock?.controlsOpacity() ?: 1f) >= 0.30f }
+                    }
                     Box(
                         Modifier.align(Alignment.TopCenter).safeTopPadding()
                             .size(width = 72.dp, height = 48.dp)
                             .semantics { contentDescription = dismissLabel }
                             .clickable(
+                                enabled = dismissReady,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 role = Role.Button,
@@ -568,7 +575,10 @@ private fun AppleMusicPlayer(
                 Column(
                     Modifier.widthIn(max = PLAYER_MAX_WIDTH + gutter * 2).fillMaxWidth()
                         .align(Alignment.CenterHorizontally).padding(horizontal = gutter)
-                        .then(if (continuity) Modifier.graphicsLayer { alpha = dock?.controlsOpacity() ?: 1f } else Modifier),
+                        .then(if (continuity) Modifier.graphicsLayer {
+                            alpha = dock?.controlsOpacity() ?: 1f
+                            translationY = if (panel == Panel.NONE) -(dock?.transportLift() ?: 0f) else 0f
+                        } else Modifier),
                 ) {
                     OriginalControlsBlock(
                         state = state, actions = actions, volume = volume, lyricsOpen = lyricsOpen, queueOpen = queueOpen,

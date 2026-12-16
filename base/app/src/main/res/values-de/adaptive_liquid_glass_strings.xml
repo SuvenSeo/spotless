@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">Liquid Glass</string>
+    <string name="settings_adaptive_liquid_glass_detail">Adaptive Tönung und Kanten für schwebende Bedienelemente. Aus behält das ursprüngliche Glas bei.</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">Wähle oben Glas, um diesen Effekt zu nutzen.</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">Der Spotless-13-Look behält das ursprüngliche Glas bei.</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">Das neue Glas benötigt Android 13 oder neuer.</string>
+</resources>

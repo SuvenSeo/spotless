@@ -3,10 +3,13 @@ package com.music.spotui.ui.immersive.pages
 import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import com.music.spotui.data.preferences.TransitionPref
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -64,11 +68,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -151,76 +158,137 @@ fun ImmersiveSettingsScreen(navController: NavController) {
     // on the first page, Settings goes back to the essential rows.
     androidx.compose.runtime.LaunchedEffect(page) { if (page == SettingsPage.Root) revealAll = false }
     val reduce = rememberReduceMotion()
+    val fluid = com.music.spotui.ui.look.rememberFluidMotion()
+    val liveFluid by androidx.compose.runtime.rememberUpdatedState(fluid)
+    val direction = if (androidx.compose.ui.platform.LocalLayoutDirection.current ==
+        androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1
+    val motion = remember { SeekableTransitionState(page) }
+    val transition = rememberTransition(motion, label = "settings pages")
+    val pageState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var gesture by remember { mutableStateOf<Any?>(null) }
+    var restore by remember { mutableStateOf(0) }
+    var closing by remember { mutableStateOf(false) }
     var pushing by remember { mutableStateOf(true) }
     // AnimatedContent keeps the outgoing page alive. An event from an old page (or a
     // second Back before recomposition) must not push a duplicate or pop a different page.
     fun pop(from: SettingsPage) {
-        if (stack.lastOrNull() != from) return
+        if (closing || stack.lastOrNull() != from) return
+        closing = true
         pushing = false
         stack.removeAt(stack.lastIndex)
     }
-    BackHandler(enabled = page != SettingsPage.Root) { pop(page) }
-    AnimatedContent(
-        targetState = page,
+    val nested = page != SettingsPage.Root
+    BackHandler(enabled = (nested || closing) && !fluid) { if (gesture == null) pop(page) }
+    PredictiveBackHandler(enabled = (nested || closing) && fluid) { events ->
+        if (gesture != null || closing) {
+            // Compose requires collecting even a Back event intentionally consumed by this layer.
+            events.collect { }
+            return@PredictiveBackHandler
+        }
+        val from = page
+        val previous = stack.getOrNull(stack.lastIndex - 1) ?: SettingsPage.Root
+        val token = Any()
+        gesture = token
+        pushing = false
+        try {
+            events.collect { event ->
+                if (liveFluid && gesture === token && stack.lastOrNull() == from) {
+                    motion.seekTo(event.progress.coerceIn(0f, 1f), previous)
+                }
+            }
+            if (gesture === token) pop(from)
+        } finally {
+            if (gesture === token) {
+                gesture = null
+                restore++
+            }
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(page, reduce, gesture, restore) {
+        if (reduce) motion.snapTo(page)
+        else if (gesture == null) motion.animateTo(page)
+        if (gesture == null) closing = false
+    }
+    transition.AnimatedContent(
+        modifier = Modifier.fillMaxSize().background(Immersive.Page),
         transitionSpec = {
             when {
                 reduce -> EnterTransition.None togetherWith ExitTransition.None
+                fluid && !pushing ->
+                    (slideInHorizontally(tween(250)) { -direction * it / 3 } togetherWith
+                        slideOutHorizontally(tween(250)) { direction * it }).apply { targetContentZIndex = -1f }
+                fluid ->
+                    slideInHorizontally(tween(250)) { direction * it } togetherWith
+                        slideOutHorizontally(tween(250)) { -direction * it / 3 }
                 !pushing ->
-                    (slideInHorizontally(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS)) { -it / 3 } + fadeIn(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS))) togetherWith
-                        (slideOutHorizontally(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS)) { it } + fadeOut(tween(160)))
+                    (slideInHorizontally(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS)) { -direction * it / 3 } + fadeIn(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS))) togetherWith
+                        (slideOutHorizontally(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS)) { direction * it } + fadeOut(tween(160)))
                 else ->
-                    (slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset(1, 1))) { it } + fadeIn(tween(160))) togetherWith
-                        (slideOutHorizontally(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS)) { -it / 3 } + fadeOut(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS)))
+                    (slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset(1, 1))) { direction * it } + fadeIn(tween(160))) togetherWith
+                        (slideOutHorizontally(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS)) { -direction * it / 3 } + fadeOut(tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS)))
             }
         },
-        label = "settings pages",
     ) { p ->
-        val open: (SettingsPage) -> Unit = { next ->
-            if ((stack.lastOrNull() ?: SettingsPage.Root) == p && next != p) {
-                pushing = true
-                stack += next
-            }
-        }
-        val back: () -> Unit = {
-            if (p != SettingsPage.Root) pop(p)
-            else if (stack.isEmpty() && navController.currentDestination?.route ==
-                com.music.spotui.ui.navigation.Routes.Settings.route) navController.popBackStack()
-        }
-        val pendingTitle = if (manifestRows == null) when (p) {
-            SettingsPage.Playback -> R.string.settings_section_playback
-            SettingsPage.Sources -> R.string.settings_sources_tab
-            SettingsPage.Downloads -> R.string.settings_section_downloads
-            else -> null
-        } else null
-        if (pendingTitle != null) {
-            ImmersivePage(title = stringResource(pendingTitle), onBack = back) {
-                immersiveBlock("settings:loading") {
-                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Immersive.Accent)
+        val interactive = p == page && gesture == null && !closing
+        // The revealed page is a visual preview, not a new traffic target until commit.
+        val input = if (interactive) Modifier else Modifier
+            .semantics { hideFromAccessibility() }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
                 }
             }
-            return@AnimatedContent
-        }
-        when (p) {
-            SettingsPage.Root -> SettingsRoot(navController, open, back, manifestRows != null)
-            SettingsPage.Playback -> PlaybackPage(navController, open, back)
-            SettingsPage.Sources -> SourcesPage(navController, back, manifestRows.orEmpty())
-            SettingsPage.Lyrics -> LyricsPage(open, back)
-            SettingsPage.StreamingWifi -> StreamingPage(cellular = false, back)
-            SettingsPage.StreamingCell -> StreamingPage(cellular = true, back)
-            SettingsPage.Downloads -> DownloadsPage(navController, open, back)
-            SettingsPage.DownloadQuality -> DownloadQualityPage(back)
-            SettingsPage.Storage -> StoragePage(back)
-            SettingsPage.Data -> DataPage(back)
-            SettingsPage.Display -> DisplayPage(open, back)
-            SettingsPage.Look -> LookPage(back)
-            SettingsPage.Font -> FontPage(back)
-            SettingsPage.HomeLayout -> HomeLayoutPage(back)
-            SettingsPage.HomeHeader -> HomeHeaderPage(back)
-            SettingsPage.Rotation -> RotationPage(back)
-            SettingsPage.Language -> LanguagePage(back)
-            SettingsPage.LyricsLanguage -> LyricsLanguagePage(back)
-            SettingsPage.App -> AppPage(navController, open, back)
-            SettingsPage.Accounts -> AccountsPage(back)
+        Box(Modifier.fillMaxSize().background(Immersive.Page).then(input)) {
+            pageState.SaveableStateProvider(p.name) {
+                val open: (SettingsPage) -> Unit = { next ->
+                    if (gesture == null && !closing && (stack.lastOrNull() ?: SettingsPage.Root) == p && next != p) {
+                        pushing = true
+                        stack += next
+                    }
+                }
+                val back: () -> Unit = {
+                    if (gesture != null || closing) Unit
+                    else if (p != SettingsPage.Root) pop(p)
+                    else if (stack.isEmpty() && navController.currentDestination?.route ==
+                        com.music.spotui.ui.navigation.Routes.Settings.route) navController.popBackStack()
+                }
+                val pendingTitle = if (manifestRows == null) when (p) {
+                    SettingsPage.Playback -> R.string.settings_section_playback
+                    SettingsPage.Sources -> R.string.settings_sources_tab
+                    SettingsPage.Downloads -> R.string.settings_section_downloads
+                    else -> null
+                } else null
+                if (pendingTitle != null) {
+                    ImmersivePage(title = stringResource(pendingTitle), onBack = back) {
+                        immersiveBlock("settings:loading") {
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Immersive.Accent)
+                        }
+                    }
+                    return@SaveableStateProvider
+                }
+                when (p) {
+                    SettingsPage.Root -> SettingsRoot(navController, open, back, manifestRows != null, p == page && gesture == null && !closing)
+                    SettingsPage.Playback -> PlaybackPage(navController, open, back)
+                    SettingsPage.Sources -> SourcesPage(navController, back, manifestRows.orEmpty())
+                    SettingsPage.Lyrics -> LyricsPage(open, back)
+                    SettingsPage.StreamingWifi -> StreamingPage(cellular = false, back)
+                    SettingsPage.StreamingCell -> StreamingPage(cellular = true, back)
+                    SettingsPage.Downloads -> DownloadsPage(navController, open, back)
+                    SettingsPage.DownloadQuality -> DownloadQualityPage(back)
+                    SettingsPage.Storage -> StoragePage(back)
+                    SettingsPage.Data -> DataPage(back)
+                    SettingsPage.Display -> DisplayPage(open, back)
+                    SettingsPage.Look -> LookPage(back)
+                    SettingsPage.Font -> FontPage(back)
+                    SettingsPage.HomeLayout -> HomeLayoutPage(back)
+                    SettingsPage.HomeHeader -> HomeHeaderPage(back)
+                    SettingsPage.Rotation -> RotationPage(back)
+                    SettingsPage.Language -> LanguagePage(back)
+                    SettingsPage.LyricsLanguage -> LyricsLanguagePage(back)
+                    SettingsPage.App -> AppPage(navController, open, back)
+                    SettingsPage.Accounts -> AccountsPage(back)
+                }
+            }
         }
     }
     // A source installed from Playback: the same prompt the Extensions screen shows.
@@ -228,11 +296,18 @@ fun ImmersiveSettingsScreen(navController: NavController) {
 }
 
 @Composable
-private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> Unit, back: () -> Unit, ready: Boolean) {
+private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> Unit, back: () -> Unit, ready: Boolean, active: Boolean) {
     val audioLine = if (ready) com.music.spotui.ui.screens.sourceLineSummary(app.myspoti.extensions.Action.AUDIO_SOURCE) else null
     // The search button: a field over the page, the rows of every page it finds, a tap opens one.
     var query by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = query != null) { query = null }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun closeSearch() {
+        keyboard?.hide()
+        focusManager.clearFocus()
+        query = null
+    }
+    BackHandler(enabled = active && query != null) { closeSearch() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val resources = ctx.resources
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales.toLanguageTags()
@@ -246,10 +321,10 @@ private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> U
     val hits = remember(index, query) { index?.find(query.orEmpty()).orEmpty() }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     ImmersivePage(
-        title = stringResource(R.string.settings_title), onBack = back,
+        title = stringResource(R.string.settings_title), onBack = { if (active) { if (query != null) closeSearch() else back() } },
         actions = {
             com.music.spotui.ui.immersive.shell.ImmersiveBarAction(
-                Icons.Rounded.Search, stringResource(R.string.settings_search), onClick = { query = if (query == null) "" else null },
+                Icons.Rounded.Search, stringResource(R.string.settings_search), onClick = { if (active) { if (query == null) query = "" else closeSearch() } },
             )
         },
     ) {
@@ -259,7 +334,7 @@ private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> U
                     query = q, onQueryChange = { query = it }, onSubmit = {}, focusRequester = focus,
                     placeholder = stringResource(R.string.settings_search_hint),
                 )
-                androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                androidx.compose.runtime.LaunchedEffect(active) { if (active) runCatching { focus.requestFocus() } }
             }
             if (q.isNotBlank()) {
                 if (index == null) immersiveBlock("search:loading") {
@@ -270,7 +345,7 @@ private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> U
                 immersiveLazyGroup("search:hits", hits, rowKey = { it.title.toString() }) { h ->
                     ImmersiveGroupRow(
                         stringResource(h.title), detail = if (h.detail != 0) stringResource(h.detail) else null, chevron = true,
-                        onClick = { query = null; revealAll = true; open(SettingsPage.valueOf(h.place)) },
+                        onClick = { if (active) { closeSearch(); revealAll = true; open(SettingsPage.valueOf(h.place)) } },
                     )
                 }
                 return@ImmersivePage
@@ -1185,7 +1260,10 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                 )
             }
             // One choice for every bar, sheet and plate: Glass, Frosted or Solid (see TransparencyPref).
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row { TransparencyRow() }
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
+                row { TransparencyRow() }
+                row { AdaptiveLiquidGlassRow() }
+            }
             // How presses and the tab pill spring back (see ImmersiveMotion).
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE && !essentials) row {
                 ImmersiveSwitchRow(

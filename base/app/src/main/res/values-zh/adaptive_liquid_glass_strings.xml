@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">Liquid Glass</string>
+    <string name="settings_adaptive_liquid_glass_detail">浮动控件的色调和边缘随背景变化。关闭后保留原有玻璃效果。</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">选择上方的“玻璃”即可使用此效果。</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">Spotless 13 外观保留原有玻璃效果。</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">新的玻璃效果需要 Android 13 或更高版本。</string>
+</resources>

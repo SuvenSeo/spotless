@@ -4,6 +4,14 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.11
+
+- **Aperture Home:** The actual cover now extends behind the Home title and filters to the top edge, with a soft fade to keep controls readable.
+- **Fluid Motion and Back:** Artwork and controls arrive earlier when opening Now Playing. Repeated Back presses no longer leave the page underneath a closing player. Settings search clears the same way with toolbar Up or Android Back, and nested Settings follows predictive Back. Reduce Motion removes predictive sliding.
+- **Scrolling:** Lists, collection artwork and headers do less repeat work without changing how flings stop or reverse.
+- **Liquid Glass:** Settings → Display now has a default-on Liquid Glass switch. Off restores the previous Glass finish; Frosted and Solid remain separate choices.
+- **Diagnostics:** Frame reports distinguish player opens and closes from time spent in the Queue or Lyrics.
+
 ## 15.0.10
 
 - **Lossless recovery:** Try one short retry after a quick temporary FLAC failure. A temporary outage no longer counts as an unavailable song when automatically skipping tracks.

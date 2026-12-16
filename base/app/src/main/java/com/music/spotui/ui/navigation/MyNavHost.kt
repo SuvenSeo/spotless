@@ -87,6 +87,9 @@ private fun MyNavHostContent(
     val immersiveState = androidx.compose.runtime.rememberUpdatedState(immersive)
     val reduceState = androidx.compose.runtime.rememberUpdatedState(reduceMotion)
     val fluidState = androidx.compose.runtime.rememberUpdatedState(LocalFluidNavigation.current)
+    val direction = androidx.compose.runtime.rememberUpdatedState(
+        if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1,
+    )
     // Tabs slide with the spring (the Labs switch that held it back went in 13.6.0).
     val springTabsState = androidx.compose.runtime.rememberUpdatedState(true)
 
@@ -98,10 +101,10 @@ private fun MyNavHostContent(
         // from the bottom (see navEnter). The fades put a page in an offscreen layer for
         // their 0.1-0.2 s: the owner's call, a page change read as a hard block without them.
         // The Immersive look pushes pages like a navigation stack (ImmersiveMotion.Pages).
-        enterTransition = { if (immersiveState.value) IPages.enter(reduceState.value, springTabsState.value, fluidState.value)(this) else if (reduceState.value) EnterTransition.None else navEnter(initialState, targetState) },
-        exitTransition = { if (immersiveState.value) IPages.exit(reduceState.value, springTabsState.value, fluidState.value)(this) else if (reduceState.value) ExitTransition.None else navExit(initialState, targetState) },
-        popEnterTransition = { if (immersiveState.value) IPages.popEnter(reduceState.value, springTabsState.value, fluidState.value)(this) else if (reduceState.value) EnterTransition.None else navPopEnter(initialState, targetState) },
-        popExitTransition = { if (immersiveState.value) IPages.popExit(reduceState.value, springTabsState.value, fluidState.value)(this) else if (reduceState.value) ExitTransition.None else navPopExit(initialState, targetState) },
+        enterTransition = { if (immersiveState.value) IPages.enter(reduceState.value, springTabsState.value, fluidState.value, direction.value)(this) else if (reduceState.value) EnterTransition.None else navEnter(initialState, targetState, direction.value) },
+        exitTransition = { if (immersiveState.value) IPages.exit(reduceState.value, springTabsState.value, fluidState.value, direction.value)(this) else if (reduceState.value) ExitTransition.None else navExit(initialState, targetState, direction.value) },
+        popEnterTransition = { if (immersiveState.value) IPages.popEnter(reduceState.value, springTabsState.value, fluidState.value, direction.value)(this) else if (reduceState.value) EnterTransition.None else navPopEnter(initialState, targetState, direction.value) },
+        popExitTransition = { if (immersiveState.value) IPages.popExit(reduceState.value, springTabsState.value, fluidState.value, direction.value)(this) else if (reduceState.value) ExitTransition.None else navPopExit(initialState, targetState, direction.value) },
     ){
         page(Routes.Home.route, tabHost = navHostController){
             if (isImmersive()) com.music.spotui.ui.immersive.screens.ImmersiveHomeScreen(navHostController) else HomeScreen(navHostController)
@@ -398,12 +401,12 @@ private const val SHIFT = 0.08f
 private const val FADE_OUT_MS = 90
 private val Standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-private fun pageIn(fromRight: Boolean): EnterTransition =
-    slideInHorizontally(tween(PAGE_MS, easing = Standard)) { (it * SHIFT).toInt() * if (fromRight) 1 else -1 } +
+private fun pageIn(fromRight: Boolean, direction: Int): EnterTransition =
+    slideInHorizontally(tween(PAGE_MS, easing = Standard)) { (it * SHIFT).toInt() * direction * if (fromRight) 1 else -1 } +
         fadeIn(tween(PAGE_MS - FADE_OUT_MS, delayMillis = FADE_OUT_MS, easing = Decelerate))
 
-private fun pageOut(toLeft: Boolean): ExitTransition =
-    slideOutHorizontally(tween(PAGE_MS, easing = Standard)) { (it * SHIFT).toInt() * if (toLeft) -1 else 1 } +
+private fun pageOut(toLeft: Boolean, direction: Int): ExitTransition =
+    slideOutHorizontally(tween(PAGE_MS, easing = Standard)) { (it * SHIFT).toInt() * direction * if (toLeft) -1 else 1 } +
         fadeOut(tween(FADE_OUT_MS, easing = Accelerate))
 
 // The bar's pill slides with the finger; the page behind it moves the same short step, so a tab
@@ -431,30 +434,30 @@ private fun tabIn(step: Int): EnterTransition =
 private fun tabOut(step: Int): ExitTransition =
     slideOutHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (-it * TAB_STEP * step).toInt() }
 
-private fun navEnter(from: NavBackStackEntry, to: NavBackStackEntry): EnterTransition = when {
+private fun navEnter(from: NavBackStackEntry, to: NavBackStackEntry, direction: Int): EnterTransition = when {
     // A tab: the page slides itself in ([page]), so the host hands over at once.
     isTabSwitch(from, to) -> EnterTransition.None
     to.isSheet() -> slideInVertically(tween(SHEET_IN_MS, easing = Decelerate)) { it }
-    else -> pageIn(fromRight = true)
+    else -> pageIn(fromRight = true, direction)
 }
 
-private fun navExit(from: NavBackStackEntry, to: NavBackStackEntry): ExitTransition = when {
+private fun navExit(from: NavBackStackEntry, to: NavBackStackEntry, direction: Int): ExitTransition = when {
     isTabSwitch(from, to) -> ExitTransition.None
     // The page stays still under the rising sheet until it covers it.
     to.isSheet() -> fadeOut(tween(durationMillis = 1, delayMillis = SHEET_IN_MS))
-    else -> pageOut(toLeft = true)
+    else -> pageOut(toLeft = true, direction)
 }
 
-private fun navPopEnter(from: NavBackStackEntry, to: NavBackStackEntry): EnterTransition = when {
+private fun navPopEnter(from: NavBackStackEntry, to: NavBackStackEntry, direction: Int): EnterTransition = when {
     isTabSwitch(from, to) -> EnterTransition.None
     from.isSheet() -> EnterTransition.None
-    else -> pageIn(fromRight = false)
+    else -> pageIn(fromRight = false, direction)
 }
 
-private fun navPopExit(from: NavBackStackEntry, to: NavBackStackEntry): ExitTransition = when {
+private fun navPopExit(from: NavBackStackEntry, to: NavBackStackEntry, direction: Int): ExitTransition = when {
     isTabSwitch(from, to) -> ExitTransition.None
     from.isSheet() -> slideOutVertically(tween(SHEET_OUT_MS, easing = Accelerate)) { it }
-    else -> pageOut(toLeft = false)
+    else -> pageOut(toLeft = false, direction)
 }
 
 /** A destination on an opaque background, so sliding pages never show through each other. */
@@ -474,11 +477,13 @@ internal fun NavGraphBuilder.page(
     // in over the one it replaces. The nav host's own tab transition read as a fade whatever it was
     // given (the pages are opaque and full-screen), so the motion is the page's, driven here.
     val immersive = isImmersive()
-    val reduced = immersive && com.music.spotui.ui.look.rememberReduceMotion()
+    val reduced = com.music.spotui.ui.look.rememberReduceMotion()
     val springTabPage = immersive && tabHost != null
     val tabIndex = TAB_ORDER.indexOf(route)
     val slide = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
     val legacySlide = !reduced && !springTabPage
+    val layoutSign = if (androidx.compose.ui.platform.LocalLayoutDirection.current ==
+        androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1
     if (tabIndex >= 0) {
         val fromTab = TabEntry.last
         androidx.compose.runtime.LaunchedEffect(legacySlide) {
@@ -540,7 +545,7 @@ internal fun NavGraphBuilder.page(
         Box(Modifier.fillMaxSize()
             .graphicsLayer {
                 // A fraction of this page's own width: the whole page moves, edges and all.
-                translationX = if (legacySlide) slide.value * size.width else 0f
+                translationX = if (legacySlide) slide.value * size.width * layoutSign else 0f
                 this.alpha = sourceAlpha()
                 if (away != null && !tab && away.value > 0f) {
                     val fraction = away.value

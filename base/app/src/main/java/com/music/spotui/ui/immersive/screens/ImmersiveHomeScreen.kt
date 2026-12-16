@@ -300,7 +300,9 @@ internal fun ImmersiveHomeContent(
     val stageCover = if (edition != null) edition.light.value
         else frontSession?.cover?.takeIf { homeGlass && it.isNotBlank() }
     val artReady = remember(stageCover, layout) { mutableStateOf(edition != null) }
-    val stageFrost = rememberFrontRowFrost(stageCover?.takeIf { artReady.value })
+    // The full-bleed Aperture already records the real printed cover in its pager.
+    // Do not prepare a second, cache-only background that the layout will never use.
+    val stageFrost = rememberFrontRowFrost(stageCover?.takeIf { artReady.value && edition?.plan?.fullBleed != true })
     val highlights = remember(carousels, previous, edition?.plan) {
         when {
             edition != null -> HomeHighlights(emptyList(), emptyList(),

@@ -63,19 +63,24 @@ class ImmersiveTabSpringTest {
         assertEquals(0, Pages.springTabStep(Routes.Home.route, Routes.Queue.route))
     }
 
-    private fun show(reduce: Boolean) {
+    private fun show(reduce: Boolean, rtl: Boolean = false) {
         rule.setContent {
-            CompositionLocalProvider(LocalLook provides Look.IMMERSIVE, LocalReduceMotion provides reduce) {
+            CompositionLocalProvider(
+                LocalLook provides Look.IMMERSIVE,
+                LocalReduceMotion provides reduce,
+                androidx.compose.ui.platform.LocalLayoutDirection provides
+                    if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+            ) {
                 val nav = rememberNavController()
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     NavHost(
                         nav,
                         startDestination = Routes.Home.route,
                         modifier = Modifier.fillMaxSize(),
-                        enterTransition = Pages.enter(reduce, true),
-                        exitTransition = Pages.exit(reduce, true),
-                        popEnterTransition = Pages.popEnter(reduce, true),
-                        popExitTransition = Pages.popExit(reduce, true),
+                        enterTransition = Pages.enter(reduce, true, direction = if (rtl) -1 else 1),
+                        exitTransition = Pages.exit(reduce, true, direction = if (rtl) -1 else 1),
+                        popEnterTransition = Pages.popEnter(reduce, true, direction = if (rtl) -1 else 1),
+                        popExitTransition = Pages.popExit(reduce, true, direction = if (rtl) -1 else 1),
                     ) {
                         page(Routes.Home.route, tabHost = nav) {
                             Fixture("home-page", "Good evening", home, listOf("Recently played", "For your evening"))
@@ -133,5 +138,25 @@ class ImmersiveTabSpringTest {
         rule.mainClock.advanceTimeBy(600)
         val settled = rule.onNodeWithTag("library-page").fetchSemanticsNode().boundsInRoot
         assertEquals(0f, settled.left, 2f)
+    }
+    @Test fun rtlTabArrivesFromTheOppositeSideWithoutDissolving() {
+        show(reduce = false, rtl = true)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNode(hasText(app.getString(R.string.aa_library)) or
+                hasContentDescription(app.getString(R.string.navigationbar_musicappitems_yourlibrary_title))).performClick()
+            var mirrored = false
+            repeat(20) {
+                rule.mainClock.advanceTimeByFrame()
+                val pixels = rule.onRoot().captureToImage().toPixelMap()
+                val y = (pixels.height * .75f).toInt()
+                if (pixels[(pixels.width * .08f).toInt(), y] == library &&
+                    pixels[(pixels.width * .87f).toInt(), y] == home) mirrored = true
+            }
+            assertTrue("RTL Library should enter from the left with an opaque surface", mirrored)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        rule.onNodeWithTag("library-page").assertExists()
     }
 }

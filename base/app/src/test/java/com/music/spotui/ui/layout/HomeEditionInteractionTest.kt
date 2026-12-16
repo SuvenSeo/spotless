@@ -93,20 +93,18 @@ class HomeEditionInteractionTest {
         }
     }
 
-    @Test fun apertureKeepsSharpArtBelowAllMeasuredHeadersAndFillsTheWidth() {
+    @Test fun apertureFillsTheViewportBehindEveryHeaderAndKeepsTheCaptionBelowIt() {
         val app = RuntimeEnvironment.getApplication()
         val original = HomeLayoutPref.current
         val originalHeader = HomeHeaderPref.current
         val offline = DataSaver.offline
         val album = HomeItem.Album("fixture", "Melodrama", "", "Lorde")
         val feed = Response.Success(HomeFeedModel(sections = listOf(HomeSection("Albums", listOf(album)))))
-        var density = 1f
         try {
             DataSaver.setOfflineMode(true)
             HomeLayoutPref.set(app, HomeLayout.APERTURE)
             rule.setContent {
                 val nav = rememberNavController()
-                density = LocalDensity.current.density
                 CompositionLocalProvider(LocalReduceMotion provides true) {
                     LayoutChecks.host {
                         ImmersiveHomeContent(nav, feed, "", null, emptyList(), {}, {},
@@ -121,7 +119,11 @@ class HomeEditionInteractionTest {
                 val bar = bounds("home_aperture_header")
                 val art = bounds("home_aperture_art")
                 val pager = bounds("home_aperture")
-                assertEquals("$style clearance", 8f * density, art.top - bar.bottom, 1f)
+                val title = rule.onNodeWithText(album.name, useUnmergedTree = true)
+                    .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertEquals("$style full bleed", pager.top, art.top, 1f)
+                assertTrue("$style header on art", art.top <= bar.top && art.bottom > bar.bottom)
+                assertTrue("$style caption stays below the controls", title.top > bar.bottom)
                 assertEquals("$style left", pager.left, art.left, 1f)
                 assertEquals("$style right", pager.right, art.right, 1f)
             }

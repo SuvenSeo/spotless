@@ -116,6 +116,7 @@ import com.music.spotui.ui.immersive.shell.ImmersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.immersive.shell.rememberTopBarCollapse
+import com.music.spotui.ui.immersive.shell.scrollProjection
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.TabReselect
 import kotlinx.coroutines.flow.collectLatest
@@ -370,11 +371,10 @@ private val LIBRARY_SONG_IDS = setOf(
 internal fun gridCollapse(state: LazyGridState): () -> Float {
     val distancePx = with(LocalDensity.current) { 40.dp.toPx() }
     return remember(state, distancePx) {
-        val fraction: () -> Float = {
+        scrollProjection {
             if (state.firstVisibleItemIndex > 0) 1f
             else (state.firstVisibleItemScrollOffset / distancePx).coerceIn(0f, 1f)
         }
-        fraction
     }
 }
 

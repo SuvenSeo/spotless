@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import app.myspoti.FrameSurface
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.immersive.studioMusicPlayerActive
 import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
@@ -48,6 +50,8 @@ import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.rememberLayerBackdrop
 import com.music.spotui.ui.navigation.LocalPageSettled
 import com.music.spotui.ui.navigation.PlayerSheet
+import com.music.spotui.ui.navigation.LocalInsidePlayerOverlay
+import com.music.spotui.ui.navigation.RecordPlayerOverlayFrames
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
@@ -78,6 +82,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     val open = PlayerSheet.open.value
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     val fluid = com.music.spotui.ui.look.rememberFluidMotion()
+    val reduceNow by rememberUpdatedState(reduce)
     val studioActive = studioMusicPlayerActive()
     val continuity = fluid && !reduce && !SongPlayer.isEpisode &&
         (studioActive || immersiveFullBleedPlayer) &&
@@ -94,6 +99,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     var primed by remember { mutableStateOf(false) }
     // The finger's hold on the sheet, or NaN when it has none.
     var held by remember { mutableFloatStateOf(Float.NaN) }
+    var backOwner by remember { mutableStateOf<Any?>(null) }
     var releaseVelocity by remember { mutableFloatStateOf(0f) }
     var releaseId by remember { mutableIntStateOf(0) }
     val settled = remember { mutableStateOf(false) }
@@ -103,8 +109,8 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         val pull = entering ?: return offset.value
         return (restPx() - pull.distance).coerceIn(0f, restPx())
     }
-    val dock = if (fluid) remember(continuity, widthPx > heightPx) {
-        FluidPlayerDock(continuity && widthPx <= heightPx) { 1f - sheetY() / restPx().coerceAtLeast(1f) }
+    val dock = if (fluid) remember(continuity, studioActive, widthPx > heightPx) {
+        FluidPlayerDock(continuity && widthPx <= heightPx, widthLeads = !studioActive) { 1f - sheetY() / restPx().coerceAtLeast(1f) }
     } else null
     androidx.compose.runtime.DisposableEffect(dock) { onDispose { dock?.endHandoff() } }
 
@@ -138,7 +144,10 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         if (close) PlayerSheet.closeFromGesture()
     }
     LaunchedEffect(open, releaseId, reduce, fluid) {
-        if (!open && shown) refreshReturnSeat()
+        if (!open) {
+            if (shown) refreshReturnSeat()
+            backOwner = null
+        }
         var velocity = releaseVelocity
         releaseVelocity = 0f
         if (!held.isNaN() || entering != null) {
@@ -193,29 +202,42 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             PlayerSheet.clearLandingCue()
         }
     }
-    if (!shown) return
-    // Predictive Back pulls the player toward the bar and exposes the page beneath.
-    // Letting go lands from there; cancelling reopens it. Where the system gives no
-    // progress (older Android), the flow ends at once and back simply closes it, as before.
-    androidx.activity.compose.PredictiveBackHandler(enabled = open || continuity) { progress ->
+    RecordPlayerOverlayFrames(when {
+        !open && !shown -> null
+        !open -> FrameSurface.PLAYER_CLOSE
+        backOwner != null -> FrameSurface.PLAYER_BACK
+        !settled.value -> FrameSurface.PLAYER_OPEN
+        else -> FrameSurface.PLAYER
+    })
+    // The visible overlay owns Back even on its last frame and even without enhanced
+    // motion. A second Back must not leak to the route that is still underneath it.
+    androidx.activity.compose.PredictiveBackHandler(enabled = open || shown) { progress ->
+        if (!PlayerSheet.open.value) {
+            progress.collect { }
+            return@PredictiveBackHandler
+        }
+        val owner = Any()
+        backOwner = owner
+        var moved = false
         try {
-            if (!PlayerSheet.open.value) {
-                // Do not pop the Home route while the visible player is folding back.
-                progress.collect { }
-                return@PredictiveBackHandler
-            }
             refreshReturnSeat()
-            val start = if (fluid) sheetY().coerceIn(0f, restPx()) else 0f
+            val start = sheetY().coerceIn(0f, restPx())
             progress.collect { event ->
-                val share = if (dock?.usingContinuity() == true) 0.62f else PREDICTIVE_BACK_SHARE
-                held = start + (restPx() - start) * share * event.progress
+                if (!reduceNow && backOwner === owner && PlayerSheet.open.value) {
+                    val share = if (dock?.usingContinuity() == true) 0.62f else PREDICTIVE_BACK_SHARE
+                    held = start + (restPx() - start) * share * event.progress.coerceIn(0f, 1f)
+                    moved = true
+                }
             }
-            releaseSheet(0f, close = true)
+            if (backOwner === owner) releaseSheet(0f, close = true)
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
-            if (!held.isNaN()) releaseSheet(0f, close = false)
+            if (backOwner === owner && moved && !held.isNaN()) releaseSheet(0f, close = false)
             throw cancelled
+        } finally {
+            if (backOwner === owner) backOwner = null
         }
     }
+    if (!shown) return
     // Compose's clickable asks the view for the system "click" sound on every tap; the Classic player
     // is silent, so the window's sound effects are off while this player is up (haptics are separate).
     val view = androidx.compose.ui.platform.LocalView.current
@@ -229,6 +251,8 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         object : PlayerSheetDrag {
             override fun drag(delta: Float) {
                 if (!PlayerSheet.open.value) return
+                // A new real touch takes over from exactly the current predictive pose.
+                backOwner = null
                 if (held.isNaN()) {
                     refreshReturnSeat()
                     held = sheetY()
@@ -306,6 +330,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         val playerPage = if (outerGlass != null || outerFrost != null) rememberLayerBackdrop() else null
         CompositionLocalProvider(
             LocalPageSettled provides settled,
+            LocalInsidePlayerOverlay provides true,
             LocalPlayerSheetDrag provides sheetDrag,
             LocalFluidPlayerDock provides dock,
             LocalImmersiveBackdrop provides outerGlass?.let { playerPage },

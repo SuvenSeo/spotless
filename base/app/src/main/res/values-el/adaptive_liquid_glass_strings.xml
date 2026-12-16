@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">Liquid Glass</string>
+    <string name="settings_adaptive_liquid_glass_detail">Προσαρμοστική απόχρωση και άκρες στα αιωρούμενα χειριστήρια. Αν το απενεργοποιήσετε, μένει το αρχικό γυαλί.</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">Επιλέξτε Γυαλί παραπάνω για να χρησιμοποιήσετε αυτό το εφέ.</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">Η εμφάνιση Spotless 13 διατηρεί το αρχικό γυαλί.</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">Το νέο γυαλί χρειάζεται Android 13 ή νεότερη έκδοση.</string>
+</resources>

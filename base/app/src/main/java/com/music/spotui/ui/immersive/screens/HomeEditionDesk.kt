@@ -261,7 +261,9 @@ internal fun EditionPicks(edition: HomeEdition, portrait: Boolean) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val typeScale = LocalDensity.current.fontScale
             val count = if (portrait) 3 else 2
-            val available = maxWidth - Immersive.Gutter * 2 - 9.dp * (count - 1)
+            val gap = 9.dp
+            val gapPx = with(LocalDensity.current) { gap.roundToPx() }
+            val available = maxWidth - Immersive.Gutter * 2 - gap * (count - 1)
             val width = if (portrait) (available / count).coerceIn(if (typeScale > 1.2f) 155.dp else 116.dp, 184.dp)
                 else (available / count).coerceIn(159.dp, 235.dp)
             val height = if (portrait) (width * 2f).coerceAtMost(315.dp) else width
@@ -272,7 +274,7 @@ internal fun EditionPicks(edition: HomeEdition, portrait: Boolean) {
                     .minByOrNull { kotlin.math.abs(it.offset) }?.index ?: 0
             } }
             ImmersiveShelfRow(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Immersive.Gutter),
-                horizontalArrangement = Arrangement.spacedBy(9.dp), state = scroll) {
+                horizontalArrangement = Arrangement.spacedBy(gap), state = scroll) {
                 items(feed.size, key = { feed[it].playUri }) { index ->
                     val item = feed[index]
                     val continuity = edition.albumCover(item)
@@ -285,11 +287,12 @@ internal fun EditionPicks(edition: HomeEdition, portrait: Boolean) {
                         val art = Modifier.matchParentSize().then(continuity?.artworkModifier() ?: Modifier)
                         EditionArtwork(edition, item.imageUrl, art.graphicsLayer {
                             if (portrait && !edition.reduced) {
-                                val offset = (index - scroll.firstVisibleItemIndex -
-                                    scroll.firstVisibleItemScrollOffset / size.width.coerceAtLeast(1f)).coerceIn(-1f, 3f)
                                 scaleX = 1.07f
                                 scaleY = scaleX
-                                translationX = -size.width * .016f * (offset - 1)
+                                translationX = prismCoverShift(
+                                    size.width, gapPx, index - scroll.firstVisibleItemIndex,
+                                    scroll.firstVisibleItemScrollOffset,
+                                )
                             }
                         }, focused && (portrait || edition.plan.shortcuts.isEmpty()))
                         Box(Modifier.matchParentSize().background(gradient))
@@ -312,4 +315,11 @@ internal fun EditionPicks(edition: HomeEdition, portrait: Boolean) {
             }
         }
     }
+}
+
+/** A lazy row advances its first index after the card *and* its gap. Use that same pitch
+ * for parallax so the artwork does not jump back a fraction of a pixel at every handoff. */
+internal fun prismCoverShift(width: Float, gap: Int, relativeIndex: Int, offset: Int): Float {
+    val position = (relativeIndex - offset / (width + gap).coerceAtLeast(1f)).coerceIn(-1f, 3f)
+    return -width * .016f * (position - 1)
 }

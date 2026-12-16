@@ -947,11 +947,10 @@ private fun ImmersiveContextContent(
         // bar's own surface, its small cover and its title arrive as the large title goes under it.
         // The Apple page has no bar: the discs float on the wash, the title fades between them.
         val hasActions = findable || p.type == "playlist" || p.type == "album"
-        val collapse = rememberImmersiveArtworkCollapse(titleTop)
+        val collapse = rememberImmersiveArtworkCollapse(titleTop, listState = listState)
         if (apple) AppleFloatingBar(
             title = p.name,
-            // A restored scroll or a jump can skip the hero's last layout pass entirely.
-            collapse = { if (listState.firstVisibleItemIndex > 0) 1f else collapse() },
+            collapse = collapse,
             onBack = { navController.navigateUp() },
             onShare = { com.music.spotui.ui.components.SpotifyCode.show(com.music.spotui.ui.components.ShareTarget(p.uri, p.name, p.ownerName, p.coverUri)) },
             onMore = if (hasActions) ({
@@ -1001,7 +1000,7 @@ private fun ImmersiveContextContent(
             }) else null,
         ) else ImmersiveArtworkBar(
             title = p.name,
-            collapse = { if (listState.firstVisibleItemIndex > 0) 1f else collapse() },
+            collapse = collapse,
             onBack = { navController.navigateUp() },
             cover = {
                 if (isLiked) LikedSleeve(Modifier.size(30.dp), IMMERSIVE_BAR_COVER)

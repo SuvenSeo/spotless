@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.navigation.NavController
+import app.myspoti.FrameSurface
 import com.music.spotui.di.HapticLanding
 import com.music.spotui.di.Haptics
 import com.music.spotui.ui.screens.PlayerScreen
@@ -135,7 +136,7 @@ fun PlayerOverlay(navController: NavController) {
     var heightPx by remember { mutableIntStateOf(0) }
     // "Remove animations": the player is there, or gone, at once.
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
-    LaunchedEffect(open) {
+    LaunchedEffect(open, reduce) {
         if (open) {
             val wasShown = shown
             shown = true
@@ -169,8 +170,16 @@ fun PlayerOverlay(navController: NavController) {
         }
     }
     DisposableEffect(Unit) { onDispose { PlayerSheet.clearLandingCue() } }
+    RecordPlayerOverlayFrames(when {
+        !open && !shown -> null
+        !open -> FrameSurface.PLAYER_CLOSE
+        !settled.value -> FrameSurface.PLAYER_OPEN
+        else -> FrameSurface.PLAYER
+    })
+    BackHandler(enabled = open || shown) {
+        if (PlayerSheet.open.value) PlayerSheet.closeFromGesture()
+    }
     if (!shown) return
-    BackHandler(enabled = open) { PlayerSheet.closeFromGesture() }
     val reveal = remember { { ((progress.value - 0.25f) / 0.6f).coerceIn(0f, 1f) } }
     Box(
         Modifier.fillMaxSize().onSizeChanged { heightPx = it.height }.graphicsLayer {
@@ -181,7 +190,7 @@ fun PlayerOverlay(navController: NavController) {
             alpha = (p / SHEET_FADE).coerceIn(0f, 1f)
         },
     ) {
-        CompositionLocalProvider(LocalPageSettled provides settled, LocalPlayerReveal provides reveal) {
+        CompositionLocalProvider(LocalPageSettled provides settled, LocalPlayerReveal provides reveal, LocalInsidePlayerOverlay provides true) {
             // A podcast episode gets the podcast player (±15 s, speed, sleep timer, no shuffle);
             // everything else keeps the music player.
             // The player's bare texts use the body style as it is (no app-wide letter spacing).

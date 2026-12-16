@@ -528,8 +528,12 @@ private fun ObserveFrameSurface(
     navController: androidx.navigation.NavHostController, intro: Boolean, material: FrameMaterial,
 ) {
     val route = navController.currentBackStackEntryAsState().value?.destination?.route
-    val surface = FrameSurface.from(route, com.music.spotui.ui.navigation.PlayerSheet.open.value ||
-        com.music.spotui.ui.navigation.PlayerSheet.covering.value, intro)
+    val frameState = com.music.spotui.ui.navigation.PlayerFrameAttribution
+    val surface = FrameSurface.from(
+        route, com.music.spotui.ui.navigation.PlayerSheet.open.value ||
+            com.music.spotui.ui.navigation.PlayerSheet.covering.value,
+        intro, frameState.overlay.value, frameState.inlinePanel.value,
+    )
     androidx.compose.runtime.SideEffect {
         AppFrames.surface = surface
         AppFrames.material = material

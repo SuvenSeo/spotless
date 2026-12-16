@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.shell
 
+import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.runtime.Composable
@@ -12,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import com.music.spotui.data.preferences.AdaptiveLiquidGlassPref
 import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.immersive.Immersive
@@ -27,13 +31,19 @@ internal fun Modifier.immersiveBrowsingChromeSurface(
         return immersiveGlassSurface(shape, interactionSource = interactionSource)
     }
 
-    // Reuse the single live page recording, or the existing flat fallback. The extra highlight
-    // is just a hairline: no new backdrop, render effect, animation, semantics or layout.
+    // The newer chrome draws its body and rim from the same live samples already used by the
+    // rounded lens. Older Android, Frosted, Reduce Motion and missing sources keep their old path.
     val tint = if (Immersive.light) {
         Color.White.copy(alpha = 0.67f)
     } else {
         GlassTint.copy(alpha = 0.54f)
     }
+    val page = LocalImmersiveBackdrop.current
+    if (AdaptiveLiquidGlassPref.on && page != null && LocalImmersiveHaze.current != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        (shape is RoundedCornerShape || shape is AbsoluteRoundedCornerShape)
+    ) return immersiveAdaptiveChrome(shape, page, tint, interactionSource)
+
     val rim = if (Immersive.light) {
         Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.07f)))
     } else {

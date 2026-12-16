@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
@@ -110,6 +115,7 @@ internal fun AlternateHomeHeader(
     labels: Map<String, String>, podcasts: Boolean, select: (String) -> Unit,
     collapse: () -> Float, reduced: Boolean,
     friends: () -> Unit, inbox: () -> Unit, profile: () -> Unit, onMeasured: (Int) -> Unit,
+    liftAperture: Boolean = false,
 ) {
     val choices = headerFilters(facet, labels, podcasts)
     if (choices.isEmpty()) return
@@ -141,16 +147,32 @@ internal fun AlternateHomeHeader(
         ImmersiveTopGlass(collapse, Modifier.matchParentSize(), LocalImmersiveHaze.current)
         BoxWithConstraints(Modifier.fillMaxWidth().safeTopPadding()) {
             val gutter = if (maxWidth < 379.dp) 16.dp else Immersive.Gutter
-            Column(Modifier.fillMaxWidth().onSizeChanged { onMeasured(it.height) }
+            val eligible = liftAperture && style == HomeHeader.GLASS_RAIL
+            val density = LocalDensity.current
+            var brandWidth by remember { mutableIntStateOf(0) }
+            var rowHeight by remember { mutableIntStateOf(0) }
+            val windowWidth = with(density) { maxWidth.roundToPx() }
+            val brandRight = if (brandWidth > 0) with(density) { gutter.roundToPx() } + brandWidth else 0
+            val actionsLeft = with(density) {
+                windowWidth - (gutter - 7.dp).roundToPx() - 3 * 48.dp.roundToPx()
+            }
+            val lift = homeHeaderLift(eligible, windowWidth, brandRight, actionsLeft, rowHeight)
+            Column(Modifier.fillMaxWidth().offset { IntOffset(0, -lift) }.onSizeChanged { onMeasured(it.height) }
                 .graphicsLayer {
                     alpha = .68f + .32f * entrance.value
-                    translationY = -5.dp.toPx() * (1f - entrance.value)
+                    translationY = if (lift == 0) -5.dp.toPx() * (1f - entrance.value) else 0f
                 }) {
                 Row(Modifier.fillMaxWidth().heightIn(min = ImmersiveHeaderContentHeight)
-                    .padding(start = gutter, end = gutter - 7.dp),
+                    .padding(start = gutter, end = gutter - 7.dp)
+                    .then(if (eligible) Modifier.onSizeChanged { rowHeight = it.height } else Modifier),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (inline) {
                         SingleRowFilter(title, previous, choices, active, onPick, reduced, Modifier.weight(1f))
+                    } else if (eligible) {
+                        Box(Modifier.weight(1f)) {
+                            HeaderBrand(title, previous, compact = false,
+                                modifier = Modifier.onSizeChanged { brandWidth = it.width })
+                        }
                     } else {
                         HeaderBrand(title, previous, compact = false, modifier = Modifier.weight(1f))
                     }

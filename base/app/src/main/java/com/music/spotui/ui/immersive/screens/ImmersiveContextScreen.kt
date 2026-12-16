@@ -648,17 +648,17 @@ private fun ImmersiveContextContent(
     LaunchedEffect(paletteCover, preferLight, editorial) {
         if (editorial && adaptive == null) adaptive = loadEditorialArtwork(context, paletteCover, preferLight)
     }
-    // Artwork color is a backdrop for the sleeves only. The list and menu stay neutral
-    // and follow the app's light/dark choice, even when the cover itself is very bright.
+    // The editorial page keeps its artwork-derived ground under the list and its bottom padding.
     val pagePalette = if (useLikedStack) likedSongsPagePalette(preferLight) else adaptive
     val fallback = if (preferLight) lerp(tint, Immersive.Page, 0.92f) else lerp(tint, Color(0xFF111017), 0.73f)
     val editorialGround = pagePalette?.ground ?: fallback
     val itemInk = if (editorial) rememberCollectionItemInk(pagePalette ?: EditorialArtworkColor(editorialGround, Immersive.Text)) else null
     androidx.compose.runtime.CompositionLocalProvider(LocalEditorialArtwork provides pagePalette) {
+    Box(Modifier.fillMaxSize()) {
+    // Glass samples the visible ground, wash and rows, including the empty space under the dock.
+    // Keep the existing list-only Frosted/Reduce Motion material and the controls outside the lens.
     Box(
-        Modifier.fillMaxSize().background(
-            // The Apple Music page keeps the sleeve's colour all the way down instead of fading
-            // the list's ground to black.
+        Modifier.matchParentSize().immersiveHazeSource(frost = null).background(
             if (editorial) editorialGround else if (apple) applePagePage(tint) else Immersive.Page,
         ),
     ) {
@@ -694,7 +694,7 @@ private fun ImmersiveContextContent(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
+            modifier = Modifier.fillMaxSize().immersiveHazeSource(backdrop = null).immersiveChromeScroll(),
         ) {
             item(key = "header") {
                 // The header's own share of the player: read in the item, so a track change or a
@@ -941,6 +941,7 @@ private fun ImmersiveContextContent(
             }
         }
       }
+    }
         FastScrollbar(listState, Modifier.align(Alignment.CenterEnd))
 
         // Search, sort and the playlist's menu live in the bar, over the artwork they act on: the

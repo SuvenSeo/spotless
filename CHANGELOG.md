@@ -4,6 +4,12 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 15.0.12
+
+- **Aperture Home:** The title, actions and Glass Rail filters can sit higher together in fullscreen on supported centered-camera layouts. The original spacing stays the same, and other layouts keep the existing safe position.
+- **Album and playlist glass:** The mini-player and bottom bar keep picking up the page colour near the end of a collection.
+- **Bottom navigation:** The Home and Library pill and the separate Search button line up with the mini-player’s outside edges. The original Home, Library and Search icons are larger.
+
 ## 15.0.11
 
 - **Aperture Home:** The actual cover now extends behind the Home title and filters to the top edge, with a soft fade to keep controls readable.

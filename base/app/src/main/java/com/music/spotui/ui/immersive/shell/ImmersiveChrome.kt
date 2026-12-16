@@ -154,11 +154,12 @@ private val PILL_SIZE = 56.dp
 /** The gap between the mini player and the tab bar, and between the pill and the mini player. */
 private val CHROME_GAP = 8.dp
 
-/** The mini player's margin to the screen edges; the tab bar sits [TAB_INSET] further in. */
+/** The shared compact dock's margin inside the usable screen, even on a side cutout. */
 private val MINI_MARGIN = 14.dp
+/** Keep the compact dock at the mini player's existing maximum visible width. */
+private val CompactDockMaxWidth = 424.dp
 /** Large windows: the mini player beside the tab bar, never wider than this. */
 private val LargeMiniPlayerWidth = 560.dp
-private val TAB_INSET = Immersive.Gutter - MINI_MARGIN
 
 /**
  * The Immersive look's bottom chrome: the mini player over the floating tab bar, which folds into
@@ -243,13 +244,20 @@ fun ImmersiveBottomChrome(
     val density = LocalDensity.current
     val pillPx = with(density) { PILL_SIZE.roundToPx() }
     val gapPx = with(density) { CHROME_GAP.roundToPx() }
-    val insetPx = with(density) { TAB_INSET.roundToPx() }
-
-    Box(modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets), contentAlignment = Alignment.BottomCenter) {
+    Box(
+        modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
         Layout(
             contents = listOf<@Composable () -> Unit>(
                 {
-                    if (showTabs) TabBarContent(selectedTab = tabs.selectedTab, onTabClick = tabs.onTabClick, modifier = Modifier)
+                    if (showTabs) TabBarContent(
+                        selectedTab = tabs.selectedTab,
+                        onTabClick = tabs.onTabClick,
+                        modifier = Modifier,
+                        useCompactGlyphs = true,
+                    )
                 },
                 {
                     if (showPill) MinimizedTabPill(tabs.selectedTab, onClick = { chrome?.expand() })
@@ -260,16 +268,16 @@ fun ImmersiveBottomChrome(
                 { miniPlayer(Modifier.padding(bottom = CHROME_GAP)) },
             ),
             modifier = Modifier
-                .widthIn(max = ImmersiveBarMaxWidth + TAB_INSET * 2)
+                .widthIn(max = CompactDockMaxWidth + MINI_MARGIN * 2)
                 .fillMaxWidth()
                 .padding(horizontal = MINI_MARGIN),
         ) { (tabSlot, pillSlot, miniSlot), constraints ->
             val p = progress.value
             val width = constraints.maxWidth
-            val tab = tabSlot.firstOrNull()?.measure(Constraints(maxWidth = (width - insetPx * 2).coerceAtLeast(0)))
+            val tab = tabSlot.firstOrNull()?.measure(Constraints(maxWidth = width))
             val pill = pillSlot.firstOrNull()?.measure(Constraints.fixed(pillPx, pillPx))
-            val inlineX = insetPx + pillPx + gapPx
-            val miniWidth = lerp(width.toFloat(), (width - inlineX - insetPx).toFloat(), p).roundToInt().coerceIn(0, width)
+            val inlineX = pillPx + gapPx
+            val miniWidth = lerp(width.toFloat(), (width - inlineX).toFloat(), p).roundToInt().coerceIn(0, width)
             val mini = miniSlot.firstOrNull()?.measure(Constraints(minWidth = miniWidth, maxWidth = miniWidth))
 
             // The tab bar's height whether or not it is still composed, so nothing jumps when it goes.
@@ -282,18 +290,18 @@ fun ImmersiveBottomChrome(
                 // layer (even an identity one) is not sampled correctly. Only while it folds does it
                 // get the layer for its alpha and scale.
                 if (tab != null && p == 0f) {
-                    tab.place(insetPx, height - tab.height)
+                    tab.place(0, height - tab.height)
                 } else {
-                    tab?.placeWithLayer(insetPx, height - tab.height) {
-                    val q = progress.value.coerceIn(0f, 1f)
-                    alpha = 1f - q
-                    // Shrinks into the pill's corner.
-                    transformOrigin = TransformOrigin(0f, 1f)
-                    scaleX = lerp(1f, pillPx / tab.width.coerceAtLeast(1).toFloat(), q)
-                    scaleY = lerp(1f, pillPx / tab.height.coerceAtLeast(1).toFloat(), q)
+                    tab?.placeWithLayer(0, height - tab.height) {
+                        val q = progress.value.coerceIn(0f, 1f)
+                        alpha = 1f - q
+                        // Shrinks into the pill's corner.
+                        transformOrigin = TransformOrigin(0f, 1f)
+                        scaleX = lerp(1f, pillPx / tab.width.coerceAtLeast(1).toFloat(), q)
+                        scaleY = lerp(1f, pillPx / tab.height.coerceAtLeast(1).toFloat(), q)
+                    }
                 }
-                }
-                pill?.placeWithLayer(insetPx, height - pill.height) {
+                pill?.placeWithLayer(0, height - pill.height) {
                     val q = progress.value.coerceIn(0f, 1f)
                     alpha = q
                     scaleX = lerp(0.7f, 1f, q)

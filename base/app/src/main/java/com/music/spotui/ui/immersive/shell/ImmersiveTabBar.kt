@@ -31,7 +31,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -203,7 +206,7 @@ internal fun tabItems(): List<Routes> =
 /**
  * The tab bar itself (pill and Search circle), filling the width [modifier] leaves it.
  *
- * The pill carries every tab but Search, which keeps its own circle. A tab is a 25 dp glyph over
+ * The pill carries every tab but Search, which keeps its own circle. A tab lays out a 25 dp slot over
  * its label; when the pill is too narrow for the labels at the system's text size (a 320 dp phone,
  * a large "Display size" or text scale, a long translation), the labels step aside and the bar
  * keeps the glyphs alone, each still named for TalkBack. That is the same width behaviour as the
@@ -214,6 +217,7 @@ internal fun TabBarContent(
     selectedTab: String,
     onTabClick: (Routes) -> Unit,
     modifier: Modifier,
+    useCompactGlyphs: Boolean = false,
 ) {
     // Held for the same reason the content lambda below is keyed: it is captured once per key.
     val currentOnTabClick by androidx.compose.runtime.rememberUpdatedState(onTabClick)
@@ -252,7 +256,9 @@ internal fun TabBarContent(
                 val tint = if (selectedTab == item.route) Immersive.Accent else Immersive.Text.copy(alpha = 0.65f)
                 tab(
                     key = item.route,
-                    icon = { TabIcon(item, tint, named = !showLabels) },
+                    icon = {
+                        TabIcon(item, tint, named = !showLabels, selected = selectedTab == item.route, useCompactGlyphs = useCompactGlyphs)
+                    },
                     title = {
                         if (showLabels) {
                             Text(
@@ -281,6 +287,8 @@ internal fun TabBarContent(
                         Routes.Search,
                         if (selectedTab == Routes.Search.route) Immersive.Accent else Immersive.Text.copy(alpha = 0.65f),
                         named = true,
+                        selected = selectedTab == Routes.Search.route,
+                        useCompactGlyphs = useCompactGlyphs,
                     )
                 },
                 onClick = { currentOnTabClick(Routes.Search) },
@@ -322,14 +330,30 @@ private fun tabLabel(item: Routes): String =
 internal fun barLabel(item: Routes): String =
     if (item == Routes.Library) stringResource(R.string.aa_library) else tabLabel(item)
 
+private const val TAB_GLYPH_SLOT_DP = 25f
+private const val COMPACT_TAB_GLYPH_DP = 31f
+
 @Composable
-private fun TabIcon(item: Routes, tint: Color, named: Boolean) {
-    Icon(
-        painter = painterResource(item.icon),
-        // The label right below names the tab for TalkBack; with the labels gone (or for the
-        // standalone Search, which never has one) the glyph carries the name itself.
-        contentDescription = if (named) tabLabel(item) else null,
-        tint = tint,
-        modifier = Modifier.size(25.dp),
-    )
+private fun TabIcon(item: Routes, tint: Color, named: Boolean, selected: Boolean, useCompactGlyphs: Boolean) {
+    val glyph = if (useCompactGlyphs) compactTabGlyph(item, selected) else null
+    // The label below names the tab for TalkBack. Give the glyph a name only when the
+    // visible label is dropped, or on the standalone Search which never has a label.
+    val description = if (named) tabLabel(item) else null
+    val slot = Modifier.size(TAB_GLYPH_SLOT_DP.dp)
+    if (glyph == null) {
+        Icon(painterResource(item.icon), contentDescription = description, tint = tint, modifier = slot)
+    } else {
+        Icon(
+            imageVector = glyph,
+            contentDescription = description,
+            tint = tint,
+            modifier = slot.drawWithContent {
+                // Grow only the drawn artwork, keeping the measured label and target in place.
+                val scale = COMPACT_TAB_GLYPH_DP / TAB_GLYPH_SLOT_DP
+                translate(top = if (named) 0f else -0.7.dp.toPx()) {
+                    scale(scale, scale) { this@drawWithContent.drawContent() }
+                }
+            },
+        )
+    }
 }

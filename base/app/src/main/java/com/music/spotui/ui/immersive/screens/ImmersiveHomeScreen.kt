@@ -491,6 +491,7 @@ internal fun ImmersiveHomeContent(
                     inbox = { navController.navigate(Routes.Messages.route) },
                     profile = { showProfile = true },
                     onMeasured = { topBarHeight = with(density) { it.toDp() } },
+                    liftAperture = edition?.plan?.fullBleed == true,
                 )
             } else {
                 // The greeting, the bell and the profile disc on floating glass; the feed scrolls under it.

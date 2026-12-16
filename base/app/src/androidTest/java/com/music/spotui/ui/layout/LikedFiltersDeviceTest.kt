@@ -1,0 +1,147 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+package com.music.spotui.ui.layout
+
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.rememberNavController
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import app.myspoti.engine.R
+import com.music.spotui.data.DataSaver
+import com.music.spotui.data.api.Response
+import com.music.spotui.data.entity.ContextPageModel
+import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.preferences.Look
+import com.music.spotui.ui.immersive.screens.ImmersiveContextPage
+import com.music.spotui.ui.look.LocalLook
+import com.music.spotui.ui.look.LocalReduceMotion
+import com.music.spotui.ui.screens.ContextViewModel
+import java.time.Instant
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Real Android WindowManager + InputDispatcher, not a Robolectric dialog and not a semantics click.
+ * All music and timestamps are synthetic. No account, media, Internet or production sign-in.
+ */
+@RunWith(AndroidJUnit4::class)
+class LikedFiltersDeviceTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val automation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+    @Test fun rawTapFiltersApplyAndClear() {
+        mount()
+        val choose = text(R.string.liked_filter_choose)
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasContentDescription(choose) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        tapOnScreen(choose)
+        search("Tyler, The Creator")
+        tapOnScreen("Tyler, The Creator", checkbox = true)
+        rule.onNode(hasText("Tyler, The Creator") and isToggleable()).assertIsOn()
+        tapOnScreen(text(R.string.liked_filter_apply))
+        rule.onNodeWithText("In the rain").assertIsDisplayed()
+        rule.onNodeWithText("Sailing away").assertDoesNotExist()
+        rule.onNodeWithText("Stargazing").assertDoesNotExist()
+        val one = rule.activity.resources.getQuantityString(R.plurals.liked_songs_header_metadata_text, 1, 1)
+        rule.onNodeWithText(one).assertIsDisplayed()
+
+        tapOnScreen(choose)
+        val lengthLabel = text(R.string.liked_filter_long)
+        search(lengthLabel)
+        tapOnScreen(lengthLabel, checkbox = true)
+        rule.onNode(hasText(lengthLabel) and isToggleable()).assertIsOn()
+        tapOnScreen(text(R.string.liked_filter_apply))
+        val empty = text(R.string.liked_filter_no_songs)
+        val zero = rule.activity.resources.getQuantityString(R.plurals.liked_songs_header_metadata_text, 0, 0)
+        rule.onNodeWithText(zero).assertIsDisplayed()
+        rule.onNodeWithText(empty).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.collection_play)).assertIsNotEnabled()
+        tapOnScreen(text(R.string.liked_filter_clear))
+        rule.onNodeWithText("In the rain").assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.collection_play)).assertIsEnabled()
+    }
+
+    private fun text(id: Int) = rule.activity.getString(id)
+
+    private fun search(label: String) {
+        val field = rule.onNodeWithTag("liked-filter-search").assertIsDisplayed()
+        field.performTextInput(label)
+        field.performImeAction()
+    }
+
+    private fun find(root: AccessibilityNodeInfo?, label: String, checkbox: Boolean): Rect? {
+        if (root == null || !root.isVisibleToUser) return null
+        val text = root.text?.toString().orEmpty()
+        val description = root.contentDescription?.toString().orEmpty()
+        if (root.isEnabled && (text == label || description == label || checkbox && text.contains(label)) &&
+            (!checkbox || root.isCheckable)) {
+            val bounds = Rect().apply(root::getBoundsInScreen)
+            if (!bounds.isEmpty) return bounds
+        }
+        for (i in 0 until root.childCount) find(root.getChild(i), label, checkbox)?.let { return it }
+        return null
+    }
+
+    private fun tapOnScreen(label: String, checkbox: Boolean = false) {
+        var at: Rect? = null
+        rule.waitUntil(timeoutMillis = 10_000) {
+            at = find(automation.rootInActiveWindow, label, checkbox)
+            at != null
+        }
+        val bounds = checkNotNull(at)
+        val downAt = SystemClock.uptimeMillis()
+        fun send(action: Int) {
+            val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action,
+                bounds.exactCenterX(), bounds.exactCenterY(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try {
+                assertTrue("Injecting system touch for " + label, automation.injectInputEvent(event, true))
+            } finally { event.recycle() }
+        }
+        send(MotionEvent.ACTION_DOWN)
+        SystemClock.sleep(32)
+        send(MotionEvent.ACTION_UP)
+        rule.waitForIdle()
+    }
+
+    private fun mount() {
+        rule.runOnUiThread { DataSaver.setOfflineMode(true) }
+        val now = Instant.now()
+        val tracks = listOf(
+            SongsModel(1, "In the rain", "Raindrops", "Tyler, The Creator", "", "spotify:track:a",
+                spotifyTrackId = "a", durationMs = 140_000, albumId = "rain",
+                addedAt = now.minusSeconds(600).toString(), artistIds = listOf("tyler")),
+            SongsModel(2, "Sailing away", "Blue Ocean", "Coral Two", "", "spotify:track:b",
+                spotifyTrackId = "b", durationMs = 362_000, albumId = "sea",
+                addedAt = now.minusSeconds(5_000_000).toString(), artistIds = listOf("coral")),
+            SongsModel(3, "Stargazing", "Night Tales", "Night Owl", "", "spotify:track:c",
+                spotifyTrackId = "c", durationMs = 206_000, albumId = "night", artistIds = listOf("owl")),
+        )
+        val page = ContextPageModel("spotify:collection:tracks", "liked", "Liked Songs", "",
+            metaLine = "3 songs", tracks = tracks, complete = true)
+        rule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalLook provides Look.IMMERSIVE, LocalReduceMotion provides true) {
+                    val nav = rememberNavController()
+                    val vm: ContextViewModel = viewModel()
+                    Box(Modifier.fillMaxSize()) { ImmersiveContextPage(nav, vm, Response.Success(page)) }
+                }
+            }
+        }
+    }
+}

@@ -10,6 +10,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
@@ -17,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -24,11 +28,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheet
 import java.util.Locale
 
 @Composable
@@ -81,6 +87,8 @@ private fun UnderlineChoice(label: String, active: Boolean, modifier: Modifier =
 @Composable
 internal fun LikedFilterSheet(options: List<LikedFacetOption>, selected: Set<LikedFacetOption>,
     onDismiss: () -> Unit, onApply: (Set<LikedFacetOption>) -> Unit) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     var draft by remember { mutableStateOf(selected.associateBy(LikedFacetOption::key)) }
     var query by remember { mutableStateOf("") }
     var facet by remember { mutableStateOf<LikedFacet?>(null) }
@@ -93,13 +101,17 @@ internal fun LikedFilterSheet(options: List<LikedFacetOption>, selected: Set<Lik
         merged.filter { (facet == null || it.key.facet == facet) &&
             (search.isBlank() || (localized[it.key] ?: it.label).lowercase(Locale.ROOT).contains(search)) }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Immersive.Raised, contentColor = Immersive.Text) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(.83f).padding(horizontal = 18.dp)) {
+    ImmersiveSheet(onDismiss = onDismiss, maxHeightFraction = .84f, expand = true, scrollable = false) {
+        Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 18.dp)) {
             Text(stringResource(R.string.liked_filter_choose), style = Immersive.Headline)
             Text(stringResource(R.string.liked_filter_explanation), style = Immersive.Caption, color = Immersive.TextSecondary)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(query, { query = it }, singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
+                    focus.clearFocus(force = true)
+                    keyboard?.hide()
+                }),
                 label = { Text(stringResource(R.string.liked_filter_search)) },
                 modifier = Modifier.fillMaxWidth().testTag("liked-filter-search"))
             LazyRow(Modifier.fillMaxWidth().height(48.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -129,7 +141,12 @@ internal fun LikedFilterSheet(options: List<LikedFacetOption>, selected: Set<Lik
             }
             Row(Modifier.fillMaxWidth().padding(vertical=8.dp), horizontalArrangement=Arrangement.SpaceBetween) {
                 TextButton(onClick={draft=emptyMap()},enabled=draft.isNotEmpty()){Text(stringResource(R.string.liked_filter_clear))}
-                Button(onClick={onApply(draft.values.toSet())}){Text(stringResource(R.string.liked_filter_apply))}
+                Button(onClick = {
+                    val result = draft.values.toSet()
+                    focus.clearFocus(force = true)
+                    keyboard?.hide()
+                    onApply(result)
+                }) { Text(stringResource(R.string.liked_filter_apply)) }
             }
         }
     }

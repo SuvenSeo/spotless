@@ -24,8 +24,7 @@ env:
 
 jobs:
   release:
-    # Hold until the combined-filter Apply route has passed the Android UI check.
-    if: ${{ false }}
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/release/spotless-15.0.15'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Signing secrets belong to this environment: give it a required reviewer in Settings → Environments.
@@ -64,7 +63,7 @@ jobs:
           # Only the approved Liked Songs surface, playback subset, tests and Android release metadata.
           python3 - <<'PYTHON'
           import subprocess
-          expected = ['.github/workflows/publish-spotless-15.0.15.yml', 'CHANGELOG.md', 'base/app/build.gradle.kts', 'base/app/src/main/java/com/music/spotui/ui/immersive/screens/ImmersiveContextScreen.kt', 'base/app/src/main/java/com/music/spotui/ui/immersive/screens/ImmersiveContextScreenParts.kt', 'base/app/src/main/java/com/music/spotui/ui/immersive/screens/LikedFacetIndex.kt', 'base/app/src/main/java/com/music/spotui/ui/immersive/screens/LikedFilterControls.kt', 'base/app/src/main/java/com/music/spotui/ui/immersive/screens/LikedRecentMarquee.kt', 'base/app/src/main/java/com/music/spotui/ui/screens/ContextScreen.kt', 'base/app/src/main/res/values-de/liked_filters_strings.xml', 'base/app/src/main/res/values-el/liked_filters_strings.xml', 'base/app/src/main/res/values-es/liked_filters_strings.xml', 'base/app/src/main/res/values-fr/liked_filters_strings.xml', 'base/app/src/main/res/values-it/liked_filters_strings.xml', 'base/app/src/main/res/values-pl/liked_filters_strings.xml', 'base/app/src/main/res/values-pt-rBR/liked_filters_strings.xml', 'base/app/src/main/res/values-pt/liked_filters_strings.xml', 'base/app/src/main/res/values-ru/liked_filters_strings.xml', 'base/app/src/main/res/values-zh/liked_filters_strings.xml', 'base/app/src/main/res/values/liked_filters_strings.xml', 'base/app/src/test/java/com/music/spotui/ui/immersive/screens/LikedFacetIndexTest.kt', 'base/app/src/test/java/com/music/spotui/ui/immersive/screens/LikedRecentMarqueeTest.kt', 'base/app/src/test/java/com/music/spotui/ui/layout/LikedFiltersLayoutTest.kt']
+          expected = ['.github/workflows/publish-spotless-15.0.15.yml', 'CHANGELOG.md', 'base/app/build.gradle.kts', 'base/app/src/androidTest/java/com/music/spotui/ui/layout/LikedFiltersDeviceTest.kt', 'base/app/src/main/java/com/music/spotui/ui/immersive/screens/ImmersiveContextScreen.kt', 'base/app/src/main/java/com/music/spotui/ui/immersive/screens/ImmersiveContextScreenParts.kt', 'base/app/src/main/java/com/music/spotui/ui/immersive/screens/LikedFacetIndex.kt', 'base/app/src/main/java/com/music/spotui/ui/immersive/screens/LikedFilterControls.kt', 'base/app/src/main/java/com/music/spotui/ui/immersive/screens/LikedRecentMarquee.kt', 'base/app/src/main/java/com/music/spotui/ui/screens/ContextScreen.kt', 'base/app/src/main/res/values-de/liked_filters_strings.xml', 'base/app/src/main/res/values-el/liked_filters_strings.xml', 'base/app/src/main/res/values-es/liked_filters_strings.xml', 'base/app/src/main/res/values-fr/liked_filters_strings.xml', 'base/app/src/main/res/values-it/liked_filters_strings.xml', 'base/app/src/main/res/values-pl/liked_filters_strings.xml', 'base/app/src/main/res/values-pt-rBR/liked_filters_strings.xml', 'base/app/src/main/res/values-pt/liked_filters_strings.xml', 'base/app/src/main/res/values-ru/liked_filters_strings.xml', 'base/app/src/main/res/values-zh/liked_filters_strings.xml', 'base/app/src/main/res/values/liked_filters_strings.xml', 'base/app/src/test/java/com/music/spotui/ui/immersive/screens/LikedFacetIndexTest.kt', 'base/app/src/test/java/com/music/spotui/ui/immersive/screens/LikedRecentMarqueeTest.kt', 'base/app/src/test/java/com/music/spotui/ui/layout/LikedFiltersLayoutTest.kt']
           raw = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', '-z', '1a51af0aecf649feaac60c97586de82095923b35', 'HEAD'])
           actual = sorted(filter(None, raw.decode().split('\0')))
           if actual != expected:
@@ -325,6 +324,24 @@ jobs:
           adb shell am start -W -n "$component" | grep -F 'Status: ok'
           adb shell pidof "$PACKAGE"
 
+      - name: Verify Liked Songs chooser with real Android screen taps
+        run: |
+          set -euo pipefail
+          # The emulator above already verified the signed upgrade. Debug + test packages use
+          # separate app IDs, offline synthetic data and no account. They cannot enter the release.
+          adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a
+          ./gradlew :app:connectedDebugAndroidTest -Pabis=arm64-v8a \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.music.spotui.ui.layout.LikedFiltersDeviceTest
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          paths = Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")
+          cases = [test for p in paths for test in ET.parse(p).iter("testcase")
+                   if test.get("name") == "rawTapFiltersApplyAndClear"
+                   and test.get("classname") == "com.music.spotui.ui.layout.LikedFiltersDeviceTest"]
+          assert len(cases) == 1 and not any(node.tag in {"failure", "error", "skipped"} for node in cases[0]), "Real pointer test did not run and pass"
+          PYTHON
+
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
@@ -337,6 +354,7 @@ jobs:
             ${{ runner.temp }}/spotless-welcome.xml
             base/app/build/release-apks/*.apk
             base/app/build/release-apks/SHA256SUMS.txt
+            base/app/build/outputs/androidTest-results/
             ${{ runner.temp }}/update-fixtures/wire/*.xz
           retention-days: 30
           if-no-files-found: ignore

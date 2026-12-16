@@ -2,6 +2,7 @@
 package com.music.spotui.ui.layout
 
 import android.os.SystemClock
+import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
@@ -91,10 +92,14 @@ class LikedFiltersDeviceTest {
         val target = rule.onNode(match and isEnabled()).assertIsDisplayed().assertIsEnabled()
         val node = target.fetchSemanticsNode("Find visible pointer target: " + label)
         val owner = (node.root as ViewRootForTest).view
-        rule.waitUntil(timeoutMillis = 10_000) {
-            rule.runOnIdle {
-                owner.hasWindowFocus() &&
-                    ViewCompat.getRootWindowInsets(owner)?.isVisible(WindowInsetsCompat.Type.ime()) != true
+        // Wait for the search keyboard before selecting a search result. The Apply button
+        // is already laid out inside imePadding; its own screen hit test must be authoritative.
+        if (checkbox || label == text(R.string.liked_filter_choose)) {
+            rule.waitUntil(timeoutMillis = 10_000) {
+                rule.runOnIdle {
+                    owner.hasWindowFocus() &&
+                        ViewCompat.getRootWindowInsets(owner)?.isVisible(WindowInsetsCompat.Type.ime()) != true
+                }
             }
         }
         // Compose only identifies the correct Activity/Dialog root and view-relative bounds.
@@ -103,7 +108,11 @@ class LikedFiltersDeviceTest {
             val bounds = node.boundsInRoot
             check(!bounds.isEmpty && owner.isAttachedToWindow) { "No screen bounds for " + label }
             val origin = IntArray(2).also(owner::getLocationOnScreen)
-            (origin[0] + bounds.center.x) to (origin[1] + bounds.center.y)
+            val position = (origin[0] + bounds.center.x) to (origin[1] + bounds.center.y)
+            Log.i("LikedFiltersPointer", "Screen tap " + label + " " + position +
+                " focused=" + owner.hasWindowFocus() + " ime=" +
+                ViewCompat.getRootWindowInsets(owner)?.isVisible(WindowInsetsCompat.Type.ime()))
+            position
         }
         val downAt = SystemClock.uptimeMillis()
         fun send(action: Int) {

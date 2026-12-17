@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - lane: combined-cinematic
-            revision: 1323cc5d3d960286f60b0e35b847c41d9bdae152
+            revision: c737694ddd89752f9cd249a3fcac7c9a98e74b92
     defaults:
       run:
         working-directory: source/base

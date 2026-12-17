@@ -36,7 +36,7 @@ This is the implementation map for all 48 distinct audit entries, not a claim th
 | EN17 | P2 | QA + engineering: reject new severe lint baselines, quantify past and present scope, prune/plan missing translations and preserve native localization review as a separate gate. |
 | EN18 | P3 | QA: reusable immutable-pinned release workflow, two independent dependency manifests, release fail-closed with exact candidate/approval evidence; historical workflows unchanged. |
 | EN19 | P3 | UX + playback + engineering: shared collection state and typed queue ownership at the repaired boundaries. Retain both looks, avoid an app-wide rewrite. |
-| EN20 | P2 | Engineering: accurate default English/en-GB denominator and native locale review of Tamil and Traditional Chinese; does not claim full translation. Includes UX06. |
+| EN20 | P2 | Correct English/en-GB coverage and retain targeted Tamil and Traditional Chinese resources. Existing language availability is unchanged. Native wording and on-device reading remain evidence gates, not implied by a classpath or translation-key check. Includes UX06. |
 | UX01 | P1 | UX: no vanished Liked filter list in narrow or short windows, reflow header and adaptable footer; verify with large text/IME. |
 | UX02 | P1 | UX: theme-correct field text, Clear and selected markers; verify measured contrast against actual backdrop. |
 | UX03 | P1 | UX: account/query-bound apply and draft state, restore after rotation/recreation without mis-scoped Play. |
@@ -54,5 +54,12 @@ This is the implementation map for all 48 distinct audit entries, not a claim th
 | UX16 | P3 | UX: expected Liked icon fallback through unresolved art + no disruptive layout jump. |
 | UX17 | P2 | UX + QA: contrast tests require visible nonblank controls, deterministic local playlist fixture; no hidden skips treated green. |
 | UX18 | P3 | UX: Local Files rationale and action fit first view at large text when space permits; permission denial and Settings return are separate. |
+
+
+### Localization scope and lint
+
+English and UK English use the complete base language. The targeted copy ships on the existing Tamil, Traditional Chinese (Hong Kong/Taiwan), and other existing language routes only. The unfinished Sinhala draft is not an Android resource and does not add a locale; Spotless 15 did not offer Sinhala and its prior English fallback is unchanged.
+
+The initial resource check briefly registered that draft globally and changed many historical missing-locale messages. Moving it outside the application restores the established scope. The lint baseline stays byte-for-byte identical to 15.0.15. A focused resource comparison is compatibility evidence, not a substitute for the hosted full lint gate or native-language review.
 
 Release blocks until the exact candidate has passed the tracked source, unit, lint, screenshot, signed device and candidate-bound acceptance gates. Local fixture render is not real audio, haptics or a 120 Hz measurement. If a check needs real equipment, authorized account access or human localization review, explicitly say which and do not publish on assumed proof.

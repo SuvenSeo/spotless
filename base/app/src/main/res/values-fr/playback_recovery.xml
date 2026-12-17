@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_recovery_title">Lecture en pause</string>
+    <string name="playback_recovery_collapse">Lecture en pause · Masquer les détails</string>
+    <string name="playback_recovery_notice">Ouvre Spotless pour choisir comment continuer.</string>
+    <string name="playback_recovery_next">Suivant</string>
+    <string name="playback_recovery_spotify">Utiliser Spotify pour cette session</string>
+    <string name="playback_recovery_offline">Connexion interrompue. Réessaie pour reprendre le même enregistrement au même endroit.</string>
+    <string name="playback_recovery_local_unavailable">Ce fichier sur ton appareil est indisponible. Rétablis son accès et réessaie, ou passe au titre suivant.</string>
+    <string name="playback_recovery_queue_next">Sera lu ensuite</string>
+    <string name="playback_recovery_queue_unconfirmed">Impossible de confirmer la modification de la file d’attente. Vérifie-la avant de réessayer.</string>
+    <string name="playback_output_compatible_active">Sortie audio locale : mode compatible (16 bits)</string>
+    <string name="playback_output_standard_active">Sortie audio locale : automatique</string>
+    <string name="playback_output_pending">Modification en attente. Ferme complètement Spotless et rouvre l’application pour l’appliquer.</string>
+</resources>

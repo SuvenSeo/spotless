@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_recovery_title">Reproducción en pausa</string>
+    <string name="playback_recovery_collapse">Reproducción en pausa · Ocultar detalles</string>
+    <string name="playback_recovery_notice">Abre Spotless para elegir cómo continuar.</string>
+    <string name="playback_recovery_next">Siguiente</string>
+    <string name="playback_recovery_spotify">Usar Spotify durante esta sesión</string>
+    <string name="playback_recovery_offline">Se perdió la conexión. Vuelve a intentarlo para seguir escuchando la misma grabación desde el mismo punto.</string>
+    <string name="playback_recovery_local_unavailable">Este archivo del dispositivo no está disponible. Restablece el acceso y vuelve a intentarlo, o salta a la siguiente canción.</string>
+    <string name="playback_recovery_queue_next">Añadido para reproducir a continuación</string>
+    <string name="playback_recovery_queue_unconfirmed">No se pudo confirmar el cambio en la cola. Revisa la cola antes de volver a intentarlo.</string>
+    <string name="playback_output_compatible_active">Salida de audio local: compatible (16 bits)</string>
+    <string name="playback_output_standard_active">Salida de audio local: automática</string>
+    <string name="playback_output_pending">Cambio pendiente. Cierra Spotless por completo y vuelve a abrirlo para aplicarlo.</string>
+</resources>

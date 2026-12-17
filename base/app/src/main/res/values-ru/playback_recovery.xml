@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_recovery_title">Воспроизведение приостановлено</string>
+    <string name="playback_recovery_collapse">Воспроизведение приостановлено · Скрыть подробности</string>
+    <string name="playback_recovery_notice">Откройте Spotless и выберите, как продолжить воспроизведение.</string>
+    <string name="playback_recovery_next">Следующий трек</string>
+    <string name="playback_recovery_spotify">Использовать Spotify до конца сеанса</string>
+    <string name="playback_recovery_offline">Соединение прервалось. Повторите попытку, чтобы продолжить ту же запись с того же места.</string>
+    <string name="playback_recovery_local_unavailable">Файл на устройстве недоступен. Восстановите доступ и повторите попытку или перейдите к следующему треку.</string>
+    <string name="playback_recovery_queue_next">Трек поставлен следующим в очереди</string>
+    <string name="playback_recovery_queue_unconfirmed">Не удалось подтвердить изменение очереди. Проверьте её, прежде чем пробовать снова.</string>
+    <string name="playback_output_compatible_active">Вывод звука на устройстве: режим совместимости (16 бит)</string>
+    <string name="playback_output_standard_active">Вывод звука на устройстве: автоматический режим</string>
+    <string name="playback_output_pending">Изменение ещё не применено. Полностью закройте и снова откройте Spotless.</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_recovery_title">Odtwarzanie wstrzymane</string>
+    <string name="playback_recovery_collapse">Odtwarzanie wstrzymane · Ukryj szczegóły</string>
+    <string name="playback_recovery_notice">Otwórz Spotless, aby wybrać sposób wznowienia odtwarzania.</string>
+    <string name="playback_recovery_next">Następny utwór</string>
+    <string name="playback_recovery_spotify">Użyj Spotify w tej sesji</string>
+    <string name="playback_recovery_offline">Utracono połączenie. Spróbuj ponownie, aby wznowić to samo nagranie w tym samym miejscu.</string>
+    <string name="playback_recovery_local_unavailable">Plik na tym urządzeniu jest niedostępny. Przywróć dostęp i spróbuj ponownie lub przejdź do następnego utworu.</string>
+    <string name="playback_recovery_queue_next">Dodano do kolejki jako następny utwór</string>
+    <string name="playback_recovery_queue_unconfirmed">Nie udało się potwierdzić zmiany w kolejce. Sprawdź kolejkę, zanim spróbujesz ponownie.</string>
+    <string name="playback_output_compatible_active">Lokalne wyjście audio: tryb zgodności, 16 bitów</string>
+    <string name="playback_output_standard_active">Lokalne wyjście audio: automatyczne</string>
+    <string name="playback_output_pending">Zmiana oczekuje na zastosowanie. Zamknij całkowicie Spotless i otwórz ponownie, aby ją zastosować.</string>
+</resources>

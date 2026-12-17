@@ -12,6 +12,7 @@
     <string name="settings_pitch_info">Spotless permite cambiar la velocidad de reproducción, pero no ajustar el tono por separado.</string>
     <plurals name="liked_filters_active">
         <item quantity="one">%d filtro activo</item>
+        <item quantity="many">%d filtros activos</item>
         <item quantity="other">%d filtros activos</item>
     </plurals>
 </resources>

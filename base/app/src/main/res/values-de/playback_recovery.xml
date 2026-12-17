@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_recovery_title">Wiedergabe pausiert</string>
+    <string name="playback_recovery_collapse">Wiedergabe pausiert · Details ausblenden</string>
+    <string name="playback_recovery_notice">Öffne Spotless, um auszuwählen, wie es weitergeht.</string>
+    <string name="playback_recovery_next">Weiter</string>
+    <string name="playback_recovery_spotify">Spotify für diese Sitzung verwenden</string>
+    <string name="playback_recovery_offline">Verbindung unterbrochen. Versuche es erneut, um dieselbe Aufnahme an derselben Stelle fortzusetzen.</string>
+    <string name="playback_recovery_local_unavailable">Diese Datei auf dem Gerät ist nicht verfügbar. Stelle den Zugriff wieder her und versuche es erneut oder überspringe den Titel.</string>
+    <string name="playback_recovery_queue_next">Als Nächstes zur Wiedergabe vorgemerkt</string>
+    <string name="playback_recovery_queue_unconfirmed">Die Änderung der Warteschlange konnte nicht bestätigt werden. Prüfe die Warteschlange, bevor du es erneut versuchst.</string>
+    <string name="playback_output_compatible_active">Lokale Audioausgabe: kompatibel (16 Bit)</string>
+    <string name="playback_output_standard_active">Lokale Audioausgabe: automatisch</string>
+    <string name="playback_output_pending">Änderung ausstehend. Beende Spotless vollständig und öffne die App erneut, um sie anzuwenden.</string>
+</resources>

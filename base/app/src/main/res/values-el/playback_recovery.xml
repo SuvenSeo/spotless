@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_recovery_title">Η αναπαραγωγή τέθηκε σε παύση</string>
+    <string name="playback_recovery_collapse">Παύση αναπαραγωγής · Απόκρυψη λεπτομερειών</string>
+    <string name="playback_recovery_notice">Ανοίξτε το Spotless για να επιλέξετε πώς θα συνεχίσετε.</string>
+    <string name="playback_recovery_next">Επόμενο</string>
+    <string name="playback_recovery_spotify">Χρήση του Spotify για αυτήν τη συνεδρία</string>
+    <string name="playback_recovery_offline">Η σύνδεση χάθηκε. Δοκιμάστε ξανά για να συνεχίσετε την ίδια ηχογράφηση από το ίδιο σημείο.</string>
+    <string name="playback_recovery_local_unavailable">Το αρχείο στη συσκευή δεν είναι διαθέσιμο. Αποκαταστήστε την πρόσβαση και δοκιμάστε ξανά ή προχωρήστε στο επόμενο τραγούδι.</string>
+    <string name="playback_recovery_queue_next">Προστέθηκε στην ουρά για αναπαραγωγή αμέσως μετά</string>
+    <string name="playback_recovery_queue_unconfirmed">Δεν ήταν δυνατό να επιβεβαιωθεί η αλλαγή στην ουρά. Ελέγξτε την ουρά πριν δοκιμάσετε ξανά.</string>
+    <string name="playback_output_compatible_active">Τοπική έξοδος ήχου: συμβατή, 16 bit</string>
+    <string name="playback_output_standard_active">Τοπική έξοδος ήχου: αυτόματη</string>
+    <string name="playback_output_pending">Η αλλαγή εκκρεμεί. Κλείστε εντελώς και ανοίξτε ξανά το Spotless για να εφαρμοστεί.</string>
+</resources>

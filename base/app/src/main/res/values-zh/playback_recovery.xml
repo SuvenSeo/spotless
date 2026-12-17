@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_recovery_title">播放已暂停</string>
+    <string name="playback_recovery_collapse">播放已暂停 · 隐藏详情</string>
+    <string name="playback_recovery_notice">打开 Spotless，选择如何继续播放。</string>
+    <string name="playback_recovery_next">下一首</string>
+    <string name="playback_recovery_spotify">本次会话使用 Spotify 作为备用来源</string>
+    <string name="playback_recovery_offline">连接已断开。请重试，从原位置继续播放同一录音。</string>
+    <string name="playback_recovery_local_unavailable">无法访问此设备上的文件。请恢复访问权限后重试，或跳到下一首。</string>
+    <string name="playback_recovery_queue_next">已加入队列，将作为下一首播放</string>
+    <string name="playback_recovery_queue_unconfirmed">无法确认播放队列是否已更新。请先查看队列，再重试。</string>
+    <string name="playback_output_compatible_active">本地音频输出：兼容模式（16 位）</string>
+    <string name="playback_output_standard_active">本地音频输出：自动</string>
+    <string name="playback_output_pending">更改尚未生效。请完全关闭并重新打开 Spotless。</string>
+</resources>

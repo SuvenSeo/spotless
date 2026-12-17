@@ -1,4 +1,4 @@
-name: Verify the finished artist seam and capture light and dark
+name: Verify artist seam and Light rank legibility
 on:
   push:
     branches: ['review/16-0-1-artist-seam-proof']
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: d89f14adc2307febe19e23f168117a21dfa133b1
+          ref: c86b50edb5a34603b858b323a0da3027dfff7501
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
@@ -86,7 +86,7 @@ jobs:
         working-directory: .
         env:
           REVIEW_REF: ${{ github.sha }}
-          EXPECTED_REF: d89f14adc2307febe19e23f168117a21dfa133b1
+          EXPECTED_REF: c86b50edb5a34603b858b323a0da3027dfff7501
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_REF"
@@ -98,12 +98,12 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --tests '*ArtistRouteCaptureTest' --tests '*ArtistHeroNativeTest' --tests '*LightContrastTest.artist' -PappVersionName=16.0.1 -PappVersionCode=16001
       - name: Report pixel measurements
         run: |
-          grep -h "Artist seam:" app/build/test-results/testDebugUnitTest/TEST-*ArtistHeroNativeTest.xml
+          grep -hE "Artist (seam:|rank contrast:)" app/build/test-results/testDebugUnitTest/TEST-*ArtistHeroNativeTest.xml app/build/test-results/testDebugUnitTest/TEST-*ArtistRouteCaptureTest.xml
       - name: Preserve native captures and exact results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: artist-seam-native
+          name: artist-seam-and-light-rank-native
           path: |
             base/app/build/outputs/artist-route/
             base/app/build/outputs/artist-hero/

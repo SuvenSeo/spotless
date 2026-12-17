@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -16,6 +17,7 @@ import androidx.navigation.compose.ComposeNavigator
 import app.myspoti.api.Artist
 import app.myspoti.api.TimeRange
 import app.myspoti.api.TopContent
+import app.myspoti.engine.R
 import com.music.spotui.data.api.Response
 import com.music.spotui.data.api.TopStats
 import com.music.spotui.data.entity.*
@@ -99,6 +101,20 @@ class ArtistRouteCaptureTest {
         rule.onAllNodesWithText(name).onFirst().assertExists()
         rule.onAllNodesWithText("Studio selections").onFirst().assertIsDisplayed()
         val finalBitmap=rule.onRoot().captureToImage().asAndroidBitmap()
+        val rankText = app.getString(R.string.artist_top_short, 1)
+        val bound = rule.onNodeWithText(rankText).fetchSemanticsNode().boundsInRoot
+        val histogram = mutableMapOf<Int,Int>()
+        for (y in bound.top.toInt() until bound.bottom.toInt()) for (x in bound.left.toInt() until bound.right.toInt()) {
+            val c = finalBitmap.getPixel(x, y)
+            histogram[c] = (histogram[c] ?: 0) + 1
+        }
+        val ink = if (theme == ThemeMode.LIGHT) 0xFF0B0B0C.toInt() else android.graphics.Color.WHITE
+        assertTrue("The actual artist route must render solid rank glyph pixels", (histogram[ink] ?: 0) > 40)
+        val plate = Color(requireNotNull(histogram.maxByOrNull { it.value }).key).luminance()
+        val inkLum = Color(ink).luminance()
+        val contrast = (maxOf(plate, inkLum) + .05f) / (minOf(plate, inkLum) + .05f)
+        assertTrue("Real artist route rank contrast ($theme): $contrast", contrast >= 7f)
+        println("Artist rank contrast: actual $theme $contrast:1")
         val out=File("build/outputs/artist-route/$filename");out.parentFile.mkdirs()
         out.outputStream().use { assertTrue(finalBitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
     }

@@ -1,0 +1,53 @@
+name: Read exact Spotless draft state (no release writes)
+on:
+  push:
+    branches: [verify/spotless-16.0.0-draft-readback]
+permissions: {}
+jobs:
+  inspect:
+    if: github.repository == 'SuvenSeo/spotless' && github.event_name == 'push' && github.ref == 'refs/heads/verify/spotless-16.0.0-draft-readback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    # Same push-capable repository access as the earlier listing. This job makes GET calls only.
+    permissions:
+      contents: write
+    steps:
+      - name: Read sanitized target draft facts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "SuvenSeo/spotless"
+          test "$GITHUB_REF" = "refs/heads/verify/spotless-16.0.0-draft-readback"
+          q="$(mktemp)"
+          trap 'rm -f "$q"' EXIT
+          gh api --method GET --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$q"
+          python3 - "$q" <<'PY'
+          import hashlib,json,sys
+          from pathlib import Path
+          pages=json.loads(Path(sys.argv[1]).read_text())
+          assert isinstance(pages,list) and all(isinstance(x,list) for x in pages)
+          slug='/untagged-052ed2a1cb7d119df466'
+          tag='v16.0.0'
+          title='Spotless 16.0.0'
+          sha='d12215ad8c9ce336f8c3845bd085fc7fff274448'
+          notes='6b9d44ae3501efb4313ab79d4046fa95f420788e1423b1ebd44987c1957c1571'
+          matches=[]
+          for listing in pages:
+              for a in listing:
+                  same_slug=str(a.get('html_url','')).endswith(slug)
+                  same_title=a.get('name')==title
+                  t=a.get('tag_name')
+                  shared=a.get('target_commitish')
+                  if not (same_slug or same_title or t==tag):
+                      continue
+                  matches.append({
+                      'exact_created_slug':same_slug,'exact_title':same_title,
+                      'tag_state':'expected' if t==tag else 'empty' if not t else 'placeholder' if str(t).startswith('untagged-') else 'other',
+                      'target_state':'expected-sha' if shared==sha else 'desired-branch' if shared=='release/spotless-16.0.0' else 'default-branch' if shared=='main' else 'other',
+                      'same_notes':hashlib.sha256((a.get('body') or '').strip().encode()).hexdigest()==notes,
+                      'is_draft':a.get('draft') is True,'prerelease':a.get('prerelease') is True,
+                      'asset_count':len(a.get('assets',[])),'id_present':isinstance(a.get('id'),int)
+                  })
+          print(json.dumps({'matching_records':len(matches),'states':matches},sort_keys=True))
+          PY

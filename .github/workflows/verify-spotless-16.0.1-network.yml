@@ -1,0 +1,159 @@
+name: Spotless 16.0.1 playback/network fixture verification
+on:
+  push:
+    branches: [verify/16.0.1-playback-network-final]
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: base
+jobs:
+  deterministic-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-read-only: true
+      - name: Fetch and verify the Android unit test runtime
+        run: |
+          set -euo pipefail
+          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
+          dest="$HOME/.m2/repository/$coord"
+          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          mkdir -p "$dest"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
+               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
+              mv "$dest/$jar.part" "$dest/$jar"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified Android unit test runtime"
+          exit 1
+
+      - name: Bootstrap the verified Android updater dependency
+        run: |
+          set -euo pipefail
+          # Scope this to the already pinned XZ for Java artifact. No source or runtime version change.
+          verified="$RUNNER_TEMP/spotless-verified-maven"
+          coord=org/tukaani/xz/1.12
+          jar=xz-1.12.jar
+          digest=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b
+          mkdir -p "$verified/$coord"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 60 "$repo/$coord/$jar" -o "$verified/$coord/$jar.part" &&
+               printf '%s  %s\n' "$digest" "$verified/$coord/$jar.part" | sha256sum -c; then
+              mv "$verified/$coord/$jar.part" "$verified/$coord/$jar"
+              break
+            fi
+          done
+          test -s "$verified/$coord/$jar"
+          echo "SPOTLESS_VERIFIED_MAVEN=$verified" >> "$GITHUB_ENV"
+          initdir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$initdir"
+          cat > "$initdir/spotless-xz-verified.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              if (settings.rootProject.name != "Myspoti") return
+              def repos = settings.dependencyResolutionManagement.repositories
+              repos.exclusiveContent {
+                  forRepository {
+                      repos.maven {
+                          name = "SpotlessVerifiedXz"
+                          url = new File(System.getenv("SPOTLESS_VERIFIED_MAVEN")).toURI()
+                          metadataSources { artifact() }
+                      }
+                  }
+                  filter { includeVersion("org.tukaani", "xz", "1.12") }
+              }
+          }
+          GRADLE
+      - name: Verify fixture code identity
+        working-directory: .
+        run: |
+          test "$(git rev-parse HEAD^)" = ab64e9d9eb3b620bb2f3b35579d10d567b7fe60b
+          test "$(git rev-parse HEAD^^^)" = 95bb1d88f6d881c9237cd0805e5365b1576fb55e
+      - name: Build exact candidate and run deterministic transport and policy regressions
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          ./gradlew :app:testDebugUnitTest --tests '*DashOpenCacheTest' --tests '*MediaDataSourceSeekTest' --tests '*DashLiveTest' --tests '*LosslessLookupRecoveryTest' --tests '*LosslessFallbackSessionTest' --tests '*LosslessRoutePolicyTest' --tests '*OfflineStorageRecoveryTest'
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as E
+          files=sorted(Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          required={'DashOpenCacheTest','MediaDataSourceSeekTest','DashLiveTest','LosslessLookupRecoveryTest','LosslessFallbackSessionTest','LosslessRoutePolicyTest','OfflineStorageRecoveryTest'}
+          seen=set()
+          for p in files:
+              root=E.parse(p).getroot()
+              name=root.attrib['name'].split('.')[-1]; seen.add(name)
+              print(name, root.attrib['tests'], 'tests', root.attrib['failures'], 'failed', root.attrib.get('skipped','0'), 'skipped')
+              assert int(root.attrib['tests']) and not (int(root.attrib['failures']) or int(root.attrib['errors']) or int(root.attrib.get('skipped','0')))
+          assert required <= seen
+          PY
+      - name: Compare released and candidate ignored-Range sources with the identical in-memory body
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          base='app/src/main/java/com/music/spotui/extensions/MediaDataSource.kt'
+          folder=Path('app/src/test/java/com/music/spotui/extensions')
+          stable=subprocess.check_output(['git','show','95bb1d88f6d881c9237cd0805e5365b1576fb55e:base/'+base],text=True)
+          stable=stable.replace('MediaDataSource', 'LegacySeekDataSource').replace('internal class LegacySeekDataSource :', 'internal class LegacySeekDataSource(private val mediaHttp: ExtensionMediaHttp) :').replace('fun createDataSource(): DataSource = LegacySeekDataSource()', 'fun createDataSource(): DataSource = LegacySeekDataSource(MediaHttp.http)').replace('MediaHttp.open(dataSpec.uri','mediaHttp.open(dataSpec.uri')
+          (folder/'LegacySeekDataSource.kt').write_text(stable)
+          f=(folder/'MediaDataSourceSeekTest.kt').read_text().split('    @Test fun unsatisfiableIgnoredRange')[0].replace('class MediaDataSourceSeekTest {','class MediaSeekComparisonTest {').replace('val onRead: () -> Unit = {})','val legacy: Boolean, val onRead: () -> Unit = {})').replace('val source = MediaDataSource(remote)','val source: androidx.media3.datasource.DataSource = if (legacy) LegacySeekDataSource(remote) else MediaDataSource(remote)')
+          f += '''    @Test fun compareDrainedBytes() {
+                  val len = 4 * 1024 * 1024L
+                  for (old in listOf(true, false)) {
+                      val past = Fixture(len, headers = mapOf("Content-Length" to len.toString()), legacy = old)
+                      try {
+                          assertThrows(IOException::class.java) { past.open(len + 1) }
+                          assertEquals(if (old) len else 0L, past.consumed)
+                      } finally { past.source.close() }
+                      val eof = Fixture(len, headers = mapOf("Content-Length" to len.toString()), legacy = old)
+                      try {
+                          assertEquals(0L, eof.open(len))
+                          assertEquals(if (old) len else 0L, eof.consumed)
+                      } finally { eof.source.close() }
+                      println("mode=" + (if (old) "16.0.0" else "candidate") + " out-of-range-consumed=" + past.consumed + " exact-EOF-consumed=" + eof.consumed)
+                  }
+              }
+          }
+          '''
+          (folder/'MediaSeekComparisonTest.kt').write_text(f)
+          PY
+          ./gradlew :app:testDebugUnitTest --tests '*MediaSeekComparisonTest'
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as E
+          r=E.parse(next(Path('app/build/test-results/testDebugUnitTest').glob('TEST-*MediaSeekComparisonTest.xml'))).getroot()
+          assert r.attrib['tests']=='1' and r.attrib['errors']==r.attrib['failures']==r.attrib['skipped']=='0'
+          print(r.findtext('system-out'))
+          PY
+      - name: Compare cold DASH index request counts in five trials using actual stable/candidate Kotlin
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          python3 ../.github/playback/spotless-161-dash-counts.py
+          ./gradlew :app:testDebugUnitTest --tests '*DashRequestComparisonTest'
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as E
+          r=E.parse(next(Path('app/build/test-results/testDebugUnitTest').glob('TEST-*DashRequestComparisonTest.xml'))).getroot()
+          assert r.attrib['tests']=='1' and r.attrib['errors']==r.attrib['failures']==r.attrib['skipped']=='0'
+          print(r.findtext('system-out'))
+          PY

@@ -12,4 +12,7 @@
     <string name="playback_output_compatible_active">本機音訊輸出：相容模式（16 位元）</string>
     <string name="playback_output_standard_active">本機音訊輸出：自動</string>
     <string name="playback_output_pending">變更待套用。請完全關閉 Spotless，再重新開啟。</string>
+    <string name="playback_recovery_auto_notice">如未選擇維持暫停，Spotify 將於 10 秒後自動開始播放。</string>
+    <string name="playback_recovery_auto_countdown">Spotify 將於 %1$d 秒後開始播放</string>
+    <string name="playback_recovery_stay_paused">維持暫停</string>
 </resources>

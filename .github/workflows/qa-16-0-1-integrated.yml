@@ -87,7 +87,7 @@ jobs:
         run: |
           ./gradlew :app:testDebugUnitTest -PappVersionName=16.0.1 -PappVersionCode=16001 \
             --tests '*ClassicTabRetapTest' --tests '*KaraokeModelTest' --tests '*KaraokeScreenshotTest' --tests '*ArtistHeroNativeTest' --tests '*LightContrastTest.artist' \
-            --tests '*FullBleedPanelEntryTest' --tests '*PlayerLayoutCheckTest' --tests '*LandscapePanelTransportTest' --tests '*DashOpenCacheTest' --tests '*MediaDataSourceSeekTest' --tests '*SpotlessUpdateSheetTest' --tests '*LargeFontUpdateSheetTest'
+            --tests '*FullBleedPanelEntryTest' --tests '*PlayerLayoutCheckTest' --tests '*LandscapePanelTransportTest' --tests '*WidePlayerInsetTest' --tests '*TimedPlaybackDecisionTest' --tests '*TimedPlaybackRecoveryTest' --tests '*DashOpenCacheTest' --tests '*MediaDataSourceSeekTest' --tests '*SpotlessUpdateSheetTest' --tests '*LargeFontUpdateSheetTest'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

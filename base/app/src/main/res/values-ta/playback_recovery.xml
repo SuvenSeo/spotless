@@ -12,4 +12,7 @@
     <string name="playback_output_compatible_active">சாதன ஒலி வெளியீடு: இணக்கமான 16-பிட்</string>
     <string name="playback_output_standard_active">சாதன ஒலி வெளியீடு: தானியங்கி</string>
     <string name="playback_output_pending">மாற்றம் இன்னும் நடைமுறைக்கு வரவில்லை. அதைப் பயன்படுத்த Spotless-ஐ முழுவதுமாக மூடித் திரும்பத் திறக்கவும்.</string>
+    <string name="playback_recovery_auto_notice">இடைநிறுத்தத்திலேயே இருக்கத் தேர்வுசெய்யாவிட்டால், Spotify 10 வினாடிகளுக்குப் பிறகு தானாகத் தொடங்கும்.</string>
+    <string name="playback_recovery_auto_countdown">Spotify %1$d வினாடிகளில் தொடங்கும்</string>
+    <string name="playback_recovery_stay_paused">இடைநிறுத்தத்திலேயே இரு</string>
 </resources>

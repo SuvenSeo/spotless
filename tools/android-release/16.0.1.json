@@ -79,7 +79,17 @@
     "com.music.spotui.ui.navigation.ClassicTabRetapTest#reducedListAndGridRetapsSnapAndFocusWithoutAnAnimation",
     "com.music.spotui.ui.immersive.lyrics.KaraokeModelTest#progressBarReusesHighlightSampleWithoutWalkingWordsAgain",
     "com.music.spotui.ui.immersive.player.LandscapePanelTransportTest#queueRetainsPlayThroughCancelledAndCommittedBack",
-    "com.music.spotui.ui.immersive.player.LandscapePanelTransportTest#lyricsRetainsPauseThroughCancelledAndCommittedBack"
+    "com.music.spotui.ui.immersive.player.LandscapePanelTransportTest#lyricsRetainsPauseThroughCancelledAndCommittedBack",
+    "com.music.spotui.di.TimedPlaybackDecisionTest#exactTenSecondBoundaryContinuesTheCurrentSessionOnlyOnce",
+    "com.music.spotui.di.TimedPlaybackDecisionTest#manualAcceptAtDeadlineBeforeTickWinsAndCannotBeFollowedByAuto",
+    "com.music.spotui.di.TimedPlaybackDecisionTest#skipRetryOrExplicitDeclineEachCancelThePendingStart",
+    "com.music.spotui.di.TimedPlaybackDecisionTest#sourceModeOrConnectionLossAtExpiryNeverStartsAndDoesNotRearm",
+    "com.music.spotui.di.TimedPlaybackDecisionTest#disabledBackupNoNetworkOrNoSourceAtOfferNeverArms",
+    "com.music.spotui.di.TimedPlaybackDecisionTest#replacedOccurrenceOrFreshProcessCannotReceiveTheOldTimer",
+    "com.music.spotui.ui.feedback.TimedPlaybackRecoveryTest#processTimerRunsWithoutAnActivityIncludingThroughAViewRecreation",
+    "com.music.spotui.ui.feedback.TimedPlaybackRecoveryTest#cancellationClearsBothNoticeAndPendingStartBeforePlaybackCanFire",
+    "com.music.spotui.ui.feedback.TimedPlaybackRecoveryTest#becameUnavailableShowsAnUntimedChoiceWithoutResumingWhenBackOnline",
+    "com.music.spotui.ui.immersive.player.WidePlayerInsetTest#eitherSideCutoutAndNavigationBarLeaveTransportFullyInsideSafeBounds"
   ],
   "manual_gates": [
     "REAL_PHONE_landscape_rotation_cutout_and_controls",

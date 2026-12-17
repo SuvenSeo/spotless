@@ -12,4 +12,7 @@
     <string name="playback_output_compatible_active">本地音频输出：兼容模式（16 位）</string>
     <string name="playback_output_standard_active">本地音频输出：自动</string>
     <string name="playback_output_pending">更改尚未生效。请完全关闭并重新打开 Spotless。</string>
+    <string name="playback_recovery_auto_notice">如果不选择保持暂停，Spotify 将在 10 秒后自动开始播放。</string>
+    <string name="playback_recovery_auto_countdown">Spotify 将在 %1$d 秒后开始播放</string>
+    <string name="playback_recovery_stay_paused">保持暂停</string>
 </resources>

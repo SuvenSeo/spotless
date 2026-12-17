@@ -12,4 +12,7 @@
     <string name="playback_output_compatible_active">Lokale Audioausgabe: kompatibel (16 Bit)</string>
     <string name="playback_output_standard_active">Lokale Audioausgabe: automatisch</string>
     <string name="playback_output_pending">Änderung ausstehend. Beende Spotless vollständig und öffne die App erneut, um sie anzuwenden.</string>
+    <string name="playback_recovery_auto_notice">Spotify startet nach 10 Sekunden automatisch, sofern du die Wiedergabe nicht pausiert lässt.</string>
+    <string name="playback_recovery_auto_countdown">Spotify startet in %1$d s</string>
+    <string name="playback_recovery_stay_paused">Pausiert lassen</string>
 </resources>

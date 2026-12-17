@@ -110,7 +110,12 @@ class ArtistRouteCaptureTest {
         }
         val ink = if (theme == ThemeMode.LIGHT) 0xFF0B0B0C.toInt() else android.graphics.Color.WHITE
         assertTrue("The actual artist route must render solid rank glyph pixels", (histogram[ink] ?: 0) > 40)
-        val plate = Color(requireNotNull(histogram.maxByOrNull { it.value }).key).luminance()
+        // The pill has 5dp of vertical padding, so take its median below-trophy backing
+        // on the row immediately above the caption, rather than counting the glyph itself.
+        val y = (bound.top.toInt() - 4).coerceAtLeast(0)
+        val backing = (bound.left.toInt() + 8 until bound.right.toInt() - 8)
+            .map { x -> Color(finalBitmap.getPixel(x, y)).luminance() }.sorted()
+        val plate = backing[backing.size / 2]
         val inkLum = Color(ink).luminance()
         val contrast = (maxOf(plate, inkLum) + .05f) / (minOf(plate, inkLum) + .05f)
         assertTrue("Real artist route rank contrast ($theme): $contrast", contrast >= 7f)

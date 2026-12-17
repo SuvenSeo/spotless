@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - lane: combined-cinematic
-            revision: 52b334b39ff59464fb4bd650f4b8441aa4b4a99a
+            revision: 1323cc5d3d960286f60b0e35b847c41d9bdae152
     defaults:
       run:
         working-directory: source/base
@@ -121,8 +121,9 @@ jobs:
               "lyricsRetainsPauseThroughCancelledAndCommittedBack",
               "longQueueScrollsWithRawPointerWithoutDismissingOrChangingPlayback",
               "longLyricsScrollWithRawPointerWithoutDismissingOrChangingPlayback",
+              "enteringQueueNeverShrinksTheVisiblePauseTargetBelow48Dp",
           }
-          assert {x.attrib["name"] for x in cases}==expected and len(cases)==4
+          assert {x.attrib["name"] for x in cases}==expected and len(cases)==5
           failures=[]
           for case in cases:
               problems=[v for v in case if v.tag in ("failure","error","skipped")]

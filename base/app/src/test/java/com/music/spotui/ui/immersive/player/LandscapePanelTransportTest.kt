@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
@@ -212,4 +213,36 @@ class LandscapePanelTransportTest {
 
     @Test fun longLyricsScrollWithRawPointerWithoutDismissingOrChangingPlayback() =
         rawScroll(R.string.immersive_player_lyrics, "wideLyrics")
+
+
+    @Test
+    @Config(qualifiers = "w800dp-h340dp-land-xxhdpi")
+    fun enteringQueueNeverShrinksTheVisiblePauseTargetBelow48Dp() {
+        show(initiallyPlaying = true, longFixture = true)
+        val scale = app.resources.displayMetrics.density
+        val min = 48f * scale
+        val button = control(R.string.immersive_player_pause)
+        fun sample(frame: String) {
+            val area = button.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("EARLY_TRANSPORT_TARGET: $frame visible Pause ${area.width / scale}x${area.height / scale} dp",
+                area.width >= min - 1f && area.height >= min - 1f)
+        }
+        sample("before entry")
+        // Do not call touch(), which settles all of the animations before it returns.
+        control(R.string.immersive_player_queue).assertIsDisplayed().performTouchInput { click() }
+        var total = 0L
+        listOf(16L, 16L, 32L, 64L, 128L).forEach { delta ->
+            total += delta
+            rule.mainClock.advanceTimeBy(delta)
+            rule.waitForIdle()
+            rule.onRoot().captureToImage() // measure the actually drawn frame
+            sample("t=$total ms")
+        }
+        button.performTouchInput { click() }
+        settle()
+        rule.onNodeWithTag("wideQueue").assertIsDisplayed()
+        control(R.string.immersive_player_play).assertIsDisplayed()
+        assertEquals("Exactly one raw Pause action after opening Queue", 1, playCount)
+        assertEquals(0, closeCount)
+    }
 }

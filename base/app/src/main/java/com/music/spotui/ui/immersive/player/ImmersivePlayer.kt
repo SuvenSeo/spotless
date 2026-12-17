@@ -63,6 +63,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.layout.width
@@ -336,14 +339,12 @@ fun ImmersivePlayer(
     // its volume receiver, its Canvas look-up) must not be built to be thrown away behind it.
     BoxWithConstraints(modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
-        // Full bleed portrait draws AppleMusicPlayer, Full bleed landscape draws
-        // FullBleedImmersivePlayer, everything else draws OriginalImmersivePlayer.
+        // Keep one full-bleed composition across rotation: only its arrangement changes.
         if (studioActive && !landscape && maxWidth >= 320.dp && !state.isEpisode && !state.adPlaying) {
             StudioPlayer(state, actions, navController = navController)
         } else if (immersiveFullBleedPlayer) {
             val panel = rememberSaveable { mutableIntStateOf(Panel.NONE) }
-            if (landscape) FullBleedImmersivePlayer(state, actions, Modifier, navController, panel)
-            else AppleMusicPlayer(state, actions, Modifier, navController, panel)
+            AppleMusicPlayer(state, actions, Modifier, navController, panel, landscape)
         } else {
             OriginalImmersivePlayer(state, actions, Modifier, navController)
         }
@@ -356,9 +357,8 @@ fun ImmersivePlayer(
  * circle. The lyrics and queue use the Original player's in-place collapse: the cover and
  * credits move into the header while the transport stays at the foot.
  *
- * A phone on its side (and a two-pane window) keeps the layout this player had: the cover beside
- * the controls, which is the only shape that fits there. [ImmersivePlayer] picks that shape before
- * this arrangement is set up, so it is only ever given a portrait window.
+ * Wide windows share this exact player, its local artwork wash, state and actions. Only the
+ * layout changes: the sleeve moves beside the controls, leaving room for an inline panel.
  */
 @OptIn(ExperimentalGlideComposeApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -368,6 +368,7 @@ private fun AppleMusicPlayer(
     modifier: Modifier = Modifier,
     navController: NavController? = null,
     selectedPanel: androidx.compose.runtime.MutableIntState,
+    landscape: Boolean,
 ) {
     val context = LocalContext.current
     com.music.spotui.ui.components.ClearSystemBars()
@@ -404,6 +405,24 @@ private fun AppleMusicPlayer(
     val sheetDrag = if (panel == Panel.NONE) Modifier.dragToClose() else Modifier
     val statusBar = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     BoxWithConstraints(modifier.fillMaxSize().then(sheetDrag)) {
+        if (landscape) {
+            AppleCoverBackground(palette, sleeveUrl, Modifier.fillMaxSize())
+            val shade = remember(tintPalette) { inlinePlayerPlateShade(artLuminance(tintPalette)) }
+            CompositionLocalProvider(LocalPlayerTint provides tint, LocalInlinePlayerPlate provides shade) {
+                LandscapePlayer(
+                    state = state, actions = actions, tint = tint, panel = panel, canvas = canvas,
+                    volume = volume,
+                    onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
+                    onToggleQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
+                    onOpenDevices = { showDevices = true },
+                    onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
+                    onSource = { showQuality = true }, onSourceLong = { showNerd = true },
+                    sidePane = com.music.spotui.ui.components.windowSize().large && maxWidth >= SIDE_PANE_MIN_WIDTH,
+                    onDismissPanel = { panel = Panel.NONE }, reveal = { collapse.value },
+                )
+            }
+            return@BoxWithConstraints
+        }
         // The normal 64 + 92 + 64 dp transport and both gutters need 268 dp. Without
         // a compact treatment Row clips Next first, and the fixed bottom spacer leaves a
         // strip of cover on short windows. Never change these dimensions as a pane moves.
@@ -615,239 +634,6 @@ private fun AppleMusicPlayer(
     }
 }
 
-/** The sleeve-as-page player: the cover under every control, cropped to the screen, edge to edge. */
-@OptIn(ExperimentalGlideComposeApi::class, ExperimentalFoundationApi::class)
-@Composable
-private fun FullBleedImmersivePlayer(
-    state: ImmersivePlayerState,
-    actions: ImmersivePlayerActions,
-    modifier: Modifier = Modifier,
-    navController: NavController? = null,
-    selectedPanel: androidx.compose.runtime.MutableIntState,
-) {
-    val context = LocalContext.current
-    // The sleeve reaches every edge, both system bars included: they are painted over it while
-    // this player is up, and put back by the effect when it leaves.
-    com.music.spotui.ui.components.ClearSystemBars()
-    // What the player's own glass refracts: the mesh, a Canvas, the sleeve and its scrims, recorded
-    // apart from the controls. A surface sampling the recording it is inside of would draw itself
-    // into itself, which is why the page behind is recorded on its own here.
-    val sleevePage = rememberLayerBackdrop()
-    val outerGlass = LocalImmersiveBackdrop.current
-    val outerFrost = LocalImmersiveFrostPage.current
-    val glassSampled = outerGlass != null || outerFrost != null
-    val sleeveUrl = state.coverUrl
-    val palette = rememberPlayerColors(state.coverUrl.takeIf { it.isNotBlank() })
-    // A crossfade: the colours of the song going out, as they were when it began (the new cover's
-    // own come once it is loaded, and rememberArtworkColors keeps the old ones until then).
-    val blend = state.blend
-    val outgoingPalette = remember(blend) { palette }
-    // The tint is the words' colour: it changes with them, half way.
-    val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
-    val tint = animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "playerTint")
-
-    var panel by selectedPanel
-    var showMenu by remember { mutableStateOf(false) }
-    var showDevices by remember { mutableStateOf(false) }
-    var showQuality by remember { mutableStateOf(false) }
-    var showNerd by remember { mutableStateOf(false) }
-    val lyricsOpen = panel == Panel.LYRICS
-    val queueOpen = panel == Panel.QUEUE
-
-    // 0 with the full player, 1 with the cover in the header. Read at measure, placement and draw.
-    val collapse = rememberPlayerPanelCollapse(panel) { panel = Panel.NONE }
-    val pauseScale = rememberPauseScale(state.playing)
-    val volume = rememberPlayerVolume()
-
-    // The song's Canvas, behind the player once its first frame is drawn. The cover opens into it:
-    // the clip fades in from a little closer while the sleeve grows and fades away. The lyrics or
-    // the queue close it the same way back: the clip (paused under them) fades out to the cover's
-    // backdrop and the sleeve returns as the header's thumbnail, rather than a still clip showing
-    // around the panel; closing the panel opens the cover into the clip again.
-    val canvas = rememberPlayerCanvas(state, panel == Panel.NONE)
-    val canvasOpen = canvas.open
-    val canvasOn = canvas.url != null && canvas.shown && panel == Panel.NONE
-    LaunchedEffect(Unit) { com.music.spotui.di.SongPlayer.refreshLikedIfStale() }
-
-    // The wave that leaves the cover when a mix is over, over everything.
-    // Not over an open panel: the lyrics or the queue drawing in and springing back with the mix
-    // moved the lines being read (reported as particularly bad on the lyrics). Nor over a Canvas:
-    // the clip stays full screen, so the controls sprang about over it and the wave crossed the
-    // video (reported as the end of the mix bugging on a Canvas).
-    val mixMotion = state.mixPulse.takeIf { panel == Panel.NONE && !canvasOn }
-    BoxWithConstraints(modifier.fillMaxSize().background(Immersive.Page).mixWave(mixMotion, Immersive.OnArtwork).dragToClose()) {
-        // Wider than tall (a phone on its side, a tablet), or a large portrait tablet: the cover
-        // beside the controls. Very wide windows (DeX, large tablets): the lyrics and the queue
-        // open in a third pane instead of over the cover.
-        val window = com.music.spotui.ui.components.windowSize()
-        val landscape = maxWidth > maxHeight || window.twoPane
-        val sidePane = window.large && maxWidth >= SIDE_PANE_MIN_WIDTH
-        Box(Modifier.fillMaxSize().then(if (glassSampled) Modifier.layerBackdrop(sleevePage) else Modifier)) {
-        PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
-        if (canvas.url != null) {
-            PlayerCanvasFrame(
-                canvas = canvas,
-                // Still while the sheet is closed, the song paused or a panel covers it.
-                playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    val o = canvasOpen.value
-                    alpha = o
-                    // Settles from slightly closer as it opens.
-                    val s = 1f + CANVAS_OPEN_ZOOM * (1f - o)
-                    scaleX = s
-                    scaleY = s
-                },
-            )
-            // The words and the controls read over any clip; darker again under an open panel.
-            Box(
-                Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value * (0.55f + 0.45f * collapse.value) }
-                    .background(CanvasShade),
-            )
-        }
-        // The sleeve is the page now: cropped to the screen, under both bars, behind every
-        // control. The mesh stays behind it as the fill that shows while it steps back.
-        PlayerArtwork(
-            state = state, sleeveUrl = sleeveUrl, actions = actions, pauseScale = pauseScale, panel = panel,
-            canvasOpen = { canvasOpen.value }, collapse = { collapse.value },
-            onTap = { if (panel != Panel.NONE) panel = Panel.NONE },
-        )
-        // The sleeve's own foot: a blurred copy of it continuing under the words, gone while the
-        // Canvas is the page (the clip has a shade of its own).
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvasOpen.value }) {
-            com.music.spotui.ui.components.ArtworkFade(state.coverUrl)
-        }
-        // Under an open panel the sleeve steps back: the list needs a quieter field than its art.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.45f * collapse.value }.background(Immersive.Scrim))
-        // On the light palette the chevron over the sleeve needs a pale field: the words and
-        // glyphs there are near-black, and a dark cover would swallow them.
-        if (Immersive.light) Box(
-            Modifier.fillMaxWidth().height(190.dp)
-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.80f), Color.Transparent))),
-        )
-        }
-        // An AutoMix mix: the content draws in with it and springs back after it, the backdrop stays.
-        Box(Modifier.fillMaxSize().mixSqueeze(mixMotion)) {
-        CompositionLocalProvider(
-            LocalPlayerTint provides tint,
-            // Everything the player draws in glass (the control plate, the share bar of the
-            // lyrics, a sheet opened over it) samples what is behind it, not the player itself.
-            LocalImmersiveBackdrop provides outerGlass?.let { sleevePage },
-            LocalImmersiveFrostPage provides outerFrost?.let { sleevePage },
-        ) {
-            if (landscape) LandscapePlayer(
-                state = state,
-                actions = actions,
-                tint = tint,
-                panel = panel,
-                pauseScale = pauseScale,
-                volume = volume,
-                onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
-                onToggleQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
-                onOpenDevices = { showDevices = true },
-                onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
-                onSource = { showQuality = true },
-                onSourceLong = { showNerd = true },
-                sidePane = sidePane,
-                onDismissPanel = { panel = Panel.NONE },
-            ) else Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-                // No handle and no bar over the sleeve: the artwork and the credits are what the
-                // finger pulls, and the chevron at the top is the way out.
-                Box(Modifier.fillMaxWidth().safeTopPadding().height(CLOSE_STRIP_HEIGHT)) { PlayerCloseChevron { actions.close() } }
-
-                // Everything between the top and the controls: the credits sit over the
-                // sleeve's foot while the player is whole, and become the header of an open panel.
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val density = androidx.compose.ui.platform.LocalDensity.current
-                    val contentWidth = minOf(maxWidth - PLAYER_GUTTER * 2, PLAYER_MAX_WIDTH)
-                    val left = (maxWidth - contentWidth) / 2
-                    // Functions of the collapse, called at placement and draw: composition never reads them.
-                    fun p() = collapse.value
-                    // The credits' measured height: a wrapped title makes the block taller, and it
-                    // still has to hang from the sleeve's foot (or head the panel, when collapsed).
-                    var creditsHeight by remember { mutableStateOf(HEADER_HEIGHT) }
-                    fun creditsTop(): Dp = (maxHeight - creditsHeight - 8.dp) * (1f - p())
-                    // The credits only crawl while they are the screen: over a list they would pull the eye.
-                    val scrolls by remember(collapse) { derivedStateOf { collapse.value < 0.01f } }
-
-                    // ---- The panel, under the header ----
-                    val panelAlpha = { ((p() - 0.6f) / 0.4f).coerceIn(0f, 1f) }
-                    PlayerPanelTransition(
-                        targetState = panel,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = HEADER_HEIGHT + 8.dp)
-                            .graphicsLayer { alpha = panelAlpha() },
-                        label = "playerPanel",
-                    ) { shown ->
-                        val inset = PaddingValues(start = left, end = left, top = 12.dp, bottom = 12.dp)
-                        when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset, blend = state.blend)
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), inset, state, actions)
-                            else -> Box(Modifier.fillMaxSize())
-                        }
-                    }
-
-                    // ---- Title + round glyphs, over the sleeve ----
-                    Row(
-                        modifier = Modifier
-                            .offset { IntOffset(left.roundToPx(), creditsTop().roundToPx()) }
-                            .width(contentWidth)
-                            .heightIn(min = HEADER_HEIGHT)
-                            .onSizeChanged { creditsHeight = with(density) { it.height.toDp() } }
-                            .dragToClose(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PlayerCredits(
-                            state = state, actions = actions, tint = tint, scrolls = scrolls, collapse = { p() },
-                            onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
-                            onSource = { showQuality = true },
-                            onSourceLong = { showNerd = true },
-                        )
-                    }
-                }
-
-                // ---- Bottom: scrubber, transport, volume, toggles ----
-                // One block, measured at its natural height and pinned to the foot of the player.
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = PLAYER_MAX_WIDTH + PLAYER_GUTTER * 2)
-                        .fillMaxWidth()
-                        .padding(horizontal = PLAYER_GUTTER)
-                        .align(Alignment.CenterHorizontally),
-                ) {
-                    PlayerControlsBlock(
-                        state = state, actions = actions, volume = volume, lyricsOpen = lyricsOpen, queueOpen = queueOpen,
-                        showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on,
-                        // Lyrics and the queue are two things to show in one place: opening one closes the other.
-                        onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
-                        onToggleQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
-                        onOpenDevices = { showDevices = true },
-                    )
-                }
-            }
-        }
-        }
-    }
-
-    if (showDevices) DevicesSheet { showDevices = false }
-    if (showQuality) com.music.spotui.ui.components.QualitySheet { showQuality = false }
-    if (showNerd) com.music.spotui.ui.components.StatsForNerdsSheet { showNerd = false }
-    val song = state.song
-    if (showMenu && song != null && navController != null) {
-        ImmersiveSongOptionsSheet(
-            song = song,
-            navController = navController,
-            context = context,
-            onDismiss = { showMenu = false },
-            nowPlaying = true,
-            onOpenQueue = { panel = Panel.QUEUE },
-            // Where the lyrics and queue buttons lead once they are turned off in Settings.
-            onOpenLyrics = { panel = Panel.LYRICS },
-            lyricsOpen = lyricsOpen,
-        )
-    }
-}
-
 /** Keep the standard tint until a sleeve becomes bright enough to wash out its glyphs. */
 internal fun inlinePlayerPlateShade(peak: Float): Float =
     ((peak - .68f) / .12f).coerceIn(0f, 1f) * .36f +
@@ -857,68 +643,7 @@ internal fun inlinePlayerPlateShade(peak: Float): Float =
 private fun artLuminance(palette: MeshPalette): Float =
     palette.colors.maxOfOrNull { it.luminance() } ?: 0.5f
 
-/**
- * The sleeve as the page itself: cropped to the screen, with no card and no rounding, running
- * under both system bars. It steps back while the song is paused and opens into the Canvas, as
- * the inset sleeve did; a swipe along it changes track and a tap closes an open panel.
- */
-@OptIn(ExperimentalGlideComposeApi::class)
-@Composable
-private fun PlayerArtwork(
-    state: ImmersivePlayerState,
-    /** The sleeve to draw, at the largest size found for the recording (see rememberSleeveUrl). */
-    sleeveUrl: String,
-    actions: ImmersivePlayerActions,
-    pauseScale: State<Float>,
-    panel: Int,
-    canvasOpen: () -> Float,
-    collapse: () -> Float,
-    onTap: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                // With a Canvas the sleeve opens into the clip: it grows and fades as the clip
-                // comes in. The pause's step back is given up while a panel is up.
-                val opened = canvasOpen() * (1f - collapse())
-                val beat = 1f + MIX_BEAT_GROW * (state.mixPulse?.level() ?: 0f) * (1f - collapse())
-                val scale = (pauseScale.value + (1f - pauseScale.value) * collapse()) *
-                    (1f + CANVAS_COVER_GROW * opened) * beat
-                scaleX = scale
-                scaleY = scale
-                alpha = 1f - opened
-            }
-            .background(Immersive.Page)
-            .dragToClose()
-            .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
-            .then(if (panel != Panel.NONE) Modifier.playerDismissAction(true, onTap) else Modifier),
-    ) {
-        GlideImage(
-            model = sleeveUrl.takeIf { it.isNotBlank() },
-            contentDescription = if (panel == Panel.NONE) stringResource(R.string.fullbleed_artwork_description) else null,
-            contentScale = ContentScale.Crop,
-            transition = CrossFade,
-            loading = placeholder(R.drawable.placeholder),
-            failure = placeholder(R.drawable.placeholder),
-            modifier = Modifier.fillMaxSize(),
-            // The sleeve is the page: decoded at the size the sleeve is (the palette keeps its own
-            // small copy), so a cover found larger than Spotify's 640 is drawn sharp.
-            requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
-        )
-        SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
-    }
-}
-
-/** The cover opening into the Canvas, and the clip's fade in. */
-private const val CANVAS_OPEN_MS = 720/** How much closer the clip starts as it opens. */
-private const val CANVAS_OPEN_ZOOM = 0.08f
-/** How much the sleeve grows as it opens into the clip. */
-private const val CANVAS_COVER_GROW = 0.12f
-/** Over a Canvas: the handle and the credits at the top, the controls at the foot. */
-private val CanvasShade: Brush get() = Brush.verticalGradient(
-    listOf(Immersive.Scrim.copy(alpha = 0.45f), Immersive.Scrim.copy(alpha = 0.05f), Immersive.Scrim.copy(alpha = 0.35f), Immersive.Scrim.copy(alpha = 0.8f)),
-)
+private const val CANVAS_OPEN_MS = 720
 
 /** A new track, decoder, or surface starts on the poster, not STATE_READY from a prior view. */
 private class PlayerCanvas(val url: String?) {
@@ -990,149 +715,6 @@ internal fun PlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, blend: 
     BackdropGround(palette = palette, outgoing = outgoing, blend = blend, trackKey = trackKey)
 }
 
-/**
- * The credits row of the player: title (with its explicit badge), artist and the source line,
- * then the like glyph and, when [onMore] is given, the more glyph. [collapse] is the cover's
- * travel to the header (0 whole, 1 collapsed); the credits shrink with it.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun RowScope.PlayerCredits(
-    state: ImmersivePlayerState,
-    actions: ImmersivePlayerActions,
-    tint: State<Color>,
-    scrolls: Boolean,
-    collapse: () -> Float,
-    onMore: (() -> Unit)?,
-    onSource: () -> Unit,
-    onSourceLong: () -> Unit = {},
-) {
-    // The header is a fixed HEADER_HEIGHT: the three lines are set tighter, so none is
-    // clipped at the bottom. The source line's room is kept from the start (it is only known
-    // a moment after the song starts), so its arrival fades in below the title and artist
-    // instead of moving them.
-    var showLossless by remember { mutableStateOf(false) }
-    val sourceShown = com.music.spotui.data.preferences.PlayerSourceLinePref.shown
-    val sourceLabel = if (sourceShown && !state.adPlaying) playerQualityCaption(state) else ""
-    val hasSource = sourceLabel.isNotBlank() && !state.adPlaying
-    val sourceAlpha by animateFloatAsState(if (hasSource) 1f else 0f, tween(250), label = "sourceLine")
-    val lineH = if (state.adPlaying) 24.sp else 22.sp
-    Column(
-        Modifier
-            .weight(1f)
-            // Measured at its own height and centred on the header's: held to HEADER_HEIGHT, the
-            // source line was cut at the bottom with a larger font (reported twice).
-            .wrapContentHeight(unbounded = true)
-            // Scaling the already measured type is a draw-only operation.
-            .graphicsLayer {
-                val scale = 1f - 0.2f * collapse()
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin(0f, 0.5f)
-                // A crossfade: the outgoing song's words fade out, the new one's in, once.
-                alpha = state.blend?.wordsAlpha() ?: 1f
-            },
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = if (state.adPlaying) stringResource(R.string.immersive_player_ad) else state.title,
-                style = Immersive.Title.copy(fontSize = 22.sp, lineHeight = lineH),
-                // Whole, over the sleeve, a long title wraps to two lines; in the panel's header
-                // there is no room for that, so it crawls instead.
-                maxLines = if (scrolls) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    // The marquee inside the tap target: scrolling leaves the target as it was.
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.openAlbum() }
-                    .titleMarquee(enabled = !scrolls, iterations = Int.MAX_VALUE),
-            )
-            if (state.explicit && !state.adPlaying) {
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)).then(tintBackground(0.5f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.explicit_badge),
-                        style = Immersive.Caption.copy(fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold),
-                        color = Immersive.OnPlayerTint,
-                    )
-                }
-            }
-            if (!state.adPlaying && state.blend == null) LosslessBadge(onClick = { showLossless = true })
-        }
-        if (showLossless) LosslessSheet(onDismiss = { showLossless = false })
-        if (!state.adPlaying) {
-            // The sleeve keeps a slightly brighter link than its separators; isolate the link
-            // colour read so it cannot recompose the title, source badge, or credit layout.
-            SleeveArtistCredit(state, actions, tint, lineH, scrolls = !scrolls)
-        }
-        // What the sound is when Myspoti's own player plays it (an extension's stream, a
-        // download); a tap opens what plays and its quality. Same state as the Classic player.
-        if (!state.adPlaying && sourceShown) Text(
-            text = sourceLabel.ifEmpty { " " },
-            style = Immersive.Caption.copy(lineHeight = 14.sp),
-            color = ColorProducer { tint.value.copy(alpha = 0.6f) },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .graphicsLayer { alpha = sourceAlpha }
-                .then(
-                    if (hasSource) Modifier.combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() }, indication = null,
-                        role = Role.Button, onClickLabel = stringResource(R.string.quality_sheet_title),
-                        onLongClick = onSourceLong, onClick = onSource,
-                    )
-                    else Modifier,
-                ),
-        )
-    }
-    Spacer(Modifier.width(4.dp))
-    // Beside the credits rather than at the foot: liking is about this song.
-    if (!state.adPlaying) StarAction(liked = state.liked, onClick = actions.toggleLike)
-    if (onMore != null) Icon(
-        imageVector = Icons.Rounded.MoreHoriz,
-        contentDescription = stringResource(R.string.immersive_player_more),
-        tint = Immersive.OnArtwork,
-        modifier = Modifier
-            .size(39.dp)
-            .clip(CircleShape)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onMore() }
-            .padding(7.dp),
-    )
-}
-
-/** The legacy sleeve's links and separators use distinct alphas, so only this line reads the link tint in composition. */
-@Composable
-private fun SleeveArtistCredit(
-    state: ImmersivePlayerState,
-    actions: ImmersivePlayerActions,
-    tint: State<Color>,
-    lineHeight: androidx.compose.ui.unit.TextUnit,
-    scrolls: Boolean,
-) {
-    val credit = com.music.spotui.ui.components.rememberArtistCredit(
-        state.trackId, state.artist, tint.value.copy(alpha = 0.75f),
-    ) { a -> actions.openArtistRef(a) }
-    val plain = remember(state.artist) { androidx.compose.ui.text.AnnotatedString(state.artist) }
-    Text(
-        text = credit ?: plain,
-        style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = lineHeight, fontWeight = FontWeight.W500),
-        color = ColorProducer { tint.value.copy(alpha = 0.72f) },
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.openArtist() }
-            .titleMarquee(enabled = scrolls, iterations = Int.MAX_VALUE),
-    )
-}
-
-/**
- * The landscape layout: the cover on the left (the lyrics or the queue take its place when they
- * are up), on the right the credits, the scrubber, every transport control and the bottom row.
- * The right side scrolls if a small window cannot hold it, so no control is out of reach.
- */
 @Composable
 private fun Modifier.playerDismissAction(panelOpen: Boolean, onClick: () -> Unit): Modifier {
     val label = stringResource(if (panelOpen) R.string.immersive_player_return else R.string.immersive_player_dismiss)
@@ -1148,7 +730,7 @@ private fun LandscapePlayer(
     actions: ImmersivePlayerActions,
     tint: State<Color>,
     panel: Int,
-    pauseScale: State<Float>,
+    canvas: PlayerCanvas,
     volume: PlayerVolume,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
@@ -1158,116 +740,97 @@ private fun LandscapePlayer(
     onSourceLong: () -> Unit = {},
     sidePane: Boolean = false,
     onDismissPanel: () -> Unit = {},
+    reveal: () -> Float,
 ) {
-    Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
-        // The handle: always hands its drags to the sheet.
-        Box(
-            Modifier.fillMaxWidth().height(DISMISS_STRIP_HEIGHT).dragToClose()
-                .playerDismissAction(panel != Panel.NONE) { if (panel != Panel.NONE) onDismissPanel() else actions.close() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
-        }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            // A phone on its side has room for the sleeve and one column beside it: the lyrics or the
-            // queue take the controls' column and the sleeve stays where it is, rather than the two
-            // swapping places. Very short windows (a split screen) keep the swap: there is no width
-            // there for a sleeve and a panel at once.
-            val beside = !sidePane && panel != Panel.NONE &&
-                maxWidth >= BESIDE_PANE_MIN_WIDTH && maxHeight >= BESIDE_PANE_MIN_HEIGHT
-            Row(
-                Modifier.fillMaxSize().padding(start = PLAYER_GUTTER, end = PLAYER_GUTTER, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(PLAYER_GUTTER),
-                verticalAlignment = Alignment.CenterVertically,
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val safe = WindowInsets.safeDrawing
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            // The sleeve is the only sharp image in the scene. The independent low-resolution
+            // cached frost fills the whole window including the area under system bars.
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                val sleeve = minOf(maxWidth, maxHeight)
+                PlayerPanelTransition(if (sidePane) Panel.NONE else panel, Modifier.fillMaxSize(), "playerLandscapePanel") { shown ->
+                    when (shown) {
+                        Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize().windowInsetsPadding(safe).testTag("wideLyrics"), PaddingValues(8.dp), blend = state.blend)
+                        Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize().windowInsetsPadding(safe).testTag("wideQueue"), PaddingValues(8.dp), state, actions)
+                        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(sleeve).testTag("wideFullBleedSleeve")
+                                .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
+                                .then(if (panel != Panel.NONE) Modifier.playerDismissAction(true, onDismissPanel) else Modifier)
+                                .appleCoverArtworkFade(extended = true),
+                            ) {
+                                GlideImage(
+                                    model = state.coverUrl.takeIf { it.isNotBlank() },
+                                    contentDescription = stringResource(R.string.fullbleed_artwork_description),
+                                    contentScale = ContentScale.Fit,
+                                    transition = CrossFade, loading = placeholder(R.drawable.placeholder),
+                                    failure = placeholder(R.drawable.placeholder),
+                                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvas.open.value },
+                                    requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
+                                )
+                                PlayerCanvasFrame(canvas, PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
+                                    Modifier.fillMaxSize().graphicsLayer { alpha = canvas.open.value })
+                                SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
+                            }
+                        }
+                    }
+                }
+            }
+            BoxWithConstraints(
+                Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(safe)
+                    .padding(horizontal = if (maxWidth < 600.dp) 12.dp else 20.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    // With a side pane, or a panel beside it, the cover stays.
-                    PlayerPanelTransition(targetState = if (sidePane || beside) Panel.NONE else panel, modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
-                        when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), state, actions)
-                            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Box(
-                                    Modifier
-                                        // The sleeve fills its half of a window on its side, edge to
-                                        // edge: no card on a backdrop, nothing to crop it round.
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            // The pause step back, as in the portrait layout, and the mix's beat.
-                                            val beat = 1f + MIX_BEAT_GROW * (state.mixPulse?.level() ?: 0f)
-                                            scaleX = pauseScale.value * beat
-                                            scaleY = pauseScale.value * beat
-                                        }
-                                        .dragToClose()
-                                        .swipeToChangeTrack(enabled = true, actions = actions)
-                                        // A panel open beside the sleeve has no glyph of its own to
-                                        // close it: a tap on the sleeve does what the portrait's does.
-                                        .then(if (panel != Panel.NONE) Modifier.playerDismissAction(true, onDismissPanel) else Modifier),
-                                ) {
-                                    GlideImage(
-                                        model = state.coverUrl.takeIf { it.isNotBlank() },
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        transition = CrossFade,
-                                        loading = placeholder(R.drawable.placeholder),
-                                        failure = placeholder(R.drawable.placeholder),
-                                        modifier = Modifier.fillMaxSize(),
-                                        requestBuilderTransform = CoverRequest,
-                                    )
-                                    SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
-                                }
-                            }
+                val compact = maxHeight < 365.dp || maxWidth < 268.dp
+                // The production transport never leaves the tree when a phone panel opens.
+                // The panel replaces the sleeve on a phone; large windows get a third pane.
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    val controls: @Composable () -> Unit = {
+                        Row(Modifier.fillMaxWidth().heightIn(min = ORIGINAL_HEADER_HEIGHT).testTag("wideFullBleedCredits"),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            OriginalPlayerCredits(state, actions, tint, scrolls = panel == Panel.NONE, collapse = { 0f },
+                                onMore = onMore, onSource = onSource, onSourceLong = onSourceLong, sourceInCredits = false)
                         }
+                        OriginalControlsBlock(state, actions, volume, panel == Panel.LYRICS, panel == Panel.QUEUE,
+                            showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT,
+                            onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
+                            compact = compact, fullBleed = true, onSource = onSource, onSourceLong = onSourceLong,
+                            showTransport = !compact, showActions = !compact)
                     }
+                    // In a short window keep transport/footer fixed: only the credits and
+                    // timeline may scroll. Large fonts must never hide Pause or Next.
+                    if (compact) Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).fillMaxSize()) {
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.Center) { controls() }
+                        OriginalTransportRow(state.playing, state.buffering, state.playbackRequested, actions.previous,
+                            actions.playPause, actions.next, rememberPlayerHoldSeek(state, actions.seekTo),
+                            appleSkipIcons = true, compact = true)
+                        FullBleedFooter(panel == Panel.LYRICS, panel == Panel.QUEUE, rememberOutputGlyph(muted = rememberMuted(volume)),
+                            onToggleLyrics, onOpenDevices, onToggleQueue)
+                    } else Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).fillMaxWidth()
+                        .verticalScroll(rememberScrollState())) { controls() }
                 }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    // The volume bar is the first thing to go when the window is low: the hardware keys do it too.
-                    val compact = maxHeight < 350.dp
-                    val showVolume = !compact && com.music.spotui.data.preferences.PlayerVolumePref.on &&
-                        maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT
-                    PlayerPanelTransition(targetState = if (beside) panel else Panel.NONE, modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
-                        when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), state, actions)
-                            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                val controls: @Composable () -> Unit = {
-                                    Row(Modifier.fillMaxWidth().heightIn(min = HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-                                        PlayerCredits(state, actions, tint, scrolls = true, collapse = { 0f },
-                                            onMore = onMore, onSource = onSource, onSourceLong = onSourceLong)
-                                    }
-                                    Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
-                                    PlayerControlsBlock(
-                                        state = state, actions = actions, volume = volume,
-                                        lyricsOpen = panel == Panel.LYRICS, queueOpen = panel == Panel.QUEUE, showVolume = showVolume,
-                                        onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
-                                        compact = compact, showFooter = !compact, showTransport = !compact,
-                                    )
-                                }
-                                if (compact) Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).fillMaxWidth().fillMaxHeight()) {
-                                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                                        controls()
-                                    }
-                                    PlayerControlsTransport(state, actions, compact = true)
-                                    PlayerControlsFooter(volume, panel == Panel.LYRICS, panel == Panel.QUEUE,
-                                        onToggleLyrics, onToggleQueue, onOpenDevices, compact = true)
-                                } else Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
-                                    controls()
-                                }
-                            }
-                        }
-                    }
-                }
-                if (sidePane && panel != Panel.NONE) Box(Modifier.weight(1.1f).fillMaxHeight()) {
-                    PlayerPanelTransition(targetState = panel, modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
-                        when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), state, actions)
-                            else -> Box(Modifier.fillMaxSize())
-                        }
+            }
+            if (sidePane && panel != Panel.NONE) Box(Modifier.weight(1.1f).fillMaxHeight().windowInsetsPadding(safe)) {
+                PlayerPanelTransition(panel, Modifier.fillMaxSize(), "playerSidePane") { shown ->
+                    when (shown) {
+                        Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(8.dp), blend = state.blend)
+                        Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(8.dp), state, actions)
+                        else -> Box(Modifier.fillMaxSize())
                     }
                 }
             }
-            }
+        }
+        // A small overlay, not a toolbar that pushes down the artwork. Respect the notch on
+        // the interactive target; the wash and sleeve stay edge to edge. Drag/Back both work.
+        Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .size(width = 72.dp, height = 48.dp).dragToClose().playerDismissAction(panel != Panel.NONE) {
+                if (panel != Panel.NONE) onDismissPanel() else actions.close()
+            }, contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.padding(top = 8.dp).size(width = 36.dp, height = 5.dp)
+                .graphicsLayer { alpha = 0.32f + 0.08f * reveal().coerceIn(0f, 1f) }
+                .clip(CircleShape).background(Immersive.OnArtwork))
+        }
     }
 }
 

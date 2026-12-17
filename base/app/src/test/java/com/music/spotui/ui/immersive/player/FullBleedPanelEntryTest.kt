@@ -102,10 +102,10 @@ class FullBleedPanelEntryTest {
     private fun show(
         reduce: Boolean, screenshots: Boolean = false, buffering: Boolean = false,
         requested: Boolean = false, touchShield: Boolean = false, longQueue: Boolean = false, longLyrics: Boolean = false, initialShot: String = "closed", darkArtwork: Boolean = false,
-        fontScale: Float? = null,
+        fontScale: Float? = null, previewArt: Boolean = false,
     ) {
         PlayerStylePref.set(RuntimeEnvironment.getApplication(), PlayerStyle.FULL_BLEED)
-        val cover = if (screenshots) testSleeve(darkArtwork) else ""
+        val cover = if (screenshots || previewArt) testSleeve(darkArtwork) else ""
         savedQueue = queueState.value
         val fixture = (listOf(title, "After the Rain", "Small Hours", "Quiet Coast", "Lights Across the Bay") + if (longQueue) (1..24).map { "Extra song $it" } else emptyList()).mapIndexed { i, name ->
             SongsModel(i + 1, name, "Blue Hour", artist, cover, "local:fixture-$i")
@@ -173,6 +173,57 @@ class FullBleedPanelEntryTest {
             if (darkArtwork) awaitDarkSleeve() else awaitSharpSleeve()
             shot(initialShot)
         }
+    }
+
+    // Same real player entry and local, synthetic sharp/soft colour fixture on both revisions.
+    // Export only on explicit request; never replace the golden screenshot references.
+    private fun widePreview(name: String) {
+        val looper = shadowOf(Looper.getMainLooper())
+        repeat(50) {
+            looper.idleFor(Duration.ofMillis(24))
+            rule.mainClock.advanceTimeByFrame()
+            Thread.sleep(10)
+        }
+        rule.waitForIdle()
+        val capture = rule.onRoot().captureToImage()
+        val pixels = capture.toPixelMap()
+        val y0 = capture.height / 12
+        val y1 = capture.height / 2
+        val x1 = if (name == "portrait") capture.width else capture.width / 2
+        var peach = 0
+        for (y in y0 until y1 step 6) for (x in 0 until x1 step 6) {
+            val c = pixels[x, y]
+            if (c.red > .90f && c.green in .65f..0.85f && c.blue in .45f..0.65f) peach++
+        }
+        assertTrue("Fixture artwork must decode, not just the placeholder: $peach", peach >= 12)
+        if (System.getenv("SPOTLESS_PREVIEW_EXPORT") == "1") {
+            val out = File("build/reports/spotless-16-0-1-preview").apply { mkdirs() }
+            rule.onRoot().captureRoboImage(File(out, "$name.png").path,
+                roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
+        }
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun wideNativePreview() {
+        show(reduce = false, previewArt = true)
+        widePreview("landscape")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun portraitNativePreview() {
+        show(reduce = false, previewArt = true)
+        widePreview("portrait")
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun wideSleeveIsSquareAndTransportAndCreditsAreSeparate() {
+        show(reduce = true)
+        val art = rule.onNodeWithTag("wideFullBleedSleeve").assertIsDisplayed().bounds()
+        val credits = rule.onNodeWithTag("wideFullBleedCredits").assertIsDisplayed().bounds()
+        assertTrue(kotlin.math.abs(art.width - art.height) <= 1.5f)
+        assertTrue(credits.left >= art.right)
+        control(R.string.immersive_player_play).assertIsDisplayed().performClick()
+        assertEquals(1, transportTaps)
     }
 
     @Test fun slowSwipeScrollsTheInlineQueueThroughThePlayerTouchShield() {

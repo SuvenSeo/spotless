@@ -12,4 +12,7 @@
     <string name="playback_output_compatible_active">Τοπική έξοδος ήχου: συμβατή, 16 bit</string>
     <string name="playback_output_standard_active">Τοπική έξοδος ήχου: αυτόματη</string>
     <string name="playback_output_pending">Η αλλαγή εκκρεμεί. Κλείστε εντελώς και ανοίξτε ξανά το Spotless για να εφαρμοστεί.</string>
+    <string name="playback_recovery_auto_notice">Το Spotify ξεκινά αυτόματα μετά από 10 δευτερόλεπτα, εκτός αν επιλέξετε να παραμείνει σε παύση.</string>
+    <string name="playback_recovery_auto_countdown">Το Spotify ξεκινά σε %1$d δευτ.</string>
+    <string name="playback_recovery_stay_paused">Παραμονή σε παύση</string>
 </resources>

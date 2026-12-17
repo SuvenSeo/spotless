@@ -22,7 +22,9 @@ import java.io.InputStream
  * read as an empty rest. The headers are the data spec's (the extension's included).
  */
 @UnstableApi
-internal class MediaDataSource : BaseDataSource(true), HttpDataSource {
+internal class MediaDataSource(
+    private val mediaHttp: ExtensionMediaHttp = MediaHttp.http,
+) : BaseDataSource(true), HttpDataSource {
     private val props = HttpDataSource.RequestProperties()
     private var opened: ExtensionMediaHttp.Opened? = null
     private var input: InputStream? = null
@@ -42,7 +44,7 @@ internal class MediaDataSource : BaseDataSource(true), HttpDataSource {
         }
         System.getProperty("http.agent")?.let { fixed["User-Agent"] = it }
         val o = try {
-            MediaHttp.open(dataSpec.uri.toString(), headers = props.snapshot + dataSpec.httpRequestHeaders, fixed = fixed, timeoutMs = TIMEOUT_MS)
+            mediaHttp.open(dataSpec.uri.toString(), headers = props.snapshot + dataSpec.httpRequestHeaders, fixed = fixed, timeoutMs = TIMEOUT_MS)
         } catch (e: IOException) {
             throw HttpDataSource.HttpDataSourceException.createForIOException(e, dataSpec, HttpDataSource.HttpDataSourceException.TYPE_OPEN)
         }
@@ -78,11 +80,26 @@ internal class MediaDataSource : BaseDataSource(true), HttpDataSource {
     }
 
     private fun skipBytes() {
+        // The common successful 206/sequential open has nothing to discard.
+        if (skip == 0L) return
+        val response = checkNotNull(opened).response
+        // A full, unencoded response with an explicit length cannot satisfy a seek past EOF.
+        // Do not drain the entire recording just to discover that. Exact EOF is valid.
+        val identity = response.header("Content-Encoding")?.equals("identity", ignoreCase = true) != false
+        val fullLength = if (identity && response.header("Content-Range") == null)
+            response.headers.values("Content-Length").singleOrNull()?.trim()?.toLongOrNull()?.takeIf { it >= 0L } else null
+        if (fullLength != null && skip > fullLength) {
+            throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        }
+        if (fullLength != null && skip == fullLength && toRead == 0L) return
         val s = input ?: return
         val junk = ByteArray(4096)
         while (skip > 0) {
+            // Media3 interrupts obsolete loads on seek/skip; a fast buffered body need not
+            // notice interruption itself. Never clear the interrupted flag on this thread.
+            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Media seek interrupted")
             val n = s.read(junk, 0, minOf(skip, junk.size.toLong()).toInt())
-            if (n < 0) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+            if (n <= 0) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
             skip -= n
             bytesTransferred(n)
         }

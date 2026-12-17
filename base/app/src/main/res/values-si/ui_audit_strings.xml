@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filters_preparing">පෙරහන් සූදානම් කරමින්</string>
+    <string name="liked_filter_unavailable">පෙරහන ලබා ගත නොහැක</string>
+    <string name="liked_empty_audit">ගීතයකට කැමැත්ත දක්වන්න. එය මෙතැන පෙන්වනු ඇත.</string>
+    <string name="liked_find_music">සංගීතය සොයන්න</string>
+    <string name="liked_hidden_tracks">ඔබේ අන්තර්ගත සැකසුම් මෙම දසුනේ ඇති සියලු ගීත සඟවයි.</string>
+    <string name="settings_hide_home_alias">මුල් තිරයේ තීරුව සඟවන්න</string>
+    <string name="settings_network_override_search">වාදන සැකසුම්වල උපරිම ගුණත්වය අක්‍රිය කරන තුරු මේ තේරීම ක්‍රියාත්මක නොවේ.</string>
+    <string name="settings_network_override_source">සක්‍රිය ශ්‍රව්‍ය මූලාශ්‍රය එහි ගුණත්වය පාලනය කරයි. Spotify භාවිතා කරන විට මේ තේරීම එයට අදාළ වේ.</string>
+    <string name="settings_pitch_title">ස්වර උස</string>
+    <string name="settings_pitch_info">Spotless හි වාදන වේගය වෙනස් කළ හැක. ස්වර උස වෙනම වෙනස් කළ නොහැක.</string>
+    <plurals name="liked_filters_active">
+        <item quantity="one">පෙරහන් %dක් සක්‍රියයි</item>
+        <item quantity="other">පෙරහන් %dක් සක්‍රියයි</item>
+    </plurals>
+</resources>

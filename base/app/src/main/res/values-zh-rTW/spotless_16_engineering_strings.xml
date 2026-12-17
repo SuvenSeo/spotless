@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_backup_restored">
+        <item quantity="other">已還原 %d 項設定。重新開啟 Spotless 即可更新所有設定。</item>
+    </plurals>
+    <string name="settings_backup_export_failed">無法分享設定備份。</string>
+    <string name="settings_backup_partial">無法完成設定還原。部分變更可能已儲存。</string>
+    <string name="settings_backup_save_failed">無法儲存還原的設定。原有設定未變更。</string>
+    <string name="settings_backup_none">沒有可還原的設定。</string>
+    <string name="local_playlist_not_saved">無法儲存這次播放清單變更。原有的播放清單已保留。</string>
+    <string name="history_clear_confirm">這會清除這部手機上的 Spotless 收聽紀錄。清除後無法復原，也不會變更 Spotify 的收聽紀錄。</string>
+    <string name="history_clear_unconfirmed">無法確認收聽紀錄是否已清除。</string>
+    <string name="liked_partial_refresh">已按讚的歌曲尚未更新完成。輕觸以重試。</string>
+    <string name="playlist_membership_checking">正在檢查播放清單…</string>
+    <string name="playlist_membership_saving">正在儲存變更…</string>
+    <string name="diagnostic_privacy_detail">摘要包含裝置型號、應用程式版本與音訊設定。超過 24 小時後重新開啟 Spotless 時，應用程式會刪除暫存報告。儲存在其他位置的副本不會被刪除。</string>
+    <string name="diagnostic_include_log">附上完整記錄，可能包含你播放過的歌曲</string>
+    <string name="diagnostic_preparing">正在準備預覽…</string>
+    <string name="diagnostic_share">分享報告</string>
+</resources>

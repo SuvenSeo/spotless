@@ -185,11 +185,16 @@ fun LibraryCreateSheet(navController: NavController, onDismiss: () -> Unit, onLi
             LibraryFolders.create(context, name)
             onDismiss()
         }
+        "local-saving" -> Unit
         "local" -> NameDialog(stringResource(R.string.local_playlist_new), context.getString(R.string.my_playlist),
             stringResource(R.string.create_playlist_create_button), onDismiss = onDismiss) { name ->
-            val p = LocalPlaylists.create(name)
-            onDismiss()
-            navController.navigate(localPlaylistRoute(p.id))
+            asking = "local-saving"
+            LocalPlaylists.create(name) { p ->
+                if (p != null) {
+                    onDismiss()
+                    navController.navigate(localPlaylistRoute(p.id))
+                } else asking = "local"
+            }
         }
         "blend" -> BlendSheet(navController, onDismiss)
         else -> com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
@@ -500,7 +505,6 @@ fun LocalPlaylistScreen(navController: NavController, id: String) {
             SheetRow(Icons.Outlined.Edit, stringResource(R.string.local_rename)) { menu = false; renaming = true }
             SheetRow(Icons.Outlined.Delete, stringResource(R.string.local_delete_playlist)) {
                 menu = false
-                navController.navigateUp()
                 LocalPlaylists.delete(id)
             }
         }
@@ -543,6 +547,7 @@ fun AddLocalToPlaylistSheet(track: LocalTrack, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var spotifyLists by remember { mutableStateOf(com.music.spotui.data.api.EditablePlaylists.cachedWithCovers()) }
     var creating by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         spotifyLists = com.music.spotui.data.api.EditablePlaylists.loadWithCovers()
     }
@@ -553,9 +558,13 @@ fun AddLocalToPlaylistSheet(track: LocalTrack, onDismiss: () -> Unit) {
     if (creating) {
         NameDialog(stringResource(R.string.local_playlist_new), context.getString(R.string.my_playlist),
             stringResource(R.string.create_playlist_create_button), onDismiss = { creating = false }) { name ->
-            val p = LocalPlaylists.create(name)
-            LocalPlaylists.add(p.id, track)
-            added(p.name)
+            if (!saving) {
+                saving = true
+                LocalPlaylists.create(name, track) { p ->
+                    saving = false
+                    if (p != null) added(p.name)
+                }
+            }
         }
         return
     }
@@ -571,14 +580,20 @@ fun AddLocalToPlaylistSheet(track: LocalTrack, onDismiss: () -> Unit) {
             }
             items(LocalPlaylists.list(), key = { "l:" + it.id }) { p ->
                 PickRow(name = p.name, detail = stringResource(R.string.local_playlist_subtitle), cover = null) {
-                    LocalPlaylists.add(p.id, track); added(p.name)
+                    if (!saving) {
+                        saving = true
+                        LocalPlaylists.add(p.id, track) { ok -> saving = false; if (ok) added(p.name) }
+                    }
                 }
             }
             when (val lists = spotifyLists) {
                 null -> item { Text(stringResource(R.string.loading_playlists), color = Color.Gray, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp)) }
                 else -> items(lists, key = { "s:" + it.id }) { p ->
                     PickRow(name = p.name, detail = stringResource(R.string.local_added_section), cover = p.imageUrl) {
-                        LocalPlaylists.addToSpotify(p.id, track); added(p.name)
+                        if (!saving) {
+                            saving = true
+                            LocalPlaylists.addToSpotify(p.id, track) { ok -> saving = false; if (ok) added(p.name) }
+                        }
                     }
                 }
             }

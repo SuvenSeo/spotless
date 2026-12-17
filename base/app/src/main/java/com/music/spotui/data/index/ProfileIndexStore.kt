@@ -1,7 +1,9 @@
 package com.music.spotui.data.index
 
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -79,20 +81,43 @@ internal class ProfileIndexStore<T>(
     }
 
     /** Capture the generation *before* a suspend point, never from a callback's result. */
-    @Synchronized fun edit(token: Long?, update: (T) -> T) {
+    @Synchronized fun edit(token: Long?, persist: Boolean = true, update: (T) -> T) {
         val binding = active?.takeIf { it.generation == token } ?: return
-        work.trySend {
-            if (!binding.readable) return@trySend
-            val next = update(binding.rows)
-            if (next == binding.rows) return@trySend
-            binding.rows = next
-            binding.dirty = true
-            publish(binding)
-            binding.save?.cancel()
-            binding.save = scope.launch {
-                delay(debounceMs)
-                work.trySend { flush(binding) }
-            }
+        work.trySend { editBinding(binding, persist, update) }
+    }
+
+    /** Used when a UI cannot say it is done until the matching view has been published. */
+    @Synchronized fun editAndAcknowledge(token: Long, update: (T) -> T): Deferred<Boolean> {
+        val result = CompletableDeferred<Boolean>()
+        val binding = active?.takeIf { it.generation == token }
+        if (binding == null || !work.trySend {
+                try {
+                    if (active !== binding || !binding.readable) result.complete(false)
+                    else {
+                        editBinding(binding, false, update)
+                        result.complete(active === binding)
+                    }
+                } catch (e: Exception) {
+                    result.complete(false)
+                    throw e
+                }
+            }.isSuccess
+        ) result.complete(false)
+        return result
+    }
+
+    private fun editBinding(binding: Binding<T>, persist: Boolean, update: (T) -> T) {
+        if (!binding.readable) return
+        val next = update(binding.rows)
+        if (next == binding.rows) return
+        binding.rows = next
+        publish(binding)
+        if (!persist) return
+        binding.dirty = true
+        binding.save?.cancel()
+        binding.save = scope.launch {
+            delay(debounceMs)
+            work.trySend { flush(binding) }
         }
     }
 

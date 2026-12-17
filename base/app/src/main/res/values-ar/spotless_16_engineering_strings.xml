@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_backup_restored">
+        <item quantity="zero">تمت استعادة %d من الإعدادات. أعد فتح Spotless لتحديث كل الإعدادات.</item>
+        <item quantity="one">تمت استعادة %d من الإعدادات. أعد فتح Spotless لتحديث كل الإعدادات.</item>
+        <item quantity="two">تمت استعادة %d من الإعدادات. أعد فتح Spotless لتحديث كل الإعدادات.</item>
+        <item quantity="few">تمت استعادة %d من الإعدادات. أعد فتح Spotless لتحديث كل الإعدادات.</item>
+        <item quantity="many">تمت استعادة %d من الإعدادات. أعد فتح Spotless لتحديث كل الإعدادات.</item>
+        <item quantity="other">تمت استعادة %d من الإعدادات. أعد فتح Spotless لتحديث كل الإعدادات.</item>
+    </plurals>
+    <string name="settings_backup_export_failed">تعذّرت مشاركة النسخة الاحتياطية للإعدادات.</string>
+    <string name="settings_backup_partial">تعذّر إكمال استعادة الإعدادات. ربما حُفظت بعض التغييرات.</string>
+    <string name="settings_backup_save_failed">تعذّر حفظ الإعدادات المستعادة. بقيت إعداداتك السابقة كما هي.</string>
+    <string name="settings_backup_none">لا توجد إعدادات قابلة للاستعادة.</string>
+    <string name="local_playlist_not_saved">تعذّر حفظ التغيير في قائمة التشغيل. بقيت قوائمك المحفوظة كما هي.</string>
+    <string name="history_clear_confirm">سيُمحى سجل الاستماع في Spotless على هذا الهاتف. لا يمكن التراجع، ولن يتغيّر سجل Spotify.</string>
+    <string name="history_clear_unconfirmed">تعذّر تأكيد محو سجل الاستماع.</string>
+    <string name="liked_partial_refresh">لم يكتمل تحديث الأغاني المعجب بها. انقر لإعادة المحاولة.</string>
+    <string name="playlist_membership_checking">جارٍ التحقّق من قائمة التشغيل…</string>
+    <string name="playlist_membership_saving">جارٍ حفظ التغيير…</string>
+    <string name="diagnostic_privacy_detail">يتضمّن الملخص طراز جهازك وإصدار التطبيق وإعدادات الصوت. يحذف Spotless التقارير المؤقتة عند فتحه مجددًا بعد مرور 24 ساعة. ولا يحذف النسخ التي تحفظها في مكان آخر.</string>
+    <string name="diagnostic_include_log">تضمين السجل الكامل، الذي قد يكشف الأغاني التي شغّلتها</string>
+    <string name="diagnostic_preparing">جارٍ إعداد المعاينة…</string>
+    <string name="diagnostic_share">مشاركة التقرير</string>
+</resources>

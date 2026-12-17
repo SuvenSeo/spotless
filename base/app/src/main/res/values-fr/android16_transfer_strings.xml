@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_scan_action">Vérifier les téléchargements hors connexion</string>
+    <string name="download_scan_checking">Vérification des téléchargements hors connexion…</string>
+    <string name="download_scan_detail">Vérifie à nouveau les titres enregistrés et conserve les fichiers non reconnus pour pouvoir les récupérer.</string>
+    <string name="download_scan_unavailable">Le stockage est temporairement illisible ou un téléchargement est en cours. Les fichiers ont été conservés. Relancez la vérification.</string>
+    <string name="download_scan_incomplete">L’index des téléchargements est incomplet. Les fichiers non reconnus ont été conservés.</string>
+    <string name="download_scan_done">Vérification du stockage des téléchargements terminée.</string>
+    <string name="update_plan_patch">Correctif pour la version exacte installée : environ %1$s.</string>
+    <string name="update_plan_compressed">Mise à jour compressée : environ %1$s.</string>
+    <string name="update_plan_full">APK complet : environ %1$s.</string>
+    <string name="update_plan_unknown">La taille du téléchargement est indisponible.</string>
+    <string name="update_plan_resume_hint">%1$s Le téléchargement peut reprendre à partir des données déjà reçues si le fichier est toujours valide.</string>
+    <string name="update_plan_space">Espace temporaire nécessaire : environ %1$s.</string>
+    <string name="update_plan_space_short">Cette méthode nécessite environ %1$s d’espace libre. Libérez de l’espace ou consultez l’option de téléchargement complet.</string>
+    <string name="update_plan_fallback_metered">Si la méthode allégée échoue, Spotless vous demandera confirmation avant de télécharger l’APK complet de %1$s sur cette connexion limitée.</string>
+    <string name="update_plan_fallback">Si la méthode allégée échoue, l’APK complet fait environ %1$s. Spotless vous demandera confirmation avant de le télécharger sur une connexion limitée.</string>
+    <string name="update_plan_metered">Le trafic sur cette connexion peut être décompté de votre forfait de données.</string>
+    <string name="update_plan_checking">Vérification de la taille du téléchargement et de l’espace temporaire…</string>
+    <string name="update_connecting_full">Connexion au fichier APK complet à la place…</string>
+    <string name="update_download_full_amount">APK complet · %1$s</string>
+    <string name="update_full_approval">La méthode allégée n’a pas abouti. Télécharger l’APK complet de %1$s sur cette connexion limitée ?</string>
+    <string name="update_full_approval_space">L’espace temporaire ne suffit pas pour la méthode allégée. Télécharger l’APK complet de %1$s sur cette connexion limitée ?</string>
+    <string name="update_use_full">Télécharger l’APK complet</string>
+</resources>

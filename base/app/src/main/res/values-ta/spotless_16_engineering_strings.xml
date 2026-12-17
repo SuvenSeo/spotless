@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_backup_restored">
+        <item quantity="one">%d அமைப்பு மீட்டமைக்கப்பட்டது. எல்லா அமைப்புகளையும் புதுப்பிக்க Spotless-ஐ மீண்டும் திறக்கவும்.</item>
+        <item quantity="other">%d அமைப்புகள் மீட்டமைக்கப்பட்டன. எல்லா அமைப்புகளையும் புதுப்பிக்க Spotless-ஐ மீண்டும் திறக்கவும்.</item>
+    </plurals>
+    <string name="settings_backup_export_failed">அமைப்புகளின் காப்புப் பிரதியைப் பகிர முடியவில்லை.</string>
+    <string name="settings_backup_partial">அமைப்புகளை முழுமையாக மீட்டமைக்க முடியவில்லை. சில மாற்றங்கள் சேமிக்கப்பட்டிருக்கலாம்.</string>
+    <string name="settings_backup_save_failed">மீட்டமைத்த அமைப்புகளைச் சேமிக்க முடியவில்லை. உங்கள் முந்தைய அமைப்புகள் மாற்றப்படவில்லை.</string>
+    <string name="settings_backup_none">மீட்டமைக்கக்கூடிய அமைப்புகள் இல்லை.</string>
+    <string name="local_playlist_not_saved">பாடல் பட்டியலில் செய்த மாற்றத்தைச் சேமிக்க முடியவில்லை. ஏற்கெனவே சேமித்த பட்டியல்கள் மாற்றப்படவில்லை.</string>
+    <string name="history_clear_confirm">இந்தத் தொலைபேசியில் உள்ள Spotless கேட்டல் வரலாற்றை இது அழிக்கும். இதை மீட்க முடியாது. Spotify வரலாறு மாறாது.</string>
+    <string name="history_clear_unconfirmed">கேட்டல் வரலாறு அழிக்கப்பட்டதா என்பதை உறுதிசெய்ய முடியவில்லை.</string>
+    <string name="liked_partial_refresh">பிடித்த பாடல்கள் முழுமையாகப் புதுப்பிக்கப்படவில்லை. மீண்டும் முயலத் தட்டவும்.</string>
+    <string name="playlist_membership_checking">பாடல் பட்டியலைச் சரிபார்க்கிறது…</string>
+    <string name="playlist_membership_saving">மாற்றத்தைச் சேமிக்கிறது…</string>
+    <string name="diagnostic_privacy_detail">சுருக்கத்தில் உங்கள் சாதன மாதிரி, செயலிப் பதிப்பு, ஒலி அமைப்புகள் ஆகியவை இருக்கும். 24 மணி நேரத்திற்குப் பிறகு Spotless-ஐ மீண்டும் திறக்கும்போது, செயலியில் உள்ள அறிக்கைப் பிரதிகள் நீக்கப்படும். வேறு இடத்தில் சேமித்த பிரதிகள் நீக்கப்படாது.</string>
+    <string name="diagnostic_include_log">முழுப் பதிவையும் சேர்க்கவும். நீங்கள் கேட்ட பாடல்கள் அதில் தெரியலாம்.</string>
+    <string name="diagnostic_preparing">முன்னோட்டத்தைத் தயாரிக்கிறது…</string>
+    <string name="diagnostic_share">அறிக்கையைப் பகிரவும்</string>
+</resources>

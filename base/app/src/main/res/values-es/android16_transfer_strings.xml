@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_scan_action">Comprobar las descargas sin conexión</string>
+    <string name="download_scan_checking">Comprobando las descargas sin conexión…</string>
+    <string name="download_scan_detail">Vuelve a comprobar las canciones guardadas y conserva los archivos no reconocidos para que puedan recuperarse.</string>
+    <string name="download_scan_unavailable">No se puede leer el almacenamiento temporalmente o hay una descarga en curso. Los archivos se han conservado. Vuelve a intentarlo.</string>
+    <string name="download_scan_incomplete">El índice de descargas está incompleto. Los archivos no reconocidos se han conservado.</string>
+    <string name="download_scan_done">Se ha comprobado el almacenamiento de descargas.</string>
+    <string name="update_plan_patch">Parche para la versión exacta instalada: aproximadamente %1$s.</string>
+    <string name="update_plan_compressed">Actualización comprimida: aproximadamente %1$s.</string>
+    <string name="update_plan_full">APK completo: aproximadamente %1$s.</string>
+    <string name="update_plan_unknown">El tamaño de la descarga no está disponible.</string>
+    <string name="update_plan_resume_hint">%1$s La descarga puede continuar a partir de los datos ya recibidos si el archivo sigue siendo válido.</string>
+    <string name="update_plan_space">Espacio temporal necesario: aproximadamente %1$s.</string>
+    <string name="update_plan_space_short">Este método requiere unos %1$s de espacio libre. Libera espacio o consulta la opción de descarga completa.</string>
+    <string name="update_plan_fallback_metered">Si falla el método de menor tamaño, Spotless te pedirá confirmación antes de descargar el APK completo de %1$s mediante esta conexión de uso medido.</string>
+    <string name="update_plan_fallback">Si falla el método de menor tamaño, el APK completo ocupa unos %1$s. Spotless te pedirá confirmación antes de descargarlo mediante una conexión de uso medido.</string>
+    <string name="update_plan_metered">El tráfico de esta conexión puede descontarse de tu límite de datos.</string>
+    <string name="update_plan_checking">Comprobando el tamaño de la descarga y el espacio temporal…</string>
+    <string name="update_connecting_full">Conectando para descargar el APK completo en su lugar…</string>
+    <string name="update_download_full_amount">APK completo · %1$s</string>
+    <string name="update_full_approval">El método de menor tamaño no se ha podido completar. ¿Quieres descargar el APK completo de %1$s mediante esta conexión de uso medido?</string>
+    <string name="update_full_approval_space">No hay suficiente espacio temporal para el método de menor tamaño. ¿Quieres descargar el APK completo de %1$s mediante esta conexión de uso medido?</string>
+    <string name="update_use_full">Descargar el APK completo</string>
+</resources>

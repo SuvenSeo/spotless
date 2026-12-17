@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_recovery_title">ஒலி இயக்கம் இடைநிறுத்தப்பட்டது</string>
+    <string name="playback_recovery_collapse">ஒலி இயக்கம் இடைநிறுத்தப்பட்டது · விவரங்களை மறை</string>
+    <string name="playback_recovery_notice">எப்படித் தொடர்வது என்பதைத் தேர்வுசெய்ய Spotless-ஐத் திறக்கவும்.</string>
+    <string name="playback_recovery_next">அடுத்து</string>
+    <string name="playback_recovery_spotify">இந்த அமர்விற்கு Spotify-ஐப் பயன்படுத்து</string>
+    <string name="playback_recovery_offline">இணைப்பு துண்டிக்கப்பட்டது. அதே பதிவை நிறுத்திய இடத்திலிருந்து தொடர மீண்டும் முயலவும்.</string>
+    <string name="playback_recovery_local_unavailable">இந்தச் சாதனக் கோப்பு கிடைக்கவில்லை. அணுகலை மீட்டெடுத்து மீண்டும் முயலவும் அல்லது அடுத்த பாடலுக்குச் செல்லவும்.</string>
+    <string name="playback_recovery_queue_next">அடுத்ததாக ஒலிக்க வரிசையில் சேர்க்கப்பட்டது</string>
+    <string name="playback_recovery_queue_unconfirmed">வரிசை மாற்றத்தை உறுதிசெய்ய முடியவில்லை. மீண்டும் முயல்வதற்கு முன் வரிசையைச் சரிபார்க்கவும்.</string>
+    <string name="playback_output_compatible_active">சாதன ஒலி வெளியீடு: இணக்கமான 16-பிட்</string>
+    <string name="playback_output_standard_active">சாதன ஒலி வெளியீடு: தானியங்கி</string>
+    <string name="playback_output_pending">மாற்றம் இன்னும் நடைமுறைக்கு வரவில்லை. அதைப் பயன்படுத்த Spotless-ஐ முழுவதுமாக மூடித் திரும்பத் திறக்கவும்.</string>
+</resources>

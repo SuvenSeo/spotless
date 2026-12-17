@@ -113,7 +113,20 @@ class IndexRulesTest {
         val before = mapOf("spotify:track:1" to track("1").copy(sources = listOf("liked", "album")))
         val after = IndexRules.merge(before, emptyList(), "liked")
         assertEquals("spotify:track:1", after.getValue("spotify:track:1").uri)
-        assertEquals(listOf("liked", "album"), after.getValue("spotify:track:1").sources)
+        assertEquals(listOf("album"), after.getValue("spotify:track:1").sources)
+    }
+
+    @Test fun albumProvenanceAndYearSurviveUnlikeAndRelike() {
+        val album = track("1").copy(year = 1999, sources = listOf("album"))
+        val albumRows = IndexRules.merge(emptyMap(), listOf(album))
+        val liked = IndexRules.merge(albumRows, listOf(track("1")), "liked")
+        val removed = IndexRules.merge(liked, emptyList(), "liked")
+        assertEquals(listOf("album"), removed.getValue(album.uri).sources)
+        assertEquals(1999, removed.getValue(album.uri).year)
+        assertEquals(1999, IndexRules.merge(removed, listOf(track("1")), "liked").getValue(album.uri).year)
+        // An older index may have learned the year before recording the source marker.
+        val older = liked.mapValues { it.value.copy(sources = listOf("liked")) }
+        assertEquals(1999, IndexRules.merge(older, emptyList(), "liked").getValue(album.uri).year)
     }
 
     @Test fun tagsAreTrimmedDeduplicatedWithoutCaseAndCapped() {

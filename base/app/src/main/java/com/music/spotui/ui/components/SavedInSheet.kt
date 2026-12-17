@@ -42,6 +42,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -88,8 +89,9 @@ fun SavedInSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val liked = com.music.spotui.di.rememberTrackSaved(song.spotifyTrackId)
     var playlists by remember { mutableStateOf<List<com.music.spotui.data.api.EditablePlaylist>?>(null) }
-    // playlistId → does it contain this track (filled lazily per row).
-    val membership = remember { mutableStateMapOf<String, Boolean>() }
+    val generation by com.music.spotui.data.index.LibraryIndex.ready.collectAsState()
+    val membership = remember(song.spotifyTrackId, generation) { mutableStateMapOf<String, MembershipRow>() }
+    val retries = remember(song.spotifyTrackId, generation) { mutableStateMapOf<String, Int>() }
     var creating by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     // Folders opened so far (uri to name); the last one is shown.
@@ -232,19 +234,27 @@ fun SavedInSheet(
                             }
                             return@items
                         }
-                        // Resolve membership lazily (cached per session in SpotifySync).
-                        LaunchedEffect(pl.id, song.spotifyTrackId) {
-                            if (membership[pl.id] == null && song.spotifyTrackId.isNotBlank()) {
-                                membership[pl.id] = withContext(Dispatchers.IO) {
-                                    SpotifySync.playlistTrackIds(context, pl.id).contains(song.spotifyTrackId)
-                                }
-                            }
+                        val state = membership[pl.id]
+                        val retry = retries[pl.id] ?: 0
+                        LaunchedEffect(pl.id, song.spotifyTrackId, generation, retry) {
+                            if (membership[pl.id]?.saved != null || generation == null || song.spotifyTrackId.isBlank()) return@LaunchedEffect
+                            val ids = withContext(Dispatchers.IO) { SpotifySync.playlistTrackIds(pl.id) }
+                            membership[pl.id] = if (ids == null) MembershipRow(failed = true)
+                                                else MembershipRow(saved = song.spotifyTrackId in ids)
                         }
-                        val saved = membership[pl.id] == true
+                        val saved = state?.saved
                         SavedInRow(
                             name = pl.name,
-                            subtitle = pluralStringResource(R.plurals.liked_songs_header_metadata_text, pl.trackCount, pl.trackCount),
+                            subtitle = when {
+                                state?.failed == true -> stringResource(R.string.retry_button)
+                                state?.saving == true -> stringResource(R.string.playlist_membership_saving)
+                                saved == null -> stringResource(R.string.playlist_membership_checking)
+                                else -> pluralStringResource(R.plurals.liked_songs_header_metadata_text, pl.trackCount, pl.trackCount)
+                            },
                             saved = saved,
+                            enabled = generation != null && !song.spotifyTrackId.isBlank() && state?.saving != true &&
+                                (saved != null || state?.failed == true),
+                            retry = state?.failed == true,
                             cover = {
                                 GlideImage(
                                     transition = CrossFade,
@@ -259,22 +269,29 @@ fun SavedInSheet(
                                 )
                             },
                         ) {
-                            if (song.spotifyTrackId.isBlank()) return@SavedInRow
-                            membership[pl.id] = !saved
-                            // Refused by Spotify: back to the real state, and say so.
-                            // Done or refused: say it, so nobody has to open the playlist to check.
+                            val token = generation ?: return@SavedInRow
+                            if (com.music.spotui.data.index.LibraryIndex.session != token || song.spotifyTrackId.isBlank()) return@SavedInRow
+                            val confirmed = membership[pl.id] ?: return@SavedInRow
+                            if (confirmed.saving) return@SavedInRow
+                            if (confirmed.failed) {
+                                membership.remove(pl.id)
+                                retries[pl.id] = retry + 1
+                                return@SavedInRow
+                            }
+                            val contains = confirmed.saved ?: return@SavedInRow
+                            membership[pl.id] = MembershipRow(saved = contains, saving = true)
                             val done: (Boolean) -> Unit = { ok ->
-                                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    if (!ok) membership[pl.id] = saved
+                                if (com.music.spotui.data.index.LibraryIndex.session == token) {
+                                    membership[pl.id] = if (ok) MembershipRow(saved = !contains) else MembershipRow(failed = true)
                                     val text = when {
                                         !ok -> context.getString(R.string.playlist_change_refused)
-                                        saved -> context.getString(R.string.removed_from, pl.name)
+                                        contains -> context.getString(R.string.removed_from, pl.name)
                                         else -> context.getString(R.string.local_added_to, pl.name)
                                     }
                                     com.music.spotui.ui.feedback.Feedback.show(context, text)
                                 }
                             }
-                            if (saved) SpotifySync.removeTrackFromPlaylist(context, pl.id, song.spotifyTrackId, done)
+                            if (contains) SpotifySync.removeTrackFromPlaylist(context, pl.id, song.spotifyTrackId, done)
                             else SpotifySync.addTrackToPlaylist(context, pl.id, song.spotifyTrackId, done)
                         }
                     }
@@ -313,11 +330,15 @@ private fun FolderRow(name: String, subtitle: String, onOpen: () -> Unit) {
     }
 }
 
+private data class MembershipRow(val saved: Boolean? = null, val saving: Boolean = false, val failed: Boolean = false)
+
 @Composable
 private fun SavedInRow(
     name: String,
     subtitle: String,
-    saved: Boolean,
+    saved: Boolean?,
+    enabled: Boolean = true,
+    retry: Boolean = false,
     cover: @Composable () -> Unit,
     onToggle: () -> Unit,
 ) {
@@ -328,6 +349,8 @@ private fun SavedInRow(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                enabled = enabled,
+                role = androidx.compose.ui.semantics.Role.Button,
             ) { onToggle() }
             .padding(20.dp, 8.dp),
     ) {
@@ -342,10 +365,13 @@ private fun SavedInRow(
                 Text(subtitle, color = Color.Gray, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
-        if (saved) {
-            Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.curation_button_saved_text), tint = SpotifyGreen, modifier = Modifier.size(26.dp))
-        } else {
-            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_to_playlist_new_playlist_button_text), tint = LookMuted, modifier = Modifier.size(26.dp))
+        when {
+            saved == true -> Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.curation_button_saved_text),
+                tint = SpotifyGreen, modifier = Modifier.size(26.dp))
+            saved == false -> Icon(Icons.Default.Add, contentDescription = stringResource(R.string.context_menu_add_to_playlist),
+                tint = LookMuted, modifier = Modifier.size(26.dp))
+            retry -> Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LookMuted, modifier = Modifier.size(26.dp))
+            else -> Spacer(Modifier.size(26.dp))
         }
     }
 }

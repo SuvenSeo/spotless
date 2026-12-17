@@ -36,14 +36,21 @@ object OfflineAccounts {
     /** Signing out: this account's downloads go aside; [userId] names them when the folder has no stamp yet. */
     suspend fun park(context: Context, userId: String?) = lock.withLock {
         val dir = live(context)
-        val owner = ownerOf(dir) ?: userId?.let(::keyOf)
-        if (owner == null && !hasDownloads(dir)) return@withLock
+        val stampedOwner = runCatching { ownerOf(dir) }.getOrNull()
+        if (stampedOwner == null && probe(File(dir, OWNER)) != 0L) {
+            retainButHide()
+            Logbook.log("offline: account marker is unreadable; downloads were not reassigned")
+            return@withLock
+        }
+        val owner = stampedOwner ?: userId?.let(::keyOf)
+        if (owner == null && contentsOf(dir) == LocalContents.Empty) return@withLock
         // Whose they are is unknown (never signed in online since): kept aside, never given to anyone.
         val key = owner ?: "unclaimed-${System.currentTimeMillis()}"
         stopDownloads(dir)
         val moved = withContext(Dispatchers.IO) { OfflineStore.moving { putAside(dir, parked(context, key)) } }
         if (!moved) {
             // Still in place and still stamped with their account: the next sign-in puts them aside.
+            retainButHide()
             Logbook.log("offline: downloads not put aside for sign-out")
             return@withLock
         }
@@ -55,21 +62,42 @@ object OfflineAccounts {
     suspend fun claim(context: Context, userId: String) = lock.withLock {
         val key = keyOf(userId)
         val dir = live(context)
-        val owner = ownerOf(dir)
-        if (owner == key) return@withLock
-        if (owner == null && hasDownloads(dir)) {
-            stamp(dir, key)
+        val owner = runCatching { ownerOf(dir) }.getOrNull()
+        if (owner == key) {
+            if (OfflineStore.awaitingOwner) reopen(context)
             return@withLock
+        }
+        if (owner == null && probe(File(dir, OWNER)) != 0L) {
+            retainButHide()
+            Logbook.log("offline: account marker is unreadable; downloads were not reassigned")
+            return@withLock
+        }
+        if (owner == null) {
+            when (contentsOf(dir)) {
+                LocalContents.Present -> {
+                    stamp(dir, key)
+                    if (OfflineStore.awaitingOwner && ownedBy(context, key)) reopen(context)
+                    return@withLock
+                }
+                LocalContents.Unknown -> {
+                    retainButHide()
+                    Logbook.log("offline: unreadable downloads kept in place; ownership not changed")
+                    return@withLock
+                }
+                LocalContents.Empty -> Unit
+            }
         }
         // Another account's downloads are in place (a sign-out that could not put them aside), or none.
         stopDownloads(dir)
-        val ready = withContext(Dispatchers.IO) { OfflineStore.moving { swap(context, dir, owner, key) } }
+        val ready = withContext(Dispatchers.IO) {
+            OfflineStore.swapFolder(Claimed.NOT_CLEARED) { swap(context, dir, owner, key) }
+        }
         if (ready != Claimed.READY) {
             Logbook.log(
                 if (ready == Claimed.NOT_CLEARED) "offline: the other account's downloads could not be put aside"
                 else "offline: this account's downloads could not be brought back; they stay put aside, tried again at the next sign-in"
             )
-            reopen(context)
+            retainButHide()
             return@withLock
         }
         reopen(context)
@@ -85,7 +113,11 @@ object OfflineAccounts {
     private fun swap(context: Context, dir: File, owner: String?, key: String): Claimed {
         // This account's stamp only goes on an emptied folder or its own: downloads that could not
         // be moved keep their own account's stamp, never this one.
-        val cleared = if (owner != null) putAside(dir, parked(context, owner)) else dir.deleteRecursively()
+        val cleared = if (owner != null) putAside(dir, parked(context, owner)) else when {
+            probe(dir) == 0L -> true
+            contentsOf(dir) != LocalContents.Empty -> false
+            else -> putAside(dir, parked(context, "empty-" + java.util.UUID.randomUUID().toString()))
+        }
         if (!cleared) return Claimed.NOT_CLEARED
         val back = parked(context, key)
         // Not stamped when its own folder did not come back: an empty folder with its stamp would
@@ -110,11 +142,40 @@ object OfflineAccounts {
         runCatching { com.music.spotui.data.writeTextSafely(File(dir, OWNER), key) }
     }
 
-    private fun hasDownloads(dir: File): Boolean =
-        File(dir, "index.json").length() > 2 || File(dir, "collections.json").length() > 2 ||
-            File(dir, "pending.json").length() > 2 || File(dir, "podcasts-pending.json").length() > 2 ||
-            // Songs whose index was lost (only the older copy, or none, could be read) are downloads too.
-            File(dir, "audio").list()?.isNotEmpty() == true || File(dir, "recovered").exists()
+    internal enum class LocalContents { Empty, Present, Unknown }
+
+    /**
+     * No destructive action can use Java File.exists()/list() false as proof of emptiness.
+     * Keep unrecognised or inaccessible folders in place until ownership can be checked.
+     */
+    internal fun contentsOf(dir: File): LocalContents {
+        val state = probe(dir)
+        if (state == 0L) return LocalContents.Empty
+        if (state == null) return LocalContents.Unknown
+        val candidates = listOf("index.json", "index.json.bak", "index.json.old", "collections.json",
+            "pending.json", "podcasts-pending.json", "recovered").map { name -> probe(File(dir, name)) }
+        if (candidates.any { it == null }) return LocalContents.Unknown
+        if (candidates.any { it != null && it > 2 }) return LocalContents.Present
+        val scan = OfflineFolderScan.capture(dir) ?: return LocalContents.Unknown
+        return if (scan.audio.isNotEmpty() || scan.covers.isNotEmpty() || scan.lyrics.isNotEmpty())
+            LocalContents.Present else LocalContents.Empty
+    }
+
+    private fun probe(file: File): Long? = try {
+        val attrs = java.nio.file.Files.readAttributes(file.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java,
+            java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        when {
+            attrs.isDirectory -> 3L
+            attrs.isRegularFile -> attrs.size().coerceAtLeast(1L)
+            else -> null
+        }
+    } catch (_: java.nio.file.NoSuchFileException) {
+        0L
+    } catch (_: java.io.IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    }
 
     /** Running downloads stop; the queues on disk are kept as they were, so they resume with their account. */
     private suspend fun stopDownloads(dir: File) {
@@ -132,6 +193,11 @@ object OfflineAccounts {
             OfflineCollections.flushWrites()
             saved.forEach { (f, text) -> if (text != null) runCatching { com.music.spotui.data.writeTextSafely(f, text) } }
         }
+    }
+
+    private suspend fun retainButHide() = withContext(Dispatchers.IO) {
+        OfflineStore.hideUnconfirmedDownloads()
+        OfflineCollections.hideUnconfirmedShelf()
     }
 
     private suspend fun reopen(context: Context) = withContext(Dispatchers.IO) {

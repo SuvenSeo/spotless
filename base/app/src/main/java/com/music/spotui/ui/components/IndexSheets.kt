@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
 import com.music.spotui.data.index.IndexRules
 import com.music.spotui.data.index.LibraryIndex
-import com.music.spotui.data.local.ListenHistory
 import com.music.spotui.data.preferences.ContentFilters
 import com.music.spotui.ui.screens.OptionRow
 import com.music.spotui.ui.screens.Section
@@ -200,6 +199,8 @@ fun GuessBadge(modifier: Modifier = Modifier) {
 @Composable
 fun ContentFilterRows() {
     val ctx = LocalContext.current
+    val history = rememberClearHistoryUi()
+    ClearHistoryDialog(history)
     Section(R.string.content_section_title)
     OptionRow(
         label = stringResource(R.string.content_hide_podcasts_title),
@@ -222,9 +223,7 @@ fun ContentFilterRows() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable {
-            ListenHistory.clear()
-            LibraryIndex.clearPlays()
-            com.music.spotui.ui.feedback.Feedback.show(ctx, ctx.getString(R.string.history_clear_done))
+            history.opened = true
         }.padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         Icon(Icons.Outlined.Sell, contentDescription = null, tint = LookMuted, modifier = Modifier.size(22.dp))

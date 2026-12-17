@@ -599,7 +599,16 @@ object LocalPlayer {
         invalidateStreamRetry()
         p.pause()
         publish(includeQueue = false)
-        com.music.spotui.ui.feedback.Feedback.show(Graph.app, app.myspoti.engine.R.string.source_playback_interrupted, long = true)
+        SongPlayer.showInterruptedPlayback(t, p.currentPosition)
+    }
+
+    /** An explicit retry reuses the pinned item and position; never chooses a different source. */
+    internal fun retryInterrupted(track: LocalTrack, positionMs: Long) {
+        val p = exo ?: return
+        if (!active.value || current() !== track || CastPlayback.active || p.playWhenReady) return
+        invalidateStreamRetry()
+        if (p.currentPosition != positionMs) p.seekTo(positionMs.coerceAtLeast(0L))
+        resume()
     }
 
     private fun finishStreamError(
@@ -1038,7 +1047,9 @@ object LocalPlayer {
      * How long a deck takes from play to sound (ms), learned at each start (about a second in, once
      * the AudioTrack's timestamps hold) and kept: the deck is started that much earlier.
      */
-    private var startLead = Graph.app.getSharedPreferences("myspoti_prefs", 0).getFloat("automix_start_lead", 120f).toDouble()
+    // Older restores could write an integer. Treat invalid or out-of-range calibration as unset.
+    private var startLead = (Graph.app.getSharedPreferences("myspoti_prefs", 0).all["automix_start_lead"] as? Number)
+        ?.toDouble()?.takeIf { it.isFinite() && it in 0.0..500.0 } ?: 120.0
     private const val RUN_UP_MS = 2_500L
 
     // ── Smooth transitions: one safe policy for the Immersive player ──
@@ -2575,14 +2586,27 @@ object LocalPlayer {
      * "Play next" / "Add to queue": [t] joins the queued songs, first ([next]) or after those
      * queued before it, ahead of the list's own next songs (as in Spotify's queue).
      */
-    fun enqueue(t: LocalTrack, next: Boolean) {
-        val p = exo ?: return
+    fun enqueue(t: LocalTrack, next: Boolean): Boolean {
+        val p = exo?.takeIf { active.value } ?: return false
         forgetRadio()
         val at = LocalQueueOrder.insertIndex(tracks, p.currentMediaItemIndex, next, isQueued)
-        queued += t
         p.addMediaItem(at, item(t))
+        queued += t
         tracks.add(at, t)
         publish()
+        return true
+    }
+
+    internal fun identityOfQueue(): Any = queueOwner
+
+    internal fun undoEnqueue(t: LocalTrack): () -> Unit {
+        val owner = queueOwner
+        return {
+            if (active.value && queueOwner === owner) {
+                val index = upcoming().firstOrNull { it.second === t }?.first
+                if (index != null) remove(index)
+            }
+        }
     }
 
     /**
@@ -2590,16 +2614,17 @@ object LocalPlayer {
      * added song by song re-published the queue for each). Copies, so a song twice in [list] is two
      * queue rows ([queued] holds items by identity).
      */
-    fun enqueueAll(list: List<LocalTrack>, next: Boolean) {
-        val p = exo ?: return
-        if (list.isEmpty()) return
+    fun enqueueAll(list: List<LocalTrack>, next: Boolean): Int {
+        val p = exo?.takeIf { active.value } ?: return 0
+        if (list.isEmpty()) return 0
         forgetRadio()
         val songs = list.map { it.copy() }
         val at = LocalQueueOrder.insertIndex(tracks, p.currentMediaItemIndex, next, isQueued)
-        queued += songs
         p.addMediaItems(at, songs.map(::item))
+        queued += songs
         tracks.addAll(at, songs)
         publish()
+        return songs.size
     }
 
     /** "Clear queue": the songs the user queued go; the list's own stay. */

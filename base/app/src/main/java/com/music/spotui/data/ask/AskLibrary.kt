@@ -29,7 +29,7 @@ import java.io.File
  * before rebuilding. See [AskIndexBuilder] for the folding and [AskRanking] for the search.
  */
 object AskLibrary {
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val FILE = "ask_library_index.json"
     /** A cache older than this is rebuilt on the next open, even when nothing else changed. */
     private const val STALE_MS = 6 * 3_600_000L
@@ -92,7 +92,9 @@ object AskLibrary {
     /** Discard a long-running ranking if the account changed while it was computing. */
     fun search(text: String, limit: Int = AskRanking.DEFAULT_LIMIT): List<AskTrack> {
         val token = LibraryIndex.ready.value ?: return emptyList()
-        val answer = AskRanking.answer(_tracks.value, AskParser.parse(text.trim()), limit)
+        val current = LibraryIndex.items.value
+        val searchable = _tracks.value.map { it.withCurrentPlays(current[it.uri]) }
+        val answer = AskRanking.answer(searchable, AskParser.parse(text.trim()), limit)
         return if (token == LibraryIndex.session) answer else emptyList()
     }
 
@@ -150,7 +152,7 @@ object AskLibrary {
 
             val lyrics = readLyrics(build)
             publish(build) { _status.value = Status(Phase.LYRICS, done = lyrics.done, total = lyrics.total, songs = songs.size) }
-            val tracks = AskIndexBuilder.build(songs, rows, lyrics.lines, albumYears)
+            val tracks = AskIndexBuilder.build(songs, rows, lyrics.lines, albumYears).map { it.withCurrentPlays(null) }
             val completed = System.currentTimeMillis()
             val indexed = tracks.count { it.lyrics.isNotEmpty() }
             publish(build) {
@@ -247,7 +249,7 @@ object AskLibrary {
                 artists = strings(t.optJSONArray("a")), album = t.optString("al"), albumId = t.optString("aid"),
                 durationMs = t.optLong("d"), year = t.optInt("y"), addedAt = t.optString("at2"),
                 coverUri = t.optString("c"), explicit = t.optBoolean("x"), playable = t.optBoolean("p", true),
-                playCount = t.optInt("pc"), lastPlayed = t.optLong("lp"), lyrics = strings(t.optJSONArray("l")),
+                lyrics = strings(t.optJSONArray("l")),
             )
         }
         Cached(tracks, fp, at)
@@ -262,7 +264,6 @@ object AskLibrary {
                     put("a", JSONArray(t.artists)).put("al", t.album).put("aid", t.albumId)
                     put("d", t.durationMs).put("y", t.year).put("at2", t.addedAt)
                     put("c", t.coverUri).put("x", t.explicit).put("p", t.playable)
-                    put("pc", t.playCount).put("lp", t.lastPlayed)
                     if (t.lyrics.isNotEmpty()) put("l", JSONArray(t.lyrics))
                 })
             }

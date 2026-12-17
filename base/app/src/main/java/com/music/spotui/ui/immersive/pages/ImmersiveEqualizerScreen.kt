@@ -48,6 +48,10 @@ import com.music.spotui.ui.screens.widthText
 fun ImmersiveEqualizerScreen(navController: NavController) {
     val ctx = LocalContext.current
     val pref = EqualizerPref
+    val group = androidx.compose.runtime.remember(navController.currentBackStackEntry) {
+        navController.previousBackStackEntry?.savedStateHandle
+            ?.remove<String>(com.music.spotui.ui.screens.SettingsSearchGroupKey)
+    }
     var presets by rememberSaveable { mutableStateOf(false) }
     var showAutoEq by rememberSaveable { mutableStateOf(false) }
     if (showAutoEq) {
@@ -66,6 +70,7 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
         }
         return
     }
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsFocusGroup provides group) {
     ImmersivePage(title = stringResource(R.string.equalizer_title), onBack = { navController.popBackStack() }) {
         immersiveBlock("scope") {
             Text(stringResource(R.string.equalizer_scope), style = Immersive.Caption, textAlign = TextAlign.Start)
@@ -165,6 +170,10 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
             }
         }
         immersiveGroup("speed", headerRes = R.string.equalizer_speed, footerRes = R.string.equalizer_speed_detail) {
+            if (group == "speed") row {
+                Text(stringResource(R.string.settings_pitch_info), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = Immersive.Caption, color = Immersive.TextSecondary)
+            }
             row {
                 ImmersiveSegmentedControl(
                     options = EqualizerPref.SPEEDS.map(::speedText),
@@ -178,7 +187,7 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
             row {
                 ImmersiveSwitchRow(stringResource(R.string.equalizer_compatible_output), checked = pref.compatibleOutput,
                     onChecked = { pref.setCompatibleOutput(ctx, it) },
-                    detail = stringResource(R.string.equalizer_compatible_output_detail))
+                    detail = com.music.spotui.ui.components.CompatibleOutputDetail())
             }
         }
         immersiveGroup("silences") {
@@ -187,6 +196,7 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
                     onChecked = { pref.setSkipSilence(ctx, it) }, detail = stringResource(R.string.equalizer_skip_silence_detail))
             }
         }
+    }
     }
 }
 

@@ -39,6 +39,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -355,21 +358,25 @@ private fun PlayerScrubTimes(
     val tint = LocalPlayerTint.current
     // Under a held thumb the clocks come up to full strength: they are what you are reading then.
     val color = remember(tint, alpha, scrub) { ColorProducer { tint.value.copy(alpha = if (scrub.scrubbing) 1f else alpha) } }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // The slider's touch band is taller than its bar: the clocks sit back up under it.
-            .offset(y = -lift),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (centerLabel == null) {
-            ClockText(elapsedText, style, color)
-            ClockText(remainingText, style, color)
-        } else {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { ClockText(elapsedText, style, color) }
-            Box(Modifier.weight(2f), contentAlignment = Alignment.Center) { centerLabel() }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { ClockText(remainingText, style, color) }
+    // ThinSlider deliberately keeps media time left-to-right; the translated digits follow
+    // the same axis, rather than mirrored labels that contradict the touch direction.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                // The slider's touch band is taller than its bar: the clocks sit back up under it.
+                .offset(y = -lift),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (centerLabel == null) {
+                ClockText(elapsedText, style, color)
+                ClockText(remainingText, style, color)
+            } else {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { ClockText(elapsedText, style, color) }
+                Box(Modifier.weight(2f), contentAlignment = Alignment.Center) { centerLabel() }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { ClockText(remainingText, style, color) }
+            }
         }
     }
 }
@@ -395,41 +402,63 @@ internal fun PlayerControlsBlock(
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onOpenDevices: () -> Unit,
+    compact: Boolean = false,
+    showFooter: Boolean = true,
+    showTransport: Boolean = true,
 ) {
     Column(Modifier.fillMaxWidth()) {
         PlayerScrubber(state = state, onSeek = actions.seekTo)
-        // The transport of the Original player, called rather than copied: the same glyphs at the
-        // same sizes, the same spacing. A full-bleed page changes what is behind the controls,
-        // never how big they are.
-        Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) {
-            OriginalTransportRow(
-                isPlaying = state.playing,
-                isLoading = state.buffering,
-                playbackRequested = state.playbackRequested,
-                onPrevious = actions.previous,
-                onPlayPause = actions.playPause,
-                onNext = actions.next,
-                hold = rememberPlayerHoldSeek(state, actions.seekTo),
-            )
-        }
+        if (showTransport) PlayerControlsTransport(state, actions, compact)
         if (showVolume) {
             OriginalVolumeRow(volume, Modifier.fillMaxWidth().padding(horizontal = 4.dp), compact = true)
         }
-        FullBleedFooter(
-            lyricsOpen = lyricsOpen,
-            queueOpen = queueOpen,
-            output = rememberOutputGlyph(muted = rememberMuted(volume)),
-            onLyrics = onToggleLyrics,
-            onOutput = onOpenDevices,
-            onQueue = onToggleQueue,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        if (showFooter) PlayerControlsFooter(volume, lyricsOpen, queueOpen, onToggleLyrics, onToggleQueue,
+            onOpenDevices, compact)
         // Buttons from extensions (player.buttons), under the player's own controls.
         val extTrack = androidx.compose.runtime.remember(state.title, state.artist) { com.music.spotui.extensions.Extensions.currentTrack() }
         com.music.spotui.extensions.MirrorIndicator()
         com.music.spotui.extensions.ExtensionPlayerButtons(extTrack)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 10.dp))
     }
+}
+
+/** The same transport is pinned above the footer in a short, wide window. */
+@Composable
+internal fun PlayerControlsTransport(state: ImmersivePlayerState, actions: ImmersivePlayerActions, compact: Boolean = false) {
+    Box(Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else 6.dp, bottom = if (compact) 4.dp else 10.dp)) {
+        OriginalTransportRow(
+            isPlaying = state.playing,
+            isLoading = state.buffering,
+            playbackRequested = state.playbackRequested,
+            onPrevious = actions.previous,
+            onPlayPause = actions.playPause,
+            onNext = actions.next,
+            hold = rememberPlayerHoldSeek(state, actions.seekTo),
+            compact = compact,
+        )
+    }
+}
+
+/** Keep the same three accessible actions fixed at the foot on a short window. */
+@Composable
+internal fun PlayerControlsFooter(
+    volume: PlayerVolume,
+    lyricsOpen: Boolean,
+    queueOpen: Boolean,
+    onToggleLyrics: () -> Unit,
+    onToggleQueue: () -> Unit,
+    onOpenDevices: () -> Unit,
+    compact: Boolean = false,
+) {
+    FullBleedFooter(
+        lyricsOpen = lyricsOpen,
+        queueOpen = queueOpen,
+        output = rememberOutputGlyph(muted = rememberMuted(volume)),
+        onLyrics = onToggleLyrics,
+        onOutput = onOpenDevices,
+        onQueue = onToggleQueue,
+        modifier = Modifier.padding(top = if (compact) 0.dp else 4.dp),
+    )
 }
 
 /*

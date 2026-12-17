@@ -37,13 +37,18 @@ object IndexRules {
         for ((uri, old) in current) {
             // A row the source dropped is forgotten, unless the user tagged it, said what it is not,
             // or played it: what they did with it outlives the library entry.
-            val ownedOnlyHere = replacing != null && old.sources.isNotEmpty() && old.sources.all { it == replacing }
-            if (ownedOnlyHere && uri !in fresh && old.tags.isEmpty() && !old.aiCleared && old.playCount == 0) out.remove(uri)
+            if (replacing != null && replacing in old.sources && uri !in fresh) {
+                val remaining = old.sources - replacing
+                // Also preserve years learned by builds before the album provenance marker existed.
+                if (remaining.isEmpty() && old.tags.isEmpty() && !old.aiCleared && old.playCount == 0 && !old.downloaded && old.year == 0) {
+                    out.remove(uri)
+                } else out[uri] = old.copy(sources = remaining)
+            }
         }
         for (new in incoming) {
             val old = out[new.uri]
             out[new.uri] = new.copy(
-                sources = ((old?.sources ?: new.sources) + (if (replacing != null) listOf(replacing) else emptyList())).distinct(),
+                sources = (old?.sources.orEmpty() + new.sources + listOfNotNull(replacing)).distinct(),
                 tags = if (old != null) old.tags else cleanTags(new.tags),
                 aiCleared = old?.aiCleared == true,
                 playCount = maxOf(old?.playCount ?: 0, new.playCount),

@@ -180,6 +180,7 @@ object Extensions {
         scope.launch {
             // Nothing is ever installed without the prompt: a folder the old debug inbox left is dropped.
             File(dir, "inbox").takeIf { it.exists() }?.deleteRecursively()
+            ExtensionAudio.discardLegacyAnswers(application)
             ExtensionUpdates.readCachedBlocks()
             // One after the other, their sources asked only once all are loaded: a cold start is busy enough.
             // The audio sources first, then downloads and lyrics, then the rest: a song asked at launch
@@ -225,6 +226,7 @@ object Extensions {
                 romanize = providing(Hook.LYRICS_ROMANIZE).map { it.first },
             )
             if (now == _provided.value) return
+            if (now.audio != _provided.value.audio && _provided.value.ready) ExtensionAudio.forgetAll()
             if (now.audio != _provided.value.audio || now.download != _provided.value.download) misses.clear()
             _provided.value = now
             providedState.value = now
@@ -397,6 +399,7 @@ object Extensions {
             update { r -> r.put(e).let { if (before == null) it.firstOnInstall(id, p.manifest) else it } }
             e to before
         }
+        if (before != null && before.sha256 != e.sha256) ExtensionAudio.forgetAll()
         failures.reset(id)
         clearError(id)
         log(id, if (before == null) "installed ${p.manifest.version} from $source" else "updated ${before.version} → ${p.manifest.version}")
@@ -459,6 +462,7 @@ object Extensions {
     fun setSetting(id: String, key: String, json: String?) {
         val s = settingsOf(id)
         if (json == null) s.remove(key) else s.set(key, json)
+        if (id in _provided.value.audio) ExtensionAudio.forgetAll()
         val base = app.myspoti.extensions.Setting.baseKey(key)
         // Typing changes a text field at each key: the extension hears of it once the user pauses.
         settingJobs.remove("$id\u0000$base")?.cancel()

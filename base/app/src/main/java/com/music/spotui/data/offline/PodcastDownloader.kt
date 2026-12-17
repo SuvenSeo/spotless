@@ -206,7 +206,9 @@ object PodcastDownloader {
             if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
         }
         val job = scope.launch {
+            var folderWrite: Int? = null
             val outcome: OfflineStatus? = try {
+                folderWrite = OfflineStore.beginDownloadWrite()
                 setStatus(r.trackId, OfflineStatus.Downloading(-1f))
                 val t = download(r)
                 OfflineStore.add(t)
@@ -222,6 +224,8 @@ object PodcastDownloader {
                 Log.w(TAG, "${r.title} failed", t)
                 toast(app.myspoti.engine.R.string.podcast_download_failed)
                 OfflineStatus.Failed
+            } finally {
+                folderWrite?.let(OfflineStore::endDownloadWrite)
             }
             synchronized(pending) { pending.remove(r.trackId); savePending() }
             if (outcome != null) setStatus(r.trackId, outcome)

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filters_preparing">جارٍ تجهيز الفلاتر</string>
+    <string name="liked_filter_unavailable">الفلتر غير متاح</string>
+    <string name="liked_empty_audit">أعجب بأغنية لتجدها هنا.</string>
+    <string name="liked_find_music">ابحث عن الموسيقى</string>
+    <string name="liked_hidden_tracks">تُخفي إعدادات المحتوى كل الأغاني في هذا العرض.</string>
+    <string name="settings_hide_home_alias">إخفاء شريط الرئيسية</string>
+    <string name="settings_network_override_search">تتجاوز الجودة القصوى هذا الاختيار إلى أن توقفها في إعدادات التشغيل.</string>
+    <string name="settings_network_override_source">يتولى مصدر الصوت النشط ضبط جودته. يسري هذا الاختيار على Spotify عند استخدامه.</string>
+    <string name="settings_pitch_title">طبقة الصوت</string>
+    <string name="settings_pitch_info">يمكن تغيير سرعة التشغيل في Spotless، لكن لا يمكن تغيير طبقة الصوت بشكل مستقل.</string>
+    <plurals name="liked_filters_active">
+        <item quantity="zero">%d فلاتر نشطة</item>
+        <item quantity="one">%d فلتر نشط</item>
+        <item quantity="two">%d فلتران نشطان</item>
+        <item quantity="few">%d فلاتر نشطة</item>
+        <item quantity="many">%d فلترًا نشطًا</item>
+        <item quantity="other">%d فلتر نشط</item>
+    </plurals>
+</resources>

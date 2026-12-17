@@ -73,6 +73,7 @@ private fun AskLibraryContent(navController: NavController) {
     val context = LocalContext.current
     val status by AskLibrary.status.collectAsState()
     val index by AskLibrary.tracks.collectAsState()
+    val liveHistory by com.music.spotui.data.index.LibraryIndex.items.collectAsState()
     var text by remember { mutableStateOf("") }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
 
@@ -81,7 +82,7 @@ private fun AskLibraryContent(navController: NavController) {
     val parsed = remember(text) { AskLibrary.parse(text) }
     // Parsing and ranking happen off the main thread: 5,000 songs can take a moment, and the field
     // must keep up with the finger.
-    val results by produceState(emptyList<AskTrack>(), text, index) {
+    val results by produceState(emptyList<AskTrack>(), text, index, liveHistory) {
         value = if (text.isBlank()) emptyList()
         else withContext(Dispatchers.Default) { AskLibrary.search(text) }
     }

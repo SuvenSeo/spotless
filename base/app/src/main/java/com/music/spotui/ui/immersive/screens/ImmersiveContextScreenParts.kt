@@ -183,7 +183,6 @@ internal fun ImmersiveSwipeToQueue(song: SongsModel, content: @Composable () -> 
                         onDragEnd = {
                             if (armed && song.spotifyTrackId.isNotBlank()) {
                                 SongPlayer.addToQueue(song.spotifyTrackId)
-                                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.snackbar_added_to_queue))
                             }
                             armed = false
                             scope.launch { offset.animateTo(0f, spring()) }

@@ -199,6 +199,12 @@ object CrossfadePref {
         prefs(c).edit().putInt(KEY_CROSSFADE, v).apply()
         applyCrossfade(v)
     }
+
+    /** The settings backup already committed this on I/O; publish without doing another write. */
+    internal fun reload(context: Context) {
+        seconds = getCrossfadeSeconds(context)
+        applyCrossfade(seconds)
+    }
 }
 
 /**

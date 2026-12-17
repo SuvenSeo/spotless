@@ -42,6 +42,38 @@ class UpdateTransferTest {
     }) }
     private val requests = mutableListOf<Request>()
 
+    @Test fun previewAndTransferUseTheSameExactBasePlan() {
+        val route = transport { request -> reply(request, delta) }
+        val available = original.copy(transports = listOf(full(), patch()))
+        val plan = route.plan(directory, available, base)
+        assertEquals(UpdateTransfer.Route.PATCH, plan.route)
+        assertEquals(delta.size.toLong(), plan.bytes)
+        assertEquals(target.size.toLong() + delta.size, plan.neededSpace)
+        assertEquals(UpdateTransfer.Route.COMPRESSED, route.plan(directory, available, null).route)
+        assertEquals(UpdateTransfer.Route.FULL, route.plan(directory, available, base, forceFull = true).route)
+        assertTrue(requests.isEmpty())
+        assertArrayEquals(target, run(route, available, base).readBytes())
+        assertEquals(listOf(patch().url), requests.map { it.url.toString() })
+    }
+
+    @Test fun refusalStopsBeforeAFullTransferAndApprovalUsesTheRawApkExactlyOnce() {
+        val bad = full(packed + 42)
+        val release = original.copy(transports = listOf(bad))
+        val route = transport { request ->
+            if (request.url.toString() == bad.url) reply(request, packed + 42) else reply(request, target)
+        }
+        val denied = runCatching {
+            route.prepare(directory, release, null, {}, { _, _ -> }, {}, {},
+                beforeFallback = { reason -> throw UpdateTransfer.FullDownloadApproval(reason) })
+        }.exceptionOrNull()
+        assertTrue(denied is UpdateTransfer.FullDownloadApproval)
+        assertEquals(listOf(bad.url), requests.map { it.url.toString() })
+        val file = route.prepare(directory, release, null, {}, { _, _ -> }, {}, {}, forceFull = true)
+        assertArrayEquals(target, file.readBytes())
+        assertEquals(listOf(bad.url, original.apkUrl), requests.map { it.url.toString() })
+        assertNoAuxFiles()
+    }
+
     @Test fun prefersExactBasePatchAndUsesVerifiedApkOnReopenWithoutNetwork() {
         val release = original.copy(transports = listOf(full(), patch()))
         val route = transport { request ->

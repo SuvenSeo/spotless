@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_recovery_title">播放已暫停</string>
+    <string name="playback_recovery_collapse">播放已暫停 · 隱藏詳細資料</string>
+    <string name="playback_recovery_notice">開啟 Spotless，選擇如何繼續播放。</string>
+    <string name="playback_recovery_next">下一首</string>
+    <string name="playback_recovery_spotify">這次聆聽使用 Spotify 作為備用來源</string>
+    <string name="playback_recovery_offline">網絡連線已中斷。請重試，以便從同一位置繼續播放同一版本。</string>
+    <string name="playback_recovery_local_unavailable">無法存取這個裝置上的檔案。請恢復存取權限後重試，或跳至下一首。</string>
+    <string name="playback_recovery_queue_next">已排入下一首播放</string>
+    <string name="playback_recovery_queue_unconfirmed">無法確認播放隊列已更新。重試前請先查看佇列。</string>
+    <string name="playback_output_compatible_active">本機音訊輸出：相容模式（16 位元）</string>
+    <string name="playback_output_standard_active">本機音訊輸出：自動</string>
+    <string name="playback_output_pending">變更待套用。請完全關閉 Spotless，再重新開啟。</string>
+</resources>

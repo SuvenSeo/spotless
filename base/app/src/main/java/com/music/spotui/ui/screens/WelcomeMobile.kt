@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
@@ -172,59 +175,97 @@ internal fun WelcomePhoneContent(
             fluid = reveal,
             modifier = Modifier.fillMaxSize(),
         )
-        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp)) {
-            Column(
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp)) {
+            val largeText = LocalDensity.current.fontScale > 1.25f
+            val shortWide = maxHeight < 428.dp && maxWidth >= 500.dp
+            val shade = remember {
+                Brush.verticalGradient(0f to WelcomeBase.copy(alpha = .76f),
+                    .45f to WelcomeBase.copy(alpha = .82f), 1f to WelcomeBase.copy(alpha = .88f))
+            }
+            if (shortWide) {
+                // The sign-in action should never be pushed below the artwork in landscape.
+                // Only the descriptive pane needs to scroll at the largest system text sizes.
+                Row(
+                    modifier = Modifier.align(Alignment.Center).then(controls).widthIn(max = 820.dp).fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp)).background(shade).padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1.15f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        WelcomeIdentity(compact = true)
+                        WelcomePrivacy()
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        WelcomeGlassButton(stringResource(R.string.welcome_intro_continue), primary = true,
+                            reduced = reduced, onClick = onLogin)
+                        WelcomeGlassButton(stringResource(R.string.welcome_intro_about), primary = false,
+                            reduced = reduced, onClick = onAbout)
+                    }
+                }
+            } else Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.align(Alignment.BottomCenter).then(controls)
                     .widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(top = 22.dp, bottom = 22.dp),
+                    .then(if (largeText) Modifier.clip(RoundedCornerShape(24.dp)).background(shade).padding(horizontal = 5.dp)
+                        else Modifier)
+                    .padding(top = if (largeText) 15.dp else 22.dp, bottom = if (largeText) 12.dp else 22.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Image(painterResource(R.drawable.myspoti_brand_tile), null, Modifier.size(25.dp))
-                    Text(stringResource(R.string.app_name), color = WelcomeInk, fontFamily = WelcomeTypeface.display,
-                        fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-                Text(
-                    stringResource(R.string.welcome_intro_headline),
-                    color = WelcomeInk,
-                    fontFamily = WelcomeTypeface.display,
-                    fontSize = 42.sp,
-                    lineHeight = 42.sp,
-                    letterSpacing = (-1.6).sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 14.dp),
-                )
-                Text(
-                    stringResource(R.string.welcome_intro_description),
-                    color = WelcomeSecondaryInk,
-                    fontFamily = SpotlessBodyFont,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = 284.dp).padding(top = 11.dp, bottom = 21.dp),
-                )
+                WelcomeIdentity(compact = largeText)
                 Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     WelcomeGlassButton(stringResource(R.string.welcome_intro_continue), primary = true,
                         reduced = reduced, onClick = onLogin)
                     WelcomeGlassButton(stringResource(R.string.welcome_intro_about), primary = false,
                         reduced = reduced, onClick = onAbout)
                 }
-                Text(
-                    stringResource(R.string.welcome_privacy),
-                    color = WelcomeSecondaryInk,
-                    fontFamily = SpotlessBodyFont,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 13.dp),
-                )
+                WelcomePrivacy()
             }
         }
     }
+}
+
+@Composable
+private fun WelcomeIdentity(compact: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Image(painterResource(R.drawable.myspoti_brand_tile), null, Modifier.size(25.dp))
+        Text(stringResource(R.string.app_name), color = WelcomeInk, fontFamily = WelcomeTypeface.display,
+            fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    }
+    Text(
+        stringResource(R.string.welcome_intro_headline),
+        color = WelcomeInk,
+        fontFamily = WelcomeTypeface.display,
+        fontSize = if (compact) 33.sp else 42.sp,
+        lineHeight = if (compact) 35.sp else 42.sp,
+        letterSpacing = (-1.6).sp,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(top = if (compact) 9.dp else 14.dp),
+    )
+    Text(
+        stringResource(R.string.welcome_intro_description),
+        color = WelcomeSecondaryInk,
+        fontFamily = SpotlessBodyFont,
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.widthIn(max = 284.dp).padding(top = if (compact) 8.dp else 11.dp, bottom = if (compact) 12.dp else 21.dp),
+    )
+}
+
+@Composable
+private fun WelcomePrivacy() {
+    Text(
+        stringResource(R.string.welcome_privacy),
+        color = WelcomeSecondaryInk,
+        fontFamily = SpotlessBodyFont,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(top = 13.dp),
+    )
 }
 
 @Composable

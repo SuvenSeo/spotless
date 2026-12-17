@@ -92,11 +92,32 @@ object Logbook {
      * files directory, so it can be handed to the share sheet through the FileProvider.
      * Returns the file for the caller to share.
      */
-    fun export(context: Context): File {
-        // Both locations are covered by file_paths.xml; never share a
-        // path to an inaccessible internal file if external storage is absent.
-        val dir = context.getExternalFilesDir(null) ?: File(context.cacheDir, "shared")
-        return DiagnosticFiles.write(dir, report(context))
+    private fun reportDirectory(context: Context) = File(context.cacheDir, "shared/diagnostics")
+
+    fun purgeExports(context: Context) {
+        DiagnosticFiles.prune(reportDirectory(context))
+        // Only expire the exact report names left by previous versions, not other app files.
+        runCatching { context.getExternalFilesDir(null)?.let { DiagnosticFiles.prune(it) } }
+    }
+
+    fun export(context: Context, previewed: String? = null): File =
+        DiagnosticFiles.write(reportDirectory(context), previewed ?: previewReport(context))
+
+    fun previewReport(context: Context, detailed: Boolean = false): String =
+        diagnosticText(detailed, brief = { briefReport(context) }, full = { report(context) })
+
+    private fun briefReport(context: Context): String {
+        val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+        val webView = runCatching { android.webkit.WebView.getCurrentWebViewPackage()?.versionName }.getOrNull()
+        return buildString {
+            appendLine("Spotless diagnostics (summary)")
+            appendLine("app: ${info?.versionName ?: "?"}")
+            appendLine("Android: ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})")
+            appendLine("device model: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+            appendLine("WebView: ${webView ?: "?"}")
+            audioDetails(context)?.let { appendLine(it) }
+            powerLines(context).forEach { (name, value) -> appendLine("$name: $value") }
+        }
     }
 
     /**

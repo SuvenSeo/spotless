@@ -11,6 +11,9 @@ sealed interface FileVerdict {
     /** The index lists it, the file is not there. */
     data object Missing : FileVerdict
 
+    /** The storage did not tell us whether this is the original audio. Never delete on this result. */
+    data object Unreadable : FileVerdict
+
     /** There, but not what was downloaded: cut short, written over, or another file. */
     data class Damaged(val reason: String) : FileVerdict
 }
@@ -18,7 +21,7 @@ sealed interface FileVerdict {
 /**
  * Whether a downloaded file is still the one that was written: its length against the index, and
  * its SHA-256 when the index kept one (a length alone misses a file that was overwritten with one
- * of the same size). Repairing a damaged one means deleting it and downloading the song again.
+ * of the same size). An unreadable file is not proven damaged; repair can quarantine it only after definite evidence.
  */
 object OfflineIntegrity {
     /** Below this, a file cannot hold a song: the same floor a fresh download is held to. */
@@ -31,15 +34,25 @@ object OfflineIntegrity {
         if (expectedBytes > 0 && actualBytes != expectedBytes)
             return FileVerdict.Damaged("$actualBytes bytes, the index says $expectedBytes")
         if (!digest.isNullOrBlank()) {
-            val actual = actualDigest() ?: return FileVerdict.Damaged("the file could not be read back")
+            val actual = actualDigest() ?: return FileVerdict.Unreadable
             if (!actual.equals(digest, ignoreCase = true)) return FileVerdict.Damaged("the file changed since it was downloaded")
         }
         return FileVerdict.Intact
     }
 
     /** [verdict] for [file], reading it only when the index kept a digest. */
-    fun verdict(entry: OfflineTrack, file: File): FileVerdict =
-        verdict(entry.bytes, file.length().takeIf { file.isFile }, entry.sha256) { sha256(file) }
+    fun verdict(entry: OfflineTrack, file: File): FileVerdict = try {
+        val attrs = java.nio.file.Files.readAttributes(file.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java,
+            java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        if (!attrs.isRegularFile) FileVerdict.Unreadable
+        else verdict(entry.bytes, attrs.size(), entry.sha256) { sha256(file) }
+    } catch (_: java.nio.file.NoSuchFileException) {
+        FileVerdict.Missing
+    } catch (_: java.io.IOException) {
+        FileVerdict.Unreadable
+    } catch (_: SecurityException) {
+        FileVerdict.Unreadable
+    }
 
     /** The file's SHA-256 in lower-case hex, or null when it cannot be read. */
     fun sha256(file: File): String? = runCatching {

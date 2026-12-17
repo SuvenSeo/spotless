@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="liked_filters_preparing" tools:ignore="MissingTranslation">Getting filters ready</string>
+    <string name="liked_filter_unavailable" tools:ignore="MissingTranslation">Unavailable filter</string>
+    <string name="liked_empty_audit" tools:ignore="MissingTranslation">Like a song to find it here.</string>
+    <string name="liked_find_music" tools:ignore="MissingTranslation">Find music</string>
+    <string name="liked_hidden_tracks" tools:ignore="MissingTranslation">Your content settings hide all songs in this view.</string>
+    <plurals name="liked_filters_active" tools:ignore="MissingTranslation">
+        <item quantity="one">%d filter active</item>
+        <item quantity="other">%d filters active</item>
+    </plurals>
+</resources>

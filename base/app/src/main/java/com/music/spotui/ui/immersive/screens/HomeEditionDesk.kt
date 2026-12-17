@@ -176,12 +176,13 @@ internal fun RecordDesk(edition: HomeEdition) {
 @Composable
 private fun DeskLiked(edition: HomeEdition, liked: HomeItem, modifier: Modifier, editing: Boolean) {
     val tracks = edition.library.liked
-    val covers = remember(tracks, liked.imageUrl) { likedSleeveCovers(tracks.orEmpty()).ifEmpty { listOf(liked.imageUrl) } }
+    val covers = remember(tracks) { likedSleeveCovers(tracks.orEmpty()) }
     Column(modifier.editionArrival(edition).frontRowGlass(deskShape)
         .immersiveClickable({ edition.actions.open(liked) }, enabled = !editing, pressedScale = if (edition.reduced) 1f else .975f)
         .heightIn(min = 133.dp).padding(horizontal = 10.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
         Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.TopCenter) {
+            if (covers.isEmpty()) LikedSleeve(Modifier.size(61.dp), RoundedCornerShape(9.dp))
             for (i in covers.indices.reversed()) {
                 val direction = when (i) { 1 -> -1f; 2 -> 1f; else -> 0f }
                 val shape = RoundedCornerShape(9.dp)
@@ -264,7 +265,7 @@ internal fun EditionPicks(edition: HomeEdition, portrait: Boolean) {
             val gap = 9.dp
             val gapPx = with(LocalDensity.current) { gap.roundToPx() }
             val available = maxWidth - Immersive.Gutter * 2 - gap * (count - 1)
-            val width = if (portrait) (available / count).coerceIn(if (typeScale > 1.2f) 155.dp else 116.dp, 184.dp)
+            val width = if (portrait) (available / count).coerceIn(if (typeScale > 1.2f) 168.dp else 138.dp, 184.dp)
                 else (available / count).coerceIn(159.dp, 235.dp)
             val height = if (portrait) (width * 2f).coerceAtMost(315.dp) else width
             val modifier = if (portrait) Modifier.testTag("home_prism") else Modifier.testTag("home_desk_picks")
@@ -305,7 +306,9 @@ internal fun EditionPicks(edition: HomeEdition, portrait: Boolean) {
                             if (portrait) EditionPlay(edition, item, 35.dp)
                             val alignment = if (portrait) TextAlign.Center else TextAlign.Start
                             Text(item.name, style = Immersive.Title.homeDisplay().copy(color = ink, fontSize = title.sp,
-                                lineHeight = (title + 2).sp), maxLines = 2, textAlign = alignment, overflow = TextOverflow.Ellipsis)
+                                lineHeight = (title + 2).sp),
+                                maxLines = if (portrait && item.name.none(Char::isWhitespace)) 1 else 2,
+                                textAlign = alignment, overflow = TextOverflow.Ellipsis)
                             val byline = item.editionCredit()
                             if (byline.isNotBlank()) Text(byline, style = Immersive.Caption.homeText().copy(
                                 color = ink.copy(alpha = .90f)), maxLines = 2, textAlign = alignment, overflow = TextOverflow.Ellipsis)

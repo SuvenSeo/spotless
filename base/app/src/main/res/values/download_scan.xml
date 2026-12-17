@@ -1,0 +1,9 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- These individual new strings intentionally use English where no locale overlay exists. -->
+    <string name="download_scan_action" tools:ignore="MissingTranslation">Check offline downloads</string>
+    <string name="download_scan_checking" tools:ignore="MissingTranslation">Checking offline downloads…</string>
+    <string name="download_scan_detail" tools:ignore="MissingTranslation">Recheck your saved songs and keep unrecognized files in recoverable storage.</string>
+    <string name="download_scan_unavailable" tools:ignore="MissingTranslation">Storage is temporarily unreadable or a download is busy. Files were kept. Try the check again.</string>
+    <string name="download_scan_incomplete" tools:ignore="MissingTranslation">The download index is incomplete. Unrecognized files were kept.</string>
+    <string name="download_scan_done" tools:ignore="MissingTranslation">Download storage checked.</string>
+</resources>

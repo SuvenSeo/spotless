@@ -32,7 +32,10 @@ object AppUpdater {
     sealed interface State {
         data object Idle : State
         data object Connecting : State
-        data class Downloading(val downloaded: Long, val total: Long) : State {
+        data object ConnectingFull : State
+        /** The smaller route failed; a metered full APK needs a deliberate choice. */
+        data class ConfirmFull(val bytes: Long, val spaceWasShort: Boolean) : State
+        data class Downloading(val downloaded: Long, val total: Long, val fullFallback: Boolean = false) : State {
             val progress: Float get() = if (total > 0) (downloaded.toDouble() / total).toFloat().coerceIn(0f, 1f) else -1f
         }
         data object Verifying : State
@@ -46,13 +49,13 @@ object AppUpdater {
         // Preserve the old constructor without ever rendering a platform exception or URL.
         data class Failed(val message: String = "", val problem: Problem = Problem.UNKNOWN) : State
 
-        val transferring: Boolean get() = this is Downloading || this == Connecting
+        val transferring: Boolean get() = this is Downloading || this == Connecting || this == ConnectingFull
         val canHide: Boolean get() = transferring || this == Verifying
 
         val busy: Boolean get() = canHide || this == Pausing || this == Installing
         val indicator: Float? get() = when (this) {
             is Downloading -> progress
-            Connecting, Verifying -> -1f
+            Connecting, ConnectingFull, Verifying -> -1f
             else -> null
         }
     }
@@ -82,6 +85,43 @@ object AppUpdater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val downloads by lazy { UpdateDownload(http) }
     private val transfer by lazy { UpdateTransfer(downloads) }
+
+    private fun baseOf(context: Context): File? = context.applicationInfo.let { info ->
+        info.sourceDir?.takeIf { info.splitSourceDirs.isNullOrEmpty() }?.let(::File)
+    }
+
+    internal suspend fun preview(context: Context, release: UpdateChecker.Release): UpdateTransfer.Plan =
+        withContext(Dispatchers.IO) {
+            transfer.plan(File(context.cacheDir, "updates"), release, baseOf(context),
+                forceFull = approvedFull == release, check = { coroutineContext.ensureActive() })
+        }
+
+    internal fun metered(context: Context): Boolean = runCatching {
+        context.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered != false
+    }.getOrDefault(true)
+
+    internal fun planText(context: Context, plan: UpdateTransfer.Plan, metered: Boolean): List<String> {
+        val estimated = if (plan.bytes > 0) context.getString(when (plan.route) {
+            UpdateTransfer.Route.PATCH -> R.string.update_plan_patch
+            UpdateTransfer.Route.COMPRESSED -> R.string.update_plan_compressed
+            UpdateTransfer.Route.FULL -> R.string.update_plan_full
+        }, Formatter.formatShortFileSize(context, plan.bytes)) else context.getString(R.string.update_plan_unknown)
+        return buildList {
+            add(if (plan.resumed) context.getString(R.string.update_plan_resume_hint, estimated) else estimated)
+            if (plan.neededSpace > 0L) add(context.getString(
+                if (plan.available != null && plan.neededSpace > plan.available) R.string.update_plan_space_short else R.string.update_plan_space,
+                Formatter.formatShortFileSize(context, plan.neededSpace),
+            ))
+            if (plan.route != UpdateTransfer.Route.FULL) add(context.getString(
+                if (metered) R.string.update_plan_fallback_metered else R.string.update_plan_fallback,
+                Formatter.formatShortFileSize(context, plan.fullBytes),
+            ))
+            else if (metered) add(context.getString(R.string.update_plan_metered))
+        }
+    }
+
+    /** Consent is bound to the exact asset requested, including across install permission settings. */
+    @Volatile private var approvedFull: UpdateChecker.Release? = null
 
     // One transfer at a time. Keep Pausing busy until the old call has closed its file:
     // a quick resume must never create a second writer to the same partial.
@@ -128,12 +168,15 @@ object AppUpdater {
     fun update(context: Context, release: UpdateChecker.Release) {
         if (_state.value.busy) return
         val app = context.applicationContext
+        if (_state.value is State.ConfirmFull && currentRelease == release) approvedFull = release
+        val forceFull = approvedFull == release
+        if (!forceFull) approvedFull = null
         currentRelease = release
         if (!canInstall(app)) { _state.value = State.NeedsPermission; return }
         resumable = UpdateDownload.resumable(release)
         hidden = false
         pauseRequested = false
-        _state.value = State.Connecting
+        _state.value = if (forceFull) State.ConnectingFull else State.Connecting
         scope.launch {
             val directory = File(app.cacheDir, "updates")
             val apk = downloads.fileFor(directory, release)
@@ -143,17 +186,22 @@ object AppUpdater {
                 withContext(Dispatchers.IO) {
                     // The OS accepted this package/signature at install; only the byte-exact
                     // monolithic APK can be a patch base, never another package or a split.
-                    val appInfo = app.applicationInfo
-                    val base = appInfo.sourceDir?.takeIf { appInfo.splitSourceDirs.isNullOrEmpty() }?.let(::File)
+                    var usingFallback = forceFull
                     transfer.prepare(
-                        directory, release, base,
-                        connecting = { progress(State.Connecting) },
-                        downloading = { bytes, total -> progress(State.Downloading(bytes, total)) },
+                        directory, release, baseOf(app),
+                        connecting = { progress(if (usingFallback) State.ConnectingFull else State.Connecting) },
+                        downloading = { bytes, total -> progress(State.Downloading(bytes, total, usingFallback)) },
                         verifying = { progress(State.Verifying) },
                         onCall = ::watch,
                         check = {
                             coroutineContext.ensureActive()
                             if (pauseRequested) throw java.io.InterruptedIOException("Paused")
+                        },
+                        forceFull = forceFull,
+                        beforeFallback = { reason ->
+                            if (metered(app)) throw UpdateTransfer.FullDownloadApproval(reason)
+                            usingFallback = true
+                            progress(State.ConnectingFull)
                         },
                     )
                 }
@@ -164,10 +212,14 @@ object AppUpdater {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 outcome = State.Idle
                 throw e
+            } catch (e: UpdateTransfer.FullDownloadApproval) {
+                outcome = if (pauseRequested) State.Paused else State.ConfirmFull(
+                    release.apkBytes, e.reason == UpdateTransfer.Fallback.STORAGE,
+                )
             } catch (e: Exception) {
                 outcome = if (pauseRequested) State.Paused else State.Failed(problem = when {
                     e is UpdateDownload.InvalidDownload -> Problem.INTEGRITY
-                    e is java.io.IOException && e.message?.contains("ENOSPC") == true -> Problem.STORAGE
+                    e is UpdateTransfer.NotEnoughStorage || e is java.io.IOException && e.message?.contains("ENOSPC") == true -> Problem.STORAGE
                     _state.value == State.Installing -> Problem.INSTALLER
                     verifiedTransfer -> Problem.INTEGRITY
                     e is java.io.IOException -> Problem.NETWORK
@@ -191,6 +243,7 @@ object AppUpdater {
         if (!_state.value.busy) {
             hidden = false
             currentRelease = null
+            approvedFull = null
             _state.value = State.Idle
         }
     }
@@ -198,11 +251,17 @@ object AppUpdater {
     fun statusText(context: Context, state: State): String? = when (state) {
         State.Idle -> null
         State.Connecting -> context.getString(R.string.update_connecting)
+        State.ConnectingFull -> context.getString(R.string.update_connecting_full)
+        is State.ConfirmFull -> context.getString(
+            if (state.spaceWasShort) R.string.update_full_approval_space else R.string.update_full_approval,
+            Formatter.formatShortFileSize(context, state.bytes),
+        )
         is State.Downloading -> {
             val downloaded = Formatter.formatShortFileSize(context, state.downloaded)
-            if (state.total > 0) context.getString(R.string.update_download_amount,
+            val count = if (state.total > 0) context.getString(R.string.update_download_amount,
                 downloaded, Formatter.formatShortFileSize(context, state.total))
             else context.getString(R.string.update_download_unknown, downloaded)
+            if (state.fullFallback) context.getString(R.string.update_download_full_amount, count) else count
         }
         State.Verifying -> context.getString(R.string.update_verifying)
         State.Installing -> context.getString(R.string.update_installing)

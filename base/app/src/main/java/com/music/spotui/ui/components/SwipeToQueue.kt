@@ -244,11 +244,10 @@ fun SwipeToQueue(
 /** Adds [song] and offers its Undo: taking the row that was just added back out of the queue. */
 private fun addToQueue(song: SongsModel) {
     if (song.spotifyTrackId.isBlank()) return
-    SongPlayer.addToQueue(song.spotifyTrackId)
-    QueueUndo.post(QueueUndo.app.getString(R.string.snackbar_added_to_queue)) {
-        // The row this added is the last one of that song in the queue: the one Spotify appended.
-        val uri = "spotify:track:" + song.spotifyTrackId
-        SongPlayer.engineQueue.value.queued.lastOrNull { it.uri == uri }?.let(SongPlayer::removeFromQueue)
+    SongPlayer.addToQueue(song.spotifyTrackId) { undo ->
+        val message = QueueUndo.app.getString(R.string.snackbar_added_to_queue)
+        if (undo != null) QueueUndo.post(message) { undo() }
+        else com.music.spotui.ui.feedback.Feedback.show(QueueUndo.app, message)
     }
 }
 

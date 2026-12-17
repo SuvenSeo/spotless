@@ -4,6 +4,13 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 16.0.0
+
+- **Offline downloads:** A temporary storage failure no longer empties the saved index. Settings → Storage can recheck access and leave unrecognized files recoverable.
+- **Playback:** Keep the Spotify backup choice available without changing FLAC-only. Downloaded queues preserve repeated songs and which copy you selected.
+- **Liked Songs:** Readable filters and Play controls in Light appearance, better fit for large text, and selections kept through screen recreation.
+- **Settings:** Safer portable backups, clearer settings search and listening history controls. The update screen explains the smaller transfer and any full-APK fallback.
+
 ## 15.0.15
 
 - **Liked Songs:** Recently liked covers glide in two rows, with a tighter layout and Underline filters directly below Play. Cover motion pauses off-screen, with Reduce Motion or Battery Saver, or when you tap Pause.

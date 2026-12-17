@@ -66,6 +66,7 @@ import com.bumptech.glide.Glide
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 import com.music.spotui.ui.look.rememberReduceMotion
+import kotlinx.coroutines.delay
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -87,15 +88,33 @@ internal fun LikedRecentMarquee(
     active: Boolean,
     ground: Color,
     modifier: Modifier = Modifier,
+    fallback: @Composable () -> Unit = {},
 ) {
     val models = remember(covers) { boundedLikedMarqueeCovers(covers) }
-    if (models.isEmpty()) return
+    var manuallyPaused by rememberSaveable { mutableStateOf(false) }
+    if (models.size < LikedMarqueeMinMovingCovers) {
+        Box(modifier) { fallback() }
+        return
+    }
     val context = LocalContext.current
     val density = LocalDensity.current
     val tilePx = with(density) { TileSize.roundToPx() }
     val images = rememberLikedMarqueeImages(models, tilePx.coerceIn(1, 512))
-    val enoughArtwork by remember(images) {
-        derivedStateOf { images.count { it.value != null } >= LikedMarqueeMinMovingCovers }
+    val decoded by remember(images) { derivedStateOf { images.indices.filter { images[it].value != null } } }
+    // Hold a single, continuous ribbon. A slow or broken cover never contributes a blank square
+    // or shifts the pitch of a moving row; late decodes are eligible on the next header load.
+    var committed by remember(images) { mutableStateOf<List<Int>>(emptyList()) }
+    LaunchedEffect(images, decoded) {
+        if (committed.any { it !in decoded }) committed = emptyList()
+        if (committed.isEmpty() && decoded.size >= LikedMarqueeMinMovingCovers) {
+            if (decoded.size < models.size) delay(180)
+            committed = decoded
+        }
+    }
+    val painted = committed.takeIf { it.size >= LikedMarqueeMinMovingCovers && it.all(decoded::contains) }
+    if (painted == null) {
+        Box(modifier) { fallback() }
+        return
     }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
@@ -103,8 +122,7 @@ internal fun LikedRecentMarquee(
     val powerSave = rememberLikedMarqueePowerSave(context, resumed)
     // Survives LazyColumn disposal, a rotation, and an app recreation. This is a decoration preference,
     // not the track-list or playback state.
-    var manuallyPaused by rememberSaveable { mutableStateOf(false) }
-    val canMove = !reduced && !powerSave && enoughArtwork
+    val canMove = !reduced && !powerSave
     val advancing = likedMarqueeAdvances(active, resumed, canMove, manuallyPaused)
     val elapsed = remember { mutableLongStateOf(0L) }
 
@@ -137,9 +155,9 @@ internal fun LikedRecentMarquee(
             val placeholder = lerp(ground, ink, .095f)
             val border = ink.copy(alpha = .105f)
             val stroke = Stroke(1.dp.toPx())
-            val half = (models.size + 1) / 2
-            val yBase = (size.height - tile * (if (models.size == 1) 1 else 2) -
-                if (models.size == 1) 0f else gap) / 2
+            val half = (painted.size + 1) / 2
+            val yBase = (size.height - tile * (if (painted.size == 1) 1 else 2) -
+                if (painted.size == 1) 0f else gap) / 2
             val centered = (size.width - tile) / 2
             // Allow for the 5-degree tilt when culling outside edges.
             val overscan = size.height * .05f + 1.dp.toPx()
@@ -148,10 +166,10 @@ internal fun LikedRecentMarquee(
                 val time = elapsed.longValue
                 rotate(-5f, pivot = center) {
                     for (row in 0..1) {
-                        val count = if (row == 0) half else models.size - half
+                        val count = if (row == 0) half else painted.size - half
                         if (count == 0) continue
                         val baseIndex = if (row == 0) 0 else half
-                        val repeats = models.size >= LikedMarqueeMinMovingCovers
+                        val repeats = painted.size >= LikedMarqueeMinMovingCovers
                         val start = if (repeats) {
                             centered + likedMarqueeShift(time, count, step, row) -
                                 step * if (row == 0) .75f else 1.75f
@@ -165,7 +183,7 @@ internal fun LikedRecentMarquee(
                             val x = start + slot * step
                             if (x > size.width + overscan || x + tile < -overscan) continue
                             val index = baseIndex + if (repeats) Math.floorMod(slot, count) else slot
-                            val image = images[index].value
+                            val image = images[painted[index]].value
                             translate(x, yBase + row * step) {
                                 drawPath(outline, placeholder)
                                 if (image != null) {
@@ -250,6 +268,9 @@ private fun rememberLikedMarqueeImages(
             val target = object : CustomTarget<Bitmap>(decodeSize, decodeSize) {
                 override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
                     images[index].value = resource.asImageBitmap()
+                }
+                override fun onLoadFailed(errorDrawable: Drawable?) {
+                    images[index].value = null
                 }
                 override fun onLoadCleared(placeholder: Drawable?) {
                     // Glide owns these bitmaps, so do not retain a bitmap after its request clears.

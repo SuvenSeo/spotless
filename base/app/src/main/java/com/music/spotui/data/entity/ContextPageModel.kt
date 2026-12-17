@@ -22,4 +22,6 @@ data class ContextPageModel(
     /** Never restored from disk. Only a complete network snapshot may prune offline files. */
     @kotlinx.serialization.Transient val freshForSync: Boolean = false,
     @kotlinx.serialization.Transient val syncSession: Long? = null,
+    /** A refresh was incomplete. An existing trusted copy stays playable, but is not fresh. */
+    @kotlinx.serialization.Transient val partialRefresh: Boolean = false,
 )

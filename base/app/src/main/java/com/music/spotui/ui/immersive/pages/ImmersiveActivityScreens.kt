@@ -47,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -277,14 +279,15 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
 
 @Composable
 private fun LocalEmpty(title: String, subtitle: String, button: String?, onClick: () -> Unit) {
+    val compact = LocalDensity.current.fontScale > 1.25f || LocalConfiguration.current.screenHeightDp <= 620
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (compact) 24.dp else 32.dp, vertical = if (compact) 22.dp else 48.dp),
     ) {
-        Image(painterResource(R.drawable.local_files_cover), null, modifier = Modifier.size(120.dp).clip(Immersive.CoverMedium))
-        Text(title, style = Immersive.Title, modifier = Modifier.padding(top = 24.dp))
+        Image(painterResource(R.drawable.local_files_cover), null, modifier = Modifier.size(if (compact) 76.dp else 120.dp).clip(Immersive.CoverMedium))
+        Text(title, style = Immersive.Title, modifier = Modifier.padding(top = if (compact) 14.dp else 24.dp))
         Text(subtitle, style = Immersive.Subhead, modifier = Modifier.padding(top = 8.dp))
-        if (button != null) ImmersiveButton(button, onClick, filled = true, modifier = Modifier.padding(top = 24.dp))
+        if (button != null) ImmersiveButton(button, onClick, filled = true, modifier = Modifier.padding(top = if (compact) 14.dp else 24.dp))
     }
 }
 

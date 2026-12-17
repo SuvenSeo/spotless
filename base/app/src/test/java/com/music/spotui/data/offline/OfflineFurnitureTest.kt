@@ -165,8 +165,11 @@ class OfflineFurnitureTest {
         OfflineStore.load(root)
         assertFalse(OfflineStore.isDownloaded("a"))
         assertTrue(OfflineStore.tracks.isEmpty())
-        // And the index was put right: a repair has nothing left to claim.
-        assertFalse(File(root, "index.json").readText().contains("\"a\""))
+        // Availability is not the durable index. Keep the metadata so a healthy scan can recover.
+        assertTrue(File(root, "index.json").readText().contains("\"a\""))
+        File(root, "audio/a.flac").writeBytes(ByteArray(2_000_000))
+        OfflineStore.load(root)
+        assertTrue(OfflineStore.isDownloaded("a"))
     }
 
     @Test fun anIndexThatLostASongKeepsItsFileAsideAndAsksAgain() {

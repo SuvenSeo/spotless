@@ -27,6 +27,12 @@ object HiddenSongs {
     /** The song [justHidden] is offered to be taken back (the Undo snackbar of the app's root). */
     var justHidden by mutableStateOf<HiddenSong?>(null)
 
+    internal fun reload(context: Context) {
+        songs = load(context)
+        ids = songs.map { it.id }.toSet()
+        justHidden = null
+    }
+
     fun isHidden(trackId: String): Boolean = trackId.isNotBlank() && trackId in ids
 
     fun hide(context: Context, song: SongsModel) {

@@ -1,0 +1,19 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- These individual new strings intentionally use English where no locale overlay exists. -->
+    <string name="update_plan_patch" tools:ignore="MissingTranslation">Exact installed version patch: about %1$s.</string>
+    <string name="update_plan_compressed" tools:ignore="MissingTranslation">Compressed update: about %1$s.</string>
+    <string name="update_plan_full" tools:ignore="MissingTranslation">Full APK: about %1$s.</string>
+    <string name="update_plan_unknown" tools:ignore="MissingTranslation">The download size is not available.</string>
+    <string name="update_plan_resume_hint" tools:ignore="MissingTranslation">%1$s The transfer can reuse downloaded bytes if the file is still valid.</string>
+    <string name="update_plan_space" tools:ignore="MissingTranslation">Temporary space needed: about %1$s.</string>
+    <string name="update_plan_space_short" tools:ignore="MissingTranslation">This method needs about %1$s free space. Free up room or check the full download option.</string>
+    <string name="update_plan_fallback_metered" tools:ignore="MissingTranslation">If the smaller method fails, Spotless will ask before downloading the %1$s full APK on this metered connection.</string>
+    <string name="update_plan_fallback" tools:ignore="MissingTranslation">If the smaller method fails, the full APK is about %1$s. Spotless asks before using a metered connection for that fallback.</string>
+    <string name="update_plan_metered" tools:ignore="MissingTranslation">This connection may count against your data allowance.</string>
+    <string name="update_plan_checking" tools:ignore="MissingTranslation">Checking download size and temporary space…</string>
+    <string name="update_connecting_full" tools:ignore="MissingTranslation">Connecting to the full APK instead…</string>
+    <string name="update_download_full_amount" tools:ignore="MissingTranslation">Full APK · %1$s</string>
+    <string name="update_full_approval" tools:ignore="MissingTranslation">The smaller method could not finish. Download the %1$s full APK on this metered connection?</string>
+    <string name="update_full_approval_space" tools:ignore="MissingTranslation">There is not enough temporary space for the smaller method. Download the %1$s full APK on this metered connection?</string>
+    <string name="update_use_full" tools:ignore="MissingTranslation">Download full APK</string>
+</resources>

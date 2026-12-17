@@ -892,11 +892,11 @@ private fun PlayerArtwork(
             .background(Immersive.Page)
             .dragToClose()
             .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onTap() },
+            .then(if (panel != Panel.NONE) Modifier.playerDismissAction(true, onTap) else Modifier),
     ) {
         GlideImage(
             model = sleeveUrl.takeIf { it.isNotBlank() },
-            contentDescription = stringResource(R.string.fullbleed_artwork_description),
+            contentDescription = if (panel == Panel.NONE) stringResource(R.string.fullbleed_artwork_description) else null,
             contentScale = ContentScale.Crop,
             transition = CrossFade,
             loading = placeholder(R.drawable.placeholder),
@@ -1133,6 +1133,14 @@ private fun SleeveArtistCredit(
  * are up), on the right the credits, the scrubber, every transport control and the bottom row.
  * The right side scrolls if a small window cannot hold it, so no control is out of reach.
  */
+@Composable
+private fun Modifier.playerDismissAction(panelOpen: Boolean, onClick: () -> Unit): Modifier {
+    val label = stringResource(if (panelOpen) R.string.immersive_player_return else R.string.immersive_player_dismiss)
+    return semantics { contentDescription = label }
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+            role = Role.Button, onClick = onClick)
+}
+
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 private fun LandscapePlayer(
@@ -1155,7 +1163,7 @@ private fun LandscapePlayer(
         // The handle: always hands its drags to the sheet.
         Box(
             Modifier.fillMaxWidth().height(DISMISS_STRIP_HEIGHT).dragToClose()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
+                .playerDismissAction(panel != Panel.NONE) { if (panel != Panel.NONE) onDismissPanel() else actions.close() },
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
@@ -1194,7 +1202,7 @@ private fun LandscapePlayer(
                                         .swipeToChangeTrack(enabled = true, actions = actions)
                                         // A panel open beside the sleeve has no glyph of its own to
                                         // close it: a tap on the sleeve does what the portrait's does.
-                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismissPanel() },
+                                        .then(if (panel != Panel.NONE) Modifier.playerDismissAction(true, onDismissPanel) else Modifier),
                                 ) {
                                     GlideImage(
                                         model = state.coverUrl.takeIf { it.isNotBlank() },
@@ -1214,22 +1222,36 @@ private fun LandscapePlayer(
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     // The volume bar is the first thing to go when the window is low: the hardware keys do it too.
-                    val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT
+                    val compact = maxHeight < 350.dp
+                    val showVolume = !compact && com.music.spotui.data.preferences.PlayerVolumePref.on &&
+                        maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT
                     PlayerPanelTransition(targetState = if (beside) panel else Panel.NONE, modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), state, actions)
                             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
+                                val controls: @Composable () -> Unit = {
                                     Row(Modifier.fillMaxWidth().heightIn(min = HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-                                        PlayerCredits(state, actions, tint, scrolls = true, collapse = { 0f }, onMore = onMore, onSource = onSource, onSourceLong = onSourceLong)
+                                        PlayerCredits(state, actions, tint, scrolls = true, collapse = { 0f },
+                                            onMore = onMore, onSource = onSource, onSourceLong = onSourceLong)
                                     }
-                                    Spacer(Modifier.height(8.dp))
+                                    Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
                                     PlayerControlsBlock(
                                         state = state, actions = actions, volume = volume,
                                         lyricsOpen = panel == Panel.LYRICS, queueOpen = panel == Panel.QUEUE, showVolume = showVolume,
                                         onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
+                                        compact = compact, showFooter = !compact, showTransport = !compact,
                                     )
+                                }
+                                if (compact) Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).fillMaxWidth().fillMaxHeight()) {
+                                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                                        controls()
+                                    }
+                                    PlayerControlsTransport(state, actions, compact = true)
+                                    PlayerControlsFooter(volume, panel == Panel.LYRICS, panel == Panel.QUEUE,
+                                        onToggleLyrics, onToggleQueue, onOpenDevices, compact = true)
+                                } else Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
+                                    controls()
                                 }
                             }
                         }
@@ -1457,7 +1479,9 @@ fun OriginalImmersivePlayer(
                 // The handle: always hands its drags to the sheet.
                 Box(
                     Modifier.fillMaxWidth().height(ORIGINAL_DISMISS_STRIP).dragToClose()
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
+                        .playerDismissAction(panel != OriginalPanel.NONE) {
+                            if (panel != OriginalPanel.NONE) panel = OriginalPanel.NONE else actions.close()
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
@@ -1546,9 +1570,7 @@ fun OriginalImmersivePlayer(
                             .background(Color.Black.copy(alpha = 0.18f))
                             .dragToClose()
                             .originalSwipeToChangeTrack(enabled = panel == OriginalPanel.NONE, actions = actions)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                if (panel != OriginalPanel.NONE) panel = OriginalPanel.NONE
-                            },
+                            .then(if (panel != OriginalPanel.NONE) Modifier.playerDismissAction(true) { panel = OriginalPanel.NONE } else Modifier),
                     ) {
                         GlideImage(
                             model = state.coverUrl.takeIf { it.isNotBlank() },
@@ -1869,37 +1891,64 @@ private fun OriginalControlsBlock(
     compact: Boolean = false,
     onSource: () -> Unit = {},
     onSourceLong: () -> Unit = {},
+    showTransport: Boolean = true,
+    showActions: Boolean = true,
 ) {
     val sourceUnderSeek: (@Composable () -> Unit)? =
         if (fullBleed && !state.adPlaying && com.music.spotui.data.preferences.PlayerSourceLinePref.shown) {
             { FullBleedSourceCaption(state, onSource, onSourceLong) }
         } else null
     OriginalScrubber(state = state, onSeek = actions.seekTo, centerLabel = sourceUnderSeek)
-    Spacer(Modifier.height(if (fullBleed) 3.dp else 8.dp))
-    OriginalTransportRow(
-        isPlaying = state.playing,
-        isLoading = state.buffering,
-        playbackRequested = state.playbackRequested,
-        onPrevious = actions.previous,
-        onPlayPause = actions.playPause,
-        onNext = actions.next,
-        hold = rememberPlayerHoldSeek(state, actions.seekTo),
-        appleSkipIcons = fullBleed, compact = compact,
-    )
-    Spacer(Modifier.height(if (fullBleed) 4.dp else if (showVolume) 12.dp else 4.dp))
+    if (showTransport) {
+        Spacer(Modifier.height(if (fullBleed) 3.dp else 8.dp))
+        OriginalTransportRow(
+            isPlaying = state.playing,
+            isLoading = state.buffering,
+            playbackRequested = state.playbackRequested,
+            onPrevious = actions.previous,
+            onPlayPause = actions.playPause,
+            onNext = actions.next,
+            hold = rememberPlayerHoldSeek(state, actions.seekTo),
+            appleSkipIcons = fullBleed, compact = compact,
+        )
+        Spacer(Modifier.height(if (fullBleed) 4.dp else if (showVolume) 12.dp else 4.dp))
+    }
     if (showVolume) {
         OriginalVolumeRow(volume)
         // The volume slider already has room below its drawn track.
         Spacer(Modifier.height(if (fullBleed) 3.dp else 6.dp))
     }
-    if (fullBleed) FullBleedFooter(
-        lyricsOpen = lyricsOpen,
-        queueOpen = queueOpen,
-        output = rememberOutputGlyph(muted = rememberMuted(volume)),
-        onLyrics = onToggleLyrics,
-        onOutput = onOpenDevices,
-        onQueue = onToggleQueue,
-    ) else OriginalActionRow(
+    if (showActions) {
+        if (fullBleed) FullBleedFooter(
+            lyricsOpen = lyricsOpen,
+            queueOpen = queueOpen,
+            output = rememberOutputGlyph(muted = rememberMuted(volume)),
+            onLyrics = onToggleLyrics,
+            onOutput = onOpenDevices,
+            onQueue = onToggleQueue,
+        )
+        else OriginalControlsActions(state, actions, volume, lyricsOpen, queueOpen, onToggleLyrics, onToggleQueue, onOpenDevices)
+    }
+    // Buttons from extensions (player.buttons), under the player's own controls.
+    val extTrack = remember(state.title, state.artist) { com.music.spotui.extensions.Extensions.currentTrack() }
+    com.music.spotui.extensions.MirrorIndicator()
+    com.music.spotui.extensions.ExtensionPlayerButtons(extTrack)
+    // Keep the polished Full Bleed controls away from the gesture area, on the same page.
+    Spacer(Modifier.height(if (compact) 8.dp else if (fullBleed) 38.dp else 18.dp))
+}
+
+@Composable
+private fun OriginalControlsActions(
+    state: ImmersivePlayerState,
+    actions: ImmersivePlayerActions,
+    volume: PlayerVolume,
+    lyricsOpen: Boolean,
+    queueOpen: Boolean,
+    onToggleLyrics: () -> Unit,
+    onToggleQueue: () -> Unit,
+    onOpenDevices: () -> Unit,
+) {
+    OriginalActionRow(
         lyricsOpen = lyricsOpen,
         queueOpen = queueOpen,
         shuffleEnabled = state.shuffle || state.smart,
@@ -1914,12 +1963,6 @@ private fun OriginalControlsBlock(
         onCycleRepeat = actions.cycleRepeat,
         onOpenDevices = onOpenDevices,
     )
-    // Buttons from extensions (player.buttons), under the player's own controls.
-    val extTrack = remember(state.title, state.artist) { com.music.spotui.extensions.Extensions.currentTrack() }
-    com.music.spotui.extensions.MirrorIndicator()
-    com.music.spotui.extensions.ExtensionPlayerButtons(extTrack)
-    // Keep the polished Full Bleed controls away from the gesture area, on the same page.
-    Spacer(Modifier.height(if (compact) 8.dp else if (fullBleed) 38.dp else 18.dp))
 }
 
 /**
@@ -1949,7 +1992,9 @@ private fun OriginalLandscapePlayer(
         // The handle: always hands its drags to the sheet.
         Box(
             Modifier.fillMaxWidth().height(ORIGINAL_DISMISS_STRIP).dragToClose()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
+                .playerDismissAction(panel != OriginalPanel.NONE) {
+                    if (panel != OriginalPanel.NONE) onDismissPanel() else actions.close()
+                },
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
@@ -1990,7 +2035,7 @@ private fun OriginalLandscapePlayer(
                                         .originalSwipeToChangeTrack(enabled = true, actions = actions)
                                         // A panel open beside the sleeve has no glyph of its own to
                                         // close it: a tap on the sleeve does what the portrait's does.
-                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismissPanel() },
+                                        .then(if (panel != OriginalPanel.NONE) Modifier.playerDismissAction(true, onDismissPanel) else Modifier),
                                 ) {
                                     GlideImage(
                                         model = state.coverUrl.takeIf { it.isNotBlank() },
@@ -2010,22 +2055,36 @@ private fun OriginalLandscapePlayer(
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     // The volume bar is the first thing to go when the window is low: the hardware keys do it too.
-                    val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= ORIGINAL_LANDSCAPE_VOLUME_MIN_HEIGHT
+                    val compact = maxHeight < 350.dp
+                    val showVolume = !compact && com.music.spotui.data.preferences.PlayerVolumePref.on &&
+                        maxHeight >= ORIGINAL_LANDSCAPE_VOLUME_MIN_HEIGHT
                     PlayerPanelTransition(targetState = if (beside) panel else OriginalPanel.NONE, modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
                         when (shown) {
                             OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), blend = state.blend)
                             OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
                             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
+                                val controls: @Composable () -> Unit = {
                                     Row(Modifier.fillMaxWidth().heightIn(min = ORIGINAL_HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-                                        OriginalPlayerCredits(state, actions, tint, scrolls = true, collapse = { 0f }, onMore = onMore, onSource = onSource, onSourceLong = onSourceLong)
+                                        OriginalPlayerCredits(state, actions, tint, scrolls = true, collapse = { 0f },
+                                            onMore = onMore, onSource = onSource, onSourceLong = onSourceLong)
                                     }
-                                    Spacer(Modifier.height(8.dp))
+                                    Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
                                     OriginalControlsBlock(
                                         state = state, actions = actions, volume = volume,
                                         lyricsOpen = panel == OriginalPanel.LYRICS, queueOpen = panel == OriginalPanel.QUEUE, showVolume = showVolume,
                                         onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
+                                        compact = compact, showTransport = !compact, showActions = !compact,
                                     )
+                                }
+                                if (compact) Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).fillMaxWidth().fillMaxHeight()) {
+                                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                                        controls()
+                                    }
+                                    PlayerControlsTransport(state, actions, compact = true)
+                                    OriginalControlsActions(state, actions, volume, panel == OriginalPanel.LYRICS, panel == OriginalPanel.QUEUE,
+                                        onToggleLyrics, onToggleQueue, onOpenDevices)
+                                } else Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
+                                    controls()
                                 }
                             }
                         }

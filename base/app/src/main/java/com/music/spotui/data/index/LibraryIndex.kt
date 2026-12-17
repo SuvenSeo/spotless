@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -30,6 +31,7 @@ object LibraryIndex {
     private const val FILE = "library_index.json"
     private const val RECEIPT = "confirmed_library_profile"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val plays = ProfilePlayCounts()
     private val store = ProfileIndexStore<IndexRows>(
         scope, emptyMap(),
         read = { dir -> File(dir, FILE).let { if (it.exists()) read(it.readText()) else emptyMap() } },
@@ -101,11 +103,13 @@ object LibraryIndex {
     fun track(trackId: String): IndexedItem? = if (trackId.isBlank()) null else item("spotify:track:$trackId")
 
     fun reconcile(source: String, items: List<IndexedItem>, token: Long? = session) {
-        store.edit(token) { IndexRules.merge(it, items, source) }
+        if (token == null) return
+        store.edit(token) { rows -> IndexRules.merge(rows, items.map { plays.row(token, it) }, source) }
     }
 
     fun upsert(items: List<IndexedItem>, token: Long? = session) {
-        store.edit(token) { IndexRules.merge(it, items) }
+        if (token == null) return
+        store.edit(token) { rows -> IndexRules.merge(rows, items.map { plays.row(token, it) }) }
     }
 
     fun addTag(uri: String, tag: String, name: String = "") {
@@ -131,16 +135,31 @@ object LibraryIndex {
     fun clearAiGuess(uri: String) = update(uri) { it.copy(aiCleared = true) }
     fun restoreAiGuess(uri: String) = update(uri) { it.copy(aiCleared = false) }
 
-    fun recordPlay(uri: String, atMs: Long) = update(uri) {
-        it.copy(playCount = it.playCount + 1, lastPlayed = maxOf(it.lastPlayed, atMs))
+    fun recordPlay(uri: String, atMs: Long, token: Long? = session) {
+        if (token == null) return
+        store.edit(token, persist = false) { rows ->
+            plays.record(token, uri, atMs)
+            val row = rows[uri] ?: return@edit rows
+            rows + (uri to plays.row(token, row))
+        }
     }
 
-    fun clearPlays() {
-        store.edit(session) { rows ->
-            rows.mapValues { (_, item) ->
-                if (item.playCount == 0 && item.lastPlayed == 0L) item else item.copy(playCount = 0, lastPlayed = 0L)
+    /** Clear the journal before its projection; the account owner remains attached. */
+    suspend fun clearListeningOnDevice(): Boolean {
+        val token = session
+        val key = ownerKey
+        var publication: kotlinx.coroutines.Deferred<Boolean>? = null
+        val erased = withContext(Dispatchers.IO) {
+            if (token != session || key != ownerKey) return@withContext false
+            ListenHistory.clear(keepOwner = true, expectedOwner = key) {
+                if (token != null) publication = store.editAndAcknowledge(token) { rows ->
+                    plays.clear(token)
+                    rows.mapValues { plays.row(token, it.value) }
+                }
             }
         }
+        if (!erased) return false
+        return token == null || publication?.await() == true
     }
 
     private fun update(uri: String, change: (IndexedItem) -> IndexedItem) {
@@ -152,24 +171,20 @@ object LibraryIndex {
         }
     }
 
-    private fun refreshPlays(token: Long, key: String) {
-        val stats = HashMap<String, Pair<Int, Long>>()
-        for (listen in ListenHistory.all()) {
-            if (listen.episode == true || !listen.key.startsWith("spotify:track:")) continue
-            val (count, last) = stats[listen.key] ?: (0 to 0L)
-            stats[listen.key] = (count + 1) to maxOf(last, listen.atMs)
-        }
-        if (stats.isEmpty() || !ListenHistory.ownedBy(key)) return
-        store.edit(token) { current ->
-            // Never lower a count recorded while the history file was being read.
-            var changed: MutableMap<String, IndexedItem>? = null
-            for ((uri, s) in stats) {
-                val item = current[uri] ?: continue
-                if (item.playCount >= s.first && item.lastPlayed >= s.second) continue
-                val copy = changed ?: LinkedHashMap(current).also { changed = it }
-                copy[uri] = item.copy(playCount = maxOf(item.playCount, s.first), lastPlayed = maxOf(item.lastPlayed, s.second))
+    private fun refreshPlays(token: Long, key: String) = ListenHistory.readOwnedHistory(key) { revision, history ->
+        // Queue the snapshot under the same history lock as recordPlay. Every append before
+        // this snapshot is included and every later one follows it in the index FIFO.
+        store.edit(token, persist = false) { current ->
+            if (!ListenHistory.isRevision(revision)) return@edit current
+            val stats = HashMap<String, Pair<Int, Long>>()
+            for (listen in history) {
+                if (listen.episode == true || !listen.key.startsWith("spotify:track:")) continue
+                val (count, last) = stats[listen.key] ?: (0 to 0L)
+                stats[listen.key] = (count + 1) to maxOf(last, listen.atMs)
             }
-            changed ?: current
+            if (!ListenHistory.isRevision(revision)) return@edit current
+            plays.hydrate(token, stats)
+            current.mapValues { plays.row(token, it.value) }
         }
     }
 
@@ -197,8 +212,7 @@ object LibraryIndex {
         items.values.sortedBy { it.uri }.forEach { rows.put(JSONObject().apply {
             put("uri", it.uri).put("kind", it.kind.name).put("name", it.name)
             put("artists", JSONArray(it.artists)).put("album", it.album).put("duration", it.durationMs)
-            put("explicit", it.explicit).put("addedAt", it.addedAt).put("lastPlayed", it.lastPlayed)
-            put("playCount", it.playCount).put("downloaded", it.downloaded)
+            put("explicit", it.explicit).put("addedAt", it.addedAt).put("downloaded", it.downloaded)
             put("genres", JSONArray(it.genres)).put("year", it.year).put("tags", JSONArray(it.tags))
             put("aiSuspect", it.aiSuspect).put("aiCleared", it.aiCleared).put("src", JSONArray(it.sources))
         }) }
@@ -219,8 +233,8 @@ object LibraryIndex {
                 uri = uri, kind = kind, name = o.optString("name"),
                 artists = strings(o.optJSONArray("artists")), album = o.optString("album"),
                 durationMs = o.optLong("duration"), explicit = o.optBoolean("explicit"),
-                addedAt = o.optString("addedAt"), lastPlayed = o.optLong("lastPlayed"),
-                playCount = o.optInt("playCount"), downloaded = o.optBoolean("downloaded"),
+                // Legacy cached play counts are deliberately ignored. Only owned history is authoritative.
+                addedAt = o.optString("addedAt"), downloaded = o.optBoolean("downloaded"),
                 genres = strings(o.optJSONArray("genres")), year = o.optInt("year"),
                 tags = IndexRules.cleanTags(strings(o.optJSONArray("tags"))),
                 aiSuspect = o.optBoolean("aiSuspect"), aiCleared = o.optBoolean("aiCleared"),

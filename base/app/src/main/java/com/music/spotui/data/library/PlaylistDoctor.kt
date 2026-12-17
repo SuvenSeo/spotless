@@ -319,11 +319,8 @@ object PlaylistDoctor {
     }
 
     /** Removes files that are gone from a phone playlist. */
-    fun removeLocalFiles(playlistId: String, keys: List<String>): Boolean {
-        if (keys.isEmpty()) return false
-        runCatching { keys.forEach { LocalPlaylists.remove(playlistId, it) } }.getOrElse { return false }
-        return true
-    }
+    suspend fun removeLocalFiles(playlistId: String, keys: List<String>): Boolean =
+        keys.isNotEmpty() && LocalPlaylists.removeAll(playlistId, keys.toSet())
 
     /** Every playlist, with its rows in order, for the backup file. */
     suspend fun backup(playlists: List<DoctorPlaylist>): String =

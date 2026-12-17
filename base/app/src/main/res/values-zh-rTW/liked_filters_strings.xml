@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">全部</string>
+    <string name="liked_filter_recent_short">最近按讚</string>
+    <string name="liked_filter_recent">過去 30 天按讚</string>
+    <string name="liked_filter_downloaded">已下載</string>
+    <string name="liked_filter_explicit">標記為兒童不宜</string>
+    <string name="liked_filter_played">在這部裝置播放過</string>
+    <string name="liked_filter_recent_plays">過去 30 天在這部裝置播放過</string>
+    <string name="liked_filter_short">少於 3 分鐘</string>
+    <string name="liked_filter_medium">3 分鐘以上，未滿 5 分鐘</string>
+    <string name="liked_filter_long">5 分鐘以上</string>
+    <string name="liked_filter_group_saved">按讚日期</string>
+    <string name="liked_filter_group_download">下載項目</string>
+    <string name="liked_filter_group_tag">你的標籤</string>
+    <string name="liked_filter_group_artist">演出者名單</string>
+    <string name="liked_filter_group_album">專輯</string>
+    <string name="liked_filter_group_year">發行年份</string>
+    <string name="liked_filter_group_length">歌曲長度</string>
+    <string name="liked_filter_group_content">內容</string>
+    <string name="liked_filter_group_history">收聽紀錄</string>
+    <string name="liked_filter_choose">篩選已按讚的歌曲</string>
+    <string name="liked_filter_search">搜尋篩選條件</string>
+    <string name="liked_filter_explanation">歌曲必須符合每個已選群組中的至少一項條件。</string>
+    <string name="liked_filter_no_choices">找不到符合搜尋的篩選條件。</string>
+    <string name="liked_filter_no_songs">沒有已按讚的歌曲符合這些篩選條件。</string>
+    <string name="liked_filter_clear">清除篩選條件</string>
+    <string name="liked_filter_apply">套用</string>
+    <string name="liked_recent_covers_a11y">最近按讚的歌曲封面</string>
+    <string name="liked_recent_covers_pause">暫停封面移動</string>
+    <string name="liked_recent_covers_resume">繼續封面移動</string>
+</resources>

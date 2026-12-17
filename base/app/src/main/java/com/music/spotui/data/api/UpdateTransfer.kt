@@ -7,13 +7,60 @@ import java.io.IOException
 
 /** The normal entry point for both old full-APK updates and the optional smaller transports. */
 internal class UpdateTransfer(private val downloads: UpdateDownload) {
+    enum class Route { FULL, COMPRESSED, PATCH }
+    enum class Fallback { STORAGE, TRANSFER }
+    data class Plan(
+        val route: Route,
+        val bytes: Long,
+        val fullBytes: Long,
+        val neededSpace: Long,
+        val available: Long?,
+        val resumed: Boolean,
+        internal val alternative: UpdatePayload? = null,
+    )
+    class NotEnoughStorage : IOException("Not enough storage for the APK")
+    class FullDownloadApproval(val reason: Fallback) : IOException("Full APK approval required")
+
+    /** The displayed estimate and the actual transfer use the same digest-based decision. */
+    fun plan(dir: File, release: UpdateChecker.Release, installedBase: File?, forceFull: Boolean = false,
+        check: () -> Unit = {}): Plan {
+        val apk = downloads.fileFor(dir, release)
+        val resumed = !forceFull && downloads.usablePartial(apk)
+        val eligible = if (forceFull || resumed) emptyList() else UpdatePayloads.usable(release)
+        val baseSha = if (installedBase != null && installedBase.length() in 1..UpdatePayloads.MAX_BYTES &&
+            eligible.any { it.baseSha256 != null }) try {
+            UpdateReconstruction.sha256(installedBase, check)
+        } catch (_: IOException) {
+            check()
+            null
+        } else null
+
+        val alternative = eligible.filter { it.baseSha256 == null || it.baseSha256 == baseSha }.minByOrNull { it.bytes }
+        val bytes = alternative?.bytes ?: release.apkBytes
+        val file = alternative?.let { wireFile(dir, spec(release, it)) } ?: apk
+        val part = if (downloads.usablePartial(file) && bytes > 0) file.length().coerceAtMost(bytes) else 0L
+        val available = (if (dir.isDirectory) dir else dir.parentFile)?.usableSpace?.takeIf { it > 0 }
+        val needed = if (alternative != null) release.apkBytes + bytes - part else (bytes - part).coerceAtLeast(0)
+        return Plan(
+            when { alternative == null -> Route.FULL; alternative.baseSha256 == null -> Route.COMPRESSED; else -> Route.PATCH },
+            bytes, release.apkBytes, needed, available, part > 0, alternative,
+        )
+    }
+
+    private fun spec(release: UpdateChecker.Release, option: UpdatePayload): UpdateChecker.Release =
+        release.copy(apkUrl = option.url, apkSha256 = option.sha256, apkBytes = option.bytes, transports = emptyList())
+
+    private fun wireFile(dir: File, spec: UpdateChecker.Release): File =
+        File(dir, downloads.fileFor(dir, spec).name.removeSuffix(".apk") + ".wire")
+
     fun prepare(
         dir: File, release: UpdateChecker.Release, installedBase: File?,
         connecting: () -> Unit, downloading: (Long, Long) -> Unit, verifying: () -> Unit,
-        onCall: (Call) -> Unit, check: () -> Unit = {},
+        onCall: (Call) -> Unit, check: () -> Unit = {}, forceFull: Boolean = false,
+        beforeFallback: (Fallback) -> Unit = {},
     ): File {
         val apk = downloads.fileFor(dir, release)
-        val eligible = UpdatePayloads.usable(release)
+        val selected = plan(dir, release, installedBase, forceFull, check)
 
         fun fetch(spec: UpdateChecker.Release, file: File, exactBytes: Boolean = false) {
             fun attempt() = downloads.download(spec, file, connecting, downloading, verifying, onCall, check, exactBytes)
@@ -26,35 +73,25 @@ internal class UpdateTransfer(private val downloads: UpdateDownload) {
             }
         }
 
-        // A completed, hidden update and a previously started full download take priority.
-        // Also skip hashing the installed APK if there are no delta candidates.
-        val baseSha = if (!downloads.usablePartial(apk) && installedBase != null &&
-            installedBase.length() in 1..UpdatePayloads.MAX_BYTES && eligible.any { it.baseSha256 != null }
-        ) try {
-            UpdateReconstruction.sha256(installedBase, check)
-        } catch (_: IOException) {
-            check()
-            null
-        } else null
-
-        val alternative = eligible.filter { it.baseSha256 == null || it.baseSha256 == baseSha }.minByOrNull { it.bytes }
-            .takeUnless { downloads.usablePartial(apk) }
-        if (alternative == null) {
+        fun full() {
+            val full = plan(dir, release, installedBase = null, forceFull = true, check = check)
+            if (full.available != null && full.neededSpace > full.available) throw NotEnoughStorage()
             cleanAuxiliary(dir)
             fetch(release, apk)
+        }
+
+        val alternative = selected.alternative
+        if (alternative == null) {
+            full()
             return apk
         }
-        val spec = release.copy(apkUrl = alternative.url, apkSha256 = alternative.sha256, apkBytes = alternative.bytes,
-            transports = emptyList())
-        val wire = File(dir, downloads.fileFor(dir, spec).name.removeSuffix(".apk") + ".wire")
+        val spec = spec(release, alternative)
+        val wire = wireFile(dir, spec)
         cleanAuxiliary(dir, wire)
         var stage: File? = null
-        try {
+        val fallback = try {
             if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Update cache directory is unavailable")
-            val available = dir.usableSpace
-            val remaining = alternative.bytes - (wire.length().takeIf { downloads.usablePartial(wire) } ?: 0L)
-            if (available > 0 && available < release.apkBytes + remaining)
-                throw IOException("Not enough room for the alternate transfer")
+            if (selected.available != null && selected.available < selected.neededSpace) throw NotEnoughStorage()
             fetch(spec, wire, exactBytes = true)
             check()
             stage = File.createTempFile("rebuild-", ".apk-stage", dir)
@@ -64,15 +101,19 @@ internal class UpdateTransfer(private val downloads: UpdateDownload) {
             if (!stage.renameTo(apk)) throw IOException("Could not stage the verified update")
             downloads.forget(wire)
             return apk
-        } catch (_: IOException) {
-            // A requested pause or cancellation must not silently start another download.
+        } catch (e: IOException) {
+            // Pausing/cancelling must never silently start another transfer. Free the staging space
+            // before asking about the larger download, and never chain through multiple alternates.
             check()
             downloads.forget(wire)
+            if (e is NotEnoughStorage) Fallback.STORAGE else Fallback.TRANSFER
         } finally {
             stage?.delete()
         }
-        // One verified alternative, then the known full-APK route. Never chain retries.
-        fetch(release, apk)
+        check()
+        beforeFallback(fallback)
+        check()
+        full()
         return apk
     }
 

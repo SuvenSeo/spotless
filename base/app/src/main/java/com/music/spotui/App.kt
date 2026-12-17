@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import com.music.spotui.ui.components.pressable
+import com.music.spotui.data.api.AppUpdater
+import com.music.spotui.data.api.UpdateChecker
+import com.music.spotui.ui.components.UpdateTransferDetails
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
@@ -205,6 +208,9 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
         // The app's messages ("Added to queue", "Couldn't load" and their Undo or Retry) as one
         // glass card in the Immersive look; elsewhere they stay the system's toasts (see Feedback).
         if (immersive) com.music.spotui.ui.feedback.ImmersiveFeedbackHost()
+        if (!introVisible) com.music.spotui.ui.feedback.PlaybackRecoveryHost(
+            Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+        )
         if (introVisible) com.music.spotui.ui.immersive.launch.EmeraldLaunch(onFinished = { introFinished.value() })
     }
     }
@@ -420,34 +426,27 @@ internal fun UpdatePrompt() {
         }
     }
     val onLater: () -> Unit = { if (!updater.state.value.busy) dismiss() }
+    val onLeave: () -> Unit = { if (updater.hide()) release = null else if (!state.busy) onLater() }
     if (com.music.spotui.ui.navigation.isImmersive()) {
-        com.music.spotui.ui.immersive.sheets.SpotlessUpdateSheet(r, state, onUpdate, onLater = {
-            if (updater.hide()) release = null else if (!state.busy) onLater()
-        })
+        com.music.spotui.ui.immersive.sheets.SpotlessUpdateSheet(r, state, onUpdate, onLater = onLeave)
     } else {
-        UpdateDialog(
-            version = r.version, notes = r.notes, status = updater.statusText(context, state),
-            progress = state.indicator,
-            button = androidx.compose.ui.res.stringResource(when (state) {
-                com.music.spotui.data.api.AppUpdater.State.NeedsPermission -> app.myspoti.engine.R.string.update_allow
-                is com.music.spotui.data.api.AppUpdater.State.Failed -> app.myspoti.engine.R.string.update_retry
-                else -> app.myspoti.engine.R.string.version_sunsetting_dialog_cta_update
-            }),
-            onUpdate = onUpdate, onLater = onLater,
-        )
+        UpdateDialog(r, state, onUpdate, onLeave)
     }
 }
 
-/** The update card, in the app's own style (dark sheet, green pill), not a system dialog. */
+/** Keep the Classic styling but use the same transport facts and stage-specific consent. */
 @Composable
 private fun UpdateDialog(
-    version: String, notes: String, status: String?, progress: Float?, button: String,
-    onUpdate: () -> Unit, onLater: () -> Unit,
+    release: UpdateChecker.Release, state: AppUpdater.State, onUpdate: () -> Unit, onLater: () -> Unit,
 ) {
-    // Only the buttons close it: a touch outside must not (the back gesture still means "Later").
+    val status = AppUpdater.statusText(androidx.compose.ui.platform.LocalContext.current, state)
+    val progress = state.indicator
+    val canLeave = !state.busy || state.canHide
     androidx.compose.ui.window.Dialog(
-        onDismissRequest = onLater,
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
+        onDismissRequest = { if (canLeave) onLater() },
+        properties = androidx.compose.ui.window.DialogProperties(
+            dismissOnBackPress = canLeave, dismissOnClickOutside = false,
+        ),
     ) {
         androidx.compose.foundation.layout.Column(
             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
@@ -455,6 +454,7 @@ private fun UpdateDialog(
                 .fillMaxWidth()
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 .background(tone(0xFF242424))
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 28.dp),
         ) {
             androidx.compose.foundation.Image(
@@ -471,16 +471,15 @@ private fun UpdateDialog(
                 modifier = Modifier.padding(top = 18.dp),
             )
             androidx.compose.material3.Text(
-                "${androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.app_name)} $version", color = AppText.copy(alpha = 0.7f),
+                "${androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.app_name)} ${release.version}", color = AppText.copy(alpha = 0.7f),
                 fontFamily = com.music.spotui.ui.theme.AppSans, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp),
             )
-            // What's new (the release's CHANGELOG section), scrollable if long.
-            if (notes.isNotBlank()) androidx.compose.material3.Text(
-                notes, color = AppText.copy(alpha = 0.8f),
+            if (release.notes.isNotBlank()) androidx.compose.material3.Text(
+                release.notes, color = AppText.copy(alpha = 0.8f),
                 fontFamily = com.music.spotui.ui.theme.AppSans, fontSize = 14.sp, lineHeight = 20.sp,
-                modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(max = 240.dp)
-                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
             )
+            UpdateTransferDetails(release, state, AppText.copy(alpha = 0.8f), centered = true)
             // The download and install, under the notes.
             if (status != null) androidx.compose.material3.Text(
                 status, color = AppText.copy(alpha = 0.8f),
@@ -496,23 +495,39 @@ private fun UpdateDialog(
                     progress = { progress }, modifier = bar, color = com.music.spotui.ui.theme.AppAccent,
                     trackColor = AppText.copy(alpha = 0.15f), drawStopIndicator = {})
             }
-            androidx.compose.foundation.layout.Box(
-                contentAlignment = androidx.compose.ui.Alignment.Center,
-                modifier = Modifier
-                    .padding(top = 24.dp)
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .pressable(0.96f, onClick = onUpdate)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                    .background(com.music.spotui.ui.theme.AppAccent),
-            ) {
-                androidx.compose.material3.Text(
-                    button,
-                    color = androidx.compose.ui.graphics.Color.Black, fontFamily = com.music.spotui.ui.theme.AppSans,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp,
-                )
+            if (canLeave) {
+                val button = androidx.compose.ui.res.stringResource(when (state) {
+                    AppUpdater.State.Paused -> app.myspoti.engine.R.string.updater_resume
+                    AppUpdater.State.Ready -> app.myspoti.engine.R.string.updater_install
+                    AppUpdater.State.NeedsPermission -> app.myspoti.engine.R.string.update_allow
+                    is AppUpdater.State.ConfirmFull -> app.myspoti.engine.R.string.update_use_full
+                    is AppUpdater.State.Failed -> app.myspoti.engine.R.string.update_retry
+                    else -> when {
+                        state.transferring -> app.myspoti.engine.R.string.updater_hide
+                        state.canHide -> app.myspoti.engine.R.string.updater_hide_verify
+                        else -> app.myspoti.engine.R.string.version_sunsetting_dialog_cta_update
+                    }
+                })
+                androidx.compose.foundation.layout.Box(
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                    modifier = Modifier
+                        .padding(top = 24.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .pressable(0.96f, onClick = if (state.busy) onLater else onUpdate)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(com.music.spotui.ui.theme.AppAccent)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                ) {
+                    androidx.compose.material3.Text(
+                        button,
+                        color = androidx.compose.ui.graphics.Color.Black, fontFamily = com.music.spotui.ui.theme.AppSans,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp,
+                    )
+                }
             }
-            androidx.compose.material3.Text(
+            if (!state.busy) androidx.compose.material3.Text(
                 androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.age_assurance_intro_cta_not_now),
                 color = AppText, fontFamily = com.music.spotui.ui.theme.AppSans,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 15.sp,

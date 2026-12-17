@@ -11,7 +11,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import app.myspoti.engine.R
 import com.music.spotui.data.entity.LibraryEntry
-import java.util.concurrent.ConcurrentHashMap
+import com.music.spotui.data.index.LibraryIndex
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * Library and playlist edits on the user's Spotify account. Failures are logged and
@@ -24,10 +27,13 @@ object SpotifySync {
 
     fun addTrackToPlaylist(context: Context, playlistId: String, trackId: String, onDone: (Boolean) -> Unit = {}) {
         if (playlistId.isBlank() || trackId.isBlank()) { onDone(false); return }
+        val generation = LibraryIndex.generation
         scope.launch {
+            if (generation != LibraryIndex.generation) { onDone(false); return@launch }
             val ok = runCatching { api.playlists.addTracks("spotify:playlist:$playlistId", listOf("spotify:track:$trackId")) }
                 .onFailure { Log.w(TAG, "add $trackId to $playlistId failed: ${it.message}") }.isSuccess
-            if (ok) { membershipCache[playlistId]?.add(trackId); Api.invalidatePlaylist(playlistId) }
+            if (generation != LibraryIndex.generation) { onDone(false); return@launch }
+            if (ok) { membershipCache.invalidate(playlistId); Api.invalidatePlaylist(playlistId) }
             if (ok) com.music.spotui.data.offline.OfflineCollections.refreshOne(context.applicationContext, "spotify:playlist:$playlistId")
             onDone(ok)
         }
@@ -44,7 +50,7 @@ object SpotifySync {
             val ok = runCatching { api.playlists.addTracks("spotify:playlist:$playlistId", uris) }
                 .onFailure { Log.w(TAG, "add ${uris.size} songs to $playlistId failed: ${it.message}") }.isSuccess
             // Part of it may be in even when refused: read the playlist again when asked.
-            membershipCache.remove(playlistId); Api.invalidatePlaylist(playlistId)
+            membershipCache.invalidate(playlistId); Api.invalidatePlaylist(playlistId)
             com.music.spotui.data.offline.OfflineCollections.refreshOne(context.applicationContext, "spotify:playlist:$playlistId")
             onDone(ok)
         }
@@ -65,7 +71,7 @@ object SpotifySync {
                 api.playlists.removeTracks(uri, listOf(uid))
             }.onFailure { Log.w(TAG, "remove row $rowUid ($trackId) from $playlistId failed: ${it.message}") }.isSuccess
             // The song may still be in the playlist through another row: read it again when asked.
-            if (ok) { membershipCache.remove(playlistId); Api.invalidatePlaylist(playlistId) }
+            if (ok) { membershipCache.invalidate(playlistId); Api.invalidatePlaylist(playlistId) }
             onDone(ok)
         }
     }
@@ -76,14 +82,19 @@ object SpotifySync {
      */
     fun removeTrackFromPlaylist(context: Context, playlistId: String, trackId: String, onDone: (Boolean) -> Unit = {}) {
         if (playlistId.isBlank() || trackId.isBlank()) { onDone(false); return }
+        val generation = LibraryIndex.generation
         scope.launch {
+            if (generation != LibraryIndex.generation) { onDone(false); return@launch }
             val ok = runCatching {
                 val uri = "spotify:playlist:$playlistId"
-                val uids = allTracks(uri).filter { it.uri == "spotify:track:$trackId" }.mapNotNull { it.uid }
-                check(uids.isNotEmpty()) { "track not in playlist" }
+                val matches = allTracks(uri).filter { it.uri == "spotify:track:$trackId" }
+                check(generation == LibraryIndex.generation)
+                val uids = matches.mapNotNull { it.uid }
+                check(uids.isNotEmpty() && uids.size == matches.size) { "track not in playlist" }
                 api.playlists.removeTracks(uri, uids)
             }.onFailure { Log.w(TAG, "remove $trackId from $playlistId failed: ${it.message}") }.isSuccess
-            if (ok) { membershipCache[playlistId]?.remove(trackId); Api.invalidatePlaylist(playlistId) }
+            if (generation != LibraryIndex.generation) { onDone(false); return@launch }
+            if (ok) { membershipCache.invalidate(playlistId); Api.invalidatePlaylist(playlistId) }
             onDone(ok)
         }
     }
@@ -152,40 +163,52 @@ object SpotifySync {
                 // The playlist exists now: a refused track must not take its row away again.
                 trackAdded = runCatching { api.playlists.addTracks(uri, listOf("spotify:track:$trackId")) }
                     .onFailure { Log.w(TAG, "add $trackId to new playlist '$title' failed: ${it.message}") }.isSuccess
-                if (trackAdded) membershipCache[uri.substringAfterLast(':')] = ConcurrentHashMap.newKeySet<String>().apply { add(trackId) }
+                membershipCache.invalidate(uri.substringAfterLast(':'))
             }
         }, onDone = { ok -> onDone(ok && trackAdded) })
     }
 
     private suspend fun allTracks(uri: String): List<app.myspoti.api.Track> {
         val out = ArrayList<app.myspoti.api.Track>()
+        val generation = LibraryIndex.generation
         var offset = 0
+        var total: Int? = null
         while (true) {
+            check(LibraryIndex.generation == generation)
             val page = api.playlists.tracks(uri, offset, 100)
+            if (total == null) total = page.total
+            check(page.offset == offset && page.total == total && page.total >= 0)
             out += page.items
-            offset = page.nextOffset ?: break
+            val next = page.nextOffset ?: break
+            check(next > offset && next < page.total) { "incomplete playlist" }
+            offset = next
         }
+        check(total == out.size && LibraryIndex.generation == generation) { "incomplete playlist" }
         return out
     }
 
-    /**
-     * Which playlists contain a track, cached per playlist for the session. One answer is a whole
-     * playlist's track ids, and the "Saved in" sheet asks it of every playlist it lists, so the
-     * [KEPT] most recently asked are kept only: browsing many playlists must not hold them all for
-     * the rest of the session. One asked again after it went is read from Spotify, as the first time.
-     */
-    private const val KEPT = 64
-    private val membershipCache = java.util.Collections.synchronizedMap(
-        object : LinkedHashMap<String, MutableSet<String>>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableSet<String>>) = size > KEPT
-        })
+    private val membershipCache = PlaylistMembershipCache()
+    private val membershipReads = Semaphore(3)
 
-    /** Track ids contained in [playlistId] (first call fetches, then cached). */
-    suspend fun playlistTrackIds(context: Context, playlistId: String): Set<String> {
-        membershipCache[playlistId]?.let { return it }
-        val ids = runCatching { allTracks("spotify:playlist:$playlistId").map { it.uri.substringAfterLast(':') } }.getOrNull() ?: return emptySet()
-        val set = ConcurrentHashMap.newKeySet<String>().apply { addAll(ids) }
-        membershipCache[playlistId] = set
-        return set
+    fun clearMembership() = membershipCache.clear()
+
+    /** Null means unknown, never an empty playlist. Confirmed empty membership is an empty set. */
+    suspend fun playlistTrackIds(playlistId: String): Set<String>? {
+        val generation = LibraryIndex.session ?: return null
+        membershipCache.get(generation, playlistId, android.os.SystemClock.elapsedRealtime())?.let { return it }
+        return membershipReads.withPermit {
+            if (generation != LibraryIndex.session) return@withPermit null
+            membershipCache.get(generation, playlistId, android.os.SystemClock.elapsedRealtime())?.let { return@withPermit it }
+            val ticket = membershipCache.ticket(generation)
+            val ids = try {
+                allTracks("spotify:playlist:$playlistId").map { it.uri.substringAfterLast(':') }.toSet()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Exception) {
+                return@withPermit null
+            }
+            if (membershipCache.publish(ticket, LibraryIndex.session, playlistId, ids, android.os.SystemClock.elapsedRealtime())) ids
+            else null
+        }
     }
 }

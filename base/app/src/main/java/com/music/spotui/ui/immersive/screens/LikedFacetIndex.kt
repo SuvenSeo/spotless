@@ -27,14 +27,30 @@ internal class LikedFacetIndex private constructor(
     val options: List<LikedFacetOption>,
     private val rows: Map<SongsModel, Set<LikedFacetKey>>,
 ) {
-    fun matching(songs: List<SongsModel>, selected: Set<LikedFacetKey>): List<SongsModel> {
-        if (selected.isEmpty()) return songs
+    val byKey = options.associateBy(LikedFacetOption::key)
+    val byFacet = options.groupBy { it.key.facet }
+    val quick = listOfNotNull(byKey[RecentLikes], byKey[DownloadedLikes]) + byFacet[LikedFacet.TAG].orEmpty()
+
+    fun matching(songs: List<SongsModel>, selected: Set<LikedFacetKey>): List<SongsModel> =
+        matchingRows(songs to emptyList(), selected).first
+
+    /** Preserve occurrence identity when earlier duplicates are filtered out. */
+    fun matchingRows(source: Pair<List<SongsModel>, List<String>>, selected: Set<LikedFacetKey>,
+        checkpoint: () -> Unit = {},
+    ): Pair<List<SongsModel>, List<String>> {
+        if (selected.isEmpty()) return source
         val grouped = selected.groupBy(LikedFacetKey::facet).values
-        // Any value in each chosen group; all of the chosen groups. Preserve song order.
-        return songs.filter { song ->
-            val keys = rows[song] ?: return@filter false
-            grouped.all { choices -> choices.any { it in keys } }
+        val kept = ArrayList<SongsModel>()
+        val keys = ArrayList<String>()
+        source.first.forEachIndexed { i, song ->
+            if (i % 128 == 0) checkpoint()
+            val present = rows[song] ?: return@forEachIndexed
+            if (grouped.all { choices -> choices.any { it in present } }) {
+                kept.add(song)
+                source.second.getOrNull(i)?.let(keys::add)
+            }
         }
+        return kept to keys
     }
 
     companion object {
@@ -42,6 +58,7 @@ internal class LikedFacetIndex private constructor(
             now: Instant, checkpoint: () -> Unit = {}): LikedFacetIndex {
             val rows = HashMap<SongsModel, Set<LikedFacetKey>>(songs.size)
             val counts = LinkedHashMap<LikedFacetKey, LikedFacetOption>()
+            val albumHints = HashMap<LikedFacetKey, AlbumHint>()
             val month = now.minus(30, ChronoUnit.DAYS)
             val historyWindow = month.toEpochMilli()..now.toEpochMilli()
             val currentYear = now.atOffset(ZoneOffset.UTC).year
@@ -57,9 +74,9 @@ internal class LikedFacetIndex private constructor(
                 if (stamp(song.addedAt)?.let { it >= month && it <= now } == true) add(RecentLikes)
                 if (song.explicit) add(ExplicitLikes)
                 val id = song.spotifyTrackId
+                val item = index["spotify:track:" + id]?.takeIf { id.isNotBlank() && it.kind == IndexKind.TRACK }
                 if (id.isNotBlank()) {
                     if (id in downloadIds) add(DownloadedLikes)
-                    val item = index["spotify:track:" + id]?.takeIf { it.kind == IndexKind.TRACK }
                     if (item != null) {
                         if (item.year in 1000..currentYear) {
                             val year = item.year.toString()
@@ -82,8 +99,14 @@ internal class LikedFacetIndex private constructor(
                     add(LikedFacetKey(LikedFacet.ARTIST, key), name)
                 }
                 song.album.trim().takeIf(String::isNotBlank)?.let { album ->
-                    val key = song.albumId.takeIf(String::isNotBlank)?.let { "id:" + it } ?: "title:" + normalized(album)
-                    add(LikedFacetKey(LikedFacet.ALBUM, key), album)
+                    val credit = song.singer.trim()
+                    val year = item?.year?.takeIf { it in 1000..currentYear }
+                    // A catalog id is authoritative. Unknown ids do not justify conflating two same-title records.
+                    val fallback = if (credit.isBlank()) "track:" + song.url
+                        else "credit:" + albumPart(normalized(album)) + albumPart(normalized(credit)) + year.orEmptyYear()
+                    val key = LikedFacetKey(LikedFacet.ALBUM, song.albumId.takeIf(String::isNotBlank)?.let { "id:" + it } ?: fallback)
+                    add(key, album)
+                    albumHints[key] = albumHints[key]?.merge(credit, year) ?: AlbumHint(credit, year)
                 }
                 if (song.durationMs > 0) {
                     val length = when {
@@ -95,10 +118,44 @@ internal class LikedFacetIndex private constructor(
                 }
                 rows[song] = row
             }
-            return LikedFacetIndex(counts.values.sortedWith(compareBy<LikedFacetOption> { it.key.facet }
+            checkpoint()
+            val labelled = distinguishAlbums(counts.values, albumHints, checkpoint)
+            return LikedFacetIndex(labelled.sortedWith(compareBy<LikedFacetOption> { it.key.facet }
                 .thenByDescending { it.count }.thenBy { normalized(it.label) }.thenBy { it.key.id }), rows)
         }
     }
+}
+
+private fun albumPart(s: String) = "${s.length}:$s"
+private fun Int?.orEmptyYear() = this?.toString().orEmpty()
+
+private data class AlbumHint(val credit: String, val year: Int?) {
+    fun merge(other: String, value: Int?) = AlbumHint(
+        listOf(credit, other).filter(String::isNotBlank).minOrNull().orEmpty(),
+        listOfNotNull(year, value).minOrNull(),
+    )
+}
+
+/** Add real credits/years only when names collide. If those match too, label distinct catalog editions. */
+private fun distinguishAlbums(options: Collection<LikedFacetOption>, hints: Map<LikedFacetKey, AlbumHint>,
+    checkpoint: () -> Unit,
+): List<LikedFacetOption> {
+    val duplicates = options.filter { it.key.facet == LikedFacet.ALBUM }.groupBy { normalized(it.label) }
+        .values.filter { it.size > 1 }
+    val labels = HashMap<LikedFacetKey, String>()
+    duplicates.forEachIndexed { i, group ->
+        if (i % 128 == 0) checkpoint()
+        val details = group.associateWith { option ->
+            val hint = hints[option.key]
+            listOfNotNull(option.label, hint?.credit?.takeIf(String::isNotBlank), hint?.year?.toString()).joinToString(" · ")
+        }
+        details.entries.groupBy { normalized(it.value) }.values.forEach { same ->
+            same.sortedBy { it.key.key.id }.forEachIndexed { n, item ->
+                labels[item.key.key] = if (same.size == 1) item.value else "${item.value} (${n + 1})"
+            }
+        }
+    }
+    return options.map { labels[it.key]?.let { label -> it.copy(label = label) } ?: it }
 }
 
 /** Never infer when a song was saved. Newest verified saves first, preserving order at equal timestamps. */

@@ -133,9 +133,17 @@ class Api constructor(
     }
 
     object LikedCache {
-        @Volatile var tracks: List<SongsModel>? = null
+        @Volatile @set:Synchronized var tracks: List<SongsModel>? = null
         private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
         @Volatile private var loading: kotlinx.coroutines.Deferred<List<SongsModel>?>? = null
+
+        @Synchronized
+        internal fun install(expected: List<SongsModel>?, next: List<SongsModel>, generation: Long, saved: () -> Unit): Boolean {
+            if (tracks !== expected || LibraryIndex.generation != generation) return false
+            tracks = next
+            saved()
+            return true
+        }
 
         /**
          * All liked songs, loaded once for the whole app (not again by every screen that needs
@@ -874,7 +882,7 @@ class Api constructor(
      */
     suspend fun getLikedPage(full: Boolean = false): Flow<Response<ContextPageModel>> = flow {
         val generation = LibraryIndex.generation
-        fun page(tracks: List<SongsModel>, complete: Boolean, fresh: Boolean = false) = ContextPageModel(
+        fun page(tracks: List<SongsModel>, complete: Boolean, fresh: Boolean = false, partial: Boolean = false) = ContextPageModel(
             uri = "spotify:collection:tracks",
             type = "liked",
             name = context.getString(R.string.collection_liked_songs_title),
@@ -886,49 +894,84 @@ class Api constructor(
             complete = complete,
             freshForSync = fresh,
             syncSession = if (fresh) generation else null,
+            partialRefresh = partial,
         )
-        if (LikedCache.tracks == null) LikedCache.tracks = withContext(Dispatchers.IO) { ScreenCache.liked.read() }.also { checkSession(generation) }
-        // The library index reads the cache too, so a list opened offline still has plays and tags.
-        LikedCache.tracks?.let { runCatching { com.music.spotui.data.index.LibraryIndexer.liked(it, generation) }; emit(Response.Success(page(it, true))) } ?: emit(Response.Loading())
-        if (!ready()) { if (LikedCache.tracks == null) emit(Response.Error(notSignedIn())); return@flow }
+        if (LikedCache.tracks == null) {
+            val disk = withContext(Dispatchers.IO) { ScreenCache.liked.read() }
+            checkSession(generation)
+            if (disk != null) LikedCache.install(null, disk, generation) {}
+        }
+        // Retain the last confirmed snapshot while a newer request runs, including in Offline mode.
         val known = LikedCache.tracks
+        if (known != null) {
+            com.music.spotui.data.index.LibraryIndexer.liked(known, generation)
+            emit(Response.Success(page(known, complete = true)))
+        } else emit(Response.Loading())
+        if (!ready()) {
+            if (known == null) emit(Response.Error(notSignedIn()))
+            return@flow
+        }
+
+        var preview = emptyList<SongsModel>()
+        suspend fun reportIncomplete() {
+            checkSession(generation)
+            val retained = LikedCache.tracks
+            when {
+                retained != null -> emit(Response.Success(page(retained, complete = true, partial = true)))
+                preview.isNotEmpty() -> emit(Response.Success(page(preview, complete = false, partial = true)))
+                else -> emit(Response.Error(context.getString(R.string.couldnt_load, context.getString(R.string.collection_liked_songs_title))))
+            }
+        }
         if (!full && known != null) {
             val at = withContext(Dispatchers.IO) { ScreenCache.likedFullAt() }
-            if (at != null && System.currentTimeMillis() - at < LIKED_FULL_MS) {
+            if (at != null && System.currentTimeMillis() - at in 0L until LIKED_FULL_MS) {
                 val head = runCatching { likedHead() }.getOrElse { if (it is CancellationException) throw it; null }
-                // The list shown stays when Spotify cannot be reached.
-                if (head == null) return@flow
-                // A head that does not reach the list known (more than a page of new likes) cannot be merged.
+                if (head == null) { reportIncomplete(); return@flow }
                 val merged = mergeHeadIfComplete(head, known)
                 if (merged != null) {
                     checkSession(generation)
-                    LikedCache.tracks = merged
-                    ScreenCache.liked.write(merged)
-                    SongPlayer.registerLikedSongs(merged.map { it.url })
-                    emit(Response.Success(page(merged, true)))
+                    if (LikedCache.install(known, merged, generation) {
+                            ScreenCache.liked.write(merged)
+                            com.music.spotui.data.index.LibraryIndexer.liked(merged, generation)
+                            SongPlayer.registerLikedSongs(merged.map { it.url })
+                        }
+                    ) emit(Response.Success(page(merged, complete = true)))
+                    else reportIncomplete()
                     return@flow
                 }
             }
         }
-        val first = LikedCache.tracks == null
-        // Cancellation must escape: emit() throws AbortFlowException (a CancellationException)
-        // when the collector stops early (first { … }); catching it and emitting again
-        // violates flow exception transparency and breaks Android Auto's firstResult.
+        // Cancellation must escape: emit() may throw AbortFlowException. A failure may keep the
+        // cold preview visible, but it may never replace cached membership, prune, or mark fresh.
         val (tracks, verified) = runCatching {
-            allLiked(if (first) { partial -> emit(Response.Success(page(partial, false))) } else null)
+            allLiked(if (known == null) { partial ->
+                checkSession(generation)
+                preview = partial
+                if (LikedCache.tracks == null && partial.isNotEmpty()) emit(Response.Success(page(partial, complete = false)))
+            } else null)
         }.getOrElse {
             if (it is CancellationException) throw it
-            Log.e("Api", "getLikedPage failed", it)
-            if (LikedCache.tracks == null) emit(Response.Error(context.getString(R.string.couldnt_load, context.getString(R.string.collection_liked_songs_title))))
+            Log.w("Api", "Liked refresh did not finish", it)
+            reportIncomplete()
             return@flow
         }
         checkSession(generation)
-        LikedCache.tracks = tracks
-        ScreenCache.liked.write(tracks)
-        com.music.spotui.data.index.LibraryIndexer.liked(tracks, generation)
-        if (verified) ScreenCache.markLikedFull()
-        SongPlayer.registerLikedSongs(tracks.map { it.url })
-        emit(Response.Success(page(tracks, true, fresh = verified)))
+        if (!verified) {
+            preview = tracks
+            reportIncomplete()
+            return@flow
+        }
+        if (!LikedCache.install(known, tracks, generation) {
+                ScreenCache.liked.write(tracks)
+                com.music.spotui.data.index.LibraryIndexer.liked(tracks, generation)
+                ScreenCache.markLikedFull()
+                SongPlayer.registerLikedSongs(tracks.map { it.url })
+            }
+        ) {
+            reportIncomplete()
+            return@flow
+        }
+        emit(Response.Success(page(tracks, complete = true, fresh = true)))
     }
 
     /**
@@ -938,12 +981,15 @@ class Api constructor(
     suspend fun mergeLikedHead(): List<SongsModel>? = runCatching {
         val generation = LibraryIndex.generation
         if (!ready()) return null
+        val known = LikedCache.tracks
         val head = likedHead()
-        val merged = mergeHeadIfComplete(head, LikedCache.tracks.orEmpty()) ?: return null
+        val merged = mergeHeadIfComplete(head, known.orEmpty()) ?: return null
         checkSession(generation)
-        LikedCache.tracks = merged
-        withContext(Dispatchers.IO) { checkSession(generation); ScreenCache.liked.write(merged) }
-        SongPlayer.registerLikedSongs(merged.map { it.url })
+        if (!LikedCache.install(known, merged, generation) {
+                ScreenCache.liked.write(merged)
+                com.music.spotui.data.index.LibraryIndexer.liked(merged, generation)
+                SongPlayer.registerLikedSongs(merged.map { it.url })
+            }) return null
         merged
     }.getOrNull()
 
@@ -957,15 +1003,19 @@ class Api constructor(
     private suspend fun likedHead() = likedPage(0)
 
     private fun mergeHeadIfComplete(head: Page<SongsModel>, known: List<SongsModel>): List<SongsModel>? {
-        if (head.nextOffset == null) return head.items.takeIf { it.size == head.total }
+        if (head.nextOffset == null) return head.items.takeIf {
+            LikedSnapshotPolicy.verified(it, head.total, SongsModel::spotifyTrackId)
+        }
         if (head.items.size != LIKED_PAGE || !LikedCache.reaches(head.items, known)) return null
-        return LikedCache.merge(head.items, known).takeIf { it.size == head.total }
+        return LikedCache.merge(head.items, known).takeIf {
+            LikedSnapshotPolicy.verified(it, head.total, SongsModel::spotifyTrackId)
+        }
     }
 
     private suspend fun allLiked(onPage: (suspend (List<SongsModel>) -> Unit)?): Pair<List<SongsModel>, Boolean> {
         val first = likedHead()
         val rows = PagedFetch.byCursor(first, LIKED_PAGE, fetch = { likedPage(it) }, onBatch = onPage)
-        return rows to CollectionIntegrity.authoritative(true, false, first.total, rows.size)
+        return rows to LikedSnapshotPolicy.verified(rows, first.total, SongsModel::spotifyTrackId)
     }
 
     /**

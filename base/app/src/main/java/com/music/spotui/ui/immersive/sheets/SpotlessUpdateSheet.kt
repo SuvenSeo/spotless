@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.sheets
 
-import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -96,6 +97,8 @@ internal fun updateNotes(notes: String): List<UpdateNote> = notes.lineSequence()
     else UpdateNote("", line)
 }.toList()
 
+private data class ReleaseAction(val label: String, val run: () -> Unit)
+
 @Composable
 internal fun SpotlessUpdateSheet(
     release: UpdateChecker.Release, state: AppUpdater.State, onUpdate: () -> Unit, onLater: () -> Unit,
@@ -103,23 +106,44 @@ internal fun SpotlessUpdateSheet(
     val history = remember(release) {
         ReleaseHistory.view(release.version, release.notes, BuildConfig.VERSION_NAME, release.history)
     }
-    ReleaseNotesSheet(release.version, release.notes, state.busy && !state.canHide, onLater, history) {
-        UpdateActions(release, state, onUpdate, onLater)
+    val primary = when {
+        state.canHide -> ReleaseAction(
+            stringResource(if (state.transferring) R.string.updater_hide else R.string.updater_hide_verify), onLater,
+        )
+        state.busy -> null
+        else -> ReleaseAction(stringResource(when (state) {
+            AppUpdater.State.Paused -> R.string.updater_resume
+            AppUpdater.State.Ready -> R.string.updater_install
+            AppUpdater.State.NeedsPermission -> R.string.update_allow
+            is AppUpdater.State.ConfirmFull -> R.string.update_use_full
+            is AppUpdater.State.Failed -> R.string.update_retry
+            else -> R.string.spotless_update_now
+        }), onUpdate)
     }
+    val secondary = when {
+        state.transferring && state.canHide && UpdateDownload.resumable(release) ->
+            ReleaseAction(stringResource(R.string.updater_pause), AppUpdater::pause)
+        !state.busy -> ReleaseAction(stringResource(R.string.age_assurance_intro_cta_not_now), onLater)
+        else -> null
+    }
+    ReleaseNotesSheet(release.version, release.notes, state.busy && !state.canHide, onLater, history,
+        primary = primary, secondary = secondary,
+        details = { UpdateDetails(release, state) },
+        detailFocus = when {
+            state is AppUpdater.State.ConfirmFull -> "full-download-consent"
+            state == AppUpdater.State.NeedsPermission -> "installer-permission"
+            state.busy -> "transfer"
+            else -> null
+        },
+    )
 }
 
 /** Read-only. No updater observer, install action, or dismissal of a pending update. */
 @Composable
 internal fun InstalledReleaseSheet(notes: String, history: ReleaseHistoryView? = null, onDone: () -> Unit) {
-    ReleaseNotesSheet(availableVersion = null, notes = notes, blockDismiss = false, onDismiss = onDone, history = history) {
-        Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text(stringResource(R.string.done),
-                Modifier.fillMaxWidth().immersiveClickable(onClick = onDone).background(SpotlessHomeGreen, CircleShape)
-                    .heightIn(min = 55.dp).padding(horizontal = 14.dp, vertical = 16.dp),
-                textAlign = TextAlign.Center, fontFamily = updateFont.text, fontSize = 16.sp,
-                fontWeight = FontWeight.Bold, lineHeight = 23.sp, color = Color.Black)
-        }
-    }
+    ReleaseNotesSheet(availableVersion = null, notes = notes, blockDismiss = false, onDismiss = onDone, history = history,
+        primary = ReleaseAction(stringResource(R.string.done), onDone),
+    )
 }
 
 /** Shared glass, typography, scroll and large-text behavior for installed and offered releases. */
@@ -127,7 +151,9 @@ internal fun InstalledReleaseSheet(notes: String, history: ReleaseHistoryView? =
 @Composable
 private fun ReleaseNotesSheet(
     availableVersion: String?, notes: String, blockDismiss: Boolean, onDismiss: () -> Unit,
-    history: ReleaseHistoryView?, actions: @Composable () -> Unit,
+    history: ReleaseHistoryView?, primary: ReleaseAction?, secondary: ReleaseAction? = null,
+    details: (@Composable () -> Unit)? = null,
+    detailFocus: String? = null,
 ) {
     val locked by rememberUpdatedState(blockDismiss)
     val sheet = rememberModalBottomSheetState(
@@ -137,6 +163,11 @@ private fun ReleaseNotesSheet(
     DisposableEffect(Unit) {
         GlassHold.enter()
         onDispose { GlassHold.exit() }
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(detailFocus) {
+        // Consent/permission must not be hidden by the user's previous scroll through the notes.
+        if (detailFocus != null) listState.scrollToItem(0)
     }
     val rows = remember(notes) { updateNotes(notes) }
     val grouped = remember(history) {
@@ -164,14 +195,17 @@ private fun ReleaseNotesSheet(
                 .padding(top = 10.dp, bottom = 14.dp),
         ) {
             val narrow = maxWidth <= 360.dp
-            // Keep the actions visible on phones. In a short window or at large text sizes let
-            // everything scroll together instead of squeezing the heading and notes out of view.
-            val scrollActions = maxHeight < 380.dp || LocalDensity.current.fontScale > 1.4f
+            val compact = maxHeight < 380.dp || LocalDensity.current.fontScale > 1.4f
+            // Pin the two short actions, not the variable-length download plan. In very small
+            // windows there is not room for both chrome and reading: each action can scroll on its own.
+            val pinActions = maxHeight >= 280.dp
             Column(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 20.dp else 24.dp)) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(38.dp, 4.dp)
                     .background(Immersive.Text.copy(alpha = .26f), CircleShape))
-                LazyColumn(Modifier.weight(1f, fill = false)) {
-                    item { UpdateHeading(availableVersion, narrow) }
+                LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
+                    if (details != null && detailFocus != null) item("update-transfer-details") { details() }
+                    item("release-heading") { UpdateHeading(availableVersion, narrow) }
+                    if (details != null && detailFocus == null) item("update-transfer-details") { details() }
                     if (history == null) {
                         itemsIndexed(rows) { index, note -> UpdateRow(note, index > 0, narrow) }
                     } else {
@@ -200,9 +234,15 @@ private fun ReleaseNotesSheet(
                             }
                         }
                     }
-                    if (scrollActions) item { actions() }
+                    if (!pinActions) {
+                        primary?.let { item("release-primary-action") { ReleaseActionButton(it, primary = true, compact = true) } }
+                        secondary?.let { item("release-secondary-action") { ReleaseActionButton(it, primary = false, compact = true) } }
+                    }
                 }
-                if (!scrollActions) actions()
+                if (pinActions) {
+                    primary?.let { ReleaseActionButton(it, primary = true, compact = compact) }
+                    secondary?.let { ReleaseActionButton(it, primary = false, compact = compact) }
+                }
             }
         }
     }
@@ -263,16 +303,14 @@ private fun UpdateRow(note: UpdateNote, divider: Boolean, narrow: Boolean) {
 }
 
 @Composable
-private fun UpdateActions(
-    release: UpdateChecker.Release, state: AppUpdater.State, onUpdate: () -> Unit, onLater: () -> Unit,
-) {
-    val context = LocalContext.current
-    val status = AppUpdater.statusText(context, state)
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun UpdateDetails(release: UpdateChecker.Release, state: AppUpdater.State) {
+    val status = AppUpdater.statusText(LocalContext.current, state)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (status != null) Text(status, Modifier.padding(bottom = 12.dp).semantics {
             if (state !is AppUpdater.State.Downloading) liveRegion = LiveRegionMode.Polite
         }, fontFamily = updateFont.text, fontSize = 14.sp, lineHeight = 20.sp,
             color = Immersive.Text, textAlign = TextAlign.Center)
+        com.music.spotui.ui.components.UpdateTransferDetails(release, state, Immersive.TextSecondary, centered = true)
         state.indicator?.let { progress ->
             val bar = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
             val track = Immersive.Text.copy(alpha = .15f)
@@ -280,46 +318,23 @@ private fun UpdateActions(
             else LinearProgressIndicator(progress = { progress }, modifier = bar, color = SpotlessHomeGreen,
                 trackColor = track, drawStopIndicator = {})
         }
-        if (state.canHide) {
-            Text(
-                stringResource(if (state.transferring) R.string.updater_hide else R.string.updater_hide_verify),
-                Modifier.fillMaxWidth().padding(top = 12.dp).immersiveClickable(onClick = onLater)
-                    .background(SpotlessHomeGreen, CircleShape).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 15.dp),
-                textAlign = TextAlign.Center, fontFamily = updateFont.text, fontWeight = FontWeight.Bold,
-                fontSize = 16.sp, lineHeight = 22.sp, color = Color.Black,
-            )
-            if (state.transferring && UpdateDownload.resumable(release)) {
-                Text(stringResource(R.string.updater_pause),
-                    Modifier.fillMaxWidth().immersiveClickable(onClick = AppUpdater::pause)
-                        .heightIn(min = 49.dp).padding(vertical = 14.dp),
-                    textAlign = TextAlign.Center, color = Immersive.Text.copy(alpha = .86f),
-                    fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = updateFont.text)
-            }
-        }
-        if (state.busy) return@Column
-        val label = stringResource(when (state) {
-            AppUpdater.State.Paused -> R.string.updater_resume
-            AppUpdater.State.Ready -> R.string.updater_install
-            AppUpdater.State.NeedsPermission -> R.string.update_allow
-            is AppUpdater.State.Failed -> R.string.update_retry
-            else -> R.string.spotless_update_now
-        })
-        // The full APK is a fallback, not the promised transfer size when a smaller asset exists.
-        val size = if (state == AppUpdater.State.Idle && release.apkUrl.isNotBlank() && release.apkBytes > 0 && release.transports.isEmpty())
-            Formatter.formatShortFileSize(context, release.apkBytes) else null
-        Text(buildAnnotatedString {
-            append(label)
-            if (size != null) withStyle(SpanStyle(fontSize = 14.sp, color = Color.Black.copy(alpha = .75f))) {
-                append("  ·  $size")
-            }
-        }, Modifier.fillMaxWidth().immersiveClickable(onClick = onUpdate).background(SpotlessHomeGreen, CircleShape)
-            .heightIn(min = 55.dp).padding(horizontal = 14.dp, vertical = 16.dp),
-            textAlign = TextAlign.Center, fontFamily = updateFont.text, fontSize = 16.sp,
-            fontWeight = FontWeight.Bold, lineHeight = 23.sp, color = Color.Black)
-        Text(stringResource(R.string.age_assurance_intro_cta_not_now),
-            Modifier.fillMaxWidth().padding(top = 5.dp).immersiveClickable(onClick = onLater)
-                .heightIn(min = 49.dp).padding(vertical = 14.dp),
-            textAlign = TextAlign.Center, color = Immersive.Text.copy(alpha = .86f),
-            fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = updateFont.text)
     }
+}
+
+@Composable
+private fun ReleaseActionButton(action: ReleaseAction, primary: Boolean, compact: Boolean) {
+    val shape = if (primary) Modifier.background(SpotlessHomeGreen, CircleShape) else Modifier
+    val top = if (primary) 8.dp else if (compact) 2.dp else 5.dp
+    Text(
+        action.label,
+        Modifier.fillMaxWidth().padding(top = top).immersiveClickable(onClick = action.run)
+            .then(shape)
+            .heightIn(min = if (primary) 55.dp else 49.dp)
+            .padding(horizontal = 14.dp, vertical = if (compact) 9.dp else if (primary) 16.dp else 14.dp),
+        textAlign = TextAlign.Center, fontFamily = updateFont.text,
+        fontSize = if (primary) 16.sp else 15.sp,
+        lineHeight = if (primary) 23.sp else 21.sp,
+        fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold,
+        color = if (primary) Color.Black else Immersive.Text.copy(alpha = .86f),
+    )
 }

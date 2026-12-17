@@ -32,6 +32,14 @@ class FallbackQueueEndTest {
         assertFalse(completed(terminal.copy(item = song.copy(kind = ItemKind.AD))))
     }
 
+    @Test fun theSameRecordingWithAnotherQueueUidDoesNotCompleteThisOccurrence() {
+        val other = song.copy(uid = "other copy")
+        assertTrue(FallbackQueueEnd.completed(terminal, song.uri, song.durationMs, song.durationMs, song))
+        assertFalse(FallbackQueueEnd.completed(terminal.copy(item = other), song.uri, song.durationMs, song.durationMs, song))
+        assertFalse(FallbackQueueEnd.completed(terminal.copy(item = null, previous = other), song.uri, song.durationMs, song.durationMs, song))
+        assertFalse(FallbackQueueEnd.completed(terminal.copy(item = song.copy(uid = null)), song.uri, song.durationMs, song.durationMs, song))
+    }
+
     @Test fun pauseRepeatBufferAndPredictedEndAloneAreNeverCompletion() {
         assertFalse(completed(terminal.copy(positionMs = song.durationMs - 1)))
         assertFalse(completed(terminal.copy(positionMs = 0L)))

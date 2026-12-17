@@ -1,0 +1,564 @@
+# Reusable Android release checks. Public publication is isolated behind the explicit approval job.
+name: Spotless Android stable candidate quality
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      expected_head:
+        required: true
+        type: string
+      signed_candidate:
+        default: false
+        type: boolean
+      stage_verified_draft:
+        default: false
+        type: boolean
+      publish:
+        default: false
+        type: boolean
+      use_approval_branch:
+        default: false
+        type: boolean
+      approval_sha256:
+        default: ''
+        type: string
+      signed_device_review:
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: base
+
+jobs:
+  host:
+    if: github.repository == 'SuvenSeo/spotless' && !inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-read-only: true
+      - name: Check reviewed stable revision
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+        run: python3 -B tools/android_release_quality.py preflight "$RELEASE_VERSION" "$EXPECTED_HEAD"
+      - name: Fetch and verify the Android unit test runtime
+        run: |
+          set -euo pipefail
+          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
+          dest="$HOME/.m2/repository/$coord"
+          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          mkdir -p "$dest"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
+               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
+              mv "$dest/$jar.part" "$dest/$jar"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified Android unit test runtime"
+          exit 1
+
+      - name: Bootstrap the verified Android updater dependency
+        run: |
+          set -euo pipefail
+          # Scope this to the already pinned XZ for Java artifact. No source or runtime version change.
+          verified="$RUNNER_TEMP/spotless-verified-maven"
+          coord=org/tukaani/xz/1.12
+          jar=xz-1.12.jar
+          digest=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b
+          mkdir -p "$verified/$coord"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 60 "$repo/$coord/$jar" -o "$verified/$coord/$jar.part" &&
+               printf '%s  %s\n' "$digest" "$verified/$coord/$jar.part" | sha256sum -c; then
+              mv "$verified/$coord/$jar.part" "$verified/$coord/$jar"
+              break
+            fi
+          done
+          test -s "$verified/$coord/$jar"
+          echo "SPOTLESS_VERIFIED_MAVEN=$verified" >> "$GITHUB_ENV"
+          initdir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$initdir"
+          cat > "$initdir/spotless-xz-verified.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              if (settings.rootProject.name != "Myspoti") return
+              def repos = settings.dependencyResolutionManagement.repositories
+              repos.exclusiveContent {
+                  forRepository {
+                      repos.maven {
+                          name = "SpotlessVerifiedXz"
+                          url = new File(System.getenv("SPOTLESS_VERIFIED_MAVEN")).toURI()
+                          metadataSources { artifact() }
+                      }
+                  }
+                  filter { includeVersion("org.tukaani", "xz", "1.12") }
+              }
+          }
+          GRADLE
+      - name: Regression-test the fail-closed release contract
+        working-directory: .
+        run: python3 -B -m unittest discover -s tools -p android_release_quality_test.py
+      - name: First independent release dependency receipt
+        env:
+          SPOTLESS_DEPENDENCY_RECEIPT: ${{ runner.temp }}/android-deps-host.txt
+        run: ./gradlew --no-build-cache --no-configuration-cache -I ../tools/android-release/dependency-receipt.gradle :app:spotlessReleaseDependencyReceipt
+      - name: Unit tests and screenshot comparison on the exact stable version
+        id: full_unit
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: ./gradlew unitTests --continue "-PappVersionName=$VERSION" "-PappVersionCode=$CODE"
+      - name: Preserve and require the complete, passing host suite
+        if: ${{ always() && steps.full_unit.outcome != 'skipped' }}
+        working-directory: .
+        run: |
+          python3 -B tools/android_release_quality.py reports --gate --contract "$VERSION" --root base \
+            --lane "Full host checks (before focused test retries)" --variant "host-JVM/Compose API35" \
+            --fixture "synthetic, offline" --output "$RUNNER_TEMP/android-full-host-cases.json"
+      - name: Lint non-baselined errors
+        run: ./gradlew :app:lintDebug
+      - name: Verify installed release notes and focused checks with the stable build version
+        id: focused_app
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          # Full app results have already been sealed. Never publish them as focused
+          # results if the next invocation stops during build rather than running tests.
+          results=app/build/test-results/testDebugUnitTest
+          if [[ -d "$results" ]]; then
+            find "$results" -maxdepth 1 -type f -name 'TEST-*.xml' -delete
+          fi
+          ./gradlew :app:testDebugUnitTest -PappVersionName="$VERSION" -PappVersionCode="$CODE" \
+            --tests '*SpotlessUpdateSheetTest' --tests '*LargeFontUpdateSheetTest' --tests '*AboutContentTest' \
+            --tests '*PreviousHomeLayoutTest' --tests '*HomeLayoutPrefTest' --tests '*FullScreenTest' --tests '*Spotless13*' --tests '*Studio*' --tests '*ArtistLikedSongsToggleTest' --tests '*FullBleedPanelEntryTest' --tests '*InlinePlayerActionTintTest' --tests '*AudioRouteTest' --tests '*FlacQueue*' --tests '*LosslessRoutePolicyTest' --tests '*FallbackTimingTest' --tests '*LosslessFallbackSessionTest' --tests '*FallbackQueueEndTest' --tests '*FallbackQueueOrderTest' --tests '*LosslessLookupRecoveryTest' --tests '*SourceFailureTest' --tests '*ApertureOpticsTest' --tests '*HomeTopBarTest' --tests '*FluidPlayerLandingTest' --tests '*BackdropTraversalTest' --tests '*HapticPolicyTest' --tests '*HapticsWindowTest' --tests '*TranslationsTest' --tests '*AdaptiveLiquidGlass*' --tests '*HomeEditionInteractionTest' --tests '*ScrollProjectionTest' --tests '*ScrollRowMathTest' --tests '*HomeHeaderLiftTest' --tests '*CollectionDockBackdropTest' --tests '*CompactDockLayoutTest' --tests '*UpdateCheckerTest' --tests '*UpdateDownloadTest' --tests '*UpdatePayloadTest' --tests '*UpdateTransferTest' --tests '*LikedFacetIndexTest' --tests '*LikedRecentMarqueeTest' --tests '*LikedFiltersLayoutTest' --tests '*LikedSongsLayoutTest' --tests '*OfflineStorageRecoveryTest' --tests '*SettingsBackupSafetyTest' --tests '*LocalPlaylistsSafetyTest' --tests '*ProfilePlayCountsTest' --tests '*LikedSnapshotPolicyTest'
+      - name: Record focused app test cases separately from the full suite
+        if: ${{ always() && steps.focused_app.outcome != 'skipped' }}
+        working-directory: .
+        run: |
+          python3 -B tools/android_release_quality.py reports --root base/app/build/test-results/testDebugUnitTest \
+            --lane "Focused exact-version app regression cases" --variant "host-JVM/Compose API35" \
+            --fixture "synthetic, offline" --output "$RUNNER_TEMP/android-focused-app-cases.json"
+      - name: Verify performance tooling and ART rule syntax
+        working-directory: .
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s tools -p 'sonnet*_test.py'
+          python3 -B -m unittest discover -s tools -p 'spotless_profile_test.py'
+          python3 -B tools/spotless_profile.py
+
+      - name: Lossless FLAC extension tests
+        working-directory: .
+        run: |
+          python3 extensions/lossless-flac/scripts/build.py --package --check
+          python3 - <<'PYTHON'
+          import hashlib, json, pathlib, zipfile
+          package = pathlib.Path("extensions/lossless-flac/lossless-flac.zip")
+          with zipfile.ZipFile(package) as zipped:
+              manifest = json.loads(zipped.read("manifest.json"))
+          assert manifest["id"] == "audio.lossless.flac"
+          assert manifest["version"] == "1.2.7" and manifest["versionCode"] == 10
+          assert hashlib.sha256(package.read_bytes()).hexdigest() == "4f52cfe11290d828cec1b6cd22bbfde3b73a14e165e9d65cc6f0d307775ba822"
+          pin = pathlib.Path("base/app/src/main/java/com/music/spotui/ui/screens/SourceSetup.kt").read_text()
+          assert hashlib.sha256(package.read_bytes()).hexdigest() in pin
+          assert "/v14.1.6/extensions/lossless-flac/lossless-flac.zip" in pin
+          PYTHON
+          node --test extensions/lossless-flac/test/*.cjs
+      - name: Collect lint evidence in the same artifact root
+        if: ${{ always() }}
+        run: |
+          if [[ -s app/build/reports/lint-results-debug.html ]]; then
+            cp app/build/reports/lint-results-debug.html "$RUNNER_TEMP/android-lint-debug.html"
+          fi
+      - name: Upload host-only evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-host-evidence
+          path: |
+            ${{ runner.temp }}/android-deps-host.txt
+            ${{ runner.temp }}/android-focused-app-cases.json
+            ${{ runner.temp }}/android-full-host-cases.json
+            ${{ runner.temp }}/android-lint-debug.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  signed_candidate:
+    if: inputs.signed_candidate && !inputs.publish
+    needs: host
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-read-only: true
+      - name: Check reviewed stable revision
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+        run: python3 -B tools/android_release_quality.py preflight "$RELEASE_VERSION" "$EXPECTED_HEAD"
+      - name: Fetch and verify the Android unit test runtime
+        run: |
+          set -euo pipefail
+          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
+          dest="$HOME/.m2/repository/$coord"
+          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          mkdir -p "$dest"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
+               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
+              mv "$dest/$jar.part" "$dest/$jar"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified Android unit test runtime"
+          exit 1
+
+      - name: Bootstrap the verified Android updater dependency
+        run: |
+          set -euo pipefail
+          # Scope this to the already pinned XZ for Java artifact. No source or runtime version change.
+          verified="$RUNNER_TEMP/spotless-verified-maven"
+          coord=org/tukaani/xz/1.12
+          jar=xz-1.12.jar
+          digest=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b
+          mkdir -p "$verified/$coord"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 60 "$repo/$coord/$jar" -o "$verified/$coord/$jar.part" &&
+               printf '%s  %s\n' "$digest" "$verified/$coord/$jar.part" | sha256sum -c; then
+              mv "$verified/$coord/$jar.part" "$verified/$coord/$jar"
+              break
+            fi
+          done
+          test -s "$verified/$coord/$jar"
+          echo "SPOTLESS_VERIFIED_MAVEN=$verified" >> "$GITHUB_ENV"
+          initdir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$initdir"
+          cat > "$initdir/spotless-xz-verified.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              if (settings.rootProject.name != "Myspoti") return
+              def repos = settings.dependencyResolutionManagement.repositories
+              repos.exclusiveContent {
+                  forRepository {
+                      repos.maven {
+                          name = "SpotlessVerifiedXz"
+                          url = new File(System.getenv("SPOTLESS_VERIFIED_MAVEN")).toURI()
+                          metadataSources { artifact() }
+                      }
+                  }
+                  filter { includeVersion("org.tukaani", "xz", "1.12") }
+              }
+          }
+          GRADLE
+      - name: Compare exact same-revision dependencies on a second runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPOTLESS_DEPENDENCY_RECEIPT: ${{ runner.temp }}/android-deps-signed.txt
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/host-proof"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name android-host-evidence --dir "$RUNNER_TEMP/host-proof"
+          ./gradlew --no-build-cache --no-configuration-cache -I ../tools/android-release/dependency-receipt.gradle :app:spotlessReleaseDependencyReceipt
+          diff -u "$RUNNER_TEMP/host-proof/android-deps-host.txt" "$SPOTLESS_DEPENDENCY_RECEIPT"
+      - name: Signing key
+        env:
+          STABLE_KEYSTORE: ${{ secrets.MYSPOTI_STABLE_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$STABLE_KEYSTORE" || { echo "::error::The stable signing key secret is missing"; exit 1; }
+          umask 077
+          printf '%s' "$STABLE_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Release APKs
+        env:
+          MYSPOTI_KEYSTORE: ${{ runner.temp }}/release.jks
+          MYSPOTI_KEYSTORE_PASSWORD: ${{ secrets.MYSPOTI_STABLE_KEYSTORE_PASSWORD }}
+          MYSPOTI_KEY_ALIAS: ${{ secrets.MYSPOTI_STABLE_KEY_ALIAS }}
+          MYSPOTI_KEY_PASSWORD: ${{ secrets.MYSPOTI_STABLE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$CODE" && (( CODE > PREVIOUS_CODE ))
+          trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
+          ./gradlew assembleRelease :app:collectApks -PappVersionName="$VERSION" -PappVersionCode="$CODE" -PupdateRepo="$GITHUB_REPOSITORY"
+
+      - name: Clean local signing material
+        if: ${{ always() }}
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Verify the exact previous stable and new signed APK sets
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/update-baseline"
+          mkdir -p "$baseline"
+          gh release download "$PREVIOUS" --repo "$GITHUB_REPOSITORY" \
+            --pattern "Spotless-${PREVIOUS#v}-*.apk" --dir "$baseline"
+          python3 -B tools/android_release_quality.py apk-set "$VERSION" \
+            --baseline --apk-dir "$baseline" --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+            --output "$RUNNER_TEMP/android-baseline-apks.json"
+          python3 -B tools/android_release_quality.py apk-set "$VERSION" \
+            --apk-dir base/app/build/release-apks --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+            --output "$RUNNER_TEMP/android-candidate-apks.json"
+          (cd base/app/build/release-apks && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Verify ART profile on the exact signed candidate
+        working-directory: .
+        run: python3 -B tools/spotless_profile.py "base/app/build/release-apks/Spotless-$VERSION-ARMv8.apk"
+      - name: Prove signed update transports reconstruct byte-identical APKs
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          set -euo pipefail
+          fixtures="$RUNNER_TEMP/update-fixtures"
+          mkdir -p "$fixtures/wire"
+          for variant in ARMv8 ARMv7 universal TV; do
+            prior_apk="$RUNNER_TEMP/update-baseline/Spotless-${PREVIOUS#v}-$variant.apk"
+            target_apk="app/build/release-apks/Spotless-$VERSION-$variant.apk"
+            base_sha="$(sha256sum "$prior_apk" | cut -d' ' -f1)"
+            python3 -B ../tools/prepare_android_update_transports.py "$target_apk" \
+              --out "$fixtures/wire" --base "$prior_apk" --base-sha256 "$base_sha"
+            test -s "$fixtures/wire/Spotless-$VERSION-$variant.apk.xz"
+            if [[ "$variant" == ARMv8 ]]; then
+              test -s "$fixtures/wire/Spotless-$VERSION-ARMv8.apk.from-$base_sha.spdelta.xz"
+              cp "$prior_apk" "$target_apk" "$fixtures/"
+              export SPOTLESS_UPDATE_FIXTURE_BASE_SHA256="$base_sha"
+              export SPOTLESS_UPDATE_FIXTURE_TARGET_SHA256="$(sha256sum "$target_apk" | cut -d' ' -f1)"
+            fi
+          done
+          export SPOTLESS_UPDATE_SIGNED_FIXTURES="$fixtures"
+          export SPOTLESS_UPDATE_FIXTURE_BASE_VERSION="${PREVIOUS#v}"
+          export SPOTLESS_UPDATE_FIXTURE_TARGET_VERSION="$VERSION"
+          ./gradlew :app:testDebugUnitTest -PappVersionName="$VERSION" -PappVersionCode="$CODE" \
+            --tests '*UpdateTransferSignedFixtureTest' --rerun
+          result=app/build/test-results/testDebugUnitTest/TEST-com.music.spotui.data.api.UpdateTransferSignedFixtureTest.xml
+          python3 - "$result" <<'PYTHON'
+          import sys, xml.etree.ElementTree as ET
+          result = ET.parse(sys.argv[1]).getroot()
+          assert all(result.attrib.get(k) == v for k, v in
+                     {"tests": "1", "failures": "0", "errors": "0", "skipped": "0"}.items()), result.attrib
+          PYTHON
+      - name: Verify exact signed in-place upgrade and restart on Android API 30
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          test "$RUNNER_ENVIRONMENT" = github-hosted && test -e /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdkmanager 'emulator' 'system-images;android-30;google_apis;x86_64'
+          printf 'no\n' | avdmanager create avd -n spotless --force -k 'system-images;android-30;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd spotless -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          before_apk="$RUNNER_TEMP/update-baseline/Spotless-${PREVIOUS#v}-ARMv8.apk"
+          # The previous release must carry the same certificate, or this upgrade test proves nothing.
+          test "$("$tools/apksigner" verify --print-certs "$before_apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')" = "$STABLE_CERT_SHA256"
+          previous_package="$("$tools/aapt2" dump badging "$before_apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          test "$previous_package" = "$PACKAGE"
+          [[ "$("$tools/aapt2" dump badging "$before_apk" | sed -n 1p)" == *"versionCode='$PREVIOUS_CODE' versionName='${PREVIOUS#v}'"* ]]
+          adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 30
+          adb install "$before_apk"
+          adb shell dumpsys package "$PACKAGE" | grep "versionCode=$PREVIOUS_CODE "
+          install_time() { adb shell dumpsys package "$1" | awk '/firstInstallTime/ && !seen++ {print}' | tr -d '\r'; }
+          previous_first="$(install_time "$previous_package")"
+          test -n "$previous_first"
+          apk="app/build/release-apks/Spotless-$VERSION-ARMv8.apk"
+          adb install -r "$apk"
+          test "$previous_first" = "$(install_time "$previous_package")"
+          adb shell dumpsys package "$PACKAGE" | grep "versionCode=$CODE "
+          component="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PACKAGE" | tr -d '\r' | tail -1)"
+          adb shell am start -W -n "$component" | grep -F 'Status: ok'
+          sleep 6
+          adb shell pidof "$PACKAGE"
+          for attempt in {1..4}; do
+            adb shell uiautomator dump /sdcard/spotless-welcome.xml >/dev/null || true
+            adb exec-out cat /sdcard/spotless-welcome.xml > "$RUNNER_TEMP/spotless-welcome.xml" || true
+            if grep -Fq 'Continue with Spotify' "$RUNNER_TEMP/spotless-welcome.xml"; then break; fi
+            sleep 2
+          done
+          grep -Fq 'Continue with Spotify' "$RUNNER_TEMP/spotless-welcome.xml"
+          adb exec-out screencap -p > "$RUNNER_TEMP/after-install.png"
+          tap_text() {
+            wanted="$1"
+            ui_file="$2"
+            coords="$(python3 -c 'import re,sys,xml.etree.ElementTree as E; hit=next(n for n in E.parse(sys.argv[1]).iter("node") if n.get("text")==sys.argv[2]); l,t,r,b=map(int,re.findall(r"\d+",hit.get("bounds"))); print((l+r)//2,(t+b)//2)' "$ui_file" "$wanted")"
+            adb shell input tap $coords
+          }
+          tap_text 'What is Spotless?' "$RUNNER_TEMP/spotless-welcome.xml"
+          for attempt in {1..4}; do
+            adb shell uiautomator dump /sdcard/spotless-about.xml >/dev/null || true
+            adb exec-out cat /sdcard/spotless-about.xml > "$RUNNER_TEMP/spotless-about.xml" || true
+            if grep -Fq 'text="Done"' "$RUNNER_TEMP/spotless-about.xml"; then break; fi
+            sleep 2
+          done
+          grep -Fq 'text="Done"' "$RUNNER_TEMP/spotless-about.xml"
+          adb exec-out screencap -p > "$RUNNER_TEMP/after-about.png"
+          tap_text 'Done' "$RUNNER_TEMP/spotless-about.xml"
+          adb shell uiautomator dump /sdcard/spotless-back.xml >/dev/null
+          adb exec-out cat /sdcard/spotless-back.xml > "$RUNNER_TEMP/spotless-back.xml"
+          grep -Fq 'Continue with Spotify' "$RUNNER_TEMP/spotless-back.xml"
+          adb shell am force-stop "$PACKAGE"
+          adb shell am start -W -n "$component" | grep -F 'Status: ok'
+          adb shell pidof "$PACKAGE"
+          {
+            echo '### Signed Android smoke'
+            echo
+            echo "API 30, x86_64 guest with ARM translation, audio disabled. In-place upgrade from $PREVIOUS preserved firstInstallTime, then Welcome/About/Done and cold restart passed."
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/android-signed-upgrade.pass"
+      - name: Verify Liked Songs chooser with real Android screen taps
+        run: |
+          set -euo pipefail
+          # The emulator above already verified the signed upgrade. Debug + test packages use
+          # separate app IDs, offline synthetic data and no account. They cannot enter the release.
+          adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a
+          if ! ./gradlew :app:connectedDebugAndroidTest -Pabis=arm64-v8a \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.music.spotui.ui.layout.LikedFiltersDeviceTest; then
+            python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for p in Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml"):
+              for case in ET.parse(p).iter("testcase"):
+                  for error in case:
+                      if error.tag in {"failure", "error"}:
+                          print(case.attrib, error.get("message"), (error.text or "")[:8000])
+          PYTHON
+            exit 1
+          fi
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          paths = Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")
+          cases = [test for p in paths for test in ET.parse(p).iter("testcase")
+                   if test.get("name") == "rawTapFiltersApplyAndClear"
+                   and test.get("classname") == "com.music.spotui.ui.layout.LikedFiltersDeviceTest"]
+          assert len(cases) == 1 and not any(node.tag in {"failure", "error", "skipped"} for node in cases[0]), "Real pointer test did not run and pass"
+          PYTHON
+      - name: Record pointer case evidence
+        if: ${{ always() }}
+        working-directory: .
+        run: |
+          python3 -B tools/android_release_quality.py reports --root base/app/build/outputs/androidTest-results \
+            --lane "Android pointer tests" --variant "debug isolated package, API30 emulator" \
+            --fixture "synthetic Liked Songs library, offline, audio disabled" \
+            --output "$RUNNER_TEMP/android-pointer-cases.json"
+      - name: Record hardware limits
+        if: ${{ always() }}
+        run: |
+          {
+            echo '### Not certified by this job'
+            echo
+            echo 'No real-phone audio, 60/120 Hz motion or haptic verification. No authorized live Spotify account or personal downloads. No API 29 or latest Android emulator pass implied.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload signed-build evidence, not an installable candidate
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-signed-checks-evidence
+          path: |
+            ${{ runner.temp }}/android-deps-signed.txt
+            ${{ runner.temp }}/android-baseline-apks.json
+            ${{ runner.temp }}/android-candidate-apks.json
+            ${{ runner.temp }}/android-pointer-cases.json
+            ${{ runner.temp }}/after-install.png
+            ${{ runner.temp }}/after-about.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Prepare sealed candidate
+        if: inputs.stage_verified_draft
+        working-directory: .
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/verified-candidate"
+          cp extensions/lossless-flac/lossless-flac.zip "$RUNNER_TEMP/verified-candidate/Lossless-FLAC-1.2.7.zip"
+          cp base/app/build/release-apks/*.apk base/app/build/release-apks/SHA256SUMS.txt \
+            "$RUNNER_TEMP/update-fixtures/wire/"*.xz "$RUNNER_TEMP/verified-candidate/"
+          python3 -B tools/android_release_quality.py seal "$VERSION" \
+            --assets "$RUNNER_TEMP/verified-candidate/"* \
+            --signed "$RUNNER_TEMP/android-candidate-apks.json" \
+            --host-report "$RUNNER_TEMP/host-proof/android-full-host-cases.json" \
+            --pointer-report "$RUNNER_TEMP/android-pointer-cases.json" \
+            --smoke "$RUNNER_TEMP/android-signed-upgrade.pass" \
+            --output "$RUNNER_TEMP/verified-candidate/Spotless-$VERSION-Verification.json"
+      - name: Stage a private draft only
+        if: inputs.stage_verified_draft
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/android-release/draft-release.sh stage "$RUNNER_TEMP/verified-candidate"
+
+  publish:
+    if: github.repository == 'SuvenSeo/spotless' && inputs.publish && !inputs.signed_candidate && !inputs.stage_verified_draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check approved release branch, exact candidate revision and predecessor
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          BRANCH_ORDER: ${{ inputs.use_approval_branch }}
+        run: |
+          if [[ "$BRANCH_ORDER" == true ]]; then
+            python3 -B tools/android_release_quality.py preflight "$RELEASE_VERSION" "$EXPECTED_HEAD" --publish-order
+          else
+            python3 -B tools/android_release_quality.py preflight "$RELEASE_VERSION" "$EXPECTED_HEAD"
+          fi
+      - name: Make only the reviewed draft public
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_MANIFEST_SHA256: ${{ inputs.approval_sha256 }}
+          SIGNED_DEVICE_REVIEW: ${{ inputs.signed_device_review }}
+          BRANCH_ORDER: ${{ inputs.use_approval_branch }}
+        run: |
+          if [[ "$BRANCH_ORDER" == true ]]; then
+            bash tools/android-release/draft-release.sh publish "tools/android-release/$VERSION-publish.json"
+          else
+            bash tools/android-release/draft-release.sh publish
+          fi

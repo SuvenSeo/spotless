@@ -38,21 +38,27 @@ object ExtensionAudio {
 
     private class Known(
         val stream: AudioStream,
-        val at: Long = System.currentTimeMillis(),
+        val at: Long = SystemClock.elapsedRealtime(),
         val representation: String = java.util.UUID.randomUUID().toString(),
     ) {
-        val fresh get() = System.currentTimeMillis() - at < stream.keepMs(KEEP_MS)
+        val fresh get() = SystemClock.elapsedRealtime() - at in 0 until stream.keepMs(KEEP_MS)
     }
-    private val known = ConcurrentHashMap<String, Known>()
+    private val known = AudioAnswerMemory<Known>(128) { it.fresh }
 
-    /** Drops every remembered answer (an extension was removed: none of them may keep playing from it). */
-    fun forgetAll() = known.clear()
+    /** Existing provider requests cannot repopulate answers after sign-out, disable or replacement. */
+    fun forgetAll() {
+        known.invalidate()
+        answers.intValue++
+    }
 
     /**
      * Drops the answers kept for every song but [playing] (the audio sources changed: the songs
      * after it are asked again, in the new order; the one playing keeps its stream for seeks).
      */
-    fun forgetAllBut(playing: String?) { known.keys.removeIf { it != playing } }
+    fun forgetAllBut(playing: String?) {
+        known.invalidate(playing)
+        answers.intValue++
+    }
 
     fun uri(s: SongsModel): Uri = Uri.Builder().scheme(SCHEME).authority("track").appendPath(s.spotifyTrackId)
         .appendQueryParameter("title", s.title).appendQueryParameter("artist", s.singer)
@@ -88,89 +94,25 @@ object ExtensionAudio {
     /** Bumped with each answer kept: the player's source line reads it to show an answer that came after the song changed. */
     val answers = androidx.compose.runtime.mutableIntStateOf(0)
 
-    /** Answers kept at once: far more than a session's last ten minutes of songs (older ones are asked again anyway). */
-    private const val KEEP_ANSWERS = 128
-
-    private fun keep(trackId: String, stream: AudioStream) {
-        // The map is never read past an answer's life: entries older than that are asked again, so
-        // they are dropped here instead of being held for the whole life of the process.
-        if (known.size >= KEEP_ANSWERS) known.entries.removeIf { it.key != trackId && !it.value.fresh }
-        val answer = Known(stream)
-        known[trackId] = answer
+    private fun keep(request: AudioAnswerMemory.Request, stream: AudioStream): Boolean {
+        if (!known.put(request, Known(stream))) return false
         answers.intValue++
-        Saved.put(trackId, answer)
+        return true
     }
 
-    /**
-     * The last few answers, kept on disk with when they came: an app relaunched within their life
-     * ([AudioStream.keepMs]) plays the song where it was at once, without waiting for the extension
-     * to start and answer again (reported: the resume after a relaunch fell back to Spotify). An
-     * address refused by then is asked again ([AudioRoute.openStream]), as any expired one.
-     */
-    private object Saved {
-        private const val PREFS = "extension_answers"
-        private const val MAX = 4
-        private val prefs get() = com.music.spotui.di.Graph.app.getSharedPreferences(PREFS, 0)
-        @Volatile private var loaded = false
-
-        fun put(trackId: String, answer: Known) {
-            val s = answer.stream
-            // A transformed file (decrypted, remuxed) is not replayed from a bare address.
-            if (s.transform != null || trackId.isBlank()) return
-            val json = kotlinx.serialization.json.buildJsonObject {
-                put("at", kotlinx.serialization.json.JsonPrimitive(answer.at))
-                put("representation", kotlinx.serialization.json.JsonPrimitive(answer.representation))
-                put("url", kotlinx.serialization.json.JsonPrimitive(s.url))
-                put("headers", kotlinx.serialization.json.JsonObject(s.headers.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
-                s.mimeType?.let { put("mime", kotlinx.serialization.json.JsonPrimitive(it)) }
-                s.durationMs?.let { put("duration", kotlinx.serialization.json.JsonPrimitive(it)) }
-                s.providerId?.let { put("provider", kotlinx.serialization.json.JsonPrimitive(it)) }
-                s.manifest?.let { put("manifest", kotlinx.serialization.json.JsonPrimitive(it)) }
-                s.expiresInMs?.let { put("expires", kotlinx.serialization.json.JsonPrimitive(it)) }
-                s.bitDepth?.let { put("bits", kotlinx.serialization.json.JsonPrimitive(it)) }
-                s.sampleRate?.let { put("rate", kotlinx.serialization.json.JsonPrimitive(it)) }
-                s.codec?.let { put("codec", kotlinx.serialization.json.JsonPrimitive(it)) }
-                s.source?.let { put("source", kotlinx.serialization.json.JsonPrimitive(it)) }
-            }.toString()
-            runCatching {
-                val p = prefs
-                val order = p.getString("order", "").orEmpty().split(',').filter { it.isNotBlank() && it != trackId } + trackId
-                val keep = order.takeLast(MAX)
-                p.edit().apply {
-                    order.dropLast(MAX).forEach { remove("a:$it") }
-                    putString("a:$trackId", json); putString("order", keep.joinToString(","))
-                }.apply()
-            }
-        }
-
-        /** Puts the answers still good back in [known], once, before the first use of an answer. */
-        fun load() {
-            if (loaded) return
-            loaded = true
-            runCatching {
-                val p = prefs
-                for (id in p.getString("order", "").orEmpty().split(',').filter { it.isNotBlank() }) {
-                    val o = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(p.getString("a:$id", null) ?: continue) as kotlinx.serialization.json.JsonObject }.getOrNull() ?: continue
-                    fun str(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
-                    fun num(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()
-                    val headers = (o["headers"] as? kotlinx.serialization.json.JsonObject)?.mapValues { (it.value as kotlinx.serialization.json.JsonPrimitive).content }.orEmpty()
-                    val s = AudioStream(str("url").orEmpty(), headers, str("mime"), num("duration"), str("provider"), str("manifest"),
-                        num("expires"), num("bits")?.toInt(), num("rate")?.toInt(), str("codec"), str("source"))
-                    val k = Known(s, num("at") ?: 0L,
-                        str("representation") ?: java.util.UUID.randomUUID().toString())
-                    if (k.fresh && known[id] == null) known[id] = k
-                }
-            }
-        }
+    /** One-way migration: v15 stored short-lived URLs, manifests and headers. Never read them back. */
+    internal fun discardLegacyAnswers(context: android.content.Context) {
+        runCatching { context.deleteSharedPreferences("extension_answers") }
     }
 
     /** [stream], from the source picked for it in the player (SongPlayer.switchSource), is the song [trackId]'s audio from now on. */
     fun use(trackId: String, stream: AudioStream) {
-        asking.remove(trackId)
-        keep(trackId, stream)
+        val request = known.request(trackId)
+        asking.remove(request)
+        keep(request, stream)
     }
 
-    private val warming = ConcurrentHashMap.newKeySet<String>()
+    private val warming = ConcurrentHashMap.newKeySet<AudioAnswerMemory.Request>()
 
     /** How long a song asked right after launch waits for the extensions to finish starting. */
     private const val START_WAIT_MS = 20_000L
@@ -197,19 +139,20 @@ object ExtensionAudio {
                 // A tap came meanwhile: its song is asked, not these (a slow source held the tap
                 // behind three asks ahead of up to 15 s each, seen with a large Liked Songs).
                 if (picking.get() > 0) return
-                if (!warming.add(s.spotifyTrackId)) return@forEach
+                val request = known.request(s.spotifyTrackId)
+                if (!warming.add(request)) return@forEach
                 try {
                     val a = withContext(Dispatchers.IO) {
                         Extensions.audio(Extensions.trackInfo(s.spotifyTrackId, s.title, s.singer, s.album, s.durationMs.toLong(), s.coverUri), timeoutMs = Extensions.PICK_AUDIO_MS, ahead = true)
                     } ?: return@forEach
-                    keep(s.spotifyTrackId, a)
+                    if (!keep(request, a)) return@forEach
                     a.manifest?.let { m ->
                         withContext(Dispatchers.IO) {
                             runCatching { com.music.spotui.data.offline.DashLive.open(m, a.headers, com.music.spotui.data.offline.OfflineDownloader.DownloadUa).warm() }
                         }
                     }
                 } finally {
-                    warming.remove(s.spotifyTrackId)
+                    warming.remove(request)
                 }
             }
     }
@@ -257,10 +200,10 @@ object ExtensionAudio {
         refreshRefusedUrl: Boolean = again,
         retryLookup: Boolean = false,
     ): LosslessLookupRecovery.Result<AudioStream> {
-        Saved.load()
         val key = u.lastPathSegment.orEmpty()
+        val request = known.request(key)
         if (again) {
-            known.remove(key)
+            known.remove(request)
             // An expired address and a dropped connection are not the same failure.
             Extensions.noteAttempt(key) { it.copy(fallback = if (refreshRefusedUrl) {
                 "asked the extensions again: its address was refused (expired or gone)"
@@ -270,7 +213,7 @@ object ExtensionAudio {
         }
         known[key]?.takeIf { it.fresh && admits(it.stream) }?.let { return LosslessLookupRecovery.Result.Offered(it.stream) }
         // A speculative answer may help this play, but a speculative failure never counts.
-        if (!again) asking[key]?.let { pending ->
+        if (!again) asking[request]?.let { pending ->
             val playable = try {
                 pending.get(Extensions.AUDIO_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
             } catch (_: java.util.concurrent.TimeoutException) {
@@ -279,23 +222,25 @@ object ExtensionAudio {
                 null
             }
             // An interrupted loader must not turn cancellation into a new provider request.
-            playable?.takeIf(::admits)?.let { return LosslessLookupRecovery.Result.Offered(it) }
+            if (known.current(request))
+                playable?.takeIf(::admits)?.let { return LosslessLookupRecovery.Result.Offered(it) }
         }
         val mine = java.util.concurrent.CompletableFuture<AudioStream?>()
-        asking[key] = mine
+        asking[request] = mine
         return try {
             val answer = runBlocking(Dispatchers.IO) {
                 askForAudio(track(u), retryLookup && !ahead && !again && mayRetryLookup(), ahead, excludedProviders,
-                    refreshRefusedUrl, isCurrent = { asking[key] === mine && mayRetryLookup() })
+                    refreshRefusedUrl, isCurrent = { asking[request] === mine && known.current(request) && mayRetryLookup() })
             }
             val offered = (answer as? LosslessLookupRecovery.Result.Offered)?.value
-            if (offered != null && asking[key] === mine) keep(key, offered)
-            mine.complete(offered)
-            answer
+            val current = known.current(request)
+            if (offered != null && current && asking[request] === mine) keep(request, offered)
+            mine.complete(offered.takeIf { current })
+            if (current) answer else throw java.io.InterruptedIOException("Audio source changed")
         } catch (t: Throwable) {
             mine.complete(null); throw t
         } finally {
-            asking.remove(key, mine)
+            asking.remove(request, mine)
         }
     }
 
@@ -335,7 +280,7 @@ object ExtensionAudio {
     private fun playableDownload(trackId: String): Boolean =
         OfflineStore.isPlayableDownload(trackId, com.music.spotui.data.preferences.StrictLosslessPref.onlyOn)
 
-    private val asking = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<AudioStream?>>()
+    private val asking = ConcurrentHashMap<AudioAnswerMemory.Request, java.util.concurrent.CompletableFuture<AudioStream?>>()
 
     /**
      * Plays [songs] from [picked] in the local player when an extension has the picked song's
@@ -364,7 +309,7 @@ object ExtensionAudio {
         // take a second ask for a refused address and resolve it anew.
         // A downloaded song plays from its file whatever the extensions have: asked first, a miss (after
         // up to 13 s) sent a song marked downloaded to Spotify's stream.
-        Saved.load()
+        val request = known.request(picked.spotifyTrackId)
         if (!playableDownload(picked.spotifyTrackId)) {
             // A tap waits [Extensions.PICK_AUDIO_MS] for the extensions, then Spotify plays the song.
             // The outer bound also covers a wait in the extension's queue or for extensions still loading.
@@ -380,7 +325,7 @@ object ExtensionAudio {
             val info = Extensions.trackInfo(picked.spotifyTrackId, picked.title, picked.singer, picked.album, picked.durationMs.toLong(), picked.coverUri)
             var reason = SourceFailure.TIMEOUT
             val lookup: suspend () -> AudioStream? = {
-                var answer = askForAudio(info, recover = strict, isCurrent = { isLatest() && mayRetryLookup() })
+                var answer = askForAudio(info, recover = strict, isCurrent = { isLatest() && known.current(request) && mayRetryLookup() })
                 if (answer is LosslessLookupRecovery.Result.Unavailable && !strict && wasStarting &&
                     Extensions.awaitStarted(START_WAIT_MS)) answer = askForAudio(info, recover = false)
                 when (answer) {
@@ -392,6 +337,7 @@ object ExtensionAudio {
             val first = try {
                 (cached ?: withTimeoutOrNull(bound) { lookup() })?.takeIf(::admits)
             } finally { picking.decrementAndGet() } ?: run {
+                if (!isLatest() || !known.current(request)) return true
                 if (strict || preferFlac()) {
                     if (reason.confirmsFlacUnavailable && !com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) return false
                     throw FlacLookupBlocked(reason)
@@ -399,8 +345,7 @@ object ExtensionAudio {
                 app.myspoti.host.android.Logbook.log("audio: no extension answered in time for ${picked.title}; keeping Spotify for this play")
                 return false
             }
-            if (!isLatest()) return true
-            keep(picked.spotifyTrackId, first)
+            if (!isLatest() || !keep(request, first)) return true
         }
         // A newer tap answered meanwhile: nothing to build. The queue of a list of thousands (Liked
         // Songs) is built off the main thread: built on it, it held the screen until an ANR (#.money0).
@@ -411,7 +356,7 @@ object ExtensionAudio {
         val (list, at) = withContext(Dispatchers.Default) { AudioRoute.queue(songs, picked) }
         val tracks = withContext(Dispatchers.Default) { list.map(::localTrack) }
         return withContext(Dispatchers.Main) {
-            isLatest().also {
+            (isLatest() && known.current(request)).also {
                 if (it) LocalPlayer.play(tracks, at, shuffle = shuffle, context = context, contextUri = contextUri, startMs = startMs, continues = true)
                 else app.myspoti.host.android.Logbook.log("audio: ${picked.title} answered after a newer pick, not played")
             }
@@ -450,12 +395,17 @@ object ExtensionAudio {
      * "Play next" / "Add to queue" while the local player plays: the song joins its queue (its
      * download, else the extension's stream). False: neither has it, Spotify's queue takes it.
      */
-    suspend fun enqueue(trackId: String, next: Boolean): Boolean {
+    suspend fun enqueue(
+        trackId: String, next: Boolean, isLatest: () -> Boolean = { true }, onAccepted: ((() -> Unit) -> Unit)? = null,
+    ): Boolean {
         val downloaded = OfflineStore.tracks[trackId]?.takeIf { playableDownload(trackId) }?.let(OfflineStore::toLocalTrack)
         val track = downloaded ?: if (Extensions.hasAudioSource()) lookup(trackId)?.let(::localTrack) else null
         track ?: return false
-        withContext(Dispatchers.Main) { LocalPlayer.enqueue(track, next) }
-        return true
+        return withContext(Dispatchers.Main) {
+            (isLatest() && LocalPlayer.enqueue(track, next)).also { accepted ->
+                if (accepted) onAccepted?.invoke(LocalPlayer.undoEnqueue(track))
+            }
+        }
     }
 
     /**

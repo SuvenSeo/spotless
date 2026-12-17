@@ -2,6 +2,9 @@ package com.music.spotui.di
 
 import android.app.Application
 import app.myspoti.host.android.MyspotiRuntime
+import app.myspoti.host.android.Logbook
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.music.spotui.data.api.Api
 import com.music.spotui.ui.repository.AppRepository
 
@@ -25,6 +28,7 @@ object Graph {
         com.music.spotui.data.preferences.ThemeModePref.init(application)
         // The Spotify session: hidden Web Player + API (operation hashes refresh themselves).
         MyspotiRuntime.start(application, loadPage = !com.music.spotui.data.DataSaver.active)
+        MyspotiRuntime.scope.launch(Dispatchers.IO) { Logbook.purgeExports(application) }
         // The streaming quality the user chose, set on the player at every page load.
         com.music.spotui.data.preferences.applyStreamingQuality(application)
         // The crossfade length (0 = off), in the player from the first song on.

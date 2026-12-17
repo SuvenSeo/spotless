@@ -33,10 +33,9 @@ object AppLanguage {
      * English is the app's own language; a regional tag with no strings of its own reads its parent's.
      */
     fun coverage(tag: String): Int {
-        if (tag == SYSTEM) return 100
-        coverage[tag]?.let { return it }
         val language = tag.substringBefore('-')
-        if (language == "en") return 100
+        if (tag == SYSTEM || language == "en") return 100
+        coverage[tag]?.let { return it }
         return if (language == "zh") 0 else coverage[language] ?: 0
     }
 

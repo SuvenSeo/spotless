@@ -274,6 +274,7 @@ private fun UpdateCard(release: com.music.spotui.data.api.UpdateChecker.Release,
             Text(it, color = if (state is AppUpdater.State.Failed) MaterialTheme.colorScheme.error else LookMuted,
                 fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
+        UpdateTransferDetails(release, state, LookMuted, centered = false)
         state.indicator?.let { progress ->
             val bar = Modifier.padding(top = 8.dp).fillMaxWidth()
             if (progress < 0) androidx.compose.material3.LinearProgressIndicator(modifier = bar)
@@ -281,7 +282,7 @@ private fun UpdateCard(release: com.music.spotui.data.api.UpdateChecker.Release,
         }
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50))
+            modifier = Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(50))
                 .background(if (busy) AppAccent.copy(alpha = 0.4f) else AppAccent)
                 .pressable(0.96f, enabled = !busy) {
                     when {
@@ -297,6 +298,8 @@ private fun UpdateCard(release: com.music.spotui.data.api.UpdateChecker.Release,
                 stringResource(
                     when {
                         state == AppUpdater.State.NeedsPermission && !AppUpdater.canInstall(context) -> R.string.update_allow
+                        state is AppUpdater.State.ConfirmFull -> R.string.update_use_full
+                        state == AppUpdater.State.Paused -> R.string.updater_resume
                         state is AppUpdater.State.Failed -> R.string.update_retry
                         release.apkUrl.isBlank() -> R.string.updates_open_page
                         else -> R.string.updates_install

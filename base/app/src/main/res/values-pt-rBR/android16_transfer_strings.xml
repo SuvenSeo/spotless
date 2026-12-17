@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_scan_action">Verificar downloads offline</string>
+    <string name="download_scan_checking">Verificando os downloads offline…</string>
+    <string name="download_scan_detail">Confira novamente as músicas salvas e mantenha arquivos não reconhecidos em um local de recuperação.</string>
+    <string name="download_scan_unavailable">O armazenamento está temporariamente inacessível ou há um download em andamento. Os arquivos foram preservados. Tente novamente.</string>
+    <string name="download_scan_incomplete">O índice de downloads está incompleto. Os arquivos não reconhecidos foram preservados.</string>
+    <string name="download_scan_done">O armazenamento de downloads foi verificado.</string>
+    <string name="update_plan_patch">Atualização incremental para a versão instalada: cerca de %1$s.</string>
+    <string name="update_plan_compressed">Atualização compactada: cerca de %1$s.</string>
+    <string name="update_plan_full">APK completo: cerca de %1$s.</string>
+    <string name="update_plan_unknown">O tamanho do download não está disponível.</string>
+    <string name="update_plan_resume_hint">%1$s Se o arquivo ainda for válido, é possível aproveitar a parte já baixada.</string>
+    <string name="update_plan_space">Espaço temporário necessário: cerca de %1$s.</string>
+    <string name="update_plan_space_short">Este método precisa de cerca de %1$s de espaço livre. Libere espaço ou veja a opção de download completo.</string>
+    <string name="update_plan_fallback_metered">Se o download menor falhar, o Spotless perguntará antes de baixar o APK completo de %1$s nesta conexão com limite de dados.</string>
+    <string name="update_plan_fallback">Se o download menor falhar, o APK completo tem cerca de %1$s. O Spotless perguntará antes de baixá-lo em uma conexão com limite de dados.</string>
+    <string name="update_plan_metered">Esta conexão pode consumir parte da sua franquia de dados.</string>
+    <string name="update_plan_checking">Verificando o tamanho do download e o espaço temporário…</string>
+    <string name="update_connecting_full">Conectando para baixar o APK completo…</string>
+    <string name="update_download_full_amount">APK completo · %1$s</string>
+    <string name="update_full_approval">Não foi possível concluir o download menor. Baixar o APK completo de %1$s nesta conexão com limite de dados?</string>
+    <string name="update_full_approval_space">Não há espaço temporário suficiente para o download menor. Baixar o APK completo de %1$s nesta conexão com limite de dados?</string>
+    <string name="update_use_full">Baixar o APK completo</string>
+</resources>

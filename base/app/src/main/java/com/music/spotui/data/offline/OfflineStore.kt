@@ -13,6 +13,11 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
 
 /** The download writer records verified FLAC with its .flac suffix; episodes are exempt. */
 internal fun allowsDownloadedTrackInFlacOnly(file: String, episode: Boolean): Boolean =
@@ -107,7 +112,16 @@ sealed interface OfflineStatus {
  */
 object OfflineStore {
     private lateinit var root: File
-    private val lock = Any()
+    /** Known metadata is not the same as currently playable files. Keep the former on disk. */
+    private val indexed = LinkedHashMap<String, OfflineTrack>()
+    private var loadedFolderGeneration = -1
+    private var indexWritable = false
+    private var activeDownloadWriters = 0
+    @Volatile private var ownerUnconfirmed = false
+
+    enum class ScanStatus { Unchecked, Ready, StorageUnavailable, IndexIncomplete }
+    private val scanStatusState = androidx.compose.runtime.mutableStateOf(ScanStatus.Unchecked)
+    val scanStatus: ScanStatus get() = scanStatusState.value
 
     /** Downloaded songs by Spotify track id; every screen reads this. */
     val tracks: SnapshotStateMap<String, OfflineTrack> = mutableStateMapOf()
@@ -138,13 +152,12 @@ object OfflineStore {
         // made before then waits for the read ([ensureLoaded]), so none is written over an index
         // that was not read yet.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            val plain = ensureLoaded()
+            val (start, plain) = synchronized(folderLock) { moves to ensureLoaded() }
             // The media cache is brought within its budget behind the launch, off the main thread.
             runCatching { MediaCachePrune.sweepLater(context.applicationContext) }
             // Songs downloaded before encryption existed: encrypted once, in the background. One file at a
             // time under [folderLock], and not after the folder was moved (another account's in its place,
             // where a file of the same name would be read as this one's): what is left goes at the next launch.
-            val start = moves
             if (plain.isNotEmpty()) Thread {
                 for (f in plain) {
                     val done = synchronized(folderLock) {
@@ -165,106 +178,235 @@ object OfflineStore {
     /** The thread [init] ran on: the one reads answer as they are, never waiting (see [awaitIndexOffMain]). */
     private var mainThread: Thread? = null
 
-    /** Held while the index is read, so [reopen]'s and the launch's reads never run into each other. */
-    private val loadLock = Any()
-
-    /**
-     * Reads the index if that has not happened yet, and returns the audio files of the songs found
-     * (the oldest of them are encrypted). Blocks its caller, which is never the main thread: what
-     * is about to change the downloads must not do so on top of an index not read yet.
-     */
-    private fun ensureLoaded(): List<File> = synchronized(loadLock) {
-        if (loaded) return emptyList()
-        load(root)
-    }
-
-    /** Held while a downloaded file is encrypted in place, and while the downloads folder is moved. */
+    /** Serializes folder moves, enumeration, index writes and encryption on background threads. */
     private val folderLock = Any()
-    /** How many times the downloads folder was moved (see [moving]). */
     @Volatile private var moves = 0
 
-    /** Runs [block], which moves the downloads folder (OfflineAccounts), never during a file's encryption. */
-    internal fun <T> moving(block: () -> T): T = synchronized(folderLock) {
-        synchronized(loadLock) { moves++; block() }
+    private fun ensureLoaded(): List<File> = synchronized(folderLock) {
+        if (ownerUnconfirmed || loaded && loadedFolderGeneration == moves) emptyList() else load(root)
     }
 
-    /** Keep asynchronous removal scoped to the downloads folder where the tap happened. */
+    /** A timed-out writer must not be left writing into a newly swapped-in account folder. */
+    internal fun moving(block: () -> Boolean): Boolean = synchronized(folderLock) {
+        if (activeDownloadWriters != 0) return@synchronized false
+        moves++
+        block()
+    }
+
+    internal fun <T> swapFolder(blocked: T, block: () -> T): T = synchronized(folderLock) {
+        if (activeDownloadWriters != 0) return@synchronized blocked
+        moves++
+        block()
+    }
+
     internal val folderGeneration: Int get() = moves
     internal fun inFolder(generation: Int, block: () -> Unit) {
         synchronized(folderLock) { if (moves == generation) block() }
     }
 
+    /**
+     * Quarantine never inspects a half-published download. This lease is acquired before either
+     * downloader creates files and released only after its non-cancellable final work has ended.
+     */
+    internal fun beginDownloadWrite(): Int = synchronized(folderLock) {
+        if (ownerUnconfirmed) throw IOException("download owner is not yet confirmed")
+        activeDownloadWriters++
+        moves
+    }
+
+    internal fun endDownloadWrite(generation: Int) = synchronized(folderLock) {
+        check(generation == moves && activeDownloadWriters > 0)
+        activeDownloadWriters--
+    }
+
+    /**
+     * A folder move or unreadable account stamp must not leave a previous profile's shelf visible
+     * or writable. The files themselves stay in place until that account is confirmed again.
+     */
+    internal fun hideUnconfirmedDownloads() = synchronized(folderLock) {
+        ownerUnconfirmed = true
+        loaded = true
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            tracks.clear()
+            status.clear()
+            needsSpace.clear()
+            notAnswering.clear()
+            scanStatusState.value = ScanStatus.StorageUnavailable
+        }
+        reverseIndex.clear()
+    }
+
+    internal val awaitingOwner: Boolean get() = ownerUnconfirmed
+
     /** Reads the downloads folder again on IO: another account's downloads were put in its place. */
-    fun reopen(context: Context) {
+    fun reopen(context: Context): Unit = synchronized(folderLock) {
         status.clear()
         needsSpace.clear()
-        // Waits for a launch read still in flight, then reads the folder now in place.
-        synchronized(loadLock) { load(File(context.filesDir, "offline")) }
+        notAnswering.clear()
+        ownerUnconfirmed = false
+        load(File(context.filesDir, "offline"))
+        Unit
+    }
+
+    /** Retest storage explicitly without writing an empty index or dropping a partial view. */
+    fun retryScan(): ScanStatus = synchronized(folderLock) {
+        if (ownerUnconfirmed) return@synchronized ScanStatus.StorageUnavailable
+        if (!::root.isInitialized) return@synchronized ScanStatus.Unchecked
+        load(root, recover = true)
+        scanStatus
     }
 
     /**
-     * Reads the downloads in [dir] into [tracks]; returns the audio files of the songs found.
-     *
-     * The files are the source of truth: an index entry whose file is gone, or is not the file that
-     * was written, is not downloaded any more, so a restore that brought the index back without the
-     * audio never claims songs it cannot play. Only an index read in full, from the index itself,
-     * is trusted to say a file is a leftover; anything it does not list is kept aside, never swept.
+     * Reconcile UI availability against a complete inventory. Missing or mismatched entries remain
+     * in [indexed]; a misleading scan must never erase the last good metadata. Unknown files are
+     * quarantined, never deleted or moved during a failed or partial folder scan.
      */
-    internal fun load(dir: File): List<File> {
+    internal fun load(
+        dir: File,
+        recover: Boolean = false,
+        scan: (File) -> OfflineFolderScan? = OfflineFolderScan::capture,
+    ): List<File> = synchronized(folderLock) {
+        val sameFolder = ::root.isInitialized && root == dir && loadedFolderGeneration == moves
         root = dir
-        tracks.clear()
-        reverseIndex.clear()
+        loadedFolderGeneration = moves
+        if (!sameFolder) {
+            tracks.clear()
+            reverseIndex.clear()
+            indexed.clear()
+            indexWritable = false
+        }
         namesAt = 0L
         names = emptySet()
-        audioDir.mkdirs(); coverDir.mkdirs()
-        val read = readIndex(indexFile) ?: run {
-            if (indexFile.exists()) {
-                indexFile.copyTo(File(root, "index.corrupt-${System.currentTimeMillis()}.json"), overwrite = true)
-                runCatching { android.util.Log.w("Offline", "download index unreadable; using the backup, no file deleted") }
-            }
-            readIndex(backupFile)
+        if (!sameFolder) loaded = false
+        indexFile.parentFile?.mkdirs()
+        audioDir.mkdirs()
+        coverDir.mkdirs()
+
+        val primaryState = indexSnapshot(indexFile)
+        val primary = (primaryState as? IndexSnapshot.Read)?.index
+        val backupState by lazy(LazyThreadSafetyMode.NONE) { indexSnapshot(backupFile) }
+        val backup by lazy(LazyThreadSafetyMode.NONE) { (backupState as? IndexSnapshot.Read)?.index }
+        val interruptedState by lazy(LazyThreadSafetyMode.NONE) { indexSnapshot(File(root, "index.json.old")) }
+        val interrupted by lazy(LazyThreadSafetyMode.NONE) { (interruptedState as? IndexSnapshot.Read)?.index }
+        val read = primary?.takeIf { it.complete }
+            ?: backup?.takeIf { it.complete } ?: interrupted?.takeIf { it.complete } ?: primary ?: backup ?: interrupted
+        val sourceUnavailable = primaryState is IndexSnapshot.Unreadable || (primary?.complete != true &&
+            (backupState is IndexSnapshot.Unreadable || interruptedState is IndexSnapshot.Unreadable))
+        val virgin = primaryState == IndexSnapshot.Absent && backupState == IndexSnapshot.Absent &&
+            interruptedState == IndexSnapshot.Absent
+        val inventory = scan(root)
+        val omittedKnownFile = inventory != null && (read?.tracks.orEmpty() + indexed.values)
+            .any { it.file !in inventory.audio && !definitelyAbsent(File(audioDir, it.file)) }
+        if (inventory == null || omittedKnownFile || sourceUnavailable) {
+            // No orphan quarantine, primary repair, backup rotation or visible removal on failure.
+            loaded = true
+            scanStatusState.value = ScanStatus.StorageUnavailable
+            runCatching { app.myspoti.host.android.Logbook.log("offline: inventory unavailable; saved downloads left unchanged") }
+            return@synchronized emptyList()
         }
-        // Only an index file that is there, read in full, may say a file is a leftover. An index
-        // that is gone (a restore that brought the files back alone) lists nothing: the files are
-        // kept aside rather than swept.
-        val trusted = read != null && read.complete && read.file == indexFile && indexFile.isFile
-        // The index on storage is the one just read whole (or none is): what [writeIndex] may copy as a backup.
-        indexWhole = trusted
-        val files = audioDir.listFiles()?.filter { it.isFile }?.associate { it.name to it.length() } ?: emptyMap()
-        val result = OfflineRestore.reconcile(read?.tracks.orEmpty(), files)
-        tracks.putAll(result.tracks.associateBy { it.trackId })
-        // The index is read in full from here on: a change ([ensureLoaded]) never reads it again.
+
+        // Read only what can be trusted. A complete older backup must not be used to delete anything.
+        indexWhole = primary?.complete == true
+        indexWritable = read?.complete == true || virgin
+        if (read != null && read.complete) {
+            indexed.clear()
+            // Prefer complete primary records, but salvage additional readable entries from a partial
+            // primary instead of dropping newer downloads that were not in the older backup.
+            read.tracks.forEach { indexed[it.trackId] = it }
+            if (read.file != indexFile) primary?.tracks?.forEach { indexed.putIfAbsent(it.trackId, it) }
+        } else if (virgin) {
+            // Before creating the first index, do not invent metadata for files restored alone.
+            indexed.clear()
+        } else read?.tracks?.forEach { indexed[it.trackId] = it }
+
+        val observed = if (recover && indexWritable && activeDownloadWriters == 0)
+            recoverVerifiedAudio(inventory) else inventory.audio
+        val result = OfflineRestore.reconcile(indexed.values.toList(), observed)
+        val completeIndex = (read?.complete == true || virgin)
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            tracks.clear()
+            tracks.putAll(result.tracks.associateBy { it.trackId })
+            scanStatusState.value = if (completeIndex) ScanStatus.Ready else ScanStatus.IndexIncomplete
+        }
         loaded = true
-        val names = result.tracks.map { it.file }.toSet()
-        val covers = result.tracks.map { it.cover }.toSet()
-        if (trusted) {
-            // An entry whose file is gone (or is not the file written) is no longer a download.
-            if (result.dropped.isNotEmpty()) writeIndex()
-            result.strays.forEach { File(audioDir, it).delete() }
-            coverDir.listFiles()?.forEach { if (it.name !in covers) it.delete() }
-            val lyrics = result.tracks.map { lyricsName(it.trackId) }.toSet()
-            lyricsDir.listFiles()?.forEach { if (it.name !in lyrics) it.delete() }
-        } else {
-            val aside = keepAside(audioDir, names, File(recoveredDir, "audio")) +
-                keepAside(coverDir, covers, File(recoveredDir, "covers"))
-            if (aside > 0) runCatching {
-                app.myspoti.host.android.Logbook.log("offline: download index not read in full; $aside files the index does not list kept in ${recoveredDir.name}/")
+        reverseIndex.clear()
+        val originalProtected = indexWhole || virgin ||
+            (primaryState as? IndexSnapshot.Read)?.let { preserveBadIndex(it.raw) } == true ||
+            primaryState == IndexSnapshot.Absent
+
+        val missing = result.dropped.isNotEmpty()
+        if (activeDownloadWriters == 0 && !missing && originalProtected) {
+            // A partial primary with no usable backup knows only some identities. Keep its files in
+            // place rather than treating readable rows as exhaustive. A complete backup (or truly
+            // absent index) can tuck extras away without deleting them.
+            if (completeIndex) {
+                val protected = indexed.values + if (indexWhole) backup?.tracks.orEmpty() else emptyList()
+                quarantine(inventory, protected)
             }
-            if (read != null && read.complete) writeIndex()
         }
-        return result.tracks.map { File(audioDir, it.file) }
+        // Recover a complete backup on disk after a healthy scan, without ever persisting a reduced view.
+        if (!indexWhole && read?.complete == true && (!originalProtected || !writeIndex(indexed))) {
+            indexWritable = false
+            scanStatusState.value = ScanStatus.IndexIncomplete
+        }
+        result.tracks.map { File(audioDir, it.file) }
     }
 
-    /**
-     * Moves the files of [from] not in [listed] to [to], under another name when one is in the way;
-     * returns how many. A file that cannot be moved stays where it is.
-     */
-    private fun keepAside(from: File, listed: Set<String>, to: File): Int =
-        from.listFiles()?.filter { it.name !in listed }?.count { f ->
+    // Recover only a named, verified file for a still-indexed track. An arbitrary orphan stays aside.
+    private fun recoverVerifiedAudio(scan: OfflineFolderScan): Map<String, Long> {
+        val available = LinkedHashMap(scan.audio)
+        for (entry in indexed.values) {
+            if (entry.file in available || entry.sha256.isNullOrBlank()) continue
+            val old = File(recoveredDir, "audio").resolve(entry.file)
+            if (OfflineIntegrity.verdict(entry, old) != FileVerdict.Intact) continue
+            val newFile = audioFile(entry)
+            val size = old.length()
+            if (runCatching { Files.move(old.toPath(), newFile.toPath()) }.isFailure) continue
+            available[entry.file] = size
+            if (entry.cover.isNotBlank() && entry.cover !in scan.covers)
+                runCatching { Files.move(File(recoveredDir, "covers").resolve(entry.cover).toPath(),
+                    coverDir.resolve(entry.cover).toPath()) }
+            val lyric = lyricsFile(entry.trackId)
+            if (lyric != null && lyric.name !in scan.lyrics) runCatching {
+                lyric.parentFile?.mkdirs()
+                Files.move(File(recoveredDir, "lyrics").resolve(lyric.name).toPath(), lyric.toPath())
+            }
+        }
+        return available
+    }
+
+    private fun preserveBadIndex(bytes: ByteArray): Boolean = runCatching {
+        val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(bytes).take(12).joinToString("") { "%02x".format(it) }
+        val copy = File(root, "index.corrupt-$fingerprint.json")
+        if (!copy.isFile) com.music.spotui.data.writeBytesSafely(copy, bytes)
+        copy.readBytes().contentEquals(bytes)
+    }.getOrDefault(false)
+
+    private fun quarantine(scan: OfflineFolderScan, protected: Collection<OfflineTrack>) {
+        val audio = protected.mapTo(HashSet()) { it.file }
+        val covers = protected.mapTo(HashSet()) { it.cover }
+        val lyrics = protected.mapTo(HashSet()) { lyricsName(it.trackId) }
+        val kept = keepAside(audioDir, scan.audio.keys - audio, File(recoveredDir, "audio")) +
+            keepAside(coverDir, scan.covers.keys - covers, File(recoveredDir, "covers")) +
+            keepAside(lyricsDir, scan.lyrics.keys - lyrics, File(recoveredDir, "lyrics"))
+        if (kept > 0) runCatching {
+            app.myspoti.host.android.Logbook.log("offline: $kept unindexed files kept in recoverable storage")
+        }
+    }
+
+    private fun keepAside(from: File, names: Set<String>, to: File): Int = names.count { name ->
+        val file = File(from, name)
+        val target = File(to, name).takeUnless { it.exists() }
+            ?: File(to, java.util.UUID.randomUUID().toString() + "-" + name)
+        runCatching {
             to.mkdirs()
-            val target = File(to, f.name).takeUnless { it.exists() } ?: File(to, "${System.currentTimeMillis()}-${f.name}")
-            f.renameTo(target)
-        } ?: 0
+            if (!file.isFile) false else {
+                Files.move(file.toPath(), target.toPath())
+                true
+            }
+        }.getOrDefault(false)
+    }
 
     val audioDir: File get() = File(root, "audio")
     val coverDir: File get() = File(root, "covers")
@@ -298,7 +440,7 @@ object OfflineStore {
     }
 
     fun isDownloaded(trackId: String): Boolean {
-        if (trackId.isBlank()) return false
+        if (trackId.isBlank() || ownerUnconfirmed) return false
         awaitIndexOffMain()
         // One lookup, no list or set made for it: rows of a list ask this one by one.
         if (loaded) return tracks.containsKey(trackId)
@@ -335,6 +477,7 @@ object OfflineStore {
      * the last word either way, so a song already on the phone is never fetched a second time.
      */
     fun present(ids: Collection<String>): Set<String> {
+        if (ownerUnconfirmed) return emptySet()
         awaitIndexOffMain()
         if (loaded) return ids.filterTo(HashSet()) { tracks.containsKey(it) }
         val available = audioIds()
@@ -352,48 +495,51 @@ object OfflineStore {
     fun statusOf(trackId: String): OfflineStatus? =
         if (isDownloaded(trackId)) OfflineStatus.Done else status[trackId]
 
-    fun add(t: OfflineTrack) {
+    fun add(t: OfflineTrack): Unit = synchronized(folderLock) {
         ensureLoaded()
-        synchronized(lock) {
-            tracks[t.trackId] = t
-            status.remove(t.trackId)
-            needsSpace.remove(t.trackId)
-            writeIndex()
-        }
+        if (scanStatus == ScanStatus.StorageUnavailable) retryScan()
+        if (ownerUnconfirmed || scanStatus == ScanStatus.StorageUnavailable || !indexWritable)
+            throw IOException("download storage is not ready; retry the storage scan")
+        val next = LinkedHashMap(indexed).apply { put(t.trackId, t) }
+        if (!writeIndex(next)) throw IOException("could not save the download index")
+        indexed[t.trackId] = t
+        tracks[t.trackId] = t
+        status.remove(t.trackId)
+        needsSpace.remove(t.trackId)
     }
 
-    fun remove(trackId: String) = removeBatch(listOf(trackId))
+    fun remove(trackId: String): Boolean = removeBatch(listOf(trackId))
 
-    /** A single ordered index replacement and one local queue reconciliation per collection. */
-    internal fun removeBatch(trackIds: Collection<String>) {
-        if (trackIds.isEmpty()) return
+    /** A failed index write or an unknown directory never authorizes deletion. */
+    internal fun removeBatch(trackIds: Collection<String>): Boolean = synchronized(folderLock) {
+        if (trackIds.isEmpty()) return@synchronized true
         ensureLoaded()
-        synchronized(lock) {
-            val gone = trackIds.mapNotNull { tracks.remove(it) }
-            if (gone.isEmpty()) return
-            for (t in gone) {
-                File(audioDir, t.file).delete()
-                if (t.cover.isNotBlank()) File(coverDir, t.cover).delete()
-                lyricsFile(t.trackId)?.delete()
-            }
-            writeIndex()
-            deleted(gone)
+        if (ownerUnconfirmed || scanStatus == ScanStatus.StorageUnavailable || !indexWritable) return@synchronized false
+        val gone = trackIds.distinct().mapNotNull(indexed::get)
+        if (gone.isEmpty()) return@synchronized true
+        val kept = LinkedHashMap(indexed).apply { gone.forEach { remove(it.trackId) } }
+        if (!writeIndex(kept)) return@synchronized false
+        indexed.clear(); indexed.putAll(kept)
+        val protectedAudio = kept.values.mapTo(HashSet()) { it.file }
+        val protectedCovers = kept.values.mapTo(HashSet()) { it.cover }
+        for (t in gone) {
+            tracks.remove(t.trackId)
+            if (t.file !in protectedAudio) File(audioDir, t.file).delete()
+            if (t.cover.isNotBlank() && t.cover !in protectedCovers) File(coverDir, t.cover).delete()
+            lyricsFile(t.trackId)?.delete()
         }
+        deleted(gone)
+        true
     }
 
-    fun removeAll() {
+    fun removeAll(): Boolean = synchronized(folderLock) {
         ensureLoaded()
-        synchronized(lock) {
-            val all = tracks.values.toList()
-            tracks.clear()
-            status.clear()
-            needsSpace.clear()
-            audioDir.listFiles()?.forEach { it.delete() }
-            coverDir.listFiles()?.forEach { it.delete() }
-            lyricsDir.listFiles()?.forEach { it.delete() }
-            writeIndex()
-            deleted(all)
-        }
+        // Only metadata owned by a known index is deliberately deleted. Unidentified recoverable
+        // files are never affected by this command, even when their IDs look like a valid track.
+        if (!removeBatch(indexed.keys.toList())) return@synchronized false
+        status.clear()
+        needsSpace.clear()
+        true
     }
 
     /**
@@ -423,6 +569,7 @@ object OfflineStore {
         val damaged: Int,
         /** Songs put back in the download queue. */
         val queued: Int,
+        val needsRetry: Boolean = false,
     )
 
     /**
@@ -432,37 +579,44 @@ object OfflineStore {
      * thread.
      */
     fun repair(redownload: Boolean = true): RepairReport {
-        ensureLoaded()
-        val broken = mutableListOf<OfflineTrack>()
-        var intact = 0
-        var missing = 0
-        var damaged = 0
-        synchronized(lock) {
-            tracks.values.toList().forEach { t ->
-                when (val v = OfflineIntegrity.verdict(t, audioFile(t))) {
+        val result = synchronized(folderLock) {
+            if (activeDownloadWriters > 0 || retryScan() != ScanStatus.Ready)
+                return RepairReport(0, 0, 0, 0, 0, needsRetry = true)
+            val snapshot = indexed.values.toList()
+            var missing = 0
+            var damaged = 0
+            var intact = 0
+            val broken = mutableListOf<OfflineTrack>()
+            for (track in snapshot) {
+                when (OfflineIntegrity.verdict(track, audioFile(track))) {
                     FileVerdict.Intact -> intact++
-                    FileVerdict.Missing -> { missing++; broken += t }
-                    is FileVerdict.Damaged -> {
-                        damaged++
-                        // A file that is not the song would only be found here again: it goes.
-                        audioFile(t).delete()
-                        broken += t
-                    }
+                    FileVerdict.Unreadable -> return RepairReport(0, 0, 0, 0, 0, needsRetry = true)
+                    FileVerdict.Missing -> { missing++; broken += track }
+                    is FileVerdict.Damaged -> { damaged++; broken += track }
                 }
             }
-            if (broken.isNotEmpty()) {
-                broken.forEach { tracks.remove(it.trackId) }
-                writeIndex()
+            // Keep the index + covers + lyrics while repair requests a new recording. A bad file
+            // may reflect a changing mount or interrupted write; never irreversibly delete it here.
+            val unreadable = broken.filter { file -> !quarantineDamaged(file) }
+            if (unreadable.isNotEmpty()) return RepairReport(0, 0, 0, 0, 0, needsRetry = true)
+            broken.forEach { tracks.remove(it.trackId) }
+            Triple(RepairReport(snapshot.size, intact, missing, damaged, if (redownload) broken.size else 0), broken, moves)
+        }
+        val (report, broken, owner) = result
+        inFolder(owner) {
+            deleted(broken)
+            if (redownload) {
+                OfflineDownloader.enqueue(broken.filterNot { it.isEpisode }.map(::toSong))
+                broken.filter { it.isEpisode }.forEach { PodcastDownloader.enqueue(toSong(it)) }
             }
         }
-        // The local player keeps playing the song it has open: a repair never cuts it (see [deleted]).
-        deleted(broken)
-        val again = broken.filter { redownload }
-        if (again.isNotEmpty()) {
-            OfflineDownloader.enqueue(again.filterNot { it.isEpisode }.map(::toSong))
-            again.filter { it.isEpisode }.forEach { PodcastDownloader.enqueue(toSong(it)) }
-        }
-        return RepairReport(tracks.size + broken.size, intact, missing, damaged, again.size)
+        return report
+    }
+
+    private fun quarantineDamaged(track: OfflineTrack): Boolean {
+        val file = audioFile(track)
+        if (definitelyAbsent(file)) return true
+        return keepAside(audioDir, setOf(file.name), File(recoveredDir, "audio")) == 1
     }
 
     /**
@@ -614,33 +768,66 @@ object OfflineStore {
     /** An index read from [file]; [complete] is false when some entries could not be read. */
     internal class IndexRead(val file: File, val tracks: List<OfflineTrack>, val complete: Boolean)
 
-    /** [file] read, an empty index when it does not exist, null when it cannot be parsed. */
-    internal fun readIndex(file: File): IndexRead? {
-        if (!file.exists()) return if (file == indexFile && !backupFile.exists()) IndexRead(file, emptyList(), true) else null
-        return runCatching {
-            val a = JSONArray(file.readText())
-            val all = (0 until a.length()).map { runCatching { OfflineTrack.fromJson(a.getJSONObject(it)) }.getOrNull() }
-            IndexRead(file, all.filterNotNull(), all.none { it == null })
+    private sealed interface IndexSnapshot {
+        data object Absent : IndexSnapshot
+        data object Unreadable : IndexSnapshot
+        data class Read(val index: IndexRead?, val raw: ByteArray) : IndexSnapshot
+    }
+
+    private fun indexSnapshot(file: File): IndexSnapshot {
+        val raw = try {
+            val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            if (!attrs.isRegularFile) return IndexSnapshot.Unreadable
+            // A nonempty read error is not the same as valid JSON with some bad rows.
+            val bytes = file.readBytes()
+            if (bytes.size.toLong() != attrs.size()) return IndexSnapshot.Unreadable
+            bytes
+        } catch (_: NoSuchFileException) {
+            return IndexSnapshot.Absent
+        } catch (_: IOException) {
+            return IndexSnapshot.Unreadable
+        } catch (_: SecurityException) {
+            return IndexSnapshot.Unreadable
+        }
+        val index = runCatching {
+            val a = JSONArray(raw.toString(Charsets.UTF_8))
+            val entries = (0 until a.length()).map { row ->
+                runCatching { OfflineTrack.fromJson(a.getJSONObject(row)) }.getOrNull()?.takeIf {
+                    safeFileName(it.file) && (it.cover.isBlank() || safeFileName(it.cover)) && it.trackId.isNotBlank()
+                }
+            }
+            val complete = entries.none { it == null } && entries.filterNotNull().distinctBy { it.trackId }.size == entries.size
+            IndexRead(file, entries.filterNotNull(), complete)
         }.getOrNull()
+        return IndexSnapshot.Read(index, raw)
     }
 
-    /**
-     * The copy of the index on storage is one this session wrote, or read whole: it is known
-     * complete, so [writeIndex] copies it to the backup instead of reading and parsing it again
-     * (that parse was a whole index read per downloaded song added or removed).
-     */
-    @Volatile private var indexWhole = false
+    private fun safeFileName(name: String) = name.isNotBlank() && name != "." && name != ".." &&
+        '/' !in name && '\\' !in name && '\u0000' !in name
 
-    private fun writeIndex() {
+    private fun definitelyAbsent(file: File): Boolean = try {
+        Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        false
+    } catch (_: NoSuchFileException) {
+        true
+    } catch (_: IOException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+
+    private var indexWhole = false
+
+    private fun writeIndex(entries: Map<String, OfflineTrack>): Boolean = runCatching {
         val a = JSONArray()
-        tracks.values.forEach { a.put(it.toJson()) }
-        // Only an index known whole is worth keeping as the backup: a damaged one must not replace it.
-        val whole = indexWhole || (indexFile.exists() && readIndex(indexFile)?.complete == true)
-        if (whole) indexFile.copyTo(backupFile, overwrite = true)
-        indexWhole = false
-        // A failed write keeps the last good index (and its backup) rather than a half-moved one.
-        runCatching { com.music.spotui.data.writeTextSafely(indexFile, a.toString()) }
-            .onSuccess { indexWhole = true }
-            .onFailure { app.myspoti.host.android.Logbook.log("offline: index not saved: ${it.message}") }
-    }
+        entries.values.forEach { a.put(it.toJson()) }
+        // Keep the last whole primary as a backup by atomic replacement, not in-place truncate.
+        // Recovery from a backup must never replace that backup with the damaged primary.
+        if (indexWhole) com.music.spotui.data.writeBytesSafely(backupFile, indexFile.readBytes())
+        com.music.spotui.data.writeTextSafely(indexFile, a.toString())
+        indexWhole = true
+        true
+    }.onFailure {
+        runCatching { app.myspoti.host.android.Logbook.log("offline: index replacement failed; previous files retained") }
+    }.getOrDefault(false)
 }

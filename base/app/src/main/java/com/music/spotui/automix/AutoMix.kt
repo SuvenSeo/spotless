@@ -32,9 +32,16 @@ object AutoMix {
         private set
 
     fun set(value: Boolean) {
+        Graph.app.getSharedPreferences(PREFS, 0).edit().putBoolean(KEY, value).apply()
+        publishEnabled(value)
+    }
+
+    internal fun reloadEnabled(context: android.content.Context) =
+        publishEnabled(context.getSharedPreferences(PREFS, 0).getBoolean(KEY, false))
+
+    private fun publishEnabled(value: Boolean) {
         on = value
         if (!value) cancelRequests()
-        Graph.app.getSharedPreferences(PREFS, 0).edit().putBoolean(KEY, value).apply()
         // Only Classic requests a page fade. Immersive leaves the Spotify stream untouched.
         com.music.spotui.data.preferences.applyCrossfade(com.music.spotui.data.preferences.CrossfadePref.seconds)
         journal("AutoMix ${if (value) "on" else "off"}")

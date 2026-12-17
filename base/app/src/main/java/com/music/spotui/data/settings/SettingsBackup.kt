@@ -1,154 +1,225 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.data.settings
 
 import android.content.Context
+import android.content.SharedPreferences
+import com.music.spotui.automix.AutoMix
 import com.music.spotui.data.preferences.AdaptiveLiquidGlassPref
+import com.music.spotui.data.preferences.ContentFilters
+import com.music.spotui.data.preferences.CrossfadePref
 import com.music.spotui.data.preferences.HapticModePref
+import com.music.spotui.data.preferences.HiddenSongs
+import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.data.preferences.StudioLayoutPref
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 
-/**
- * The app's own settings as one document, so they can leave one install and come back in another —
- * the look, the font, the crossfade, the equaliser, the quality, the data saver, the lyrics
- * preferences, what is hidden. Not a library export (that is `TransferScreen`'s) and never a
- * session: what opens an account or belongs to one device stays out, by [KEEP_OUT].
- *
- * The shape is a version and a map of preferences file to key to value:
- * `{"app":"sonnet","version":1,"prefs":{"myspoti_prefs":{"oledBlack":true,…}}}`.
- */
+/** Portable preferences only. A backup is neither a session nor a library export. */
 object SettingsBackup {
-
-    const val VERSION = 1
+    const val VERSION = 2
     private const val APP = "sonnet"
+    private const val MYSPOTI = "myspoti_prefs"
+    private const val SETTINGS = "settings_prefs"
+    private const val EQ = "equalizer_prefs"
+    private const val HIDDEN = "HiddenSongs"
+    private const val FILTERS = "content_filters"
+    private const val CROSSFADE = "crossfade_seconds"
+    private const val AUTOMIX = "automix_on"
+    // Text goes through the Android share sheet; bound its size before parceling or parsing.
+    private const val MAX_BYTES = 320_000
+    private val files = listOf(MYSPOTI, SETTINGS, "lyrics", "music_video", EQ, HIDDEN, FILTERS)
+    private val mutex = Any()
+    private val keepOut = Regex("(?i)token|cookie|auth|password|passwd|secret|e-?mail|device|account|csrf|otp|verifier")
+    private val notPortable = setOf("LoggedIn", "confirmed_library_profile", "automix_start_lead", "compatible_output")
+    private val typedBooleans = setOf(
+        "spotless_13_look", StudioLayoutPref.KEY, AdaptiveLiquidGlassPref.KEY,
+        "strict_lossless", "hide_podcasts", "hide_explicit", "hide_ai_guess",
+        "enabled", "skip_silence", "spatial", "crossfeed", "loudness_opt_in",
+        AUTOMIX, "automix_on_next", "automix_album_order", "automix_show", "automix_session_dj",
+        "automix_eq", "automix_harmonic", "automix_podcasts", "automix_mobile_data", "automix_segue",
+    )
+    private val mixModes = setOf("automix_next_style", "automix_style", "automix_length", "automix_tempo", "automix_pulse")
+    private val eqFloats = setOf("preamp", "speed", "spatial_width", "crossfeed_strength") + (0..9).map { "gain$it" }
 
-    /**
-     * The files that hold settings. `updates`, `remote_ad_mute` and the like are left out: the first
-     * is this device's update check, the second an extension's, and neither is a preference a user
-     * set. The gain values of the equaliser are in `myspoti_prefs` and come with it.
-     */
-    private val FILES = listOf("myspoti_prefs", "settings_prefs", "lyrics", "music_video")
-
-    /**
-     * What is never written out, whatever file it is in: what opens an account (tokens, cookies,
-     * the Authorization header, passwords, sign-in codes), the e-mail address, this device's id,
-     * and the account's own name. A settings backup is a document a user may paste anywhere.
-     */
-    private val KEEP_OUT = Regex("(?i)token|cookie|auth|password|passwd|secret|e-?mail|device|account|csrf|otp|verifier")
-
-    /** What an export found: the document, and how many settings went into it. */
     data class Exported(val json: String, val count: Int)
+    class Applied internal constructor(val count: Int, val files: Int, internal val edited: Map<String, Set<String>>)
+    class StorageFailure internal constructor(val rollbackCompleted: Boolean) : IOException("settings write did not complete")
 
-    /** What an import did: how many settings it wrote, and how many files it touched. */
-    data class Applied(val count: Int, val files: Int)
+    private fun portable(name: String, key: String): Boolean {
+        if (key in notPortable || keepOut.containsMatchIn(key)) return false
+        return when (name) {
+            EQ -> key in eqFloats || key in setOf("preset", "loudness_level", "enabled", "skip_silence", "spatial", "crossfeed", "loudness_opt_in")
+            HIDDEN -> key == "songs"
+            FILTERS -> key in setOf("hide_podcasts", "hide_explicit", "hide_ai_guess")
+            else -> true
+        }
+    }
 
-    /** The settings in [context] as one JSON document; [Exported.count] is what it holds. */
-    fun export(context: Context): Exported {
+    fun export(context: Context): Exported = synchronized(mutex) {
         val prefs = JSONObject()
         var count = 0
-        for (name in FILES) {
-            val all = context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+        for (name in files) {
             val file = JSONObject()
-            for ((key, value) in all) {
-                if (KEEP_OUT.containsMatchIn(key)) continue
+            for ((key, value) in context.getSharedPreferences(name, Context.MODE_PRIVATE).all) {
+                if (!portable(name, key)) continue
                 val encoded = encodeValue(value) ?: continue
                 file.put(key, encoded)
                 count++
             }
             if (file.length() > 0) prefs.put(name, file)
         }
-        val root = JSONObject().put("app", APP).put("version", VERSION).put("prefs", prefs)
-        return Exported(root.toString(2), count)
+        val text = JSONObject().put("app", APP).put("version", VERSION).put("prefs", prefs).toString(2)
+        require(text.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "settings document is too large" }
+        Exported(text, count)
     }
 
-    /**
-     * Writes the settings in [text] back into this install. The document is read as a whole first:
-     * a file, a version or a value it cannot use leaves the app's settings as they are rather than
-     * applying half of it.
-     */
-    fun apply(context: Context, text: String): Applied {
+    /** Compatibility entry point for existing non-UI callers, including release regressions. */
+    fun apply(context: Context, text: String): Applied = write(context, text).also { refresh(context, it) }
+
+    /** Only disk work. Call from I/O; publish in-memory preferences on Main after it completes. */
+    fun write(context: Context, text: String): Applied = write(text) { context.getSharedPreferences(it, Context.MODE_PRIVATE) }
+
+    internal fun write(text: String, preferences: (String) -> SharedPreferences): Applied = synchronized(mutex) {
+        require(text.length <= MAX_BYTES && text.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "settings document is too large" }
         val root = runCatching { JSONObject(text.trim()) }.getOrElse { throw IllegalArgumentException("not a settings document") }
-        if (root.optString("app") != APP) throw IllegalArgumentException("not a Spotless settings document")
-        if (root.optInt("version") > VERSION) throw IllegalArgumentException("saved by a newer version")
+        require(root.optString("app") == APP) { "not a Spotless settings document" }
+        val version = root.opt("version")
+        require(version == 1 || version == VERSION) { "unsupported settings version" }
         val prefs = root.optJSONObject("prefs") ?: throw IllegalArgumentException("no settings in it")
-        // Read it all before writing anything.
-        val edits = LinkedHashMap<String, Map<String, Any>>()
-        for (name in prefs.keys().asSequence().filter { it in FILES }) {
-            val file = prefs.optJSONObject(name) ?: continue
+        val edits = LinkedHashMap<String, MutableMap<String, Any>>()
+        val stores = mutableMapOf<String, SharedPreferences>()
+        fun store(name: String) = stores.getOrPut(name) { preferences(name) }
+
+        // Parse, validate, and normalize before any store is modified.
+        for (name in files.filter { prefs.has(it) }) {
+            val file = prefs.optJSONObject(name) ?: throw IllegalArgumentException("invalid settings section")
+            val prior = store(name).all
             val values = LinkedHashMap<String, Any>()
             for (key in file.keys()) {
-                if (KEEP_OUT.containsMatchIn(key)) continue
-                val value = file.opt(key)
-                if (name == "settings_prefs" && key == StudioLayoutPref.KEY) {
-                    require(value is Boolean) { "invalid Studio layout setting" }
-                }
-                if (name == "settings_prefs" && key == AdaptiveLiquidGlassPref.KEY) {
-                    require(value is Boolean) { "invalid Liquid Glass setting" }
-                }
-                decodeValue(value)?.let { values[key] = it }
+                if (!portable(name, key)) continue
+                val raw = file.opt(key)
+                decode(name, key, raw, prior[key])?.let { values[key] = it }
             }
             if (values.isNotEmpty()) edits[name] = values
         }
-        if (edits.isEmpty()) return Applied(0, 0)
-        // Old exports may contain only the slider OR the AutoMix key. Together they represent
-        // one preference; an omitted counterpart must not resurrect a previous opt-in.
-        val automatic = edits["myspoti_prefs"]?.get("automix_on")
-        val seconds = edits["settings_prefs"]?.get("crossfade_seconds")
-        require(automatic == null || automatic is Boolean) { "invalid AutoMix setting" }
-        require(seconds == null || seconds is Int) { "invalid crossfade setting" }
-        var count = 0
-        for ((name, values) in edits) {
-            val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
-            for ((key, value) in values) {
-                when (value) {
-                    is Boolean -> editor.putBoolean(key, value)
-                    is Int -> editor.putInt(key, value)
-                    is Long -> editor.putLong(key, value)
-                    is Float -> editor.putFloat(key, value)
-                    is String -> editor.putString(key, value)
-                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
-                }
-                count++
-            }
-            editor.commit()
-        }
-        if (edits["settings_prefs"]?.containsKey("spotless_13_look") == true) {
-            com.music.spotui.data.preferences.Spotless13LookPref.init(context)
-        }
-        if (edits["settings_prefs"]?.containsKey(StudioLayoutPref.KEY) == true) {
-            StudioLayoutPref.init(context)
-        }
-        if (edits["settings_prefs"]?.containsKey(AdaptiveLiquidGlassPref.KEY) == true) {
-            AdaptiveLiquidGlassPref.init(context)
-        }
-        if (edits["settings_prefs"]?.keys?.any { it == HapticModePref.KEY || it == "haptics" } == true) {
-            HapticModePref.init(context)
-        }
+        // Older exports may omit one half of the transition switch. Commit both as one operation.
+        val automatic = edits[MYSPOTI]?.get(AUTOMIX) as? Boolean
+        val seconds = edits[SETTINGS]?.get(CROSSFADE) as? Int
         if (automatic != null || seconds != null) {
-            com.music.spotui.data.preferences.CrossfadePref.set(context, seconds ?: 0)
-            com.music.spotui.automix.AutoMix.set(automatic == true)
-            com.music.spotui.di.LocalPlayer.transitionPolicyChanged()
+            edits.getOrPut(MYSPOTI) { linkedMapOf() }[AUTOMIX] = automatic ?: false
+            edits.getOrPut(SETTINGS) { linkedMapOf() }[CROSSFADE] = seconds ?: 0
         }
-        return Applied(count, edits.size)
+
+        val undo = ArrayList<Pair<SharedPreferences, Map<String, Any?>>>()
+        for ((name, values) in edits) {
+            val target = store(name)
+            val prior = target.all
+            undo += target to values.keys.associateWith { prior[it] }
+            val saved = runCatching { commit(target, values) }.getOrDefault(false)
+            if (!saved) {
+                var rolledBack = true
+                // commit(false) may still have updated the in-memory value. Restore that store too.
+                for ((old, keys) in undo.asReversed()) {
+                    if (!runCatching { commit(old, keys) }.getOrDefault(false)) rolledBack = false
+                }
+                throw StorageFailure(rolledBack)
+            }
+        }
+        Applied(edits.values.sumOf { it.size }, edits.size, edits.mapValues { (_, v) -> v.keys.toSet() })
     }
 
-    /**
-     * A preference value as JSON, or null for one the document does not carry. A set of strings
-     * becomes an array; anything else (a set of other types, an object) is left out rather than
-     * guessed at.
-     */
+    private fun commit(target: SharedPreferences, values: Map<String, Any?>): Boolean {
+        val editor = target.edit()
+        for ((key, value) in values) when (value) {
+            null -> editor.remove(key)
+            is Boolean -> editor.putBoolean(key, value)
+            is Int -> editor.putInt(key, value)
+            is Long -> editor.putLong(key, value)
+            is Float -> editor.putFloat(key, value)
+            is String -> editor.putString(key, value)
+            is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+            else -> error("unsupported preference")
+        }
+        return editor.commit()
+    }
+
+    /** Publish only after a successful commit. Settings initialized elsewhere are picked up on reopen. */
+    fun refresh(context: Context, result: Applied) {
+        val display = result.edited[SETTINGS].orEmpty()
+        if ("spotless_13_look" in display) Spotless13LookPref.init(context)
+        if (StudioLayoutPref.KEY in display) StudioLayoutPref.init(context)
+        if (AdaptiveLiquidGlassPref.KEY in display) AdaptiveLiquidGlassPref.init(context)
+        if (HapticModePref.KEY in display || "haptics" in display) HapticModePref.init(context)
+        if (FILTERS in result.edited) ContentFilters.init(context)
+        if (HIDDEN in result.edited) HiddenSongs.reload(context)
+        if (CROSSFADE in display) {
+            CrossfadePref.reload(context)
+            AutoMix.reloadEnabled(context)
+            com.music.spotui.di.LocalPlayer.transitionPolicyChanged()
+        }
+    }
+
+    private fun decode(name: String, key: String, raw: Any?, old: Any?): Any? {
+        val value = decodeValue(raw)
+        return when {
+            name == SETTINGS && key == CROSSFADE -> whole(value, 0, CrossfadePref.MAX)
+            name == MYSPOTI && key in mixModes -> whole(value, 0, 2)
+            key in typedBooleans || old is Boolean -> (value as? Boolean) ?: invalid()
+            name == EQ && key in eqFloats || old is Float -> {
+                val f = (value as? Number)?.toFloat()?.takeIf { it.isFinite() } ?: invalid()
+                val range = when (key) {
+                    "speed" -> 0.5f..2f
+                    "preamp" -> com.music.spotui.di.EqBands.PREAMP_MIN_DB..com.music.spotui.di.EqBands.PREAMP_MAX_DB
+                    "spatial_width" -> com.music.spotui.di.Spatial.MIN_WIDTH..com.music.spotui.di.Spatial.MAX_WIDTH
+                    "crossfeed_strength" -> com.music.spotui.di.Crossfeed.MIN_STRENGTH..com.music.spotui.di.Crossfeed.MAX_STRENGTH
+                    else -> if (name == EQ) com.music.spotui.di.EqBands.MIN_DB..com.music.spotui.di.EqBands.MAX_DB else null
+                }
+                require(range == null || f in range) { "setting is out of range" }
+                f
+            }
+            old is Long -> when (value) { is Int -> value.toLong(); is Long -> value; else -> invalid() }
+            old is Int -> whole(value, Int.MIN_VALUE, Int.MAX_VALUE)
+            name == HIDDEN -> {
+                val text = value as? String ?: invalid()
+                val list = runCatching { JSONArray(text) }.getOrNull() ?: invalid()
+                for (i in 0 until list.length()) {
+                    val row = list.optJSONObject(i) ?: invalid()
+                    if (row.optString("id").isBlank()) invalid()
+                }
+                text
+            }
+            old is String || name == EQ -> (value as? String) ?: invalid()
+            old is Set<*> -> (value as? Set<*>) ?: invalid()
+            else -> value
+        }
+    }
+
+    private fun whole(value: Any?, min: Int, max: Int): Int {
+        val n = when (value) { is Int -> value; is Long -> value.toInt().takeIf { it.toLong() == value }; else -> null }
+        return n?.takeIf { it in min..max } ?: invalid()
+    }
+
+    private fun invalid(): Nothing = throw IllegalArgumentException("invalid setting value")
+
+    /** Version 2 tags numbers that JSON would otherwise confuse with a different preference type. */
     internal fun encodeValue(value: Any?): Any? = when (value) {
-        is Boolean, is Int, is Long, is Float, is String -> value
+        is Boolean, is Int, is String -> value
+        is Float -> value.takeIf { it.isFinite() }?.let { JSONObject().put("type", "float").put("value", it.toDouble()) }
+        is Long -> JSONObject().put("type", "long").put("value", value.toString())
         is Set<*> -> if (value.all { it is String }) JSONArray(value) else null
         else -> null
     }
 
-    /** The value [o] names, in the types a preferences file takes; null when it is not one of them. */
     internal fun decodeValue(o: Any?): Any? = when (o) {
         is Boolean, is Int, is Long, is Float, is String -> o
         is JSONArray -> (0 until o.length()).mapNotNull { i -> o.opt(i) as? String }.toSet()
-        // JSON numbers arrive as Int/Long/Double: a Double is a float preference that came back as one.
-        is Double -> o.toFloat()
-        is JSONObject -> null
+        is Double -> o.toFloat().takeIf { it.isFinite() }
+        is JSONObject -> when (o.optString("type")) {
+            "float" -> (o.opt("value") as? Number)?.toFloat()?.takeIf { it.isFinite() } ?: invalid()
+            "long" -> (o.opt("value") as? String)?.toLongOrNull() ?: invalid()
+            else -> null
+        }
         else -> null
     }
 }

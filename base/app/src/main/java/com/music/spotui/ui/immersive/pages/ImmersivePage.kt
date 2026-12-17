@@ -29,6 +29,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +55,29 @@ import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.look.rememberReduceMotion
 import androidx.compose.foundation.selection.toggleable
+
+internal val LocalSettingsFocusGroup = compositionLocalOf<String?> { null }
+
+private class SettingsFocusScope(
+    private val list: LazyListScope,
+    private val target: String,
+    private val seen: IntArray,
+) : LazyListScope by list {
+    private var at = 1 // the large title is the first list item
+
+    override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
+        if (key == target) seen[0] = at
+        at++
+        list.item(key, contentType, content)
+    }
+
+    override fun items(count: Int, key: ((Int) -> Any)?, contentType: (Int) -> Any?,
+        itemContent: @Composable LazyItemScope.(Int) -> Unit,
+    ) {
+        at += count
+        list.items(count, key, contentType, itemContent)
+    }
+}
 
 /**
  * The shared scaffold of the Immersive pages (Settings, Extensions, Recap...): a large title that
@@ -75,6 +104,16 @@ internal fun ImmersivePage(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: LazyListScope.() -> Unit,
 ) {
+    val group = LocalSettingsFocusGroup.current
+    val targetIndex = remember(group, listState) { intArrayOf(-1) }
+    LaunchedEffect(group, listState) {
+        if (group != null) {
+            snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+            androidx.compose.runtime.withFrameNanos { }
+            val at = targetIndex[0]
+            if (at in 0 until listState.layoutInfo.totalItemsCount) listState.scrollToItem(at)
+        }
+    }
     ImmersivePageFrame {
         LazyColumn(
             state = listState,
@@ -85,7 +124,7 @@ internal fun ImmersivePage(
             item(key = "page:title", contentType = "page:title") {
                 ImmersiveLargeTitle(title = title, subtitle = subtitle, trailing = largeTitleTrailing)
             }
-            content()
+            if (group == null) content() else SettingsFocusScope(this, "group:$group", targetIndex).content()
         }
         ImmersiveTopBar(
             title = title,

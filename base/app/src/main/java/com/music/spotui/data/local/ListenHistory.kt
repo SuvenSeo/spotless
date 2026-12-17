@@ -85,6 +85,7 @@ object ListenHistory {
     private const val RECORD_MIN_MS = 5_000L
     private var file: File? = null
     private val lock = Any()
+    @Volatile private var revision = 0L
     /** The writes, one at a time and in the order they were asked for (see [record]). */
     private val writes = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "listen-history").apply { isDaemon = true }
@@ -100,12 +101,10 @@ object ListenHistory {
     fun record(listen: Listen) {
         // A skip is written too, and says [Listen.counted] false: it is the user's history.
         if (listen.playedMs < RECORD_MIN_MS || listen.title.isBlank()) return
-        // The index counts a play only when the play counted (see [Listen.counted]); the history
-        // keeps the skip either way.
-        if (listen.playedMs >= MIN_PLAYED_MS && listen.episode != true && listen.key.startsWith("spotify:track:")) {
-            com.music.spotui.data.index.LibraryIndex.recordPlay(listen.key, listen.atMs)
-        }
         if (file == null) return
+        val library = com.music.spotui.data.index.LibraryIndex
+        val profile = library.session
+        val revisionAtStart = revision
         // Written off the thread that changes the song (it was a JSON line and a file append in
         // the middle of a track change), and one write at a time in the order they were asked:
         // [park], [claim] and [clear] wait for what is already queued, so an append still in
@@ -125,7 +124,13 @@ object ListenHistory {
             listen.episode?.let { line.put("ep", it) }
             listen.online?.let { line.put("online", it) }
             synchronized(lock) {
-                runCatching { f.appendText(line.toString() + "\n") }.onSuccess { loaded?.let { loaded = it + listen } }
+                if (revision != revisionAtStart || library.session != profile) return@synchronized
+                runCatching { f.appendText(line.toString() + "\n") }.onSuccess {
+                    loaded?.let { loaded = it + listen }
+                    if (listen.playedMs >= MIN_PLAYED_MS && listen.episode != true && listen.key.startsWith("spotify:track:")) {
+                        library.recordPlay(listen.key, listen.atMs, profile)
+                    }
+                }
             }
         }
     }
@@ -169,9 +174,40 @@ object ListenHistory {
         list
     }
 
-    fun clear() {
+    /** The callback must only queue work. Holding the lock orders this snapshot with appends. */
+    internal fun readOwnedHistory(account: String, accept: (Long, List<Listen>) -> Unit) {
+        synchronized(lock) { if (ownerKey() == account) accept(revision, all()) }
+    }
+    internal fun isRevision(value: Long): Boolean = revision == value
+
+    fun clear(
+        keepOwner: Boolean = false,
+        expectedOwner: String? = null,
+        verified: () -> Unit = {},
+    ): Boolean {
         drain()
-        synchronized(lock) { loaded = null; file?.delete(); owner()?.delete() }
+        return synchronized(lock) {
+            val priorOwner = ownerKey()
+            // Account switches cannot turn a delayed clear into a delete of the new owner's data.
+            if (priorOwner != expectedOwner && (keepOwner || priorOwner != null)) {
+                return@synchronized false
+            }
+            if (!erase(file)) return@synchronized false
+            loaded = null
+            revision++
+            verified()
+            keepOwner || erase(owner())
+        }
+    }
+
+    private fun erase(target: File?): Boolean {
+        if (target == null) return true
+        return runCatching {
+            if (!target.isDirectory && target.delete()) return@runCatching true
+            val parent = target.parentFile ?: return@runCatching false
+            parent.list()?.none { it == target.name }
+                ?: (parent.parentFile?.list()?.none { it == parent.name } == true)
+        }.getOrDefault(false)
     }
 
     /*
@@ -202,6 +238,7 @@ object ListenHistory {
             // Never orphan existing history if moving it failed.
             runCatching { if (f.exists()) moveInto(f, parked(owner)!!) }.onSuccess { owner()?.delete() }
             loaded = null
+            revision++
         }
     }
 
@@ -218,13 +255,15 @@ object ListenHistory {
                 owner()?.writeText(key)
             }
             loaded = null
+            revision++
         }
     }
 
     /** The account [key] is removed from the phone: its history put aside goes with it. */
-    fun forget(key: String) {
+    fun forget(key: String): Boolean {
+        if (!com.music.spotui.data.index.ProfileIndexStore.validKey(key)) return false
         drain()
-        synchronized(lock) { parked(key)?.delete(); Unit }
+        return synchronized(lock) { erase(parked(key)) }
     }
 
     data class Ranked(val name: String, val subtitle: String, val cover: String, val count: Int, val minutes: Long)

@@ -52,7 +52,7 @@ object LibraryIndexer {
         val artists = album.artists.map { it.name }
         val rows = ArrayList<IndexedItem>(songs.size + 1)
         rows += IndexedItem(
-            uri = album.uri, kind = IndexKind.ALBUM, name = album.name, artists = artists, year = year,
+            uri = album.uri, kind = IndexKind.ALBUM, name = album.name, artists = artists, year = year, sources = listOf("album"),
             aiSuspect = AiSuspect.check(album.name, artists, "", emptyList()).suspect,
         )
         for (song in songs) {
@@ -62,6 +62,7 @@ object LibraryIndexer {
                 uri = "spotify:track:${song.spotifyTrackId}", kind = IndexKind.TRACK, name = song.title,
                 artists = by, album = album.name, durationMs = song.durationMs.toLong(), explicit = song.explicit,
                 addedAt = song.addedAt, downloaded = ownsDownloads && OfflineStore.isDownloaded(song.spotifyTrackId), year = year,
+                sources = listOf("album"),
                 aiSuspect = AiSuspect.check(song.title, by, album.name, emptyList()).suspect,
             )
         }

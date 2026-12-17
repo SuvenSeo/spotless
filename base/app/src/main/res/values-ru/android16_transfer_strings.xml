@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_scan_action">Проверить офлайн-загрузки</string>
+    <string name="download_scan_checking">Проверяем офлайн-загрузки…</string>
+    <string name="download_scan_detail">Повторно проверьте сохранённые треки. Неопознанные файлы останутся в хранилище, откуда их можно восстановить.</string>
+    <string name="download_scan_unavailable">Хранилище временно недоступно для чтения или идёт загрузка. Файлы сохранены. Повторите проверку.</string>
+    <string name="download_scan_incomplete">Индекс загрузок неполный. Неопознанные файлы сохранены.</string>
+    <string name="download_scan_done">Хранилище загрузок проверено.</string>
+    <string name="update_plan_patch">Патч для установленной версии: около %1$s.</string>
+    <string name="update_plan_compressed">Сжатое обновление: около %1$s.</string>
+    <string name="update_plan_full">Полный APK: около %1$s.</string>
+    <string name="update_plan_unknown">Размер загрузки неизвестен.</string>
+    <string name="update_plan_resume_hint">%1$s Если файл ещё доступен и не изменился, загрузку можно будет продолжить с места остановки.</string>
+    <string name="update_plan_space">Требуется около %1$s свободного места для временных файлов.</string>
+    <string name="update_plan_space_short">Для этого способа нужно около %1$s свободного места. Освободите место или проверьте возможность загрузки полного APK.</string>
+    <string name="update_plan_fallback_metered">Если загрузка меньшего объёма не удастся, Spotless спросит разрешение перед загрузкой полного APK размером %1$s через это лимитное подключение.</string>
+    <string name="update_plan_fallback">Если загрузка меньшего объёма не удастся, потребуется полный APK размером около %1$s. При лимитном подключении Spotless сначала спросит разрешение.</string>
+    <string name="update_plan_metered">Трафик этого подключения может учитываться в вашем лимите.</string>
+    <string name="update_plan_checking">Проверяем размер загрузки и объём места для временных файлов…</string>
+    <string name="update_connecting_full">Подключаемся для загрузки полного APK…</string>
+    <string name="update_download_full_amount">Полный APK · %1$s</string>
+    <string name="update_full_approval">Не удалось завершить загрузку меньшего объёма. Загрузить полный APK размером %1$s через это лимитное подключение?</string>
+    <string name="update_full_approval_space">Для загрузки меньшего объёма не хватает места для временных файлов. Загрузить полный APK размером %1$s через это лимитное подключение?</string>
+    <string name="update_use_full">Скачать полный APK</string>
+</resources>

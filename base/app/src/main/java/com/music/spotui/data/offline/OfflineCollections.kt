@@ -100,7 +100,13 @@ object OfflineCollections {
         }
     }
 
-    fun isDownloaded(uri: String) = collections.containsKey(uri)
+    /** Hide the previous profile shelf without saving or deleting its collection file. */
+    internal fun hideUnconfirmedShelf() = synchronized(loadLock) {
+        synchronized(lock) { collections.clear(); singles.clear() }
+        loaded = true
+    }
+
+    fun isDownloaded(uri: String) = !OfflineStore.awaitingOwner && collections.containsKey(uri)
 
     /** A song still has a reason to stay on the phone. */
     fun isKept(trackId: String): Boolean = synchronized(lock) { trackId in singles } ||
@@ -127,6 +133,7 @@ object OfflineCollections {
 
     /** Download a song on its own. */
     fun downloadSong(song: SongsModel, quality: com.music.spotui.data.preferences.DownloadQuality? = null) {
+        if (OfflineStore.awaitingOwner) return
         ensureLoaded()
         // Episodes have no track id and their own downloader (PodcastDownloader): sending one
         // here would only be dropped, or worse, hit the track download path.
@@ -143,6 +150,7 @@ object OfflineCollections {
      * holds it (the file stays).
      */
     fun removeSong(trackId: String): Boolean {
+        if (OfflineStore.awaitingOwner) return false
         ensureLoaded()
         synchronized(lock) { singles -= trackId }
         save()
@@ -153,6 +161,7 @@ object OfflineCollections {
 
     /** Download a list as a whole, and keep it in step from now on. */
     fun download(page: ContextPageModel, quality: com.music.spotui.data.preferences.DownloadQuality? = null) {
+        if (OfflineStore.awaitingOwner) return
         ensureLoaded()
         // An episode in a list is not a track: it stays out of the collection, and the
         // list download never enqueues it (its own menu row is the way to download an episode).
@@ -167,6 +176,7 @@ object OfflineCollections {
 
     /** Stop keeping a list: its songs go, unless another reason keeps them. */
     fun remove(uri: String) {
+        if (OfflineStore.awaitingOwner) return
         ensureLoaded()
         val c = collections.remove(uri) ?: return
         save()
@@ -175,6 +185,7 @@ object OfflineCollections {
     }
 
     fun removeAll() {
+        if (OfflineStore.awaitingOwner) return
         ensureLoaded()
         collections.clear()
         synchronized(lock) { singles.clear() }
@@ -186,6 +197,7 @@ object OfflineCollections {
      * that left it are deleted unless something else keeps them.
      */
     fun sync(page: ContextPageModel) {
+        if (OfflineStore.awaitingOwner) return
         ensureLoaded()
         val c = collections[page.uri] ?: return
         if (!page.complete || !page.freshForSync || page.syncSession == null || page.syncSession != LibraryIndex.session) return
@@ -213,6 +225,7 @@ object OfflineCollections {
      * last synced, else (a list downloaded before pages were kept) its downloaded songs. Blocks.
      */
     fun offlinePage(uri: String): ContextPageModel? {
+        if (OfflineStore.awaitingOwner) return null
         if (!::file.isInitialized) return null
         val generation = LibraryIndex.generation
         ensureLoaded()
@@ -279,8 +292,9 @@ object OfflineCollections {
     }
 
     private fun save() {
-        if (!::file.isInitialized) return
+        if (!::file.isInitialized || OfflineStore.awaitingOwner) return
         synchronized(lock) {
+            if (OfflineStore.awaitingOwner) return
             // SnapshotStateMap.toMap() is an immutable O(1) snapshot; its track sets never mutate.
             val snapshot = collections.toMap()
             val own = singles.toList()

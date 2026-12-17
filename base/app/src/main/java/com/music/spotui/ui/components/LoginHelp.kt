@@ -33,8 +33,6 @@ import app.myspoti.host.android.Logbook
 import app.myspoti.host.android.MyspotiRuntime
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -43,27 +41,16 @@ import com.music.spotui.ui.theme.AppSans
 import com.music.spotui.ui.theme.AppText
 
 /**
- * A failed sign-in had no way to a diagnostic report: the export lives in the settings, which
- * only a signed-in app reaches (the reported "Oops! Something went wrong" and e-mail loops came
- * with no log at all). What the page shows is noted first, then the usual share sheet.
- */
-private fun sendLoginReport(context: android.content.Context, owner: LifecycleOwner) {
-    MyspotiRuntime.host.noteLoginPage {
-        owner.lifecycleScope.launch { exportAndShareReport(context, owner) }
-    }
-}
-
-/**
  * The caller owns cancellation. Querying the device, masking logs, writing
  * the file and resolving its canonical provider path all happen off main.
  * Only a still-visible screen may launch Android's share UI.
  */
-internal suspend fun exportAndShareReport(context: android.content.Context, owner: LifecycleOwner) {
+internal suspend fun exportAndShareReport(context: android.content.Context, owner: LifecycleOwner, previewed: String? = null) {
     if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
     val app = context.applicationContext
     val uri = withContext(Dispatchers.IO) {
         runCatching {
-            val file = Logbook.export(app)
+            val file = Logbook.export(app, previewed)
             androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
         }.getOrNull()
     }
@@ -105,7 +92,11 @@ fun LoginHelpButton() {
 @Composable
 fun LoginHelpDialog(onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val owner = LocalLifecycleOwner.current
+    var preview by remember { mutableStateOf(false) }
+    if (preview) {
+        DiagnosticPreviewDialog(onDismiss = onClose)
+        return
+    }
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = Color(0xFF242424),
@@ -138,7 +129,7 @@ fun LoginHelpDialog(onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { onClose(); sendLoginReport(ctx, owner) }) {
+            TextButton(onClick = { MyspotiRuntime.host.noteLoginPage {}; preview = true }) {
                 Text(stringResource(R.string.login_help_send), color = AppAccent)
             }
         },
@@ -154,11 +145,11 @@ fun LoginHelpDialog(onClose: () -> Unit) {
 /** Under a wait that lasts (the loading screen after the sign-in), the same way to a report. */
 @Composable
 fun LoginReportLink(modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
-    val owner = LocalLifecycleOwner.current
+    var preview by remember { mutableStateOf(false) }
+    if (preview) DiagnosticPreviewDialog { preview = false }
     Text(
         stringResource(R.string.login_help_slow),
         color = AppText.copy(alpha = 0.6f), fontFamily = AppSans, fontSize = 14.sp,
-        modifier = modifier.clip(RoundedCornerShape(50)).clickable { sendLoginReport(ctx, owner) }.padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = modifier.clip(RoundedCornerShape(50)).clickable { MyspotiRuntime.host.noteLoginPage {}; preview = true }.padding(horizontal = 14.dp, vertical = 10.dp),
     )
 }

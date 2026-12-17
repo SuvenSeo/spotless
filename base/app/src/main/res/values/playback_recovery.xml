@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="playback_recovery_title">Playback paused</string>
+    <string name="playback_recovery_collapse">Playback paused · Hide details</string>
+    <string name="playback_recovery_notice">Open Spotless to choose how to continue.</string>
+    <string name="playback_recovery_next">Next</string>
+    <string name="playback_recovery_spotify">Use Spotify for this session</string>
+    <string name="playback_recovery_offline">Connection lost. Retry to continue the same recording at the same position.</string>
+    <string name="playback_recovery_local_unavailable">This device file isn’t available. Restore access and retry, or skip to the next song.</string>
+    <string name="playback_recovery_queue_next">Queued to play next</string>
+    <string name="playback_recovery_queue_unconfirmed">Couldn’t confirm the queue change. Check the queue before trying again.</string>
+    <string name="playback_output_compatible_active">Local output: compatible 16-bit</string>
+    <string name="playback_output_standard_active">Local output: automatic</string>
+    <string name="playback_output_pending">Change pending. Fully close and reopen Spotless to apply it.</string>
+</resources>

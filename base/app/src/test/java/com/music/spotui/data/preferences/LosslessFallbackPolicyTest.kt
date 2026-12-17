@@ -16,8 +16,8 @@ class LosslessFallbackPolicyTest {
     @Test fun aSmallDownloadDoesNotInterceptAFlacOnlyLookup() {
         val file = mapOf("aac" to "aac.m4a", "flac" to "flac.flac")
         val eligible = { id: String -> file[id]?.let { allowsDownloadedTrackInFlacOnly(it, false) } == true }
-        assertNull(LocalPlayPlan.localIds(listOf("aac", "flac"), "aac", true, false, false, eligible))
-        assertEquals(listOf("flac"), LocalPlayPlan.localIds(listOf("aac", "flac"), "flac", true, true, false, eligible))
+        assertNull(LocalPlayPlan.downloads(listOf("aac", "flac"), 0, true, false, false, eligible))
+        assertEquals(listOf("flac"), LocalPlayPlan.downloads(listOf("aac", "flac"), 1, true, true, false, eligible)?.rows)
         assertTrue(allowsDownloadedTrackInFlacOnly("episode.mp3", episode = true))
         assertFalse(allowsDownloadedTrackInFlacOnly("lossy.mp3", episode = false))
     }

@@ -364,15 +364,16 @@ object OfflineDownloader {
 
     fun removeAll() {
         val ids = synchronized(pending) { pending.keys.toList().also { pending.clear(); savePending() } }
-        ids.forEach { running.remove(it)?.cancel() }
-        running.values.forEach { it.cancel() }
+        val stopped = (ids.mapNotNull { running.remove(it) } + running.values.toList()).distinct()
+        stopped.forEach { it.cancel() }
         requests.clear()
         OfflineStore.needsSpace.clear()
         drained()
         // Deleting a large library can take a while: IO scope, not the caller.
         val folder = OfflineStore.folderGeneration
         scope.launch {
-            OfflineStore.inFolder(folder) { OfflineCollections.removeAll(); OfflineStore.removeAll() }
+            stopped.forEach { it.join() }
+            OfflineStore.inFolder(folder) { if (OfflineStore.removeAll()) OfflineCollections.removeAll() }
         }
     }
 
@@ -416,7 +417,9 @@ object OfflineDownloader {
         }
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var by = emptyList<String>()
+            var folderWrite: Int? = null
             val outcome: OfflineStatus? = try {
+                folderWrite = OfflineStore.beginDownloadWrite()
                 setStatus(r.trackId, OfflineStatus.Downloading(-1f))
                 val t = download(r)
                 // Already on the IO scope: the index rewrite stays off the main thread.
@@ -440,6 +443,8 @@ object OfflineDownloader {
             } catch (t: Throwable) {
                 Log.w(TAG, "${r.title} failed", t)
                 OfflineStatus.Failed
+            } finally {
+                folderWrite?.let(OfflineStore::endDownloadWrite)
             }
             synchronized(pending) {
                 if (pending[r.trackId] !== r) return@launch

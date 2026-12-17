@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -71,11 +72,11 @@ class SpotlessUpdateSheetTest {
         AutoUpdateCheckPref.set(app, true)
     }
 
-    private fun open(release: UpdateChecker.Release) {
+    private fun open(release: UpdateChecker.Release, look: Look = Look.IMMERSIVE) {
         AutoUpdateCheckPref.set(app, false)
         updateRelease.value = release
         rule.setContent {
-            CompositionLocalProvider(LocalLook provides Look.IMMERSIVE) {
+            CompositionLocalProvider(LocalLook provides look) {
                 LayoutChecks.host {
                     Box(Modifier.fillMaxSize().immersiveHazeSource())
                     UpdatePrompt()
@@ -94,8 +95,7 @@ class SpotlessUpdateSheetTest {
         rule.onNodeWithText("Playback").assertIsDisplayed()
         rule.onNodeWithText("Library search").assertIsDisplayed()
         assertTrue(ProtectedSurface.UPDATE in SurfaceGuard.app.state.value)
-        rule.onNodeWithText(Formatter.formatShortFileSize(app, release.apkBytes), substring = true)
-            .assertIsDisplayed().performClick()
+        assertFullPlanThenUpdate(R.string.spotless_update_now)
         rule.onNodeWithText(app.getString(R.string.update_allow)).assertIsDisplayed()
         assertEquals(AppUpdater.State.NeedsPermission, AppUpdater.state.value)
         rule.onNodeWithText(app.getString(R.string.age_assurance_intro_cta_not_now)).performClick()
@@ -104,6 +104,26 @@ class SpotlessUpdateSheetTest {
         assertEquals(AppUpdater.State.Idle, AppUpdater.state.value)
         assertEquals(release.version, app.getSharedPreferences("updates", Context.MODE_PRIVATE).getString("dismissed", null))
         assertFalse(ProtectedSurface.UPDATE in SurfaceGuard.app.state.value)
+    }
+
+    private fun assertFullPlanThenUpdate(labelId: Int) {
+        val size = Formatter.formatShortFileSize(app, release.apkBytes)
+        // The download and space may legitimately have equal numbers. The plan label must be
+        // truthful, but only the separately named action can advance to the installer gate.
+        val plan = app.getString(R.string.update_plan_full, size)
+        rule.waitUntil(timeoutMillis = 5_000) {
+            rule.onAllNodes(hasText(plan)).fetchSemanticsNodes().size == 1
+        }
+        rule.onNodeWithText(plan).assertIsDisplayed()
+        rule.onNodeWithText(app.getString(labelId)).assertIsDisplayed().assertHasClickAction().performClick()
+    }
+
+    @Test fun classicShowsTheSameFullPlanAndHonorsInstallPermission() {
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
+        open(release, Look.CLASSIC)
+        assertFullPlanThenUpdate(R.string.version_sunsetting_dialog_cta_update)
+        rule.onNodeWithText(app.getString(R.string.update_allow)).assertIsDisplayed()
+        assertEquals(AppUpdater.State.NeedsPermission, AppUpdater.state.value)
     }
 
     @Test fun skippedVersionNotesCanExpandWithoutStartingAnInstall() {
@@ -153,6 +173,7 @@ class SpotlessUpdateSheetTest {
             available.assertIsDisplayed()
             val notes = updateNotes(UpdateChecker.cleanNotes(BuildConfig.INSTALLED_RELEASE_NOTES))
             when (BuildConfig.VERSION_NAME) {
+                "16.0.0" -> assertEquals(listOf("Offline downloads", "Playback", "Liked Songs", "Settings"), notes.map { it.title })
                 "14.1.9" -> assertEquals(listOf("Home top bar", "About"), notes.map { it.title })
                 "15.0.13" -> assertEquals(listOf("Lyrics and Queue glass"), notes.map { it.title })
                 "15.0.14" -> assertEquals(listOf("Smaller update downloads"), notes.map { it.title })
@@ -243,8 +264,7 @@ class SpotlessUpdateSheetTest {
             assertTrue(ProtectedSurface.UPDATE in SurfaceGuard.app.state.value)
             assertFalse(ProtectedSurface.ABOUT in SurfaceGuard.app.state.value)
 
-            rule.onNodeWithText(Formatter.formatShortFileSize(app, release.apkBytes), substring = true)
-                .assertIsDisplayed().performClick()
+            assertFullPlanThenUpdate(R.string.spotless_update_now)
             rule.onNodeWithText(app.getString(R.string.update_allow)).assertIsDisplayed()
             assertEquals(AppUpdater.State.NeedsPermission, AppUpdater.state.value)
         } finally {
@@ -330,9 +350,31 @@ class LargeFontUpdateSheetTest {
         scroll.performScrollToNode(hasText("Item 24"))
         rule.onNodeWithText("Item 24").assertIsDisplayed()
         val label = app.getString(R.string.done)
-        scroll.performScrollToNode(hasText(label))
-        rule.onNodeWithText(label).assertIsDisplayed().assertHasClickAction().performClick()
+        val button = rule.onNodeWithText(label)
+        if (!button.isDisplayed()) scroll.performScrollToNode(hasText(label))
+        button.assertIsDisplayed().assertHasClickAction().performClick()
         rule.runOnIdle { assertEquals(1, done) }
+    }
+
+    @Test fun meteredFallbackShowsItsCostWhenNotesAreScrolled() {
+        val app = RuntimeEnvironment.getApplication()
+        val release = UpdateChecker.Release("99.2.3", "https://example.invalid/release",
+            (1..24).joinToString("\n") { "• Item $it: One more release note." },
+            apkUrl = "https://example.invalid/arm.apk", apkBytes = 45_001_229L)
+        val state = mutableStateOf<AppUpdater.State>(AppUpdater.State.Idle)
+        var approvals = 0
+        rule.setContent {
+            SpotlessUpdateSheet(release, state.value, onUpdate = { approvals++ }, onLater = {})
+        }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Item 24"))
+        rule.onNodeWithText("Item 24").assertIsDisplayed()
+        val consent = AppUpdater.State.ConfirmFull(release.apkBytes, spaceWasShort = true)
+        rule.runOnIdle { state.value = consent }
+        rule.onNodeWithText(checkNotNull(AppUpdater.statusText(app, consent))).assertIsDisplayed()
+        rule.runOnIdle { assertEquals(0, approvals) }
+        rule.onNodeWithText(app.getString(R.string.update_use_full))
+            .assertIsDisplayed().assertHasClickAction().performClick()
+        rule.runOnIdle { assertEquals(1, approvals) }
     }
 
     @Test fun longNotesAndLargeTextStillReachBothActions() {
@@ -350,10 +392,9 @@ class LargeFontUpdateSheetTest {
         rule.onNodeWithText("Item 24").assertIsDisplayed()
         for (id in listOf(R.string.spotless_update_now, R.string.age_assurance_intro_cta_not_now)) {
             val label = app.getString(id)
-            if (rule.onAllNodes(hasText(label, substring = true)).fetchSemanticsNodes().isEmpty()) {
-                scroll.performScrollToNode(hasText(label, substring = true))
-            }
             val button = rule.onNodeWithText(label, substring = true)
+            // Prefetched semantics are not proof that the preceding row has been scrolled.
+            if (!button.isDisplayed()) scroll.performScrollToNode(hasText(label, substring = true))
             button.assertIsDisplayed().assertHasClickAction()
             button.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
                 val results = mutableListOf<TextLayoutResult>()

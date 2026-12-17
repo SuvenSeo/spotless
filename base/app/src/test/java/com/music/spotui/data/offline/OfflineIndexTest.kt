@@ -75,11 +75,13 @@ class OfflineIndexTest {
         assertEquals(2, File(root, "audio").list()!!.size)
     }
 
-    @Test fun validIndexStillRemovesLeftovers() {
+    @Test fun validIndexQuarantinesLeftovers() {
         val root = folder(JSONArray().put(entry("a")).toString(), "a", "b")
         OfflineStore.load(root)
         assertEquals(setOf("a"), OfflineStore.tracks.keys.toSet())
         assertFalse(File(root, "audio/b.m4a").exists())
+        assertTrue(File(root, "recovered/audio/b.m4a").exists())
+        assertTrue(File(root, "recovered/covers/b.jpg").exists())
         assertTrue(File(root, "audio/a.m4a").exists())
     }
 
@@ -91,6 +93,7 @@ class OfflineIndexTest {
         assertEquals(File(root, "lyrics/a.json"), OfflineStore.lyricsFile("a"))
         assertTrue(File(root, "lyrics/a.json").exists())
         assertFalse(File(root, "lyrics/gone.json").exists())
+        assertTrue(File(root, "recovered/lyrics/gone.json").exists())
         // No file for an id unfit for a name (an episode's "episode:<id>", a path).
         assertEquals(null, OfflineStore.lyricsFile("episode:x"))
         assertEquals(null, OfflineStore.lyricsFile("../a"))

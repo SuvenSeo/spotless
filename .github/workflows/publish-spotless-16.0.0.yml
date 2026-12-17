@@ -1,0 +1,44 @@
+# Exact release branch stages an unpublished draft after checks.
+# Public switch requires an explicit approval commit with matching device evidence.
+name: Spotless 16.0.0 release gates
+on:
+  push:
+    branches: [release/spotless-16.0.0, approve/spotless-16.0.0]
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [verify, signed_candidate, stage_verified_draft, publish]
+        default: verify
+      expected_head:
+        description: Exact release branch commit (40 hex characters)
+        type: string
+        required: true
+      approval_sha256:
+        description: Required for publish; SHA-256 of precisely the tested draft Verification.json
+        type: string
+      signed_device_review:
+        description: Required for publish; small JSON of observed device/locale evidence, bound to the APK digest
+        type: string
+
+concurrency:
+  group: spotless-android-stable
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  quality:
+    if: github.repository == 'SuvenSeo/spotless' && (github.ref == 'refs/heads/release/spotless-16.0.0' || (github.event_name == 'push' && github.ref == 'refs/heads/approve/spotless-16.0.0'))
+    uses: ./.github/workflows/spotless-android-stable-quality.yml
+    with:
+      version: 16.0.0
+      expected_head: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_head || github.sha }}
+      signed_candidate: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/release/spotless-16.0.0') || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'signed_candidate' || inputs.mode == 'stage_verified_draft')) }}
+      stage_verified_draft: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/release/spotless-16.0.0') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'stage_verified_draft') }}
+      publish: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish') || (github.event_name == 'push' && github.ref == 'refs/heads/approve/spotless-16.0.0') }}
+      use_approval_branch: ${{ github.event_name == 'push' && github.ref == 'refs/heads/approve/spotless-16.0.0' }}
+      approval_sha256: ${{ inputs.approval_sha256 || '' }}
+      signed_device_review: ${{ inputs.signed_device_review || '' }}

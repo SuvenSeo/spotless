@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_scan_action">Offline-Downloads prüfen</string>
+    <string name="download_scan_checking">Offline-Downloads werden geprüft…</string>
+    <string name="download_scan_detail">Gespeicherte Titel erneut prüfen und nicht erkannte Dateien aufbewahren, damit sie wiederhergestellt werden können.</string>
+    <string name="download_scan_unavailable">Der Speicher ist vorübergehend nicht lesbar oder ein Download läuft. Die Dateien wurden aufbewahrt. Starte die Prüfung erneut.</string>
+    <string name="download_scan_incomplete">Der Download-Index ist unvollständig. Nicht erkannte Dateien wurden aufbewahrt.</string>
+    <string name="download_scan_done">Der Speicher für Downloads wurde geprüft.</string>
+    <string name="update_plan_patch">Patch für die exakt installierte Version: etwa %1$s.</string>
+    <string name="update_plan_compressed">Komprimiertes Update: etwa %1$s.</string>
+    <string name="update_plan_full">Vollständige APK: etwa %1$s.</string>
+    <string name="update_plan_unknown">Die Downloadgröße ist nicht verfügbar.</string>
+    <string name="update_plan_resume_hint">%1$s Der Download kann bereits übertragene Daten weiterverwenden, wenn die Datei noch gültig ist.</string>
+    <string name="update_plan_space">Benötigter temporärer Speicherplatz: etwa %1$s.</string>
+    <string name="update_plan_space_short">Für diese Methode sind etwa %1$s freier Speicherplatz nötig. Gib Speicherplatz frei oder prüfe die Option für den vollständigen Download.</string>
+    <string name="update_plan_fallback_metered">Wenn der kleinere Download fehlschlägt, fragt Spotless nach, bevor die vollständige APK mit %1$s über diese getaktete Verbindung heruntergeladen wird.</string>
+    <string name="update_plan_fallback">Wenn der kleinere Download fehlschlägt, ist die vollständige APK etwa %1$s groß. Spotless fragt nach, bevor sie über eine getaktete Verbindung heruntergeladen wird.</string>
+    <string name="update_plan_metered">Die Datennutzung über diese Verbindung kann auf dein Datenvolumen angerechnet werden.</string>
+    <string name="update_plan_checking">Downloadgröße und temporärer Speicherplatz werden geprüft…</string>
+    <string name="update_connecting_full">Verbindung für den Download der vollständigen APK wird hergestellt…</string>
+    <string name="update_download_full_amount">Vollständige APK · %1$s</string>
+    <string name="update_full_approval">Der kleinere Download konnte nicht abgeschlossen werden. Die vollständige APK mit %1$s über diese getaktete Verbindung herunterladen?</string>
+    <string name="update_full_approval_space">Für die kleinere Methode ist nicht genug temporärer Speicherplatz vorhanden. Die vollständige APK mit %1$s über diese getaktete Verbindung herunterladen?</string>
+    <string name="update_use_full">Vollständige APK herunterladen</string>
+</resources>

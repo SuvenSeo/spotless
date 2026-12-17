@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -60,6 +62,16 @@ import com.music.spotui.ui.theme.tone
 fun EqualizerScreen(navController: NavController) {
     val ctx = LocalContext.current
     val pref = EqualizerPref
+    val target = androidx.compose.runtime.remember(navController.currentBackStackEntry) {
+        navController.previousBackStackEntry?.savedStateHandle?.remove<String>(SettingsSearchGroupKey)
+    }
+    val request = androidx.compose.runtime.remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    androidx.compose.runtime.LaunchedEffect(target) {
+        if (target != null) {
+            androidx.compose.runtime.withFrameNanos { }
+            request.bringIntoView()
+        }
+    }
     var showAutoEq by remember { mutableStateOf(false) }
     if (showAutoEq) { com.music.spotui.ui.components.AutoEqSheet(onDismiss = { showAutoEq = false }); return }
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
@@ -156,17 +168,29 @@ fun EqualizerScreen(navController: NavController) {
                 enabled = pref.loudness) { pref.setLoudnessLevel(ctx, it) }
 
             Section(R.string.equalizer_section_playback)
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+            Column(Modifier.fillMaxWidth().then(if (target == "speed") Modifier.bringIntoViewRequester(request) else Modifier)
+                .padding(horizontal = 20.dp, vertical = 6.dp)) {
                 Text(stringResource(R.string.equalizer_speed), color = AppText, fontSize = 16.sp)
                 Text(stringResource(R.string.equalizer_speed_detail), color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                if (target == "speed") Text(stringResource(R.string.settings_pitch_info), color = AppMuted, fontSize = 12.sp)
             }
             Chips(EqualizerPref.SPEEDS, { it == pref.speed }, { speedText(it) }) { pref.setSpeed(ctx, it) }
-            OptionRow(
-                label = stringResource(R.string.equalizer_skip_silence),
-                detail = stringResource(R.string.equalizer_skip_silence_detail),
-                checked = pref.skipSilence,
-                onChecked = { pref.setSkipSilence(ctx, it) },
-            )
+            Box(if (target == "compatible_output") Modifier.bringIntoViewRequester(request) else Modifier) {
+                OptionRow(
+                    label = stringResource(R.string.equalizer_compatible_output),
+                    detail = com.music.spotui.ui.components.CompatibleOutputDetail(),
+                    checked = pref.compatibleOutput,
+                    onChecked = { pref.setCompatibleOutput(ctx, it) },
+                )
+            }
+            Box(if (target == "silences") Modifier.bringIntoViewRequester(request) else Modifier) {
+                OptionRow(
+                    label = stringResource(R.string.equalizer_skip_silence),
+                    detail = stringResource(R.string.equalizer_skip_silence_detail),
+                    checked = pref.skipSilence,
+                    onChecked = { pref.setSkipSilence(ctx, it) },
+                )
+            }
         }
     }
 }

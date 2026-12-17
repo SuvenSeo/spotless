@@ -241,8 +241,9 @@ object AutoBrowser {
 
     /** The downloaded songs of the list at [listUri] (all of them when empty), as local-play items. */
     private fun downloadedSongs(listUri: String): List<MediaItem> =
-        downloadedIds(listUri).take(MAX_ITEMS).mapNotNull { OfflineStore.tracks[it] }.map { t ->
-            val d = MediaDescriptionCompat.Builder().setMediaId("d|$listUri|${t.trackId}")
+        downloadedIds(listUri).take(MAX_ITEMS).mapIndexedNotNull { index, id ->
+            val t = OfflineStore.tracks[id] ?: return@mapIndexedNotNull null
+            val d = MediaDescriptionCompat.Builder().setMediaId("d:$index|$listUri|${t.trackId}")
                 .setTitle(t.title).setSubtitle(t.artist).setIconUri(ArtworkProvider.uriForDownloaded(t))
                 .setExtras(hints(STYLE_LIST, null)).build()
             MediaItem(d, MediaItem.FLAG_PLAYABLE)
@@ -253,7 +254,9 @@ object AutoBrowser {
         if (listUri.isBlank()) return OfflineStore.list().map { it.trackId }
         val c = OfflineCollections.collections[listUri] ?: return emptyList()
         val ordered = OfflineCollections.offlinePage(listUri)?.tracks?.map { it.spotifyTrackId.ifBlank { it.url } }.orEmpty()
-        return (ordered + c.trackIds).distinct().filter(OfflineStore::isDownloaded)
+        // The cached page has the playlist's occurrences; an older index only has file ids.
+        val represented = ordered.toHashSet()
+        return (ordered + c.trackIds.filterNot { it in represented }).filter(OfflineStore::isDownloaded)
     }
 
     private fun downloadedCover(context: Context, t: OfflineTrack): Uri? = ArtworkProvider.uriForDownloaded(t)
@@ -330,30 +333,40 @@ object AutoBrowser {
             "t" -> playTrack(parts[1].ifBlank { null }, parts[2])
             "d" -> playDownloaded(parts[1], parts[2])
             "radio" -> startRadio(parts[1], parts[2])
+            else -> when {
+                parts[0].startsWith("d:") -> parts[0].substringAfter(':').toIntOrNull()?.let { playDownloaded(parts[1], parts[2], it) }
+                parts[0].startsWith("t:") -> parts[0].substringAfter(':').toIntOrNull()?.let { playTrack(parts[1].ifBlank { null }, parts[2], it) }
+                else -> Unit
+            }
         }
     }
 
     private fun onMain(block: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).post(block) }
 
-    private fun playTrack(contextUri: String?, key: String) {
+    private fun playTrack(contextUri: String?, key: String, index: Int? = null) {
         val page = contextUri?.let { pages[it] }
-        val song = page?.tracks?.firstOrNull { it.url == key }
+        val picked = if (index != null) index else page?.tracks?.indexOfFirst { it.url == key } ?: -1
+        val song = page?.tracks?.getOrNull(picked)?.takeIf { it.url == key }
+        if (index != null && song == null) return
         // A downloaded song plays its file, not the stream (the phone's rule, see LocalPlayPlan):
         // offline or on the data saver the list's downloaded songs, online the whole list when it
         // is all downloaded; a lone downloaded song (search) always.
         val store = OfflineStore
         val id = song?.spotifyTrackId?.ifBlank { null } ?: key.removePrefix("spotify:track:")
-        val ids = if (page != null) LocalPlayPlan.localIds(
-            page.tracks.map { it.spotifyTrackId.ifBlank { it.url } }, id, page.complete,
-            offline = !store.isOnline(Graph.app), dataSaver = DataSaver.active, isDownloaded = store::isDownloaded,
-        ) else if (store.isDownloaded(id)) listOf(id) else null
-        if (ids != null) {
-            val local = ids.mapNotNull { store.tracks[it] }
-            val at = local.indexOfFirst { it.trackId == id }
-            if (at >= 0) {
-                onMain { LocalPlayer.play(local.map(store::toLocalTrack), at, shuffle = Graph.currentSongState.shuffle.value, context = page?.name ?: local[at].title, contextUri = page?.uri.orEmpty()) }
+        val flacOnly = com.music.spotui.data.preferences.StrictLosslessPref.onlyOn
+        val offline = !store.isOnline(Graph.app)
+        val saver = DataSaver.active
+        val downloads = if (page != null) LocalPlayPlan.downloads(
+            page.tracks.map { it.spotifyTrackId.ifBlank { it.url } }, picked, page.complete,
+            offline = offline, dataSaver = saver, isDownloaded = { store.isPlayableDownload(it, flacOnly) },
+        ) else if (store.isPlayableDownload(id, flacOnly)) LocalPlayPlan.Selection(listOf(id), 0) else null
+        if (downloads != null) {
+            val local = LocalPlayPlan.available(downloads.rows, downloads.start) { trackId -> store.tracks[trackId]?.let(store::toLocalTrack) }
+            if (local != null && (offline || saver || local.rows.size == downloads.rows.size)) {
+                onMain { LocalPlayer.play(local.rows, local.start, shuffle = Graph.currentSongState.shuffle.value, context = page?.name ?: local.rows[local.start].title, contextUri = page?.uri.orEmpty()) }
                 return
             }
+            if (offline || saver) return
         }
         if (page != null) {
             Graph.currentSongState.updateQueue(page.tracks)
@@ -363,18 +376,25 @@ object AutoBrowser {
         // The list's songs: an audio-source extension then plays the list on from the song, as on
         // the phone, instead of the song alone and its radio. Spotify plays the context anyway.
         // A show's episodes play in the show, as on its screen: Spotify's queue, never the extensions'.
-        SongPlayer.playSong(key, contextUri = contextUri, songs = page?.tracks?.takeIf { page.type != SHOW })
+        val occurrence = picked.takeIf { it >= 0 && song != null && !song.isEpisode &&
+            page?.tracks?.count { it.spotifyTrackId == song.spotifyTrackId }.let { n -> n != null && n > 1 } }
+        SongPlayer.playSong(key, contextUri = contextUri, songs = page?.tracks?.takeIf { page.type != SHOW },
+            playlistIndex = occurrence, pickedSong = song)
         song?.let { Graph.currentSongState.updateSongState(it.coverUri, it.title, it.singer, true, it.id, 0, it.album) }
     }
 
     /** The Downloads tab: always the files, from the tapped song on. */
-    private fun playDownloaded(listUri: String, trackId: String) {
+    private fun playDownloaded(listUri: String, trackId: String, index: Int? = null) {
         val store = OfflineStore
-        val local = downloadedIds(listUri).mapNotNull { store.tracks[it] }
-        val at = local.indexOfFirst { it.trackId == trackId }
-        if (at < 0) return
+        val ids = downloadedIds(listUri)
+        val at = index ?: ids.indexOf(trackId)
+        if (ids.getOrNull(at) != trackId) return
+        val flacOnly = com.music.spotui.data.preferences.StrictLosslessPref.onlyOn
+        val local = LocalPlayPlan.available(ids, at) { id ->
+            store.tracks[id]?.takeIf { store.isPlayableDownload(id, flacOnly) }?.let(store::toLocalTrack)
+        } ?: return
         val name = OfflineCollections.collections[listUri]?.name ?: Graph.app.getString(R.string.aa_downloaded_songs)
-        onMain { LocalPlayer.play(local.map(store::toLocalTrack), at, shuffle = Graph.currentSongState.shuffle.value, context = name, contextUri = listUri) }
+        onMain { LocalPlayer.play(local.rows, local.start, shuffle = Graph.currentSongState.shuffle.value, context = name, contextUri = listUri) }
     }
 
     /**
@@ -401,7 +421,7 @@ object AutoBrowser {
         val first = page.tracks.firstOrNull()
         val songs = context.getString(R.string.aa_songs)
         val radio = if (first == null) emptyList() else listOf(radioItem(context, page.uri.takeIf { page.type != "liked" } ?: first.url, first.url, page.name))
-        return radio + page.tracks.take(MAX_ITEMS).map { playable(page.uri, it, songs) }
+        return radio + page.tracks.take(MAX_ITEMS).mapIndexed { index, row -> playable(page.uri, row, songs, index) }
     }
 
     /** The last answer of [load] within [TIMEOUT_MS] (a flow that answers in steps); null when none came. */
@@ -432,8 +452,9 @@ object AutoBrowser {
         return MediaItem(d, MediaItem.FLAG_BROWSABLE)
     }
 
-    private fun playable(contextUri: String, s: SongsModel, group: String? = null): MediaItem {
-        val d = MediaDescriptionCompat.Builder().setMediaId("t|$contextUri|${s.url}")
+    private fun playable(contextUri: String, s: SongsModel, group: String? = null, index: Int? = null): MediaItem {
+        val type = index?.let { "t:$it" } ?: "t"
+        val d = MediaDescriptionCompat.Builder().setMediaId("$type|$contextUri|${s.url}")
             .setTitle(s.title).setSubtitle(s.singer).setIconUri(art(s.coverUri)).setExtras(hints(STYLE_LIST, group)).build()
         return MediaItem(d, MediaItem.FLAG_PLAYABLE)
     }

@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -165,7 +166,12 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         val fontScale = LocalDensity.current.fontScale
         val stackPlay = maxWidth < 360.dp && fontScale >= 1.75f
-        val height = header + (maxWidth * .80f).coerceIn(274.dp, 520.dp)
+        // LazyColumn measures its items without a height cap. Use the current window height
+        // (which changes in split-screen) to keep captions above the fold on wide, short screens.
+        val viewport = LocalConfiguration.current.screenHeightDp.dp
+        val compact = viewport < 440.dp && maxWidth > viewport
+        val portraitHeight = header + (maxWidth * .80f).coerceIn(274.dp, 520.dp)
+        val height = if (compact) portraitHeight.coerceAtMost((viewport - 16.dp).coerceAtLeast(210.dp)) else portraitHeight
         val titleSize = (maxWidth.value * .072f).coerceIn(26f, 34f)
         // The fade belongs to the caption, not a percentage of the screen: tall type can
         // grow into more page space rather than covering the focal part of the sleeve.
@@ -198,8 +204,9 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
                     }
                 }, continuity?.artworkModifier() ?: Modifier)
                 Row(Modifier.fillMaxWidth().align(Alignment.BottomStart)
-                    .padding(top = header + 76.dp).background(contrast)
-                    .padding(horizontal = Immersive.Gutter).padding(top = 58.dp, bottom = 31.dp),
+                    .padding(top = if (compact) header else header + 76.dp).background(contrast)
+                    .padding(horizontal = Immersive.Gutter)
+                    .padding(top = if (compact) 26.dp else 58.dp, bottom = if (compact) 16.dp else 31.dp),
                     verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f).editionArrival(edition, 1),
                         verticalArrangement = Arrangement.spacedBy(3.dp)) {

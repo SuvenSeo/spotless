@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filters_preparing">Preparando los filtros</string>
+    <string name="liked_filter_unavailable">Filtro no disponible</string>
+    <string name="liked_empty_audit">Marca una canción con Me gusta para verla aquí.</string>
+    <string name="liked_find_music">Buscar música</string>
+    <string name="liked_hidden_tracks">Tus ajustes de contenido ocultan todas las canciones de esta vista.</string>
+    <string name="settings_hide_home_alias">Ocultar la barra de Inicio</string>
+    <string name="settings_network_override_search">La calidad máxima tiene prioridad hasta que la desactives en Reproducción.</string>
+    <string name="settings_network_override_source">La fuente de audio activa gestiona su propia calidad. Esta opción se aplica a Spotify cuando lo usas.</string>
+    <string name="settings_pitch_title">Tono</string>
+    <string name="settings_pitch_info">Spotless permite cambiar la velocidad de reproducción, pero no ajustar el tono por separado.</string>
+    <plurals name="liked_filters_active">
+        <item quantity="one">%d filtro activo</item>
+        <item quantity="other">%d filtros activos</item>
+    </plurals>
+</resources>

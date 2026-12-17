@@ -13,9 +13,6 @@ jobs:
       run:
         working-directory: base
     steps:
-Warning: truncated output (original token count: 5501)
-Total output lines: 396
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
@@ -29,6 +26,7 @@ Total output lines: 396
           packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
+          cache-read-only: true
       - name: Fetch and verify the Android unit test runtime
         run: |
           set -euo pipefail
@@ -83,135 +81,6 @@ Total output lines: 396
               }
           }
           GRADLE
-      - name: Fetch and verify the Android unit test runtime
-        run: |
-          set -euo pipefail
-          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
-          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
-          dest="$HOME/.m2/repository/$coord"
-          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
-          mkdir -p "$dest"
-          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
-            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
-               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
-              mv "$dest/$jar.part" "$dest/$jar"
-              exit 0
-            fi
-          done
-          echo "::error::Could not fetch a verified Android unit test runtime"
-          exit 1
-
-      - name: Bootstrap the verified Android updater dependency
-        run: |
-          set -euo pipefail
-          # Scope this to the already pinned XZ for Java artifact. No source or runtime version change.
-          verified="$RUNNER_TEMP/spotless-verified-maven"
-          coord=org/tukaani/xz/1.12
-          jar=xz-1.12.jar
-          digest=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b
-          mkdir -p "$verified/$coord"
-          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
-            if curl -fSL --retry 2 --connect-timeout 10 --max-time 60 "$repo/$coord/$jar" -o "$verified/$coord/$jar.part" &&
-               printf '%s  %s\n' "$digest" "$verified/…3001 tokens truncated…rom pathlib import Path
-          import xml.etree.ElementTree as ET
-          paths = Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")
-          cases = [test for p in paths for test in ET.parse(p).iter("testcase")
-                   if test.get("name") == "rawTapFiltersApplyAndClear"
-                   and test.get("classname") == "com.music.spotui.ui.layout.LikedFiltersDeviceTest"]
-          assert len(cases) == 1 and not any(node.tag in {"failure", "error", "skipped"} for node in cases[0]), "Real pointer test did not run and pass"
-          PYTHON
-      - name: Record pointer case evidence
-        if: ${{ always() }}
-        working-directory: .
-        run: |
-          python3 -B tools/android_release_quality.py reports --root base/app/build/outputs/androidTest-results \
-            --lane "Android pointer tests" --variant "debug isolated package, API30 emulator" \
-            --fixture "synthetic Liked Songs library, offline, audio disabled" \
-            --output "$RUNNER_TEMP/android-pointer-cases.json"
-      - name: Record hardware limits
-        if: ${{ always() }}
-        run: |
-          {
-            echo '### Not certified by this job'
-            echo
-            echo 'No real-phone audio, 60/120 Hz motion or haptic verification. No authorized live Spotify account or personal downloads. No API 29 or latest Android emulator pass implied.'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload signed-build evidence, not an installable candidate
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-signed-checks-evidence
-          path: |
-            ${{ runner.temp }}/android-deps-signed.txt
-            ${{ runner.temp }}/android-baseline-apks.json
-            ${{ runner.temp }}/android-candidate-apks.json
-            ${{ runner.temp }}/android-pointer-cases.json
-            ${{ runner.temp }}/after-install.png
-            ${{ runner.temp }}/after-about.png
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Prepare sealed candidate
-        if: inputs.stage_verified_draft
-        working-directory: .
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/verified-candidate"
-          cp extensions/lossless-flac/lossless-flac.zip "$RUNNER_TEMP/verified-candidate/Lossless-FLAC-1.2.7.zip"
-          cp base/app/build/release-apks/*.apk base/app/build/release-apks/SHA256SUMS.txt \
-            "$RUNNER_TEMP/update-fixtures/wire/"*.xz "$RUNNER_TEMP/verified-candidate/"
-          python3 -B tools/android_release_quality.py seal "$VERSION" \
-            --assets "$RUNNER_TEMP/verified-candidate/"* \
-            --signed "$RUNNER_TEMP/android-candidate-apks.json" \
-            --host-report "$RUNNER_TEMP/host-proof/android-full-host-cases.json" \
-            --pointer-report "$RUNNER_TEMP/android-pointer-cases.json" \
-            --smoke "$RUNNER_TEMP/android-signed-upgrade.pass" \
-            --output "$RUNNER_TEMP/verified-candidate/Spotless-$VERSION-Verification.json"
-      - name: Stage a private draft only
-        if: inputs.stage_verified_draft
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash tools/android-release/draft-release.sh stage "$RUNNER_TEMP/verified-candidate"
-
-  publish:
-    if: github.repository == 'SuvenSeo/spotless' && inputs.publish && !inputs.signed_candidate && !inputs.stage_verified_draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: release
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check approved release branch, exact candidate revision and predecessor
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ inputs.version }}
-          EXPECTED_HEAD: ${{ inputs.expected_head }}
-          BRANCH_ORDER: ${{ inputs.use_approval_branch }}
-        run: |
-          if [[ "$BRANCH_ORDER" == true ]]; then
-            python3 -B tools/android_release_quality.py preflight "$RELEASE_VERSION" "$EXPECTED_HEAD" --publish-order
-          else
-            python3 -B tools/android_release_quality.py preflight "$RELEASE_VERSION" "$EXPECTED_HEAD"
-          fi
-      - name: Make only the reviewed draft public
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-          APPROVED_MANIFEST_SHA256: ${{ inputs.approval_sha256 }}
-          SIGNED_DEVICE_REVIEW: ${{ inputs.signed_device_review }}
-          BRANCH_ORDER: ${{ inputs.use_approval_branch }}
-        run: |
-          if [[ "$BRANCH_ORDER" == true ]]; then
-            bash tools/android-release/draft-release.sh publish "tools/android-release/$VERSION-publish.json"
-          else
-            bash tools/android-release/draft-release.sh publish
-          fi
       - name: Render and exercise the native artist header
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2

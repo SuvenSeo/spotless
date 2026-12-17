@@ -1,4 +1,4 @@
-name: Independent landscape transport A-B
+name: Independent final cinematic pointer and Back evidence
 on:
   push:
     branches: [qa/16.0.1-independent-landscape-transport]
@@ -6,16 +6,15 @@ permissions:
   contents: read
 jobs:
   independent-transport:
+    if: github.repository == 'SuvenSeo/spotless'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - lane: stable
-            revision: 95bb1d88f6d881c9237cd0805e5365b1576fb55e
-          - lane: wide
-            revision: 856dcaa6a504c2d4c7cd7a1448a9695005ce10bc
+          - lane: combined-cinematic
+            revision: 52b334b39ff59464fb4bd650f4b8441aa4b4a99a
     defaults:
       run:
         working-directory: source/base
@@ -103,14 +102,13 @@ jobs:
               }
           }
           GRADLE
-      - name: Exercise current landscape entry through OS Back and pointer input
+      - name: Exercise raw panel scroll, transport taps and OS Back
         id: exercise
         continue-on-error: true
-        run: ./gradlew :app:testDebugUnitTest --tests 'com.music.spotui.ui.immersive.player.LandscapePanelTransportTest' --stacktrace -PappVersionName=16.0.0 -PappVersionCode=16000
-      - name: Require exact test execution and distinguish behavioral regressions from tooling failures
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.music.spotui.ui.immersive.player.LandscapePanelTransportTest' --stacktrace -PappVersionName=16.0.1 -PappVersionCode=16001
+      - name: Require exact test execution and pin revision
         if: always()
         env:
-          LANE: ${{ matrix.lane }}
           EXERCISE: ${{ steps.exercise.outcome }}
         run: |
           python3 - <<'PY'
@@ -118,15 +116,26 @@ jobs:
           files=list(pathlib.Path("app/build/test-results").rglob("TEST-*LandscapePanelTransportTest.xml"))
           assert len(files)==1, f"Expected one JUnit XML, not {files}"
           cases=ET.parse(files[0]).getroot().findall("testcase")
-          expected={"queueRetainsPlayThroughCancelledAndCommittedBack","lyricsRetainsPauseThroughCancelledAndCommittedBack"}
-          assert {x.attrib["name"] for x in cases}==expected and len(cases)==2
+          expected={
+              "queueRetainsPlayThroughCancelledAndCommittedBack",
+              "lyricsRetainsPauseThroughCancelledAndCommittedBack",
+              "longQueueScrollsWithRawPointerWithoutDismissingOrChangingPlayback",
+              "longLyricsScrollWithRawPointerWithoutDismissingOrChangingPlayback",
+          }
+          assert {x.attrib["name"] for x in cases}==expected and len(cases)==4
+          failures=[]
           for case in cases:
-              failure=case.find("failure")
-              assert case.find("error") is None and case.find("skipped") is None
-              print(os.environ["LANE"],case.attrib["name"],"PASS" if failure is None else (failure.get("message") or "")[:340])
-              if os.environ["LANE"]=="stable":
-                  assert failure is not None and "OPEN_PANEL_LOST_TRANSPORT" in (failure.get("message") or ""),ET.tostring(case)
-              else:
-                  assert failure is None, ET.tostring(case)
-          assert os.environ["EXERCISE"]==("failure" if os.environ["LANE"]=="stable" else "success")
+              problems=[v for v in case if v.tag in ("failure","error","skipped")]
+              print(case.attrib["name"],"PASS" if not problems else (problems[0].get("message") or "")[:500])
+              if problems:
+                  failures.append(case.attrib["name"])
+          assert not failures, failures
+          assert os.environ["EXERCISE"]=="success"
           PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: final-cinematic-pointer-evidence
+          path: source/base/app/build/test-results/testDebugUnitTest/TEST-*LandscapePanelTransportTest.xml
+          if-no-files-found: warn
+          retention-days: 7

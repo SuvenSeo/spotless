@@ -12,8 +12,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -67,7 +74,7 @@ class LandscapePanelTransportTest {
         previousMotion?.let { FluidMotionPref.set(app, it) }
     }
 
-    private fun show(initiallyPlaying: Boolean) {
+    private fun show(initiallyPlaying: Boolean, longFixture: Boolean = false) {
         previousMotion = FluidMotionPref.on
         FluidMotionPref.set(app, true)
         previousStyle = PlayerStylePref.style
@@ -75,16 +82,22 @@ class LandscapePanelTransportTest {
         previousQueue = queue.value
         val now = SongsModel(1, "Summer Window", "Local fixture", "QA", "", "local:fixture-1")
         val next = now.copy(id = 2, title = queueMarker, url = "local:fixture-2")
-        queue.value = SongPlayer.EngineQueue(current = now,
-            queued = listOf(SongPlayer.QueueItem(next, next.url, "2", SongPlayer.LOCAL)))
+        val upcoming = if (longFixture) (2..64).map { entry ->
+            val item = next.copy(id = entry, title = "Local queue fixture $entry", url = "local:fixture-$entry")
+            SongPlayer.QueueItem(item, item.url, entry.toString(), SongPlayer.LOCAL)
+        } else listOf(SongPlayer.QueueItem(next, next.url, "2", SongPlayer.LOCAL))
+        queue.value = SongPlayer.EngineQueue(current = now, queued = upcoming)
         rule.mainClock.autoAdvance = false
         rule.setContent {
             back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             val vm: LyricsViewModel = viewModel()
             remember(vm) {
                 (vm.state as MutableStateFlow<LyricsViewModel.State>).value = LyricsViewModel.State.Loaded(
-                    Lyrics(listOf(LyricLine(0, lyricMarker), LyricLine(4000, "Across the bay")),
-                        synced = false, language = "en"))
+                    Lyrics(
+                        if (longFixture) (0..54).map { line ->
+                            LyricLine(line * 4_000L, "Fictional lyric line number $line")
+                        } else listOf(LyricLine(0, lyricMarker), LyricLine(4_000L, "Across the bay")),
+                        synced = longFixture, language = "en"))
                 Unit
             }
             var playing by remember { mutableStateOf(initiallyPlaying) }
@@ -171,4 +184,32 @@ class LandscapePanelTransportTest {
 
     @Test fun lyricsRetainsPauseThroughCancelledAndCommittedBack() =
         exercise(R.string.immersive_player_lyrics, lyricMarker, initiallyPlaying = true)
+
+    private fun rawScroll(open: Int, tag: String) {
+        show(initiallyPlaying = true, longFixture = true)
+        touch(open)
+        val panelTag = hasTestTag(tag)
+        val vertical = hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        val list = rule.onNode(vertical and (panelTag or hasAnyAncestor(panelTag)), useUnmergedTree = true)
+            .assertIsDisplayed()
+        val before = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        list.performTouchInput {
+            // Deliberately start left-of-center: not on a queue handle and away from the
+            // OS edge. Moving a finger must scroll instead of dragging the player down.
+            val x = width * .37f
+            swipe(Offset(x, height * .84f), Offset(x, height * .30f), durationMillis = 520L)
+        }
+        settle()
+        val after = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        assertTrue("A real pointer swipe in $tag must scroll: $before -> $after", after > before)
+        assertEquals("A panel scroll must not toggle playback", 0, playCount)
+        assertEquals("A panel scroll must not dismiss the player", 0, closeCount)
+        control(R.string.immersive_player_pause).assertIsDisplayed()
+    }
+
+    @Test fun longQueueScrollsWithRawPointerWithoutDismissingOrChangingPlayback() =
+        rawScroll(R.string.immersive_player_queue, "wideQueue")
+
+    @Test fun longLyricsScrollWithRawPointerWithoutDismissingOrChangingPlayback() =
+        rawScroll(R.string.immersive_player_lyrics, "wideLyrics")
 }

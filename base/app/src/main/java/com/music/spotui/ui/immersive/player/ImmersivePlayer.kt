@@ -831,13 +831,17 @@ private fun CinematicLandscapePlayer(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe), contentAlignment = Alignment.Center) {
-        val tight = maxHeight < 352.dp || maxWidth < 650.dp
-        val gutter = (maxWidth * .071f).coerceIn(18.dp, 68.dp)
-        val gap = (maxWidth * .071f).coerceIn(20.dp, 80.dp)
+        val windowHeight = maxHeight
+        val windowWidth = maxWidth
+        val allowVolume = com.music.spotui.data.preferences.PlayerVolumePref.on &&
+            windowHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT
+        val tight = windowHeight < 352.dp || windowWidth < 650.dp
+        val gutter = (windowWidth * .071f).coerceIn(18.dp, 68.dp)
+        val gap = (windowWidth * .071f).coerceIn(20.dp, 80.dp)
         val density = androidx.compose.ui.platform.LocalDensity.current
         val normalType = density.fontScale <= 1.25f
-        val smallArt = (maxHeight * .48f).coerceAtMost(230.dp)
-        val fullArt = (maxHeight * .652f).coerceAtMost(380.dp)
+        val smallArt = (windowHeight * .48f).coerceAtMost(230.dp)
+        val fullArt = (windowHeight * .652f).coerceAtMost(380.dp)
         Column(Modifier.widthIn(max = 1320.dp).fillMaxSize().padding(horizontal = gutter)) {
             Spacer(Modifier.height(if (tight) 32.dp else 45.dp))
             Row(
@@ -849,13 +853,15 @@ private fun CinematicLandscapePlayer(
                     // Reserve the actual scaled label lines and the fixed 52dp play target before
                     // sizing the art. Near the split-window threshold the target may not fit
                     // underneath an in-flight large sleeve, so clamp the live bound as well.
+                    val artLaneHeight = maxHeight
+                    val artLaneWidth = maxWidth
                     val creditGap = if (tight) 4.dp else 8.dp
                     val captionStyle = Immersive.Caption
                     val creditHeight = with(density) { 24.sp.toDp() + captionStyle.lineHeight.toDp() } + 3.dp
                     val playTarget = 52.dp
-                    val panelArtLimit = (maxHeight - playTarget - creditHeight - creditGap).coerceAtLeast(0.dp)
-                    val panelArt = minOf(maxWidth, smallArt, panelArtLimit)
-                    val sleeveSide = if (panelOpen) panelArt else minOf(maxWidth, fullArt, maxHeight)
+                    val panelArtLimit = (artLaneHeight - playTarget - creditHeight - creditGap).coerceAtLeast(0.dp)
+                    val panelArt = minOf(artLaneWidth, smallArt, panelArtLimit)
+                    val sleeveSide = if (panelOpen) panelArt else minOf(artLaneWidth, fullArt, artLaneHeight)
                     val sleeve by androidx.compose.animation.core.animateDpAsState(
                         sleeveSide, animationSpec = if (reduce) androidx.compose.animation.core.snap()
                         else tween(245, easing = FastOutSlowInEasing), label = "cinematicSquareSleeve",
@@ -865,7 +871,7 @@ private fun CinematicLandscapePlayer(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Box(
-                            Modifier.size(sleeve.coerceAtMost(if (panelOpen) panelArtLimit else maxHeight))
+                            Modifier.size(sleeve.coerceAtMost(if (panelOpen) panelArtLimit else artLaneHeight))
                                 .testTag("wideFullBleedSleeve")
                                 .clip(RoundedCornerShape(10.dp))
                                 .swipeToChangeTrack(enabled = !panelOpen, actions = actions)
@@ -888,7 +894,7 @@ private fun CinematicLandscapePlayer(
                         if (panelOpen) {
                             Spacer(Modifier.height(creditGap))
                             Column(
-                                Modifier.fillMaxWidth().heightIn(max = (maxHeight - playTarget - creditGap).coerceAtLeast(0.dp))
+                                Modifier.fillMaxWidth().heightIn(max = (artLaneHeight - playTarget - creditGap).coerceAtLeast(0.dp))
                                     .verticalScroll(rememberScrollState()),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -946,8 +952,7 @@ private fun CinematicLandscapePlayer(
                                     }
                                     Spacer(Modifier.height(if (tight) 6.dp else 19.dp))
                                     OriginalControlsBlock(state, actions, volume, lyricsOpen = false, queueOpen = false,
-                                        showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on &&
-                                            maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT,
+                                        showVolume = allowVolume,
                                         onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue,
                                         onOpenDevices = onOpenDevices, fullBleed = true, compact = true,
                                         onSource = onSource, onSourceLong = onSourceLong,

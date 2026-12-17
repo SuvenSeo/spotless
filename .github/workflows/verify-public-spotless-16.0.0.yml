@@ -1,0 +1,128 @@
+name: Independently verify the public Spotless 16.0.0 stable APK
+on:
+  push: { branches: [verify/spotless-16.0.0-public-readback] }
+permissions: {}
+jobs:
+  public_readback:
+    if: github.repository == 'SuvenSeo/spotless' && github.event_name == 'push' && github.ref == 'refs/heads/verify/spotless-16.0.0-public-readback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: '21' }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with: { packages: 'build-tools;36.0.0' }
+      - name: Download and verify the exact public stable APK and all asset metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLIC_RELEASE_ID: '486471211'
+          PUBLIC_MANIFEST_SHA256: 'e8ecd540481ffba7fa6fa5291a254a196ba068a2d1b5d0e20eeb478ee0d11ac2'
+          PUBLIC_ARM64_SHA256: '22b3f623d65760315e2289e79eb6c7816122a85118abd05d9f931b8189ba1176'
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B - <<'PY_PUBLIC'
+          """Read-only final verification for Spotless's published exact bytes; no release mutations."""
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+
+          REPO = "SuvenSeo/spotless"
+          TAG = "v16.0.0"
+          HEAD = "95bb1d88f6d881c9237cd0805e5365b1576fb55e"
+          VARIANTS = {"ARMv8":{"arm64-v8a"},"ARMv7":{"armeabi-v7a"},
+                      "universal":{"arm64-v8a","armeabi-v7a"},"TV":{"arm64-v8a","armeabi-v7a"}}
+          CERT = "b934b20ce8147214e0652117414b18d4dbfb3c55d54490459071502adba0511d"
+          MANIFEST = "Spotless-16.0.0-Verification.json"
+          ARM = "Spotless-16.0.0-ARMv8.apk"
+          HEX = re.compile(r"^[0-9a-f]{64}$")
+
+
+          def cmd(*args):
+              return subprocess.check_output(args,text=True,timeout=85).strip()
+
+
+          def assert_true(value, why):
+              if not value:
+                  raise RuntimeError(why)
+
+
+          def sha(path):
+              with path.open("rb") as stream:
+                  return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+          def latest():
+              return json.loads(cmd("gh","api","--method","GET",f"repos/{REPO}/releases/latest"))
+
+
+          def verify_ref():
+              refs = [f"refs/tags/{TAG}", f"refs/tags/{TAG}^{{}}"]
+              actual = cmd("git","ls-remote",f"https://github.com/{REPO}.git",*refs)
+              assert_true(actual.splitlines()[-1].split()[0] == HEAD, "Public tag is not the exact signed candidate")
+
+
+          def records(release, expected_id):
+              assert_true(release["id"] == expected_id and release["tag_name"] == TAG and
+                          release["target_commitish"] == HEAD and release["draft"] is False and release["prerelease"] is False,
+                          "Exact expected release is not public stable latest")
+              names = {a["name"]: (a["size"], a["digest"]) for a in release["assets"] if a["state"] == "uploaded"}
+              assert_true(len(names) == len(release["assets"]) == 15, "Incomplete or duplicated public upload set")
+              return names
+
+
+          def main():
+              manifest_sha=os.environ["PUBLIC_MANIFEST_SHA256"]
+              arm_sha=os.environ["PUBLIC_ARM64_SHA256"]
+              release_id=int(os.environ["PUBLIC_RELEASE_ID"])
+              assert_true(HEX.fullmatch(manifest_sha) and HEX.fullmatch(arm_sha) and release_id>0,
+                          "Expected signed release identity missing")
+              verify_ref()
+              live = latest()
+              actual = records(live, release_id)
+              with tempfile.TemporaryDirectory(prefix="spotless-public-verification-") as work:
+                  loc = Path(work)
+                  cmd("gh","release","download",TAG,"--repo",REPO,"--dir",work,"--pattern",MANIFEST,"--pattern",ARM)
+                  m_path = loc/MANIFEST
+                  arm_path = loc/ARM
+                  assert_true(sha(m_path) == manifest_sha, "Public manifest is not the approved private draft")
+                  m = json.loads(m_path.read_bytes())
+                  assert_true(m["target_commit"] == HEAD and m["tag"] == TAG and m["package"] == "app.spotless.music" and
+                              m["version_code"] == 16000 and m["certificate"] == CERT, "Incorrect signed release manifest")
+                  sealed = {a["name"]: (a["size"], a["digest"]) for a in m["assets"]}
+                  sealed[MANIFEST] = (m_path.stat().st_size,"sha256:"+manifest_sha)
+                  assert_true(actual == sealed, "A public asset is stale or differs from the sealed file")
+                  names = {f"Spotless-16.0.0-{v}.apk":abi for v,abi in VARIANTS.items()}
+                  proof = {a["name"]:a for a in m["apk_proof"]}
+                  assert_true(proof.keys() == names.keys() and all(
+                       set(proof[n]["abis"]) == names[n] and proof[n]["cert_sha256"] == CERT and
+                       (proof[n]["bytes"], "sha256:"+proof[n]["sha256"]) == sealed[n] for n in names), "APK signer proof is not consistent")
+                  assert_true(sha(arm_path) == arm_sha and actual[ARM] == (arm_path.stat().st_size,"sha256:"+arm_sha),
+                              "Public downloaded ARMv8 APK bytes differ")
+                  tools=Path(os.environ["ANDROID_HOME"])/"build-tools/36.0.0"
+                  out = cmd(str(tools/"apksigner"),"verify","--print-certs",str(arm_path))
+                  assert_true(re.findall(r"(?m)^Signer #\d+ certificate SHA-256 digest: (\w+)$",out) == [CERT], "APK signer changed")
+                  badge = cmd(str(tools/"aapt2"),"dump","badging",str(arm_path))
+                  assert_true("package: name='app.spotless.music' versionCode='16000' versionName='16.0.0'" in badge and
+                              re.findall(r"(?m)^native-code: (.+)$",badge) == ["'arm64-v8a'"], "Wrong published APK package, version or CPU")
+                  xml = cmd(str(tools/"aapt2"),"dump","xmltree",str(arm_path),"--file","AndroidManifest.xml")
+                  action = "android.media.browse.MediaBrowserService"
+                  assert_true(len([l for l in xml.splitlines() if "android:name" in l and action in l]) == 1,
+                              "Published application has a missing or duplicate Android Auto browser action")
+                  verify_ref()
+                  assert_true(records(latest(),release_id) == actual,"Latest changed during independent verification")
+                  print("SPOTLESS_FINAL_PUBLIC " + json.dumps(
+                      {"release_id": release_id,"manifest":manifest_sha,"apk_sha256":arm_sha,"apk_bytes":arm_path.stat().st_size,
+                       "signer":CERT,"commit":HEAD,"assets_verified":len(actual),"downloaded":"ARMv8","public_latest":TAG},
+                      sort_keys=True))
+
+
+          if __name__ == "__main__":
+              main()
+          PY_PUBLIC

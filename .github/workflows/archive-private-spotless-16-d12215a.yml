@@ -1,0 +1,329 @@
+name: Archive the verified earlier private Spotless 16 draft and read the replacement
+on:
+  push:
+    branches: [verify/spotless-16.0.0-archive-d12215a]
+permissions: {}
+jobs:
+  prior_draft:
+    if: github.repository == 'SuvenSeo/spotless' && github.event_name == 'push' && github.ref == 'refs/heads/verify/spotless-16.0.0-archive-d12215a'
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SIGNED_JOB: '154353693565'
+      SIGNED_PROOF_ARTIFACT: '17123239158'
+      SIGNED_PROOF_DIGEST: 'sha256:e1c7ccc0d534fa3e2c517c1a38004d709f01c27e4843c739bc59fdf2680459e8'
+      SUCCESSOR_ARM_SHA: '22b3f623d65760315e2289e79eb6c7816122a85118abd05d9f931b8189ba1176'
+    steps:
+      - name: Relabel exactly one verified older private draft, without touching assets
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > "$RUNNER_TEMP/archive_gate.py" <<'PY_ARCHIVE'
+          """Archive exactly one privately verified draft without writing assets or a public tag."""
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+          import time
+
+          REPO = "SuvenSeo/spotless"
+          BRANCH = "verify/spotless-16.0.0-archive-d12215a"
+          STABLE_BRANCH = "release/spotless-16.0.0"
+          MAIN = "de61fa98493a76018a4bc3dccbccc4cd2042d5bb"
+          OLD_ID = 486363000
+          OLD_SHA = "d12215ad8c9ce336f8c3845bd085fc7fff274448"
+          OLD_NOTES = "6b9d44ae3501efb4313ab79d4046fa95f420788e1423b1ebd44987c1957c1571"
+          OLD_MANIFEST = "ef10b8b0a0ecce9ff3c7287b2ef171dc1deef716763d72254b18b1071f2fd7d3"
+          OLD_ARM = "sha256:5aaf2cd0c542904a1664876873972f17d69fd54223650bc08182bf0c44da47ba"
+          ARCHIVE_TAG = "spotless-private-archived-16.0.0-d12215a"
+          VERSION = "v16.0.0"
+          PREVIOUS = "v15.0.15"
+          PREVIOUS_SHA = "eab2237b3a9e94396d75f0bfb215ebe24d3f45e7"
+          EXPECTED_SHA = "95bb1d88f6d881c9237cd0805e5365b1576fb55e"
+          RUN = 50064108563
+          HOST = 154342255641
+          LINT = 154342256279
+          DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+          NUM = re.compile(r"^[1-9][0-9]{5,13}$")
+
+
+          def require(value, reason):
+              if not value:
+                  raise RuntimeError(reason)
+
+
+          def run(*parts):
+              return subprocess.check_output(parts, text=True, timeout=45).strip()
+
+
+          def get(relative, *args):
+              return json.loads(run("gh", "api", "--method", "GET", f"repos/{REPO}/{relative}", *args))
+
+
+          def release_path():
+              return f"releases/{OLD_ID}"
+
+
+          def remote(ref):
+              return run("git", "ls-remote", f"https://github.com/{REPO}.git", ref)
+
+
+          def same_refs():
+              require(remote(f"refs/heads/{STABLE_BRANCH}").split()[0] == EXPECTED_SHA and
+                      remote("refs/heads/main").split()[0] == MAIN and not remote(f"refs/tags/{VERSION}") and
+                      not remote(f"refs/tags/{ARCHIVE_TAG}") and not remote("refs/heads/approve/spotless-16.0.0"),
+                      "Unexpected candidate, default branch, approval ref or tag")
+              previous = remote(f"refs/tags/{PREVIOUS}^{{}}") or remote(f"refs/tags/{PREVIOUS}")
+              require(previous.split()[0] == PREVIOUS_SHA, "Previous stable tag changed")
+              latest = get("releases/latest")
+              require(latest["tag_name"] == PREVIOUS and latest["draft"] is False,
+                      "Previous stable is no longer public latest")
+
+
+          def actions_steps(job, expected_id, name, outcome, passed, active=()):
+              require(job["id"] == int(expected_id) and job["run_id"] == RUN and job["name"] == name and
+                      job["status"] == ("in_progress" if active else "completed") and
+                      job.get("conclusion") == outcome, "Wrong workflow job identity or outcome")
+              for steps, status, conclusion in ((passed, "completed", "success"), (active, "in_progress", None)):
+                  for want in steps:
+                      rows = [a for a in job["steps"] if a["name"] == want]
+                      require(len(rows) == 1 and rows[0]["status"] == status and rows[0].get("conclusion") == conclusion,
+                              f"Incorrect release workflow step state: {want}")
+
+
+          def check_replacement(job_id, evidence_id, evidence_digest):
+              current = get(f"actions/runs/{RUN}")
+              require(current["id"] == RUN and current["head_sha"] == EXPECTED_SHA and
+                      current["head_branch"] == STABLE_BRANCH and current["repository"]["full_name"] == REPO and
+                      current["status"] == "in_progress" and current["event"] == "push", "Wrong replacement run")
+              actions_steps(get(f"actions/jobs/{HOST}"), HOST, "quality / host", "success", (
+                  "Unit tests and screenshot comparison on the exact stable version",
+                  "Preserve and require the complete, passing host suite",
+                  "Lint non-baselined errors",
+                  "Lossless FLAC extension tests",
+              ))
+              actions_steps(get(f"actions/jobs/{LINT}"), LINT, "quality / release_lint", "success", (
+                  "Check reviewed stable revision",
+                  "Require full release-variant lint on the exact stable version",
+              ))
+              actions_steps(get(f"actions/jobs/{job_id}"), job_id, "quality / signed_candidate", None, (
+                  "Compare exact same-revision dependencies on a second runner",
+                  "Verify the exact previous stable and new signed APK sets",
+                  "Verify ART profile on the exact signed candidate",
+                  "Prove signed update transports reconstruct byte-identical APKs",
+                  "Verify exact signed in-place upgrade and restart on Android API 30",
+                  "Verify Liked Songs chooser with real Android screen taps",
+                  "Upload signed-build evidence, not an installable candidate",
+                  "Prepare sealed candidate",
+              ), ("Stage a private draft only",))
+              evidence = get(f"actions/artifacts/{evidence_id}")
+              require(evidence["id"] == int(evidence_id) and evidence["expired"] is False and
+                      evidence["name"] == "android-signed-checks-evidence" and
+                      evidence["workflow_run"]["id"] == RUN and evidence["digest"] == evidence_digest,
+                      "Replacement signed evidence ZIP does not match what was independently verified")
+
+
+          def snapshot(release):
+              require(release["id"] == OLD_ID and release["target_commitish"] == OLD_SHA and
+                      release["draft"] is True and release["prerelease"] is False and
+                      hashlib.sha256((release["body"] or "").strip().encode()).hexdigest() == OLD_NOTES,
+                      "Old draft provenance, notes or privacy changed")
+              cells = [{key: item[key] for key in ("id", "name", "size", "digest", "state")} for item in release["assets"]]
+              require(len(cells) == len({a["name"] for a in cells}) == 15 and
+                      all(a["state"] == "uploaded" and DIGEST.fullmatch(a["digest"]) and a["size"] > 0 for a in cells),
+                      "Old draft lacks the expected intact 15 assets")
+              return {"id": OLD_ID, "draft": release["draft"], "target": release["target_commitish"],
+                      "body": release["body"], "assets": sorted(cells,key=lambda x:x["name"])}
+
+
+          def listing():
+              return [r for q in get("releases?per_page=100", "--paginate", "--slurp") for r in q]
+
+
+          def only_old_standard():
+              candidates = listing()
+              expected = [r["id"] for r in candidates if r["tag_name"] == VERSION]
+              require(expected == [OLD_ID] and not any(r["tag_name"] == ARCHIVE_TAG for r in candidates),
+                      "Tag draft collision or unexpected already-existing archive")
+
+
+          def check_original_asset_digests(current):
+              by_name = {a["name"]: (a["size"], a["digest"]) for a in current["assets"]}
+              require(by_name.get("Spotless-16.0.0-ARMv8.apk") == (46042062, OLD_ARM), "Old ARMv8 bytes changed")
+              manifest_name = "Spotless-16.0.0-Verification.json"
+              with tempfile.TemporaryDirectory(prefix="spotless-v16-old-draft-") as tmp:
+                  run("gh", "release", "download", VERSION, "--repo", REPO, "--pattern", manifest_name, "--dir", tmp)
+                  path = Path(tmp) / manifest_name
+                  raw = path.read_bytes()
+                  require(hashlib.sha256(raw).hexdigest() == OLD_MANIFEST, "Old verified manifest digest changed")
+                  manifest = json.loads(raw)
+                  require(manifest["target_commit"] == OLD_SHA and manifest["tag"] == VERSION, "Old manifest revision changed")
+                  expected = {a["name"]: (a["size"], a["digest"]) for a in manifest["assets"]}
+                  expected[manifest_name] = (len(raw), "sha256:" + OLD_MANIFEST)
+                  require(by_name == expected, "Old uploaded bytes differ from their immutable verified manifest")
+
+
+          def main():
+              require(os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == f"refs/heads/{BRANCH}" and
+                      os.environ["GITHUB_EVENT_NAME"] == "push", "This one-time archive is bound to the reviewed verification branch")
+              job = os.environ["SIGNED_JOB"]
+              evidence = os.environ["SIGNED_PROOF_ARTIFACT"]
+              evidence_digest = os.environ["SIGNED_PROOF_DIGEST"]
+              require(NUM.fullmatch(job) and NUM.fullmatch(evidence) and DIGEST.fullmatch(evidence_digest),
+                      "Missing independently verified replacement proof")
+              same_refs()
+              check_replacement(job, evidence, evidence_digest)
+              only_old_standard()
+              before = get(release_path())
+              require(before["tag_name"] == VERSION and before["name"] == "Spotless 16.0.0", "Wrong prior draft metadata")
+              original = snapshot(before)
+              check_original_asset_digests(original)
+              same_refs()
+              only_old_standard()
+              check_replacement(job, evidence, evidence_digest)
+              now = get(release_path())
+              require(now["tag_name"] == VERSION and now["name"] == before["name"] and snapshot(now) == original,
+                      "Prior draft changed since verification")
+              run("gh", "api", "--method", "PATCH", f"repos/{REPO}/{release_path()}",
+                  "-f", f"tag_name={ARCHIVE_TAG}", "-f", "name=Spotless 16.0.0 (archived private draft d12215a)",
+                  "-f", f"target_commitish={OLD_SHA}", "-F", "draft=true")
+              for _ in range(6):
+                  after = get(release_path())
+                  require(snapshot(after) == original, "Archive did not preserve prior notes, private state or assets")
+                  if after["tag_name"] == ARCHIVE_TAG:
+                      require(after["name"] == "Spotless 16.0.0 (archived private draft d12215a)", "Unexpected archive label")
+                      same_refs()
+                      rows = [r for r in listing() if r["tag_name"] in (ARCHIVE_TAG, VERSION)]
+                      archives = [r for r in rows if r["tag_name"] == ARCHIVE_TAG]
+                      standard = [r for r in rows if r["tag_name"] == VERSION]
+                      require(len(archives) <= 1 and len(standard) <= 1, "Unexpected duplicated archive or release metadata")
+                      if not archives or any(r["id"] == OLD_ID for r in standard):
+                          time.sleep(2)
+                          continue  # Direct ID and authenticated listing can briefly differ.
+                      old, = archives
+                      require(old["id"] == OLD_ID and snapshot(old) == original, "Authenticated old archive readback changed")
+                      require(all(r["draft"] is True and r["target_commitish"] == EXPECTED_SHA for r in standard),
+                              "Replacement draft appeared in an unexpected state")
+                      print("SPOTLESS_PRIVATE_ARCHIVE " + json.dumps(
+                          {"old_id": OLD_ID,"archive_tag": ARCHIVE_TAG,"draft": True,"prior_assets_preserved": 15,
+                           "prior_digest": OLD_MANIFEST,"new_candidate": EXPECTED_SHA,"public_latest": PREVIOUS},
+                          sort_keys=True))
+                      return
+                  time.sleep(2)
+              raise RuntimeError("GitHub did not confirm the old record is still private with its exact archival metadata")
+
+
+          if __name__ == "__main__":
+              main()
+          PY_ARCHIVE
+          python3 -B "$RUNNER_TEMP/archive_gate.py"
+      - name: Independently verify the replacement is still private and every uploaded digest matches
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > "$RUNNER_TEMP/read_new_draft.py" <<'PY_READ'
+          """Independently read the replacement's private assets only; never edit or publish."""
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import tempfile
+          import time
+          from archive_gate import (
+              OLD_ID, OLD_NOTES, REPO, VERSION, PREVIOUS, ARCHIVE_TAG, EXPECTED_SHA, RUN,
+              get, listing, release_path, run, same_refs, snapshot, require,
+          )
+
+          TREE="ae25459c5a4cbb556920c5a8593fe1cc8a90171d"
+          CERT="b934b20ce8147214e0652117414b18d4dbfb3c55d54490459071502adba0511d"
+          ARM="Spotless-16.0.0-ARMv8.apk"
+          VERIF="Spotless-16.0.0-Verification.json"
+
+
+          def checks(reference, raw, expected_arm):
+              require(reference["id"] != OLD_ID and reference["tag_name"] == VERSION and
+                      reference["target_commitish"] == EXPECTED_SHA and reference["draft"] is True and
+                      reference["prerelease"] is False and reference["name"] == "Spotless 16.0.0" and
+                      hashlib.sha256((reference["body"] or "").strip().encode()).hexdigest() == OLD_NOTES,
+                      "Unexpected newly uploaded draft or notes")
+              digest=hashlib.sha256(raw).hexdigest()
+              m=json.loads(raw)
+              require(m["target_commit"] == EXPECTED_SHA and m["tag"] == VERSION and
+                      m["package"] == "app.spotless.music" and m["version_code"] == 16000 and
+                      m["certificate"] == CERT and m["ci_run_id"] == str(RUN), "Replacement manifest provenance drift")
+              actual={a["name"]:(a["size"],a["digest"]) for a in reference["assets"] if a["state"] == "uploaded"}
+              wanted={a["name"]:(a["size"],a["digest"]) for a in m["assets"]}
+              wanted[VERIF]=(len(raw),"sha256:"+digest)
+              require(len(reference["assets"]) == len(actual) == len(wanted) == 15 and actual == wanted and
+                      actual[ARM][1] == "sha256:"+expected_arm,
+                      "Replacement uploaded bytes or tested ARM APK did not match the exact sealed draft")
+              abis={"ARMv8":{"arm64-v8a"},"ARMv7":{"armeabi-v7a"},
+                    "universal":{"arm64-v8a","armeabi-v7a"},"TV":{"arm64-v8a","armeabi-v7a"}}
+              assert_names={f"Spotless-16.0.0-{suffix}.apk": values for suffix,values in abis.items()}
+              all_proofs={p["name"]:p for p in m["apk_proof"]}
+              require(len(m["apk_proof"])==4 and all_proofs.keys()==assert_names.keys() and
+                      all(set(a["abis"])==assert_names[n] and a["cert_sha256"]==CERT and
+                          a["package"]=="app.spotless.music" and a["version_code"]==16000 and
+                          a["version"]=="16.0.0" and (a["bytes"],"sha256:"+a["sha256"])==actual[n]
+                          for n,a in all_proofs.items()), "Uploaded APK variant proof does not match its exact signed bytes")
+              proofs=[a for a in m["apk_proof"] if a["name"] == ARM]
+              require(len(proofs)==1 and proofs[0]["sha256"] == expected_arm and proofs[0]["abis"] == ["arm64-v8a"] and
+                      proofs[0]["cert_sha256"] == CERT and proofs[0]["bytes"] == actual[ARM][0] and
+                      m["host"] == {"pass":2911,"failure":0,"error":0,"skipped":5} and
+                      m["pointer"] == {"pass":1,"failure":0,"error":0,"skipped":0},
+                      "Replacement APK, host or pointer verification is not the audited result")
+              return {"candidate_commit":EXPECTED_SHA,"tree":TREE,"run_id":RUN,"draft_id":reference["id"],
+                      "draft":True,"prerelease":False,"asset_count":len(actual),"verification_sha256":digest,
+                      "arm64_apk":proofs[0],"pointer":m["pointer"],"public_latest":PREVIOUS,"public_tag_exists":False}
+
+
+          def main():
+              expected_arm=os.environ["SUCCESSOR_ARM_SHA"]
+              require(len(expected_arm)==64 and all(x in '0123456789abcdef' for x in expected_arm),
+                      "No independently verified ARM64 hash")
+              for _ in range(25):
+                  old=get(release_path())
+                  require(old["tag_name"] == ARCHIVE_TAG,"Original release is not safely archived")
+                  snapshot(old)
+                  rows=[r for r in listing() if r["tag_name"] == VERSION]
+                  require(len(rows) <= 1,"Competing replacement releases")
+                  if not rows or len(rows[0]["assets"]) < 15:
+                      if rows:
+                          require(rows[0]["draft"] is True and rows[0]["target_commitish"] == EXPECTED_SHA and
+                                  rows[0]["id"] != OLD_ID,"Unexpected partial-release identity")
+                      time.sleep(4)
+                      continue
+                  row=rows[0]
+                  require(row["draft"] is True and row["target_commitish"] == EXPECTED_SHA and row["id"] != OLD_ID,
+                          "Fresh replacement is already public or mismatched")
+                  same_refs()
+                  with tempfile.TemporaryDirectory(prefix="spotless-v16-replacement-proof-") as tmp:
+                      try:
+                          run("gh","release","download",VERSION,"--repo",REPO,"--pattern",VERIF,"--dir",tmp)
+                      except subprocess.CalledProcessError:
+                          time.sleep(4)
+                          continue
+                      raw=(Path(tmp)/VERIF).read_bytes()
+                      proof=checks(row,raw,expected_arm)
+                  fresh=get(f"releases/{row['id']}")
+                  require(checks(fresh,raw,expected_arm)==proof and fresh["body"]==row["body"],
+                          "Replacement changed while reading final assets")
+                  same_refs()
+                  print("SPOTLESS_PRIVATE_REPLACEMENT "+json.dumps(proof,sort_keys=True))
+                  return
+              raise RuntimeError("Replacement private asset readback did not complete")
+
+
+          if __name__=="__main__":
+              main()
+          PY_READ
+          python3 -B "$RUNNER_TEMP/read_new_draft.py"

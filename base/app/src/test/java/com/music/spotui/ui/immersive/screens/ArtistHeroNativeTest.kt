@@ -46,7 +46,7 @@ import kotlin.math.abs
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = app.myspoti.MyspotiApplication::class)
 class ArtistHeroNativeTest {
     @get:Rule val rule = createComposeRule()
-    private val context get() = RuntimeEnvironment.getApplication<android.app.Application>()
+    private val context get() = RuntimeEnvironment.getApplication()
     private val warm = Color(0xFF805C40)
 
     @Before fun setup() {

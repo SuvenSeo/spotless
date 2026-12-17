@@ -410,7 +410,7 @@ private fun ArtistOverviewContent(
                 item(key = "header") {
                     ArtistFullBleedHero(imageUrl = artistImage, tint = artistTint, page = page) {
                         nameBlock()
-                        com.music.spotui.ui.screens.ArtistTopBadge(overview.id)
+                        com.music.spotui.ui.screens.ArtistTopBadge(overview.id, lightPhoto = Immersive.light)
                         actionsBlock()
                     }
                 }

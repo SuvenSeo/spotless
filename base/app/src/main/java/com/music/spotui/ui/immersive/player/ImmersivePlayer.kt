@@ -18,6 +18,8 @@ import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import com.music.spotui.ui.immersive.components.LocalInlinePlayerPlate
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -94,6 +96,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
@@ -121,7 +124,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.navigation.NavController
 import app.myspoti.engine.R
 import com.bumptech.glide.integration.compose.CrossFade
@@ -406,10 +411,22 @@ private fun AppleMusicPlayer(
     val statusBar = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     BoxWithConstraints(modifier.fillMaxSize().then(sheetDrag)) {
         if (landscape) {
-            AppleCoverBackground(palette, sleeveUrl, Modifier.fillMaxSize())
+            // The smallest multi-window view and advertisements keep the conservative layout.
+            val cinematic = !state.adPlaying && !state.isEpisode && maxWidth >= 590.dp && maxHeight >= 295.dp
+            if (cinematic) CinematicLandscapeWash(palette)
+            else AppleCoverBackground(palette, sleeveUrl, Modifier.fillMaxSize())
             val shade = remember(tintPalette) { inlinePlayerPlateShade(artLuminance(tintPalette)) }
             CompositionLocalProvider(LocalPlayerTint provides tint, LocalInlinePlayerPlate provides shade) {
-                LandscapePlayer(
+                if (cinematic) CinematicLandscapePlayer(
+                    state = state, actions = actions, tint = tint, panel = panel, canvas = canvas,
+                    volume = volume,
+                    onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
+                    onToggleQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
+                    onOpenDevices = { showDevices = true },
+                    onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
+                    onSource = { showQuality = true }, onSourceLong = { showNerd = true },
+                    onDismissPanel = { panel = Panel.NONE },
+                ) else LandscapePlayer(
                     state = state, actions = actions, tint = tint, panel = panel, canvas = canvas,
                     volume = volume,
                     onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
@@ -722,6 +739,219 @@ private fun Modifier.playerDismissAction(panelOpen: Boolean, onClick: () -> Unit
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
             role = Role.Button, onClick = onClick)
 }
+
+/** Every layer starts inside the contrast budget so their alpha blends are safe as well. */
+internal fun cinematicWashColor(base: Color, accent: Color, share: Float, light: Boolean): Color {
+    fun mix(f: Float) = Color(
+        base.red + (accent.red - base.red) * f,
+        base.green + (accent.green - base.green) * f,
+        base.blue + (accent.blue - base.blue) * f,
+    )
+    fun passes(color: Color): Boolean = if (light) color.luminance() >= .62f else color.luminance() <= .13f
+    var high = share.coerceIn(0f, 1f)
+    if (passes(mix(high))) return mix(high)
+    var low = 0f
+    repeat(8) {
+        val next = (low + high) * .5f
+        if (passes(mix(next))) low = next else high = next
+    }
+    return mix(low)
+}
+
+/** Artwork-only ambient wash for the wide theater stage. No second image, shader loop, or
+ *  transport-clock read: recompute the three cached brushes only when the palette changes. */
+@Composable
+private fun CinematicLandscapeWash(palette: MeshPalette) {
+    val light = Immersive.light
+    val colors = remember(palette, light) {
+        val base = if (light) Color(0xFFF3EEF3) else Color(0xFF171522)
+        val neutral = if (light) Color(0xFFF8F5F6) else Color(0xFF171D31)
+        val swatches = palette.colors.filter {
+            maxOf(it.red, it.green, it.blue) - minOf(it.red, it.green, it.blue) > .09f
+        }
+        val warm = swatches.firstOrNull() ?: base
+        val cool = swatches.lastOrNull() ?: neutral
+        // Clamp color energy by mixing towards a known-contrast ink ground, including for
+        // white/yellow sleeves and pale themes. The veil stays static while the track plays.
+        listOf(
+            cinematicWashColor(base, warm, if (light) .12f else .43f, light),
+            cinematicWashColor(neutral, cool, if (light) .10f else .24f, light),
+            cinematicWashColor(base, warm, if (light) .16f else .52f, light),
+            cinematicWashColor(neutral, cool, if (light) .13f else .35f, light),
+        )
+    }
+    Box(Modifier.fillMaxSize().drawWithCache {
+        val top = Brush.linearGradient(listOf(colors[0], colors[1]), start = androidx.compose.ui.geometry.Offset.Zero,
+            end = androidx.compose.ui.geometry.Offset(size.width, size.height))
+        val span = maxOf(size.width, size.height)
+        val glow = Brush.radialGradient(listOf(colors[2], colors[2].copy(alpha = 0f)),
+            center = androidx.compose.ui.geometry.Offset(size.width * .19f, size.height * .45f),
+            radius = (span * .57f).coerceAtLeast(1f))
+        val blue = Brush.radialGradient(listOf(colors[3], colors[3].copy(alpha = 0f)),
+            center = androidx.compose.ui.geometry.Offset(size.width * .91f, size.height * .96f),
+            radius = (span * .49f).coerceAtLeast(1f))
+        onDrawBehind { drawRect(top); drawRect(glow); drawRect(blue) }
+    })
+}
+
+/**
+ * A touch-first theater layout: one square sleeve, an artwork-color wash, and real controls.
+ * On lyrics/queue the sleeve shrinks and the same transport moves beneath it, leaving the
+ * right column to the panel. No overlays consume the body hit targets or obscure the control row.
+ */
+@OptIn(ExperimentalGlideComposeApi::class)
+@Composable
+private fun CinematicLandscapePlayer(
+    state: ImmersivePlayerState,
+    actions: ImmersivePlayerActions,
+    tint: State<Color>,
+    panel: Int,
+    canvas: PlayerCanvas,
+    volume: PlayerVolume,
+    onToggleLyrics: () -> Unit,
+    onToggleQueue: () -> Unit,
+    onOpenDevices: () -> Unit,
+    onMore: (() -> Unit)?,
+    onSource: () -> Unit,
+    onSourceLong: () -> Unit,
+    onDismissPanel: () -> Unit,
+) {
+    val safe = WindowInsets.safeDrawing
+    val panelOpen = panel != Panel.NONE
+    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
+    // This one composition follows the active lane, so hold-seek state is not reset by a panel.
+    val transport = remember {
+        androidx.compose.runtime.movableContentOf<ImmersivePlayerState, ImmersivePlayerActions, Boolean> { item, controls, small ->
+            OriginalTransportRow(
+                item.playing, item.buffering, item.playbackRequested, controls.previous,
+                controls.playPause, controls.next, rememberPlayerHoldSeek(item, controls.seekTo),
+                appleSkipIcons = true, compact = small, cinematic = true,
+            )
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe), contentAlignment = Alignment.Center) {
+        val tight = maxHeight < 352.dp || maxWidth < 650.dp
+        val gutter = (maxWidth * .071f).coerceIn(18.dp, 68.dp)
+        val gap = (maxWidth * .071f).coerceIn(20.dp, 80.dp)
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val normalType = density.fontScale <= 1.25f
+        val smallArt = (maxHeight * .48f).coerceAtMost(230.dp)
+        val fullArt = (maxHeight * .652f).coerceAtMost(380.dp)
+        Column(Modifier.widthIn(max = 1320.dp).fillMaxSize().padding(horizontal = gutter)) {
+            Spacer(Modifier.height(if (tight) 32.dp else 45.dp))
+            Row(
+                Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BoxWithConstraints(Modifier.weight(if (panelOpen) .88f else .92f).fillMaxHeight(),
+                    contentAlignment = Alignment.Center) {
+                    val titleReserve = if (normalType) 46.dp else 85.dp
+                    val panelArt = minOf(maxWidth, smallArt, (maxHeight - 56.dp - titleReserve).coerceAtLeast(0.dp))
+                    val sleeveSide = if (panelOpen) panelArt else minOf(maxWidth, fullArt, maxHeight)
+                    val sleeve by androidx.compose.animation.core.animateDpAsState(
+                        sleeveSide, animationSpec = if (reduce) androidx.compose.animation.core.snap()
+                        else tween(245, easing = FastOutSlowInEasing), label = "cinematicSquareSleeve",
+                    )
+                    Column(
+                        Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            Modifier.size(sleeve.coerceAtMost(maxHeight))
+                                .testTag("wideFullBleedSleeve")
+                                .clip(RoundedCornerShape(10.dp))
+                                .swipeToChangeTrack(enabled = !panelOpen, actions = actions)
+                                .then(if (panelOpen) Modifier.playerDismissAction(true, onDismissPanel) else Modifier),
+                        ) {
+                            GlideImage(
+                                model = state.coverUrl.takeIf { it.isNotBlank() },
+                                contentDescription = stringResource(R.string.fullbleed_artwork_description),
+                                contentScale = ContentScale.Fit,
+                                transition = CrossFade,
+                                loading = placeholder(R.drawable.placeholder),
+                                failure = placeholder(R.drawable.placeholder),
+                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvas.open.value },
+                                requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
+                            )
+                            PlayerCanvasFrame(canvas, PlayerSheet.open.value && state.playing && !state.buffering && !panelOpen,
+                                Modifier.fillMaxSize().graphicsLayer { alpha = canvas.open.value })
+                            SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
+                        }
+                        if (panelOpen) {
+                            Spacer(Modifier.height(if (tight) 4.dp else 8.dp))
+                            Text(state.title, style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = 24.sp),
+                                color = Immersive.OnArtwork, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable(role = Role.Button) { actions.openAlbum() })
+                            Text(state.artist, style = Immersive.Caption, color = Immersive.OnArtwork.copy(alpha = .82f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable(role = Role.Button) { actions.openArtist() })
+                            transport(state, actions, true)
+                        }
+                    }
+                }
+                Box(Modifier.weight(if (panelOpen) 1.12f else 1.08f).fillMaxHeight().clipToBounds()) {
+                    PlayerPanelTransition(panel, Modifier.fillMaxSize(), "cinematicLandscapePanel") { shown ->
+                        val active = LocalPlayerPanelActive.current
+                        // Disable touch and the outgoing panel's semantics as soon as it is no
+                        // longer selected. Its exit may still render while the real target enters.
+                        val layer = Modifier.fillMaxSize().zIndex(if (active) 1f else 0f).then(if (active) Modifier else
+                            Modifier.clearAndSetSemantics { hideFromAccessibility() }.pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                        .changes.forEach { it.consume() }
+                                }
+                            })
+                        when (shown) {
+                            Panel.LYRICS -> androidx.compose.runtime.CompositionLocalProvider(
+                                com.music.spotui.ui.immersive.lyrics.LocalCinematicLyrics provides
+                                    (if (!tight && normalType) 36.sp else 30.sp),
+                            ) {
+                                ImmersiveLyricsPanel(layer.testTag("wideLyrics"), PaddingValues(), blend = state.blend)
+                            }
+                            Panel.QUEUE -> ImmersiveQueuePanel(layer.testTag("wideQueue"), PaddingValues(), state, actions)
+                            else -> Column(layer.widthIn(max = 470.dp), verticalArrangement = Arrangement.Center) {
+                                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.Center) {
+                                    Text(stringResource(R.string.immersive_shell_now_playing),
+                                        style = Immersive.Caption.copy(fontSize = 11.sp, letterSpacing = 1.05.sp),
+                                        color = Immersive.OnArtwork.copy(alpha = .85f))
+                                    Spacer(Modifier.height(if (tight) 4.dp else 12.dp))
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("wideFullBleedCredits"),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        OriginalPlayerCredits(state, actions, tint, scrolls = !reduce, collapse = { 0f },
+                                            onMore = onMore, onSource = onSource, onSourceLong = onSourceLong,
+                                            sourceInCredits = false, cinematicSize = if (!tight && normalType) 38.sp else 29.sp)
+                                    }
+                                    Spacer(Modifier.height(if (tight) 6.dp else 19.dp))
+                                    OriginalControlsBlock(state, actions, volume, lyricsOpen = false, queueOpen = false,
+                                        showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on &&
+                                            maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT,
+                                        onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue,
+                                        onOpenDevices = onOpenDevices, fullBleed = true, compact = true,
+                                        onSource = onSource, onSourceLong = onSourceLong,
+                                        showTransport = false, showActions = false)
+                                }
+                                if (!panelOpen && active) transport(state, actions, tight || !normalType)
+                            }
+                        }
+                    }
+                }
+            }
+            // Stay in the same place through panel entry/exit so a second tap closes its own pane.
+            FullBleedFooter(panel == Panel.LYRICS, panel == Panel.QUEUE, rememberOutputGlyph(muted = rememberMuted(volume)),
+                onToggleLyrics, onOpenDevices, onToggleQueue,
+                modifier = Modifier.align(Alignment.End).widthIn(max = 174.dp))
+        }
+        Box(Modifier.align(Alignment.TopCenter).size(width = 72.dp, height = 48.dp)
+            .dragToClose().playerDismissAction(panelOpen) { if (panelOpen) onDismissPanel() else actions.close() },
+            contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.padding(top = 13.dp).size(width = 29.dp, height = 3.dp)
+                .clip(CircleShape).background(Immersive.OnArtwork.copy(alpha = .38f)))
+        }
+    }
+}
+
 
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
@@ -1332,6 +1562,7 @@ private fun RowScope.OriginalPlayerCredits(
     onSource: () -> Unit,
     onSourceLong: () -> Unit = {},
     sourceInCredits: Boolean = true,
+    cinematicSize: TextUnit = TextUnit.Unspecified,
 ) {
     // The header is a fixed ORIGINAL_HEADER_HEIGHT: the three lines are set tighter, so none is
     // clipped at the bottom. The source line's room is kept from the start (it is only known
@@ -1341,7 +1572,10 @@ private fun RowScope.OriginalPlayerCredits(
     val sourceLabel = if (sourceShown && !state.adPlaying) playerQualityCaption(state) else ""
     val hasSource = sourceLabel.isNotBlank() && !state.adPlaying
     val sourceAlpha by animateFloatAsState(if (hasSource) 1f else 0f, tween(250), label = "sourceLine")
-    val lineH = if (state.adPlaying) 24.sp else 22.sp
+    val cinematic = cinematicSize != TextUnit.Unspecified
+    val titleSize = if (cinematic) cinematicSize else 20.sp
+    val lineH = if (cinematic) cinematicSize * 1.12f else if (state.adPlaying) 24.sp else 22.sp
+    val artistSize = if (cinematic) 18.sp else 20.sp
     Column(
         Modifier
             .weight(1f)
@@ -1361,7 +1595,7 @@ private fun RowScope.OriginalPlayerCredits(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = if (state.adPlaying) stringResource(R.string.immersive_player_ad) else state.title,
-                style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = lineH),
+                style = Immersive.Title.copy(fontSize = titleSize, lineHeight = lineH),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -1392,8 +1626,8 @@ private fun RowScope.OriginalPlayerCredits(
             val plain = remember(state.artist) { androidx.compose.ui.text.AnnotatedString(state.artist) }
             Text(
                 text = credit ?: plain,
-                style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = lineH, fontWeight = FontWeight.W500),
-                color = ColorProducer { tint.value.copy(alpha = 0.55f) },
+                style = Immersive.Title.copy(fontSize = artistSize, lineHeight = if (cinematic) 23.sp else lineH, fontWeight = FontWeight.W500),
+                color = ColorProducer { tint.value.copy(alpha = if (cinematic) .84f else .55f) },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier

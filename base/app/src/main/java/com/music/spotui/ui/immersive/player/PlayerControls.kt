@@ -15,9 +15,15 @@ package com.music.spotui.ui.immersive.player
 
 import com.music.spotui.ui.components.zoneOn
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -654,10 +660,12 @@ internal fun OriginalTransportRow(
     hold: PlayerHoldSeek? = null,
     appleSkipIcons: Boolean = false,
     compact: Boolean = false,
+    cinematic: Boolean = false,
 ) {
-    val playSize = if (compact) 68.dp else 88.dp
-    val playTouch = if (compact) 72.dp else 92.dp
-    val skipTouch = if (compact) 56.dp else ORIGINAL_SKIP_TOUCH_SIZE
+    val playSize = if (cinematic) (if (compact) 34.dp else 49.dp) else if (compact) 68.dp else 88.dp
+    val playTouch = if (cinematic) (if (compact) 52.dp else 68.dp) else if (compact) 72.dp else 92.dp
+    val skipTouch = if (cinematic) 48.dp else if (compact) 56.dp else ORIGINAL_SKIP_TOUCH_SIZE
+    val skipSize = if (cinematic) (if (compact) 25.dp else 34.dp) else skipTouch
     Row(
         modifier = Modifier.fillMaxWidth(),
         // SpaceAround, not SpaceEvenly: the outer margins take half a gap.
@@ -667,12 +675,13 @@ internal fun OriginalTransportRow(
         OriginalTransportGlyph(
             icon = if (appleSkipIcons) Icons.Rounded.FastRewind else Icons.Rounded.SkipPrevious,
             contentDescription = stringResource(R.string.immersive_player_previous),
-            size = skipTouch,
+            size = skipSize,
             touchSize = skipTouch,
             heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onPrevious,
             hold = hold,
             direction = -1,
+            keyboard = cinematic,
         )
         // The spinner and the button hand over in a short fade, not in one frame.
         com.music.spotui.ui.components.LoadedFade(isLoading) { loading ->
@@ -699,12 +708,13 @@ internal fun OriginalTransportRow(
         OriginalTransportGlyph(
             icon = if (appleSkipIcons) Icons.Rounded.FastForward else Icons.Rounded.SkipNext,
             contentDescription = stringResource(R.string.immersive_player_next),
-            size = skipTouch,
+            size = skipSize,
             touchSize = skipTouch,
             heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onNext,
             hold = hold,
             direction = 1,
+            keyboard = cinematic,
         )
     }
 }
@@ -727,13 +737,14 @@ private fun OriginalTransportGlyph(
     heightScale: Float = 1f,
     hold: PlayerHoldSeek? = null,
     direction: Int = 0,
+    keyboard: Boolean = false,
 ) {
     Box(
         modifier = Modifier
             .size(touchSize)
             // A transport button answers the finger: it shrinks under it and springs back, as every
             // other control of this look does. No ripple.
-            .transportPress(hold = hold, direction = direction, label = contentDescription, onClick = onClick),
+            .transportPress(hold = hold, direction = direction, label = contentDescription, onClick = onClick, keyboard = keyboard),
         contentAlignment = Alignment.Center,
     ) {
         // Play and pause swap as in the Classic player (the skip glyphs never change).
@@ -765,6 +776,7 @@ private fun Modifier.transportPress(
     direction: Int,
     label: String,
     onClick: () -> Unit,
+    keyboard: Boolean = false,
 ): Modifier {
     if (hold == null) return this.immersiveClickable(pressedScale = TRANSPORT_PRESS_SCALE, onClick = onClick)
     val scale = remember(hold) { androidx.compose.animation.core.Animatable(1f) }
@@ -794,6 +806,15 @@ private fun Modifier.transportPress(
                 scope.launch { scale.animateTo(1f, com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring()) }
             }
         }
+        .then(if (!keyboard) Modifier else Modifier
+            .onKeyEvent { event ->
+                if (event.key != Key.Enter && event.key != Key.Spacebar && event.key != Key.DirectionCenter)
+                    false
+                else {
+                    if (event.type == KeyEventType.KeyUp) onClick()
+                    true
+                }
+            }.focusable())
         .semantics {
             role = Role.Button
             onClick(label = label) {

@@ -30,6 +30,7 @@ import com.music.spotui.data.preferences.TransparencyPref
 import com.music.spotui.di.Graph
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCircleButton
+import com.music.spotui.ui.screens.ArtistRankPill
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -133,6 +134,39 @@ class ArtistHeroNativeTest {
         }
         assertTrue("A visible jump remained within the feather: $largestStep/255 per row", largestStep <= 5)
         println("Artist seam: theme=$theme page=$pxPage RGB max jump $largestStep/255; final 10dp + following page exact")
+    }
+
+    @Test fun lightArtistRankHasReadableInkOverBlackAndWhiteArt() {
+        val label = "Your #1 artist of the past 4 weeks"
+        ThemeModePref.set(context, ThemeMode.LIGHT)
+        rule.setContent {
+            Column(Modifier.fillMaxSize()) {
+                for (art in listOf(Color.Black, Color.White)) {
+                    Box(Modifier.fillMaxWidth().background(art)) {
+                        ArtistRankPill(label, lightPhoto = true)
+                    }
+                }
+            }
+        }
+        val screenshot = rule.onRoot().captureToImage().asAndroidBitmap()
+        val solidInk = 0xFF0B0B0C.toInt()
+        val nodes = rule.onAllNodesWithText(label).fetchSemanticsNodes()
+        assertEquals(2, nodes.size)
+        for (node in nodes) {
+            val region = node.boundsInRoot
+            val histogram = mutableMapOf<Int, Int>()
+            for (y in region.top.toInt() until region.bottom.toInt()) {
+                for (x in region.left.toInt() until region.right.toInt()) {
+                    val px = screenshot.getPixel(x, y)
+                    histogram[px] = (histogram[px] ?: 0) + 1
+                }
+            }
+            assertTrue("The rank caption lacks solid dark glyph pixels", (histogram[solidInk] ?: 0) > 20)
+            val background = requireNotNull(histogram.maxByOrNull { it.value }).key
+            val contrast = (Color(background).luminance() + .05f) / (Color(solidInk).luminance() + .05f)
+            assertTrue("Light artist rank should exceed 7:1 even over black art: $contrast", contrast >= 7f)
+            println("Artist rank contrast: $contrast:1")
+        }
     }
 
     @Test fun photoPlateRemainsTranslucentAndSolidIsActuallyOpaque() {

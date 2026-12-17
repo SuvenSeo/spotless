@@ -98,7 +98,8 @@
     "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#advertisementSkipsTheCinematicLayout",
     "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#cinemaWashPreservesTextContrastForBrightAndDarkSleeves",
     "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#cinematicPredictiveBackMovesTheSamePaneAndCancellationRestoresIt",
-    "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#minimumTheaterWidthReservesTheFullTransportTargetAtScaledType"
+    "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#minimumTheaterWidthReservesTheFullTransportTargetAtScaledType",
+    "com.music.spotui.ui.immersive.screens.ArtistHeroNativeTest#lightArtistRankHasReadableInkOverBlackAndWhiteArt"
   ],
   "manual_gates": [
     "REAL_PHONE_landscape_rotation_cutout_and_controls",

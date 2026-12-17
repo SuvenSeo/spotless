@@ -20,6 +20,7 @@ base/app/src/main/java/com/music/spotui/ui/navigation/ObserveTabReselect.kt
 base/app/src/main/java/com/music/spotui/ui/screens/HomeScreen.kt
 base/app/src/main/java/com/music/spotui/ui/screens/LibraryScreeen.kt
 base/app/src/main/java/com/music/spotui/ui/screens/SearchScreen.kt
+base/app/src/main/java/com/music/spotui/ui/screens/StatsScreens.kt
 base/app/src/main/res/values-de/playback_recovery.xml
 base/app/src/main/res/values-el/playback_recovery.xml
 base/app/src/main/res/values-es/playback_recovery.xml

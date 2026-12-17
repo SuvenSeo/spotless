@@ -5,6 +5,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -81,11 +82,10 @@ class LandscapePanelTransportTest {
         rule.setContent {
             back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             val vm: LyricsViewModel = viewModel()
-            remember(vm) {
+            LaunchedEffect(vm) {
                 (vm.state as MutableStateFlow<LyricsViewModel.State>).value = LyricsViewModel.State.Loaded(
                     Lyrics(listOf(LyricLine(0, lyricMarker), LyricLine(4000, "Across the bay")),
                         synced = false, language = "en"))
-                Unit
             }
             var playing by remember { mutableStateOf(initiallyPlaying) }
             CompositionLocalProvider(LocalReduceMotion provides false) {

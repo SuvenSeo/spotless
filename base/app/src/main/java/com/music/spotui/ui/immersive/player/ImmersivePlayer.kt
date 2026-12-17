@@ -425,7 +425,7 @@ private fun AppleMusicPlayer(
                     onOpenDevices = { showDevices = true },
                     onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
                     onSource = { showQuality = true }, onSourceLong = { showNerd = true },
-                    onDismissPanel = { panel = Panel.NONE },
+                    onDismissPanel = { panel = Panel.NONE }, reveal = { collapse.value },
                 ) else LandscapePlayer(
                     state = state, actions = actions, tint = tint, panel = panel, canvas = canvas,
                     volume = volume,
@@ -815,6 +815,7 @@ private fun CinematicLandscapePlayer(
     onSource: () -> Unit,
     onSourceLong: () -> Unit,
     onDismissPanel: () -> Unit,
+    reveal: () -> Float,
 ) {
     val safe = WindowInsets.safeDrawing
     val panelOpen = panel != Panel.NONE
@@ -844,10 +845,16 @@ private fun CinematicLandscapePlayer(
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BoxWithConstraints(Modifier.weight(if (panelOpen) .88f else .92f).fillMaxHeight(),
-                    contentAlignment = Alignment.Center) {
-                    val titleReserve = if (normalType) 46.dp else 85.dp
-                    val panelArt = minOf(maxWidth, smallArt, (maxHeight - 56.dp - titleReserve).coerceAtLeast(0.dp))
+                BoxWithConstraints(Modifier.weight(.92f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    // Reserve the actual scaled label lines and the fixed 52dp play target before
+                    // sizing the art. Near the split-window threshold the target may not fit
+                    // underneath an in-flight large sleeve, so clamp the live bound as well.
+                    val creditGap = if (tight) 4.dp else 8.dp
+                    val captionStyle = Immersive.Caption
+                    val creditHeight = with(density) { 24.sp.toDp() + captionStyle.lineHeight.toDp() } + 3.dp
+                    val playTarget = 52.dp
+                    val panelArtLimit = (maxHeight - playTarget - creditHeight - creditGap).coerceAtLeast(0.dp)
+                    val panelArt = minOf(maxWidth, smallArt, panelArtLimit)
                     val sleeveSide = if (panelOpen) panelArt else minOf(maxWidth, fullArt, maxHeight)
                     val sleeve by androidx.compose.animation.core.animateDpAsState(
                         sleeveSide, animationSpec = if (reduce) androidx.compose.animation.core.snap()
@@ -858,7 +865,7 @@ private fun CinematicLandscapePlayer(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Box(
-                            Modifier.size(sleeve.coerceAtMost(maxHeight))
+                            Modifier.size(sleeve.coerceAtMost(if (panelOpen) panelArtLimit else maxHeight))
                                 .testTag("wideFullBleedSleeve")
                                 .clip(RoundedCornerShape(10.dp))
                                 .swipeToChangeTrack(enabled = !panelOpen, actions = actions)
@@ -879,23 +886,37 @@ private fun CinematicLandscapePlayer(
                             SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
                         }
                         if (panelOpen) {
-                            Spacer(Modifier.height(if (tight) 4.dp else 8.dp))
-                            Text(state.title, style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = 24.sp),
-                                color = Immersive.OnArtwork, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable(role = Role.Button) { actions.openAlbum() })
-                            Text(state.artist, style = Immersive.Caption, color = Immersive.OnArtwork.copy(alpha = .82f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable(role = Role.Button) { actions.openArtist() })
+                            Spacer(Modifier.height(creditGap))
+                            Column(
+                                Modifier.fillMaxWidth().heightIn(max = (maxHeight - playTarget - creditGap).coerceAtLeast(0.dp))
+                                    .verticalScroll(rememberScrollState()),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(state.title, style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = 24.sp),
+                                    color = Immersive.OnArtwork, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable(role = Role.Button) { actions.openAlbum() })
+                                Text(state.artist, style = captionStyle, color = Immersive.OnArtwork.copy(alpha = .82f),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable(role = Role.Button) { actions.openArtist() })
+                            }
                             transport(state, actions, true)
                         }
                     }
                 }
-                Box(Modifier.weight(if (panelOpen) 1.12f else 1.08f).fillMaxHeight().clipToBounds()) {
+                Box(Modifier.weight(1.08f).fillMaxHeight().clipToBounds()) {
                     PlayerPanelTransition(panel, Modifier.fillMaxSize(), "cinematicLandscapePanel") { shown ->
                         val active = LocalPlayerPanelActive.current
+                        val predict = if (shown != Panel.NONE && !reduce) Modifier.graphicsLayer {
+                            // Progress belongs to the existing panel Back handler. Keep the
+                            // contents/clock, scroll, and measure intact; a cancel restores this
+                            // same layer instead of recreating anything or exposing another target.
+                            val retreat = 1f - reveal().coerceIn(0f, 1f)
+                            translationY = 18.dp.toPx() * retreat
+                            alpha = 1f - .22f * retreat
+                        } else Modifier
                         // Disable touch and the outgoing panel's semantics as soon as it is no
                         // longer selected. Its exit may still render while the real target enters.
-                        val layer = Modifier.fillMaxSize().zIndex(if (active) 1f else 0f).then(if (active) Modifier else
+                        val layer = Modifier.fillMaxSize().zIndex(if (active) 1f else 0f).then(predict).then(if (active) Modifier else
                             Modifier.clearAndSetSemantics { hideFromAccessibility() }.pointerInput(Unit) {
                                 awaitPointerEventScope {
                                     while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)

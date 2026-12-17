@@ -6,7 +6,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## 16.0.1
 
-- **Landscape player:** Full Bleed Now Playing has a cinematic landscape layout with one centered square sleeve, an artwork-colored backdrop, and readable lyrics beside the transport. Play, seek and output controls stay accessible when Lyrics or Queue is open.
+- **Landscape player:** Full Bleed Now Playing has a cinematic landscape layout with one centered square sleeve, an artwork-colored backdrop, and readable lyrics beside the transport. Play/Pause, Previous, Next and output controls remain available when Lyrics or Queue is open.
 - **Spotify backup:** If FLAC cannot start and Spotify is eligible, playback continues after a 10-second countdown. Choose Stay paused to cancel. Later tracks still try FLAC first, and FLAC-only never switches.
 - **Artist pages:** The artist photo reaches behind the name and playback buttons before blending into Latest release. Shuffle and Follow pick up the photo tint; Solid mode keeps an opaque surface.
 - **Scrolling and lyrics:** Interrupting a return-to-top animation no longer breaks later tab taps in Classic Home, Library or Search. Scrolling honors Reduce Motion, and Karaoke reuses highlight calculations while drawing synced lyrics.

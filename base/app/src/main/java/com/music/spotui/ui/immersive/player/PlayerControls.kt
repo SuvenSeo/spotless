@@ -755,7 +755,9 @@ private fun OriginalTransportGlyph(
         com.music.spotui.ui.components.GlyphSwap(icon) { glyph ->
             Icon(
                 imageVector = glyph,
-                contentDescription = contentDescription,
+                // The cinematic hold-skip glyph's label is on the full focus/touch target,
+                // not this smaller icon, so TalkBack and keyboard agree about its geometry.
+                contentDescription = if (keyboard) null else contentDescription,
                 tint = Immersive.OnArtwork,
                 modifier = Modifier
                     .size(size)
@@ -819,7 +821,8 @@ private fun Modifier.transportPress(
                     true
                 }
             }.focusable())
-        .semantics {
+        .semantics(mergeDescendants = keyboard) {
+            if (keyboard) contentDescription = label
             role = Role.Button
             onClick(label = label) {
                 onClick()

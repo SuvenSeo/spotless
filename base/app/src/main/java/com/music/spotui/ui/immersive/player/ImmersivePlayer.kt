@@ -930,7 +930,7 @@ private fun CinematicLandscapePlayer(
                                         onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue,
                                         onOpenDevices = onOpenDevices, fullBleed = true, compact = true,
                                         onSource = onSource, onSourceLong = onSourceLong,
-                                        showTransport = false, showActions = false)
+                                        showTransport = false, showActions = false, cinematic = true)
                                 }
                                 if (!panelOpen && active) transport(state, actions, tight || !normalType)
                             }
@@ -1692,12 +1692,13 @@ private fun OriginalControlsBlock(
     onSourceLong: () -> Unit = {},
     showTransport: Boolean = true,
     showActions: Boolean = true,
+    cinematic: Boolean = false,
 ) {
     val sourceUnderSeek: (@Composable () -> Unit)? =
         if (fullBleed && !state.adPlaying && com.music.spotui.data.preferences.PlayerSourceLinePref.shown) {
             { FullBleedSourceCaption(state, onSource, onSourceLong) }
         } else null
-    OriginalScrubber(state = state, onSeek = actions.seekTo, centerLabel = sourceUnderSeek)
+    OriginalScrubber(state = state, onSeek = actions.seekTo, centerLabel = sourceUnderSeek, cinematic = cinematic)
     if (showTransport) {
         Spacer(Modifier.height(if (fullBleed) 3.dp else 8.dp))
         OriginalTransportRow(

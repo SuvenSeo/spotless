@@ -40,8 +40,11 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk=[35], qualifiers="w411dp-h891dp-xxhdpi", application=app.myspoti.MyspotiApplication::class)
 class ArtistRouteCaptureTest {
     @get:Rule val rule = createComposeRule()
+    @Test fun recordActualArtistEntry() = record(ThemeMode.DARK, "artist-route.png")
+    @Test fun recordActualArtistEntryInLight() = record(ThemeMode.LIGHT, "artist-route-light.png")
+
     @Suppress("UNCHECKED_CAST")
-    @Test fun recordActualArtistEntry() {
+    private fun record(theme: ThemeMode, filename: String) {
         val app = RuntimeEnvironment.getApplication()
         Graph::class.java.getDeclaredField("app").apply { isAccessible=true }.set(Graph,app)
         val file = File(app.cacheDir,"artist-portrait.jpg")
@@ -65,7 +68,7 @@ class ArtistRouteCaptureTest {
             SongPlayer.library[key]=(key==uri)
             saved[key]=SystemClock.elapsedRealtime()
         }
-        ArtistLikedSongsPref.set(app,false); ThemeModePref.set(app,ThemeMode.DARK)
+        ArtistLikedSongsPref.set(app,false); ThemeModePref.set(app,theme)
         TransparencyPref.set(app,Transparency.GLASS); Spotless13LookPref.set(app,false)
         val nav=NavHostController(app).apply{navigatorProvider.addNavigator(ComposeNavigator())}
         rule.mainClock.autoAdvance=false
@@ -96,7 +99,7 @@ class ArtistRouteCaptureTest {
         rule.onAllNodesWithText(name).onFirst().assertExists()
         rule.onAllNodesWithText("Studio selections").onFirst().assertIsDisplayed()
         val finalBitmap=rule.onRoot().captureToImage().asAndroidBitmap()
-        val out=File("build/outputs/artist-route/artist-route.png");out.parentFile.mkdirs()
+        val out=File("build/outputs/artist-route/$filename");out.parentFile.mkdirs()
         out.outputStream().use { assertTrue(finalBitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
     }
 }

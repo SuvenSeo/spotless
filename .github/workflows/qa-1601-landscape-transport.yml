@@ -12,10 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - lane: stable
-            revision: 95bb1d88f6d881c9237cd0805e5365b1576fb55e
           - lane: wide
-            revision: de9d8e1b813fab5c1a56127bd9a54164576fc91c
+            revision: 856dcaa6a504c2d4c7cd7a1448a9695005ce10bc
     defaults:
       run:
         working-directory: source/base

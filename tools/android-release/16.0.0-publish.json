@@ -1,0 +1,235 @@
+{
+  "candidate_commit": "95bb1d88f6d881c9237cd0805e5365b1576fb55e",
+  "device_review": {
+    "arm64_apk_sha256": "22b3f623d65760315e2289e79eb6c7816122a85118abd05d9f931b8189ba1176",
+    "authorization": {
+      "decision": "Ship after automated checks",
+      "manual_only": true,
+      "repository_owner": "SuvenSeo"
+    },
+    "candidate_commit": "95bb1d88f6d881c9237cd0805e5365b1576fb55e",
+    "checks": {
+      "A01_install_minimum_and_current": {
+        "evidence": "Deferred, not a pass: seeded physical in-place migration and installer scope on API29/current. The signed API30 install/restart, exact transfer, and protected-storage fault fixtures remain required automated checks.",
+        "result": "deferred"
+      },
+      "A07_A08_A10_UI_accessibility_and_motion": {
+        "evidence": "Deferred, not a pass: real device Home/Glass/player motion and Back gestures, split screen and insets, TalkBack, switch and keyboard interactions. Host geometry/screenshot and Android pointer evidence remain required.",
+        "result": "deferred"
+      },
+      "A09_refresh_and_frame_trace": {
+        "evidence": "Deferred, not a pass: 60/120 Hz hardware frame traces, cold/warm lists and 1k/10k/50k interaction budgets, memory and thermals. No measured real-device FPS claim.",
+        "result": "deferred"
+      },
+      "A11_physical_haptics": {
+        "evidence": "Deferred, not a pass: real-device tactile strength, timing, and interactions through disabled or alternate haptic system settings.",
+        "result": "deferred"
+      },
+      "A19_controlled_playback_endurance": {
+        "evidence": "Deferred, not a pass: physical 50-track playback endurance, real interruption and reconnect, and any separately permitted online comparison. Pure queue policies and Android host fixtures remain required.",
+        "result": "deferred"
+      },
+      "A20_physical_audio_routes": {
+        "evidence": "Deferred, not a pass: audible routes and controlled low-volume playback on S24 FE/S25 Edge, wall time and resolution on speaker, wired and Bluetooth; no widened Samsung defaults; no unauthorized account test.",
+        "result": "deferred"
+      },
+      "A24_native_localization_and_accessibility": {
+        "evidence": "Deferred, not a pass: native-speaker proofreading and real-device accessibility for primary flows, Tamil and both Traditional Chinese variants included. Existing resource/locale coverage remains checked.",
+        "result": "deferred"
+      },
+      "AUDIT_48_complete_scope": {
+        "evidence": "Reviewed every distinct audit ID and tracked synthetic, certified emulator and operator-deferred hardware/native evidence separately. Physical playback and localization are not certified; historical lint categories remain tracked and not newly baselined.",
+        "result": "reviewed_with_manual_deferrals",
+        "reviewed_ids": [
+          "AU01",
+          "AU02",
+          "AU03",
+          "AU04",
+          "AU05",
+          "AU06",
+          "AU07",
+          "AU08",
+          "AU09",
+          "AU10",
+          "AU11",
+          "EN01",
+          "EN02",
+          "EN03",
+          "EN04",
+          "EN05",
+          "EN06",
+          "EN07",
+          "EN08",
+          "EN09",
+          "EN10",
+          "EN11",
+          "EN12",
+          "EN13",
+          "EN14",
+          "EN15",
+          "EN16",
+          "EN17",
+          "EN18",
+          "EN19",
+          "EN20",
+          "UX01",
+          "UX02",
+          "UX03",
+          "UX04",
+          "UX05",
+          "UX07",
+          "UX08",
+          "UX09",
+          "UX10",
+          "UX11",
+          "UX12",
+          "UX13",
+          "UX14",
+          "UX15",
+          "UX16",
+          "UX17",
+          "UX18"
+        ]
+      }
+    },
+    "release_lint": {
+      "commit": "95bb1d88f6d881c9237cd0805e5365b1576fb55e",
+      "failure_task": [],
+      "generated_report": true,
+      "gradle_exit": 0,
+      "issue_counts": [
+        {
+          "count": 3,
+          "id": "AutoboxingStateCreation",
+          "severity": "Hint"
+        },
+        {
+          "count": 1,
+          "id": "LintBaseline",
+          "severity": "Hint"
+        },
+        {
+          "count": 1,
+          "id": "LintBaselineFixed",
+          "severity": "Hint"
+        },
+        {
+          "count": 3,
+          "id": "AndroidGradlePluginVersion",
+          "severity": "Warning"
+        },
+        {
+          "count": 2,
+          "id": "CheckResult",
+          "severity": "Warning"
+        },
+        {
+          "count": 1,
+          "id": "ComposableNaming",
+          "severity": "Warning"
+        },
+        {
+          "count": 5,
+          "id": "ConfigurationScreenWidthHeight",
+          "severity": "Warning"
+        },
+        {
+          "count": 1,
+          "id": "ExportedService",
+          "severity": "Warning"
+        },
+        {
+          "count": 7,
+          "id": "GradleDependency",
+          "severity": "Warning"
+        },
+        {
+          "count": 2,
+          "id": "LocalContextResourcesRead",
+          "severity": "Warning"
+        },
+        {
+          "count": 5,
+          "id": "MissingQuantity",
+          "severity": "Warning"
+        },
+        {
+          "count": 4,
+          "id": "ModifierFactoryExtensionFunction",
+          "severity": "Warning"
+        },
+        {
+          "count": 1,
+          "id": "ModifierParameter",
+          "severity": "Warning"
+        },
+        {
+          "count": 12,
+          "id": "NewerVersionAvailable",
+          "severity": "Warning"
+        },
+        {
+          "count": 1,
+          "id": "ObsoleteSdkInt",
+          "severity": "Warning"
+        },
+        {
+          "count": 6,
+          "id": "StaticFieldLeak",
+          "severity": "Warning"
+        },
+        {
+          "count": 1,
+          "id": "UnusedAttribute",
+          "severity": "Warning"
+        },
+        {
+          "count": 10,
+          "id": "UnusedResources",
+          "severity": "Warning"
+        },
+        {
+          "count": 1,
+          "id": "UsableSpace",
+          "severity": "Warning"
+        },
+        {
+          "count": 23,
+          "id": "UseKtx",
+          "severity": "Warning"
+        },
+        {
+          "count": 2,
+          "id": "UseTomlInstead",
+          "severity": "Warning"
+        }
+      ],
+      "observed_tasks": [
+        [
+          ":app:lintAnalyzeRelease",
+          ""
+        ],
+        [
+          ":app:lintReportRelease",
+          ""
+        ],
+        [
+          ":app:lintRelease",
+          ""
+        ]
+      ],
+      "summary": [
+        "Lint found 87 warnings, 3 hints (and 2277 errors, 641 warnings and 71 hints filtered by baseline lint-baseline.xml)",
+        "BUILD SUCCESSFUL in 7m 49s"
+      ],
+      "tree": "ae25459c5a4cbb556920c5a8593fe1cc8a90171d",
+      "unresolved": [],
+      "variant": "release",
+      "xml_sha256": "f876af866c4c33cbbd9bbe5a1538da6e52262beeeca567f6d82ee3610283209a"
+    },
+    "schema": 2,
+    "verification_sha256": "e8ecd540481ffba7fa6fa5291a254a196ba068a2d1b5d0e20eeb478ee0d11ac2"
+  },
+  "schema": 2,
+  "verification_sha256": "e8ecd540481ffba7fa6fa5291a254a196ba068a2d1b5d0e20eeb478ee0d11ac2"
+}

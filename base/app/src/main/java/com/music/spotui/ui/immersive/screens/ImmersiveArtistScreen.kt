@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -159,7 +160,11 @@ fun ImmersiveArtistScreen(navController: NavController, artistName: String, arti
 
     LaunchedEffect(artistName, artistId) { artistViewModel.loadArtistOverview(artistName, artistId) }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page)) {
+    val modernHero = !Spotless13LookPref.on
+    val page = Immersive.Page
+    // Both the modern hero's last pixel and the content below use this same opaque surface.
+    val artistPage = if (modernHero) page.compositeOver(Color.Black) else page
+    BoxWithConstraints(Modifier.fillMaxSize().background(artistPage)) {
         // Measured rather than read off the window, and capped against the window's own height so
         // a landscape window still shows the track list under the photo.
         val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.6f)
@@ -174,7 +179,7 @@ fun ImmersiveArtistScreen(navController: NavController, artistName: String, arti
                 )
                 ImmersiveTopBar(title = "", collapse = { 0f }, onBack = { navController.navigateUp() })
             }
-            is Response.Success -> ArtistOverviewContent(navController, artistViewModel, state.data, artistName, artHeight)
+            is Response.Success -> ArtistOverviewContent(navController, artistViewModel, state.data, artistName, artHeight, modernHero, artistPage)
         }
     }
 }
@@ -243,6 +248,8 @@ private fun ArtistOverviewContent(
     overview: ArtistOverviewModel,
     artistName: String,
     artHeight: Dp,
+    modernHero: Boolean,
+    page: Color,
 ) {
     val context = LocalContext.current
     val tracks = overview.topTracks
@@ -315,7 +322,6 @@ private fun ArtistOverviewContent(
     val titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
 
     val artistImage = overview.headerImage.ifBlank { overview.avatarImage }
-    val modernHero = !Spotless13LookPref.on
     var artistTint by remember(artistImage) { mutableStateOf(Palette.cachedSecond(artistImage) ?: Color(0xFF48464A)) }
     if (modernHero && artistImage.isNotBlank()) LaunchedEffect(artistImage) {
         Palette.secondColor(context, artistImage)?.let { artistTint = it }
@@ -402,7 +408,7 @@ private fun ArtistOverviewContent(
         ) {
             if (modernHero) {
                 item(key = "header") {
-                    ArtistFullBleedHero(imageUrl = artistImage, tint = artistTint) {
+                    ArtistFullBleedHero(imageUrl = artistImage, tint = artistTint, page = page) {
                         nameBlock()
                         com.music.spotui.ui.screens.ArtistTopBadge(overview.id)
                         actionsBlock()

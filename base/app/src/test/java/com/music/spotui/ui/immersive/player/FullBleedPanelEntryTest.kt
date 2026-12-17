@@ -234,6 +234,29 @@ class FullBleedPanelEntryTest {
         assertEquals(1, transportTaps)
     }
 
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun cinematicPredictiveBackMovesTheSamePaneAndCancellationRestoresIt() = withPanelFixture(true, false) {
+        control(R.string.immersive_player_lyrics).performTouchInput { click() }
+        draw(760)
+        val lyrics = rule.onNodeWithTag("wideLyrics").assertIsDisplayed()
+        val original = lyrics.bounds().top
+        val startNode = lyrics.fetchSemanticsNode().id
+        val play = control(R.string.immersive_player_play).bounds()
+        startBackPeek()
+        assertTrue("Predictive Back moves the right panel without remeasuring it", lyrics.bounds().top > original + 5f)
+        assertEquals(startNode, lyrics.fetchSemanticsNode().id)
+        assertEquals(play, control(R.string.immersive_player_play).bounds())
+        rule.runOnUiThread { back.dispatchOnBackCancelled() }
+        draw(760)
+        assertEquals(startNode, lyrics.fetchSemanticsNode().id)
+        assertEquals(original, lyrics.bounds().top, 1f)
+        startBackPeek()
+        rule.runOnUiThread { back.onBackPressed() }
+        draw(760)
+        lyrics.assertDoesNotExist()
+        control(R.string.immersive_player_play).assertIsDisplayed()
+    }
+
     @Test @Config(qualifiers = "w740dp-h320dp-land-xhdpi")
     fun cinematicShortAndLargeTextKeepAccessibleTouchAndKeyboardTransport() {
         show(reduce = true, fontScale = 1.7f)
@@ -248,6 +271,22 @@ class FullBleedPanelEntryTest {
         next.performKeyInput { keyDown(Key.Enter); keyUp(Key.Enter) }
         assertEquals(1, nextTaps)
         control(R.string.immersive_player_play).assertIsDisplayed().performTouchInput { click() }
+        assertEquals(1, transportTaps)
+    }
+
+    @Test @Config(qualifiers = "w590dp-h295dp-land-xhdpi")
+    fun minimumTheaterWidthReservesTheFullTransportTargetAtScaledType() {
+        show(reduce = false, fontScale = 1.25f)
+        control(R.string.immersive_player_lyrics).performTouchInput { click() }
+        val target = control(R.string.immersive_player_play)
+        repeat(4) {
+            draw(if (it < 3) 16 else 450)
+            val play = target.assertIsDisplayed().bounds()
+            val footer = control(R.string.immersive_player_lyrics_close).bounds()
+            assertTrue("The 52dp target must not clip, including at the start of panel entry", play.height >= 101f)
+            assertTrue("Transport sits above the separate fixed footer", play.bottom <= footer.top + 1f)
+        }
+        target.performTouchInput { click() }
         assertEquals(1, transportTaps)
     }
 

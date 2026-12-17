@@ -228,7 +228,7 @@ internal fun WeeklyMinutesChart(modifier: Modifier = Modifier) {
  * Spotify sends no top-listener rank or "early listener" date for an artist).
  */
 @Composable
-fun ArtistTopBadge(artistId: String, modifier: Modifier = Modifier) {
+fun ArtistTopBadge(artistId: String, modifier: Modifier = Modifier, lightPhoto: Boolean = false) {
     if (artistId.isBlank()) return
     val uri = if (artistId.startsWith("spotify:")) artistId else "spotify:artist:$artistId"
     val rank by produceState<Pair<TimeRange, Int>?>(null, uri) {
@@ -242,15 +242,24 @@ fun ArtistTopBadge(artistId: String, modifier: Modifier = Modifier) {
         TimeRange.MEDIUM_TERM -> R.string.artist_top_medium
         TimeRange.LONG_TERM -> R.string.artist_top_long
     }
+    ArtistRankPill(stringResource(text, n), modifier, lightPhoto)
+}
+
+/** Classic and dark artwork keep their original treatment. The bright artist photo needs dark ink. */
+@Composable
+internal fun ArtistRankPill(label: String, modifier: Modifier = Modifier, lightPhoto: Boolean = false) {
+    val ink = if (lightPhoto) Color(0xFF0B0B0C) else AppText
+    val plate = if (lightPhoto) Color.White.copy(alpha = 0.76f) else AppText.copy(alpha = 0.12f)
+    val icon = if (lightPhoto) Color(0xFF006F3C) else AppAccent
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.padding(16.dp, 10.dp, 16.dp, 0.dp)
-            .clip(RoundedCornerShape(50)).background(AppText.copy(alpha = 0.12f))
+            .clip(RoundedCornerShape(50)).background(plate)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
-        Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = AppAccent, modifier = Modifier.size(16.dp))
+        Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = icon, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
-        Text(stringResource(text, n), color = AppText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -668,6 +668,7 @@ object SongPlayer {
         // T4: during an ad break the page reports no track (the song before it would sit there,
         // buffering), so the notification and the widget say an ad is on instead of that song.
         val ad = adState.value
+        val waitingBackup = com.music.spotui.ui.feedback.PlaybackRecovery.automaticPending
         val title = if (ad) Graph.app.getString(app.myspoti.engine.R.string.ad_playing) else song?.title ?: st?.title?.value.orEmpty()
         val artist = if (ad) "" else song?.singer ?: st?.singer?.value.orEmpty()
         val cover = if (ad) null else song?.coverUri ?: st?.coverUri?.value
@@ -679,8 +680,10 @@ object SongPlayer {
             coverUrl = cover,
             durationMs = if (ad) 0L else getDuration(),
             positionMs = if (ad) 0L else getCurrentPosition(),
-            playing = isPlaying() && !ad,
-            buffering = isBuffering && !ad,
+            // The session offers Pause while a delayed start is pending. Buffering holds the
+            // existing foreground/CPU protection when the screen is locked; no state claims audio yet.
+            playing = (isPlaying() || waitingBackup) && !ad,
+            buffering = (isBuffering || waitingBackup) && !ad,
             liked = !ad && liked,
             // The car and the lock screen flip what they read here: the local queue's own on an
             // extension's song, or their shuffle button could only ever turn it on (reported).
@@ -688,7 +691,7 @@ object SongPlayer {
             episode = !ad && isEpisode,
             lyricLines = if (ad) emptyList() else lyricLines(song),
             liveLyrics = !ad && com.music.spotui.data.preferences.LiveLyricsPref.on,
-            mayUseNetwork = ad || routing || LocalPlayer.current().let {
+            mayUseNetwork = ad || routing || waitingBackup || LocalPlayer.current().let {
                 !LocalPlayer.active.value || (it?.uri?.scheme != "file" && it?.uri?.scheme != "content")
             },
         ))
@@ -1663,13 +1666,18 @@ object SongPlayer {
         strictLossless(), com.music.spotui.data.preferences.StrictLosslessPref.onlyOn, canOfferSpotifyRecovery(),
     )
 
-    /** Only an explicit action on the current paused intent may start playback. */
+    /** Only the still-current, local music intent may start an unattended backup. */
+    private fun readyForAutomaticSpotifyBackup(): Boolean =
+        MyspotiRuntime.isStarted && acceptsSessionUpdates() && api.ready.value && !phoneBusy &&
+            !MyspotiRuntime.host.loginRequired.value && !MyspotiRuntime.spotify.player.playsElsewhere.value &&
+            api.jam.session.value == null && com.music.spotui.data.offline.OfflineStore.networkAllowed(Graph.app)
+
     private fun showFlacRecovery(
         message: String,
         isCurrent: () -> Boolean,
         retry: () -> Unit,
         next: (() -> Unit)?,
-        continueOnSpotify: (() -> Unit)? = null,
+        continueOnSpotify: ((automatic: Boolean) -> Unit)? = null,
     ) {
         val revision = losslessFallback.revision
         val intent = userActionEpoch.get()
@@ -1682,21 +1690,26 @@ object SongPlayer {
                 source == sourcePickEpoch.get() && !routing && !isPlaying() && isCurrent()
         }
         val allowed = { !losslessFallback.granted && canOfferSpotifyRecovery() && strictLossless() }
+        fun startBackup(automatic: Boolean) {
+            val play = continueOnSpotify ?: return
+            if (!guarded() || !allowed() || (automatic && !readyForAutomaticSpotifyBackup())) return
+            userActed()
+            // The existing per-process listening grant tries FLAC first on future occurrences.
+            // It is not a quality/source setting and is never restored after process death.
+            losslessFallback.grant()
+            play(automatic)
+        }
         com.music.spotui.ui.feedback.PlaybackRecovery.show(Graph.app, PlaybackDecision.Choice(
             message = message,
             isCurrent = guarded,
             retry = retry,
             next = next,
             mayUseSpotify = allowed,
-            useSpotify = continueOnSpotify?.let { play ->
-                {
-                    if (guarded() && allowed()) {
-                        userActed()
-                        losslessFallback.grant()
-                        play()
-                    }
-                }
-            },
+            useSpotify = continueOnSpotify?.let { { startBackup(false) } },
+            automaticReady = ::readyForAutomaticSpotifyBackup,
+            useSpotifyAutomatically = continueOnSpotify?.let { { startBackup(true) } },
+            stayPaused = continueOnSpotify?.let { { if (guarded()) pause(by = "playback recovery") } },
+            automaticStateChanged = { pushNotification(null, boundState?.likeState?.value ?: false) },
         ))
     }
 
@@ -1713,7 +1726,11 @@ object SongPlayer {
             isCurrent = { LocalPlayer.active.value && LocalPlayer.current() === track && !LocalPlayer.playWhenReady() },
             retry = { LocalPlayer.retryInterrupted(track, positionMs) },
             next = if (LocalPlayer.upcoming().isNotEmpty()) ({ next(by = "playback recovery") }) else null,
-            continueOnSpotify = if (eligible) ({ playLocalOnSpotify(track, positionMs, "chosen after FLAC could not start"); Unit }) else null,
+            continueOnSpotify = if (eligible) ({ automatic ->
+                val why = if (automatic) "session backup after 10-second recovery countdown" else "chosen after FLAC could not start"
+                playLocalOnSpotify(track, positionMs, why)
+                Unit
+            }) else null,
         )
     }
 
@@ -1825,11 +1842,12 @@ object SongPlayer {
                         next = nextOnFailure ?: if (_queue.value.let { it.queued.isNotEmpty() || it.nextUp.isNotEmpty() }) {
                             { next(by = "playback recovery") }
                         } else null,
-                        continueOnSpotify = {
+                        continueOnSpotify = { automatic ->
                             spotifyFallbackId = trackId
                             spotifyPlayed.add(trackId)
                             com.music.spotui.extensions.Extensions.noteAttempt(trackId) {
-                                it.copy(fallback = "Spotify: explicitly chosen after FLAC could not start")
+                                it.copy(fallback = if (automatic) "Spotify: session backup after 10-second recovery countdown"
+                                    else "Spotify: explicitly chosen after FLAC could not start")
                             }
                             fallback()
                         },
@@ -2547,9 +2565,11 @@ object SongPlayer {
 
     private const val BY_CALL = "phone call"
     private val callPause = CallPause()
+    private var phoneBusy = false
 
     /** The phone rings or a call ends, on the main thread. ExoPlayer deals with its own audio focus. */
     private fun phoneCall(busy: Boolean) {
+        phoneBusy = busy
         if (busy && _activeDevice.value == null && !com.music.spotui.cast.CastPlayback.active && pendingLocalStart()) {
             pause(by = BY_CALL)
             return
@@ -2564,6 +2584,7 @@ object SongPlayer {
 
     /** A held validation or lookup may still start sound, even with no active audio focus. */
     internal fun pendingLocalStart(): Boolean = routingState.value != null ||
+        com.music.spotui.ui.feedback.PlaybackRecovery.automaticPending ||
         LocalPlayer.awaitingExtensionRecovery() || preparingDownloads == playbackIntentVersion
 
     // File checks and media descriptors can take time on a large library. Treat this interval

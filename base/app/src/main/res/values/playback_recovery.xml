@@ -12,4 +12,7 @@
     <string name="playback_output_compatible_active">Local output: compatible 16-bit</string>
     <string name="playback_output_standard_active">Local output: automatic</string>
     <string name="playback_output_pending">Change pending. Fully close and reopen Spotless to apply it.</string>
+    <string name="playback_recovery_auto_notice">Spotify starts automatically after 10 seconds unless you choose to stay paused.</string>
+    <string name="playback_recovery_auto_countdown">Spotify starts in %1$d s</string>
+    <string name="playback_recovery_stay_paused">Stay paused</string>
 </resources>

@@ -7,6 +7,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 ## 16.0.1
 
 - **Landscape player:** Rotate Full Bleed Now Playing to see one square cover over the same softly tinted background as portrait. Play, seek and output controls stay accessible when Lyrics or Queue is open.
+- **Spotify backup:** If FLAC cannot start and Spotify is eligible, playback continues after a 10-second countdown. Choose Stay paused to cancel. Later tracks still try FLAC first, and FLAC-only never switches.
 - **Artist pages:** The artist photo reaches behind the name and playback buttons before blending into Latest release. Shuffle and Follow pick up the photo tint; Solid mode keeps an opaque surface.
 - **Scrolling and lyrics:** Interrupting a return-to-top animation no longer breaks later tab taps in Classic Home, Library or Search. Scrolling honors Reduce Motion, and Karaoke reuses highlight calculations while drawing synced lyrics.
 - **Network playback:** Overlapping DASH playback, warmup and seeking share the same segment index. Abandoned seeks stop reading sooner on servers that ignore byte ranges.

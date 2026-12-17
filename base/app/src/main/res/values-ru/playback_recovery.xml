@@ -12,4 +12,7 @@
     <string name="playback_output_compatible_active">Вывод звука на устройстве: режим совместимости (16 бит)</string>
     <string name="playback_output_standard_active">Вывод звука на устройстве: автоматический режим</string>
     <string name="playback_output_pending">Изменение ещё не применено. Полностью закройте и снова откройте Spotless.</string>
+    <string name="playback_recovery_auto_notice">Spotify запустится автоматически через 10 секунд, если не оставить воспроизведение на паузе.</string>
+    <string name="playback_recovery_auto_countdown">Spotify запустится через %1$d с</string>
+    <string name="playback_recovery_stay_paused">Оставить на паузе</string>
 </resources>

@@ -12,4 +12,7 @@
     <string name="playback_output_compatible_active">Salida de audio local: compatible (16 bits)</string>
     <string name="playback_output_standard_active">Salida de audio local: automática</string>
     <string name="playback_output_pending">Cambio pendiente. Cierra Spotless por completo y vuelve a abrirlo para aplicarlo.</string>
+    <string name="playback_recovery_auto_notice">Spotify se inicia automáticamente después de 10 segundos, a menos que elijas mantener la pausa.</string>
+    <string name="playback_recovery_auto_countdown">Spotify se inicia en %1$d s</string>
+    <string name="playback_recovery_stay_paused">Mantener en pausa</string>
 </resources>

@@ -744,6 +744,7 @@ private fun LandscapePlayer(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val safe = WindowInsets.safeDrawing
+        val gutter = if (maxWidth < 600.dp) 12.dp else 20.dp
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             // The sleeve is the only sharp image in the scene. The independent low-resolution
             // cached frost fills the whole window including the area under system bars.
@@ -778,10 +779,11 @@ private fun LandscapePlayer(
             }
             BoxWithConstraints(
                 Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(safe)
-                    .padding(horizontal = if (maxWidth < 600.dp) 12.dp else 20.dp, vertical = 8.dp),
+                    .padding(horizontal = gutter, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val compact = maxHeight < 365.dp || maxWidth < 268.dp
+                val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT
                 // The production transport never leaves the tree when a phone panel opens.
                 // The panel replaces the sleeve on a phone; large windows get a third pane.
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -792,7 +794,7 @@ private fun LandscapePlayer(
                                 onMore = onMore, onSource = onSource, onSourceLong = onSourceLong, sourceInCredits = false)
                         }
                         OriginalControlsBlock(state, actions, volume, panel == Panel.LYRICS, panel == Panel.QUEUE,
-                            showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT,
+                            showVolume = showVolume,
                             onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
                             compact = compact, fullBleed = true, onSource = onSource, onSourceLong = onSourceLong,
                             showTransport = !compact, showActions = !compact)

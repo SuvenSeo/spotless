@@ -75,12 +75,18 @@ class LikedFiltersDeviceTest {
         rule.onNodeWithText(zero).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.collection_play)).assertIsNotEnabled()
         val emptyNotice = rule.onNodeWithText(empty)
-        if (rule.onAllNodes(hasText(empty)).fetchSemanticsNodes().isEmpty() || !emptyNotice.isDisplayed()) {
+        val clear = text(R.string.liked_filter_clear)
+        // The header icon and the empty-state action can share a label. Use visible text
+        // to distinguish the intended button, including when it begins below the viewport.
+        val emptyAction = hasText(clear) and hasClickAction() and isEnabled()
+        if (rule.onAllNodes(emptyAction).fetchSemanticsNodes().isEmpty() ||
+            !rule.onNode(emptyAction).isDisplayed() ||
+            rule.onAllNodes(hasText(empty)).fetchSemanticsNodes().isEmpty() || !emptyNotice.isDisplayed()) {
             rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText(zero)))
                 .performScrollToKey("liked-filter-empty")
         }
         emptyNotice.assertIsDisplayed()
-        tapOnScreen(text(R.string.liked_filter_clear))
+        tapOnScreen(clear, visibleTextOnly = true)
         rule.onNodeWithText("In the rain").assertIsDisplayed()
         rule.onNodeWithText(text(R.string.collection_play)).assertIsEnabled()
     }
@@ -93,8 +99,8 @@ class LikedFiltersDeviceTest {
         field.performImeAction()
     }
 
-    private fun tapOnScreen(label: String, checkbox: Boolean = false) {
-        val displayedLabel = hasText(label) or hasContentDescription(label)
+    private fun tapOnScreen(label: String, checkbox: Boolean = false, visibleTextOnly: Boolean = false) {
+        val displayedLabel = if (visibleTextOnly) hasText(label) else (hasText(label) or hasContentDescription(label))
         val match = if (checkbox) displayedLabel and isToggleable() else displayedLabel and hasClickAction()
         val target = rule.onNode(match and isEnabled()).assertIsDisplayed().assertIsEnabled()
         val node = target.fetchSemanticsNode("Find visible pointer target: " + label)

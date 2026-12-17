@@ -2,6 +2,7 @@
 .github/workflows/spotless-android-stable-quality.yml
 CHANGELOG.md
 base/app/build.gradle.kts
+base/app/src/androidTest/java/com/music/spotui/ui/layout/LikedFiltersDeviceTest.kt
 base/app/src/main/java/com/music/spotui/App.kt
 base/app/src/main/java/com/music/spotui/automix/AutoMix.kt
 base/app/src/main/java/com/music/spotui/data/AppLanguage.kt

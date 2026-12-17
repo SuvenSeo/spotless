@@ -4,6 +4,13 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 16.0.1
+
+- **Landscape player:** Rotate Full Bleed Now Playing to see one square cover over the same softly tinted background as portrait. Play, seek and output controls stay accessible when Lyrics or Queue is open.
+- **Artist pages:** The artist photo reaches behind the name and playback buttons before blending into Latest release. Shuffle and Follow pick up the photo tint; Solid mode keeps an opaque surface.
+- **Scrolling and lyrics:** Interrupting a return-to-top animation no longer breaks later tab taps in Classic Home, Library or Search. Scrolling honors Reduce Motion, and Karaoke reuses highlight calculations while drawing synced lyrics.
+- **Network playback:** Overlapping DASH playback, warmup and seeking share the same segment index. Abandoned seeks stop reading sooner on servers that ignore byte ranges.
+
 ## 16.0.0
 
 - **Offline downloads:** A temporary storage failure no longer empties the saved index. Settings → Storage can recheck access and leave unrecognized files recoverable.

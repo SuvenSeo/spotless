@@ -43,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.music.spotui.ui.navigation.ObserveTabReselect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -214,13 +215,7 @@ fun HomeFeedContent(navController: NavController, feed: HomeFeedModel, facet: St
     // Re-tapping the Home tab while on Home scrolls this list back to its top (official
     // behaviour): an animation over the existing items, so nothing is fetched again.
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        com.music.spotui.ui.navigation.TabReselect.home.collect {
-            if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
-                listState.animateScrollToItem(0)
-            }
-        }
-    }
+    ObserveTabReselect(com.music.spotui.ui.navigation.TabReselect.home, listState)
 
     LazyColumn(
         state = listState,

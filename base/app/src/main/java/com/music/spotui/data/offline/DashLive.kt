@@ -105,17 +105,17 @@ internal class DashLive(
         private const val KEPT_SEGMENTS = 4
         // Segment sizes are asked all at once (same CDN host, kept-alive connections): ~4 rounds for a song.
         private const val PARALLEL = 16
-        private val cache = object : LinkedHashMap<String, Pair<Long, DashLive>>(8, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, DashLive>>?) = size > 4
-        }
         private const val KEEP_MS = 10 * 60_000L
+        private val opens = DashOpenCache<DashLive>(limit = 4, ttlMs = KEEP_MS) { System.nanoTime() / 1_000_000 }
         private const val LOG = app.myspoti.host.android.WebPlayerHost.LOG
 
         /** The live file of [manifestB64] (kept a few minutes: the player opens it again on every seek). */
-        fun open(manifestB64: String, headers: Map<String, String>, userAgent: String): DashLive {
-            synchronized(cache) {
-                cache[manifestB64]?.takeIf { System.currentTimeMillis() - it.first < KEEP_MS }?.let { return it.second }
+        fun open(manifestB64: String, headers: Map<String, String>, userAgent: String): DashLive =
+            opens.open(manifestB64, headers, userAgent) { stableHeaders ->
+                build(manifestB64, stableHeaders, userAgent)
             }
+
+        private fun build(manifestB64: String, headers: Map<String, String>, userAgent: String): DashLive {
             val mpd = String(java.util.Base64.getMimeDecoder().decode(manifestB64))
             val plan = parse(mpd) ?: throw IOException("not a segmented DASH manifest")
             val get = { url: String -> httpBytes(url, headers, userAgent) }
@@ -133,7 +133,6 @@ internal class DashLive(
             } finally {
                 pool.shutdownNow()
             }
-            synchronized(cache) { cache[manifestB64] = System.currentTimeMillis() to live }
             android.util.Log.d(LOG, "dash: opened, ${live.length} bytes in ${plan.segmentUrls.size} segments")
             return live
         }

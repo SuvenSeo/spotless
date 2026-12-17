@@ -63,8 +63,11 @@ data class KaraokeLine(
     }
 
     /** How far through the line the singing has got, 0..1. */
-    fun progressAt(positionMs: Long): Float =
-        if (text.isEmpty()) 0f else (sungCharsAt(positionMs) / text.length).coerceIn(0f, 1f)
+    fun progressAt(positionMs: Long): Float = progressForSungChars(sungCharsAt(positionMs))
+
+    /** The draw pass already samples the highlight; the progress bar must reuse the same sample. */
+    internal fun progressForSungChars(sung: Float): Float =
+        if (text.isEmpty()) 0f else (sung / text.length).coerceIn(0f, 1f)
 
     /** The last word to have started at [positionMs], or -1 before the first one. */
     fun activeWordAt(positionMs: Long): Int = words.indexOfLast { it.startMs <= positionMs }

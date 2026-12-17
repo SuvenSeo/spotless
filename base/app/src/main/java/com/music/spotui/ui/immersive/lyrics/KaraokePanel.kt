@@ -208,20 +208,25 @@ internal fun KaraokeStage(
         val current = lines.getOrNull(active)
         // Before the first line the stage still shows what is about to be sung, ghosted.
         val next = if (active < 0) lines.firstOrNull() else lines.getOrNull(active + 1)
-        val layout = remember(current?.text, widthPx, style) {
+        val layout = remember(measurer, current?.text, widthPx, style) {
             current?.let { measure(measurer, it.text, style, widthPx) }
         }
-        val nextLayout = remember(next?.text, widthPx, ghostStyle) {
+        val nextLayout = remember(measurer, next?.text, widthPx, ghostStyle) {
             next?.let { measure(measurer, it.text, ghostStyle, widthPx) }
         }
-        val verdictLayout = remember(verdict, widthPx, verdictStyle) {
+        val verdictLayout = remember(measurer, verdict, widthPx, verdictStyle) {
             verdict?.let { measure(measurer, it, verdictStyle ?: Immersive.Caption.copy(fontWeight = FontWeight.SemiBold), widthPx) }
         }
 
+        // A playhead tick changes the highlight, not the measured lines' right edges.
+        val blockWidth = remember(layout) { layout?.widestLineRight() ?: 0f }
+        val nextWidth = remember(nextLayout) { nextLayout?.widestLineRight() ?: 0f }
         Canvas(Modifier.fillMaxSize()) {
             drawKaraokeFrame(
                 layout = layout,
                 nextLayout = nextLayout,
+                blockWidth = blockWidth,
+                nextWidth = nextWidth,
                 line = current,
                 next = next,
                 position = clock.clock.longValue,
@@ -242,9 +247,13 @@ private fun measure(measurer: androidx.compose.ui.text.TextMeasurer, text: Strin
         constraints = Constraints(maxWidth = if (widthPx > 0) widthPx else Constraints.Infinity),
     )
 
+private fun TextLayoutResult.widestLineRight(): Float = (0 until lineCount).maxOfOrNull { getLineRight(it) } ?: 0f
+
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKaraokeFrame(
     layout: TextLayoutResult?,
     nextLayout: TextLayoutResult?,
+    blockWidth: Float,
+    nextWidth: Float,
     line: KaraokeLine?,
     next: KaraokeLine?,
     position: Long,
@@ -262,12 +271,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKaraokeFrame(
         return
     }
     val sung = line?.sungCharsAt(position) ?: 0f
-    val progress = line?.progressAt(position) ?: 0f
+    val progress = line?.progressForSungChars(sung) ?: 0f
     val laneRight = duet && line?.voice == 2
     val lit = if (duet && line?.voice == 2) SECOND_SINGER else highlight
     // The widest line of the text, not the measure's constraint: that is what the lane
     // alignment and the progress bar have to sit under.
-    val blockWidth = (0 until layout.lineCount).maxOf { layout.getLineRight(it) }
     val left = if (laneRight) (size.width - gutter - blockWidth).coerceAtLeast(gutter) else gutter
     val top = (size.height * 0.42f - layout.size.height / 2f).coerceAtLeast(gutter)
 
@@ -350,7 +358,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKaraokeFrame(
     // The line after this one, ghosted under it: what to look at next without leaving this one.
     if (nextLayout != null) {
         val nextRight = duet && next?.voice == 2
-        val nextWidth = (0 until nextLayout.lineCount).maxOf { nextLayout.getLineRight(it) }
         val nextLeft = if (nextRight) (size.width - gutter - nextWidth).coerceAtLeast(gutter) else left
         drawText(
             nextLayout,

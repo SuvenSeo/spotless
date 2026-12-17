@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import com.music.spotui.ui.navigation.ObserveTabReselect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -135,15 +136,9 @@ fun SumUpSearchScreen(
     // so a focus requester is handed down to it.
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val searchFieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) {
-        com.music.spotui.ui.navigation.TabReselect.search.collect {
-            // Focus first: the keyboard should be up as soon as the tab is tapped.
-            // Not attached yet (screen being torn down): the tap is simply dropped.
-            runCatching { searchFieldFocus.requestFocus() }
-            if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
-                listState.animateScrollToItem(0)
-            }
-        }
+    ObserveTabReselect(com.music.spotui.ui.navigation.TabReselect.search, listState) {
+        // Request focus before scrolling. The field may already be detaching on navigation.
+        runCatching { searchFieldFocus.requestFocus() }
     }
     // Spotify's filter chips: Top (mixed), or one kind of result.
     val filter = searchViewModel.filter

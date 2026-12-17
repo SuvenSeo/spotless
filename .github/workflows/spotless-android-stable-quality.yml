@@ -212,9 +212,103 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  release_lint:
+    if: github.repository == 'SuvenSeo/spotless' && inputs.signed_candidate && !inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-read-only: true
+      - name: Check reviewed stable revision
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+        run: python3 -B tools/android_release_quality.py preflight "$RELEASE_VERSION" "$EXPECTED_HEAD"
+      - name: Bootstrap the verified Android updater dependency
+        run: |
+          set -euo pipefail
+          # Scope this to the already pinned XZ for Java artifact. No source or runtime version change.
+          verified="$RUNNER_TEMP/spotless-verified-maven"
+          coord=org/tukaani/xz/1.12
+          jar=xz-1.12.jar
+          digest=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b
+          mkdir -p "$verified/$coord"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 60 "$repo/$coord/$jar" -o "$verified/$coord/$jar.part" &&
+               printf '%s  %s\n' "$digest" "$verified/$coord/$jar.part" | sha256sum -c; then
+              mv "$verified/$coord/$jar.part" "$verified/$coord/$jar"
+              break
+            fi
+          done
+          test -s "$verified/$coord/$jar"
+          echo "SPOTLESS_VERIFIED_MAVEN=$verified" >> "$GITHUB_ENV"
+          initdir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$initdir"
+          cat > "$initdir/spotless-xz-verified.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              if (settings.rootProject.name != "Myspoti") return
+              def repos = settings.dependencyResolutionManagement.repositories
+              repos.exclusiveContent {
+                  forRepository {
+                      repos.maven {
+                          name = "SpotlessVerifiedXz"
+                          url = new File(System.getenv("SPOTLESS_VERIFIED_MAVEN")).toURI()
+                          metadataSources { artifact() }
+                      }
+                  }
+                  filter { includeVersion("org.tukaani", "xz", "1.12") }
+              }
+          }
+          GRADLE
+      - name: Require full release-variant lint on the exact stable version
+        run: |
+          set -euo pipefail
+          lint_log="$RUNNER_TEMP/spotless-release-lint.log"
+          result=0
+          ./gradlew --no-daemon --no-configuration-cache --no-build-cache --max-workers=2 --console=plain \
+            :app:lintRelease -PappVersionName="$VERSION" -PappVersionCode="$CODE" > "$lint_log" 2>&1 || result=$?
+          python3 - "$result" "$lint_log" "$(git rev-parse HEAD^{tree})" <<'PY'
+          import collections,hashlib,json,os,re,sys,xml.etree.ElementTree as ET
+          from pathlib import Path
+          status=int(sys.argv[1]); log=Path(sys.argv[2]).read_text(errors='replace')
+          report=Path('app/build/reports/lint-results-release.xml')
+          checks=re.findall(r'(?m)^> Task (:app:lint(?:Analyze|Report)?Release)([^\n]*)$',log)
+          data={'commit':os.environ['RELEASE_SHA'],'tree':sys.argv[3],
+                'variant':'release','gradle_exit':status,'observed_tasks':checks,
+                'generated_report':report.is_file(),
+                'failure_task':re.findall(r"Execution failed for task '([:\w]+)'",log),
+                'unresolved':sorted(set(re.findall(r'Could not (?:resolve|find) ([\w.-]+:[\w.-]+:[\w.-]+)',log)))[:20],
+                'summary':[line.strip() for line in log.splitlines() if re.fullmatch(r'Lint found .*|BUILD (?:SUCCESSFUL|FAILED) in [0-9hms ]+',line.strip())]}
+          blocking=0
+          if report.is_file():
+              counts=collections.Counter((a.get('severity'),a.get('id')) for a in ET.parse(report).iter('issue'))
+              data['issue_counts']=[{'severity':s,'id':i,'count':n} for (s,i),n in sorted(counts.items())]
+              data['xml_sha256']=hashlib.sha256(report.read_bytes()).hexdigest()
+              blocking=sum(n for (s,i),n in counts.items() if s.lower() in {'error','fatal'})
+          print('SPOTLESS_LINT_RELEASE '+json.dumps(data,sort_keys=True))
+          if status or not report.is_file() or not any(t==':app:lintRelease' and not v.strip() for t,v in checks) or blocking:
+              raise SystemExit('Release lint did not complete cleanly')
+          PY
+
   signed_candidate:
     if: inputs.signed_candidate && !inputs.publish
-    needs: host
+    needs: [host, release_lint]
     runs-on: ubuntu-latest
     timeout-minutes: 55
     environment: release

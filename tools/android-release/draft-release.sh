@@ -48,6 +48,48 @@ target_draft() {
   select_target_draft
 }
 
+wait_for_previous_private_snapshot() {
+  # This v16-only handoff is read-only. An independently verified/authorized job
+  # may relabel exactly the older, unpublished snapshot. This runner never edits it.
+  local old_sha=d12215ad8c9ce336f8c3845bd085fc7fff274448 old_id=486363000
+  local older_tag archive_tag=spotless-private-archived-16.0.0-d12215a
+  local old_manifest=sha256:ef10b8b0a0ecce9ff3c7287b2ef171dc1deef716763d72254b18b1071f2fd7d3
+  [[ "$VERSION" == 16.0.0 && "$RELEASE_SHA" != "$old_sha" ]] || return 0
+  if ! jq -e --argjson id "$old_id" --arg old "$old_sha" --arg manifest "$old_manifest" --arg asset "$asset" '
+      length == 1 and .[0].id == $id and .[0].target_commitish == $old and
+      .[0].draft == true and .[0].prerelease == false and .[0].name == "Spotless 16.0.0" and
+      (.[0].assets | length == 15 and all(.[]; .state == "uploaded") and
+          any(.[]; .name == $asset and .digest == $manifest))
+    ' "$work/tag-releases.json" >/dev/null; then
+    return 0  # Non-matching records still meet the original refusal path below.
+  fi
+  jq -S '.[0] | {id, draft, prerelease, target_commitish, body, assets: [.assets[] |
+       {id,name,size,digest,state}] | sort_by(.name)}' "$work/tag-releases.json" > "$work/older-content.json"
+  echo 'Exact replacement verified and sealed; waiting for authorized archival of the older private draft.'
+  for attempt in {1..54}; do
+    still_current
+    gh api "repos/$repo/releases/$old_id" > "$work/older-current.json"
+    jq -S '{id, draft, prerelease, target_commitish, body, assets: [.assets[] |
+         {id,name,size,digest,state}] | sort_by(.name)}' "$work/older-current.json" > "$work/older-current-content.json"
+    cmp -s "$work/older-content.json" "$work/older-current-content.json" ||
+      { echo 'Older private draft contents or publication status changed unexpectedly' >&2; return 1; }
+    older_tag="$(jq -er '.tag_name' "$work/older-current.json")"
+    if [[ "$older_tag" == "$archive_tag" ]]; then
+      list_target_releases
+      if [[ "$(jq -er 'length' "$work/tag-releases.json")" == 0 ]]; then
+        echo 'Archived prior draft still private; all previous notes and asset records preserved.'
+        return 0
+      fi
+    elif [[ "$older_tag" != "$tag" ]]; then
+      echo 'Older private draft has unexpected tag metadata' >&2
+      return 1
+    fi
+    sleep 10
+  done
+  echo 'Older private draft has not been safely archived; do not replace or publish it' >&2
+  return 1
+}
+
 case "${1:-}" in
   stage)
     : "${2:?Provide the sealed candidate directory}"
@@ -59,11 +101,18 @@ case "${1:-}" in
     [[ -s "$work/notes.md" ]] && grep -qF '<!-- spotless-release-history-v1' "$work/notes.md"
     # Retrying never overwrites a draft: content that differs must be reviewed and cleared explicitly.
     list_target_releases
+    wait_for_previous_private_snapshot
     if [[ "$(jq -er 'length' "$work/tag-releases.json")" == 0 ]]; then
       still_current
       gh release create "$tag" --repo "$repo" --target "$RELEASE_SHA" --draft \
         --title "Spotless $VERSION" --notes-file "$work/notes.md"
-      list_target_releases
+      # GitHub's authenticated release list can briefly trail its create response.
+      # Re-read only; never create a second record or write through an API failure.
+      for attempt in {1..8}; do
+        list_target_releases
+        [[ "$(jq -er 'length' "$work/tag-releases.json")" == 0 ]] || break
+        sleep 3
+      done
     fi
     select_target_draft
     id="$(jq -er '.id' "$work/draft.json")"

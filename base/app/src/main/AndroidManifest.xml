@@ -76,6 +76,19 @@
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
 
+        <!-- Declare the existing playback browser alongside the Auto metadata so release lint
+             can see the contract before dependency manifests are merged. Replace the identical
+             host-android declaration to keep one service and one browse intent filter. -->
+        <service
+            android:name="app.myspoti.host.android.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback"
+            tools:node="replace">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
         <meta-data
             android:name="firebase_analytics_collection_deactivated"
             android:value="true" />

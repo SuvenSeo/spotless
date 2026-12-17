@@ -39,4 +39,6 @@ The same signed candidate is installed over the official ARMv8 15.0.15 APK in an
    The optional manual workflow dispatch verifies the same proof when available. GitHub collaborator authorization is required; an unauthenticated CLI does not gain release rights.
 5. Publication verifies the remote draft notes, tag target and all asset names, sizes and server-side SHA-256 digests again before the public switch. It then confirms the public latest record, exact tag commit and unchanged assets. Report "live" only after those public checks pass. If the release or device assumptions cannot be proven, keep the previous stable live and report the specific missing test instead of writing a sign-off.
 
+The versioned caller maps only the four existing stable-signer credentials when it starts a signing run. The reusable workflow does not inherit other secrets. Approval and read-only modes do not receive signing material; the signing runner still removes its temporary key and verifies the established certificate. No key needs to be exported or replaced for this setup.
+
 Different signing certificate, unsupported emulator ABI/API, missing runtime dependency receipt, missing P0 test, lost remote asset, prior release drift, hardware or localization gaps and wrong approval digest are blockers, not warnings.

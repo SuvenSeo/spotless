@@ -33,6 +33,12 @@ jobs:
   quality:
     if: github.repository == 'SuvenSeo/spotless' && (github.ref == 'refs/heads/release/spotless-16.0.0' || (github.event_name == 'push' && github.ref == 'refs/heads/approve/spotless-16.0.0'))
     uses: ./.github/workflows/spotless-android-stable-quality.yml
+    # Pass only the existing stable-signer inputs, and only to a signing invocation.
+    secrets:
+      MYSPOTI_STABLE_KEYSTORE_BASE64: ${{ (github.ref == 'refs/heads/release/spotless-16.0.0' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'signed_candidate' || inputs.mode == 'stage_verified_draft')))) && secrets.MYSPOTI_STABLE_KEYSTORE_BASE64 || '' }}
+      MYSPOTI_STABLE_KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/release/spotless-16.0.0' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'signed_candidate' || inputs.mode == 'stage_verified_draft')))) && secrets.MYSPOTI_STABLE_KEYSTORE_PASSWORD || '' }}
+      MYSPOTI_STABLE_KEY_ALIAS: ${{ (github.ref == 'refs/heads/release/spotless-16.0.0' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'signed_candidate' || inputs.mode == 'stage_verified_draft')))) && secrets.MYSPOTI_STABLE_KEY_ALIAS || '' }}
+      MYSPOTI_STABLE_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/release/spotless-16.0.0' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'signed_candidate' || inputs.mode == 'stage_verified_draft')))) && secrets.MYSPOTI_STABLE_KEY_PASSWORD || '' }}
     with:
       version: 16.0.0
       expected_head: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_head || github.sha }}

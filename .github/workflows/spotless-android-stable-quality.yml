@@ -27,6 +27,16 @@ on:
       signed_device_review:
         default: ''
         type: string
+    # Read only inside the guarded signing job. A verify/publish caller need not provide them.
+    secrets:
+      MYSPOTI_STABLE_KEYSTORE_BASE64:
+        required: false
+      MYSPOTI_STABLE_KEYSTORE_PASSWORD:
+        required: false
+      MYSPOTI_STABLE_KEY_ALIAS:
+        required: false
+      MYSPOTI_STABLE_KEY_PASSWORD:
+        required: false
 
 permissions:
   contents: read

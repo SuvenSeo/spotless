@@ -140,6 +140,11 @@ import com.music.spotui.ui.immersive.sheets.LyricsTranslateDisplay
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.components.shareLyricLines
 
+/** Only the landscape theater extends the lyric ramp; all timing and interaction are shared. */
+internal val LocalCinematicLyrics = androidx.compose.runtime.compositionLocalOf {
+    androidx.compose.ui.unit.TextUnit.Unspecified
+}
+
 /**
  * The lyrics of the playing track, inside the player: big tight type, the playing line crisp
  * and everything else falling out of focus the further it is from it. Blur needs API 31+, so
@@ -715,7 +720,10 @@ private fun PanelRow(
         return
     }
 
-    val style = if (synced) {
+    val cinematicSize = LocalCinematicLyrics.current
+    val style = if (synced && cinematicSize != androidx.compose.ui.unit.TextUnit.Unspecified) {
+        Immersive.Lyric.copy(fontSize = cinematicSize, lineHeight = cinematicSize * 1.13f)
+    } else if (synced) {
         Immersive.Lyric
     } else {
         Immersive.Lyric.copy(fontSize = 26.sp, lineHeight = 33.sp)

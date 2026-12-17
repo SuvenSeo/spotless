@@ -83,6 +83,7 @@ jobs:
           GRADLE
       - name: Verify combined release UI and playback regressions
         env:
+          SPOTLESS_PREVIEW_EXPORT: "1"
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
         run: |
           ./gradlew :app:testDebugUnitTest -PappVersionName=16.0.1 -PappVersionCode=16001 \
@@ -92,6 +93,8 @@ jobs:
         if: always()
         with:
           name: integration-offline-results
-          path: base/app/build/test-results/testDebugUnitTest/TEST-*.xml
+          path: |
+            base/app/build/test-results/testDebugUnitTest/TEST-*.xml
+            base/app/build/reports/spotless-16-0-1-preview
           if-no-files-found: warn
           retention-days: 7

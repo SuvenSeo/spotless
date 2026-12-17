@@ -25,6 +25,10 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -84,6 +88,7 @@ class FullBleedPanelEntryTest {
     private val artist = "Coastline Static"
     private lateinit var back: OnBackPressedDispatcher
     private var transportTaps = 0
+    private var nextTaps = 0
     private var sheetCloses = 0
     private val shuffleMode = androidx.compose.runtime.mutableIntStateOf(0)
     private val repeatMode = androidx.compose.runtime.mutableIntStateOf(ImmersiveRepeat.OFF)
@@ -103,6 +108,7 @@ class FullBleedPanelEntryTest {
         reduce: Boolean, screenshots: Boolean = false, buffering: Boolean = false,
         requested: Boolean = false, touchShield: Boolean = false, longQueue: Boolean = false, longLyrics: Boolean = false, initialShot: String = "closed", darkArtwork: Boolean = false,
         fontScale: Float? = null, previewArt: Boolean = false,
+        previewLyricsSynced: Boolean = false, adPlaying: Boolean = false,
     ) {
         PlayerStylePref.set(RuntimeEnvironment.getApplication(), PlayerStyle.FULL_BLEED)
         val cover = if (screenshots || previewArt) testSleeve(darkArtwork) else ""
@@ -132,7 +138,7 @@ class FullBleedPanelEntryTest {
                             LyricLine(16_000, "Leave a signal in the silence"),
                             LyricLine(20_000, "Let it carry through the blue"),
                         ) + if (longLyrics) (1..24).map { LyricLine(20_000L + it * 4_000, "Verse continuation $it") } else emptyList(),
-                        synced = false,
+                        synced = previewLyricsSynced,
                         language = "en",
                     ),
                 )
@@ -150,6 +156,7 @@ class FullBleedPanelEntryTest {
                         occurrenceKey = occurrence.value,
                         coverUrl = cover,
                         playing = false,
+                        adPlaying = adPlaying,
                         buffering = buffering,
                         playbackRequested = requested,
                         positionMs = { 15_000L },
@@ -161,6 +168,7 @@ class FullBleedPanelEntryTest {
                     ),
                     actions = ImmersivePlayerActions(
                         playPause = { transportTaps++ }, close = { sheetCloses++ }, seekTo = { seeks.add(it); Unit },
+                        next = { nextTaps++ },
                         toggleShuffle = { shuffleMode.intValue = (shuffleMode.intValue + 1) % 3 },
                         cycleRepeat = { repeatMode.intValue = (repeatMode.intValue + 1) % 4 },
                     ),
@@ -207,6 +215,61 @@ class FullBleedPanelEntryTest {
     fun wideNativePreview() {
         show(reduce = false, previewArt = true)
         widePreview("landscape")
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun cinematicLyricsNativePreview() {
+        show(reduce = false, previewArt = true, previewLyricsSynced = true)
+        val fullSleeve = rule.onNodeWithTag("wideFullBleedSleeve").assertIsDisplayed().bounds()
+        control(R.string.immersive_player_lyrics).performTouchInput { click() }
+        draw(650)
+        val art = rule.onNodeWithTag("wideFullBleedSleeve").assertIsDisplayed().bounds()
+        val lyrics = rule.onNodeWithTag("wideLyrics").assertIsDisplayed().bounds()
+        val play = control(R.string.immersive_player_play).assertIsDisplayed().bounds()
+        assertTrue("Artwork remains square and shrinks into the listening rail", kotlin.math.abs(art.width - art.height) <= 1.5f
+            && art.width < fullSleeve.width - 16 && art.right < lyrics.left)
+        assertTrue("The visible transport is below the sleeve and outside the lyrics", play.top > art.bottom && play.right < lyrics.left)
+        widePreview("landscape-lyrics")
+        control(R.string.immersive_player_play).performTouchInput { click() }
+        assertEquals(1, transportTaps)
+    }
+
+    @Test @Config(qualifiers = "w740dp-h320dp-land-xhdpi")
+    fun cinematicShortAndLargeTextKeepAccessibleTouchAndKeyboardTransport() {
+        show(reduce = true, fontScale = 1.7f)
+        val seek = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress), useUnmergedTree = true)
+        seek.performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.5f)) }
+        assertTrue("accessibility seek updates the existing player callback", seeks.single() in 89_500L..90_500L)
+        control(R.string.immersive_player_queue).performTouchInput { click() }
+        draw(600)
+        rule.onNodeWithTag("wideQueue").assertIsDisplayed()
+        val next = control(R.string.immersive_player_next).assertIsDisplayed()
+        next.performSemanticsAction(SemanticsActions.RequestFocus)
+        next.performKeyInput { keyDown(Key.Enter); keyUp(Key.Enter) }
+        assertEquals(1, nextTaps)
+        control(R.string.immersive_player_play).assertIsDisplayed().performTouchInput { click() }
+        assertEquals(1, transportTaps)
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun advertisementSkipsTheCinematicLayout() {
+        show(reduce = true, adPlaying = true)
+        rule.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.immersive_player_ad)).assertIsDisplayed()
+        rule.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.immersive_shell_now_playing)).assertDoesNotExist()
+        control(R.string.immersive_player_play).assertIsDisplayed()
+    }
+
+    @Test fun cinemaWashPreservesTextContrastForBrightAndDarkSleeves() {
+        val highlights = listOf(
+            androidx.compose.ui.graphics.Color.White, androidx.compose.ui.graphics.Color.Yellow,
+            androidx.compose.ui.graphics.Color.Black, androidx.compose.ui.graphics.Color.Blue,
+        )
+        for (art in highlights) {
+            val dark = cinematicWashColor(androidx.compose.ui.graphics.Color(0xFF171522), art, .52f, false)
+            val light = cinematicWashColor(androidx.compose.ui.graphics.Color(0xFFF3EEF3), art, .52f, true)
+            assertTrue(dark.luminance() <= .13f)
+            assertTrue(light.luminance() >= .62f)
+        }
     }
 
     @Test @Config(qualifiers = "w411dp-h891dp-xhdpi")

@@ -8,9 +8,11 @@ base/app/src/main/java/com/music/spotui/di/SongPlayer.kt
 base/app/src/main/java/com/music/spotui/extensions/MediaDataSource.kt
 base/app/src/main/java/com/music/spotui/ui/feedback/PlaybackRecovery.kt
 base/app/src/main/java/com/music/spotui/ui/immersive/components/ImmersiveButtons.kt
+base/app/src/main/java/com/music/spotui/ui/immersive/lyrics/ImmersiveLyricsPanel.kt
 base/app/src/main/java/com/music/spotui/ui/immersive/lyrics/KaraokeModel.kt
 base/app/src/main/java/com/music/spotui/ui/immersive/lyrics/KaraokePanel.kt
 base/app/src/main/java/com/music/spotui/ui/immersive/player/ImmersivePlayer.kt
+base/app/src/main/java/com/music/spotui/ui/immersive/player/PlayerControls.kt
 base/app/src/main/java/com/music/spotui/ui/immersive/screens/ArtistFullBleedHero.kt
 base/app/src/main/java/com/music/spotui/ui/immersive/screens/ImmersiveArtistScreen.kt
 base/app/src/main/java/com/music/spotui/ui/immersive/screens/ImmersiveArtistScreenParts.kt

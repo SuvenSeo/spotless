@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -32,9 +33,14 @@ internal val ArtistHeroTextShadow = Shadow(Color.Black.copy(alpha = 0.72f), Offs
  * There is only one image draw: no second blurred copy, offscreen mask or independently scrolling tail. */
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
-internal fun ArtistFullBleedHero(imageUrl: String?, tint: Color, content: @Composable () -> Unit) {
+internal fun ArtistFullBleedHero(
+    imageUrl: String?,
+    tint: Color,
+    page: Color = Immersive.Page.compositeOver(Color.Black),
+    content: @Composable () -> Unit,
+) {
     val model = spotifyImageUrl(imageUrl)
-    ArtistHeroFrame(tint, artwork = {
+    ArtistHeroFrame(tint, page, artwork = {
         if (model != null) GlideImage(
             model = model, contentDescription = null,
             contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
@@ -44,11 +50,14 @@ internal fun ArtistFullBleedHero(imageUrl: String?, tint: Color, content: @Compo
 }
 
 @Composable
-internal fun ArtistHeroFrame(tint: Color, artwork: @Composable BoxScope.() -> Unit, content: @Composable () -> Unit) {
-    val page = Immersive.Page
+internal fun ArtistHeroFrame(
+    tint: Color,
+    page: Color = Immersive.Page.compositeOver(Color.Black),
+    artwork: @Composable BoxScope.() -> Unit,
+    content: @Composable () -> Unit,
+) {
     val light = Immersive.light
-    // A neutral veil helps type over highlights. Unlike the old opaque wash it retains image detail
-    // through the buttons. Only the last 32dp (or 8% on a very short hero) merges into the page.
+    // A neutral veil helps type over highlights and does not brighten back up into the feather.
     val veil = if (light) Color.White else Color.Black
     val floor = lerp(page, tint, if (light) .14f else .30f)
     Box(Modifier.fillMaxWidth().background(floor)) {
@@ -57,13 +66,19 @@ internal fun ArtistHeroFrame(tint: Color, artwork: @Composable BoxScope.() -> Un
             val scrim = Brush.verticalGradient(
                 0f to Color.Black.copy(alpha = .22f), .20f to Color.Transparent, .47f to Color.Transparent,
                 .65f to veil.copy(alpha = if (light) .74f else .57f),
-                .82f to veil.copy(alpha = if (light) .74f else .57f),
-                1f to veil.copy(alpha = if (light) .26f else .18f),
+                1f to veil.copy(alpha = if (light) .74f else .57f),
             )
+            // Finish *inside* the photo; its last rows can contain a scan border or a bright
+            // stripe. The same opaque page color then carries across the lazy-item boundary.
+            // Quintic smootherstep has zero slope at both ends; sampled once per draw cache.
             val feather = Brush.verticalGradient(
-                0f to page.copy(alpha = 0f), .25f to page.copy(alpha = .11f),
-                .50f to page.copy(alpha = .50f), .75f to page.copy(alpha = .89f), 1f to page,
-                startY = (size.height - minOf(32.dp.toPx(), size.height * .08f)), endY = size.height,
+                *Array(25) { index ->
+                    val t = index / 24f
+                    val alpha = t * t * t * (t * (t * 6f - 15f) + 10f)
+                    t to page.copy(alpha = alpha)
+                },
+                startY = size.height - minOf(40.dp.toPx(), size.height * .105f),
+                endY = size.height - minOf(12.dp.toPx(), size.height * .03f),
             )
             onDrawBehind { drawRect(scrim); drawRect(feather) }
         })

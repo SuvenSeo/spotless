@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -74,6 +75,64 @@ class ArtistHeroNativeTest {
         }
         val tail = px(.25f, .998f)
         assertTrue("hero must meet black page: $tail", tail.red < .055f && tail.green < .055f && tail.blue < .055f)
+    }
+
+    @Test fun brightScanEdgeIsGoneBeforeDarkContentBegins() {
+        assertFeatherProfile(ThemeMode.DARK, Color.Black, Color.White, Color(0xFFFFE241))
+    }
+
+    @Test fun darkScanEdgeIsGoneBeforeLightContentBegins() {
+        assertFeatherProfile(ThemeMode.LIGHT, Color(0xFFF7F7FA), Color.Black, Color(0xFF273171))
+    }
+
+    @Test fun colouredPageUsesExactlyTheSameSurfaceAboveAndBelowTheItemBoundary() {
+        assertFeatherProfile(ThemeMode.DARK, Color(0xFF412A32), Color.White, Color(0xFFFFE241))
+    }
+
+    private fun assertFeatherProfile(theme: ThemeMode, page: Color, art: Color, scanEdge: Color) {
+        ThemeModePref.set(context, theme)
+        rule.setContent {
+            Column(Modifier.fillMaxSize().background(page)) {
+                ArtistHeroFrame(warm, page, artwork = {
+                    Box(Modifier.matchParentSize().background(art)) {
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(5.dp).background(scanEdge))
+                    }
+                }) {
+                    Spacer(Modifier.fillMaxWidth().height(410.dp).testTag("heroBoundary"))
+                }
+                Spacer(Modifier.fillMaxWidth().height(32.dp))
+            }
+        }
+        val bounds = rule.onNodeWithTag("heroBoundary").fetchSemanticsNode().boundsInRoot
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        val edge = bounds.bottom.toInt()
+        val unit = bounds.height / 410f
+        val scanStart = (edge - unit * 5f).toInt()
+        val settleStart = (edge - unit * 10f).toInt()
+        val begin = (edge - unit * 44f).toInt()
+        val pxPage = page.toArgb()
+        fun distance(c: Int): Int = listOf(0, 8, 16).maxOf { shift ->
+            abs(((c shr shift) and 255) - ((pxPage shr shift) and 255))
+        }
+        var largestStep = 0
+        for (x in 0 until bmp.width step (bmp.width / 9).coerceAtLeast(1)) {
+            val first = distance(bmp.getPixel(x, begin))
+            assertTrue("Should keep visible art near the buttons, delta=$first", first >= 20)
+            for (y in settleStart until (edge + unit * 10f).toInt()) {
+                assertEquals("Art footprint remains at ($x,$y), original scan edge begins at $scanStart",
+                    pxPage, bmp.getPixel(x, y))
+            }
+            var prev = first
+            for (y in begin + 1 until settleStart) {
+                val next = distance(bmp.getPixel(x, y))
+                val step = prev - next
+                assertTrue("Feather brightened again at ($x,$y): $prev -> $next", step >= -1)
+                largestStep = maxOf(largestStep, step)
+                prev = next
+            }
+        }
+        assertTrue("A visible jump remained within the feather: $largestStep/255 per row", largestStep <= 5)
+        println("Artist seam: theme=$theme page=$pxPage RGB max jump $largestStep/255; final 10dp + following page exact")
     }
 
     @Test fun photoPlateRemainsTranslucentAndSolidIsActuallyOpaque() {

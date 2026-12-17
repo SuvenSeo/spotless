@@ -89,7 +89,14 @@
     "com.music.spotui.ui.feedback.TimedPlaybackRecoveryTest#processTimerRunsWithoutAnActivityIncludingThroughAViewRecreation",
     "com.music.spotui.ui.feedback.TimedPlaybackRecoveryTest#cancellationClearsBothNoticeAndPendingStartBeforePlaybackCanFire",
     "com.music.spotui.ui.feedback.TimedPlaybackRecoveryTest#becameUnavailableShowsAnUntimedChoiceWithoutResumingWhenBackOnline",
-    "com.music.spotui.ui.immersive.player.WidePlayerInsetTest#eitherSideCutoutAndNavigationBarLeaveTransportFullyInsideSafeBounds"
+    "com.music.spotui.ui.immersive.player.WidePlayerInsetTest#eitherSideCutoutAndNavigationBarLeaveTransportFullyInsideSafeBounds",
+    "com.music.spotui.ui.immersive.screens.ArtistHeroNativeTest#brightScanEdgeIsGoneBeforeDarkContentBegins",
+    "com.music.spotui.ui.immersive.screens.ArtistHeroNativeTest#darkScanEdgeIsGoneBeforeLightContentBegins",
+    "com.music.spotui.ui.immersive.screens.ArtistHeroNativeTest#colouredPageUsesExactlyTheSameSurfaceAboveAndBelowTheItemBoundary",
+    "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#cinematicLyricsNativePreview",
+    "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#cinematicShortAndLargeTextKeepAccessibleTouchAndKeyboardTransport",
+    "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#advertisementSkipsTheCinematicLayout",
+    "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#cinemaWashPreservesTextContrastForBrightAndDarkSleeves"
   ],
   "manual_gates": [
     "REAL_PHONE_landscape_rotation_cutout_and_controls",

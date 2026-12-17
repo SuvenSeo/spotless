@@ -79,6 +79,60 @@ class DashOpenCacheTest {
         } finally { release.countDown() }
     }
 
+    @Test fun aLiveForegroundReaderReplacesACancelledWarmOwnerOnlyOnce() {
+        val cache = DashOpenCache<String>(4, 1000) { 0L }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val count = AtomicInteger()
+        fun open() = cache.open("same", emptyMap(), "ua") {
+            if (count.incrementAndGet() == 1) {
+                entered.countDown()
+                check(release.await(7, TimeUnit.SECONDS))
+            }
+            "ready"
+        }
+        val (warming, interrupted) = start {
+            try { open(); false }
+            catch (e: InterruptedIOException) { Thread.currentThread().isInterrupted }
+        }
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val (playing, result) = start(::open)
+            awaitFollower(playing)
+            warming.interrupt()
+            assertTrue(interrupted.get(5, TimeUnit.SECONDS))
+            assertEquals("ready", result.get(5, TimeUnit.SECONDS))
+            assertEquals("ready", open())
+            assertEquals(2, count.get())
+        } finally { release.countDown() }
+    }
+
+    @Test fun networkTimeoutIsSharedAsFailureAndNotTreatedAsOwnerCancellation() {
+        val cache = DashOpenCache<String>(4, 1000) { 0L }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val count = AtomicInteger()
+        fun open(): Boolean = try {
+            cache.open("same", emptyMap(), "ua") {
+                count.incrementAndGet()
+                entered.countDown()
+                check(release.await(7, TimeUnit.SECONDS))
+                throw java.net.SocketTimeoutException("fixture timed out")
+            }
+            false
+        } catch (e: java.net.SocketTimeoutException) { true }
+        val (_, owner) = start(::open)
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val (waiter, result) = start(::open)
+            awaitFollower(waiter)
+            release.countDown()
+            assertTrue(owner.get(5, TimeUnit.SECONDS))
+            assertTrue(result.get(5, TimeUnit.SECONDS))
+            assertEquals(1, count.get())
+        } finally { release.countDown() }
+    }
+
     @Test fun failuresNeverPoisonTheCacheAndBoundariesStillHold() {
         var clock = 10L
         val cache = DashOpenCache<String>(2, 1000) { clock }

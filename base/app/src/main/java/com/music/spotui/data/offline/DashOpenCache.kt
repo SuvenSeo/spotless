@@ -26,8 +26,16 @@ internal class DashOpenCache<T : Any>(
     private val pending = HashMap<Key, CompletableFuture<T>>()
     private val lock = Any()
 
+    private class OwnerInterrupted(cause: Throwable) : InterruptedIOException("DASH preparation interrupted") {
+        init { initCause(cause) }
+    }
+
     fun open(manifest: String, headers: Map<String, String>, agent: String, build: (Map<String, String>) -> T): T {
         val key = Key(manifest, headers.toMap(), agent)
+        return joinOrBuild(key, allowHandoff = true, build = build)
+    }
+
+    private fun joinOrBuild(key: Key, allowHandoff: Boolean, build: (Map<String, String>) -> T): T {
         var owner = false
         val flight = synchronized(lock) {
             cache[key]?.let {
@@ -42,7 +50,13 @@ internal class DashOpenCache<T : Any>(
             Thread.currentThread().interrupt()
             throw InterruptedIOException("DASH open interrupted").apply { initCause(e) }
         } catch (e: ExecutionException) {
-            throw e.cause ?: IOException(e)
+            // A prefetch owner can disappear while the foreground playback loader still wants
+            // the same recording. A surviving follower gets one shared handoff, not the failed
+            // prefetch's interrupt. Genuine network errors (including socket timeout) are not retried.
+            val cause = e.cause ?: IOException(e)
+            if (cause is OwnerInterrupted && allowHandoff && !Thread.currentThread().isInterrupted)
+                joinOrBuild(key, allowHandoff = false, build = build)
+            else throw cause
         }
 
         return try {
@@ -55,9 +69,10 @@ internal class DashOpenCache<T : Any>(
             flight.complete(value)
             value
         } catch (t: Throwable) {
-            val cause = if (t is InterruptedException) {
+            val cause = if (t is InterruptedException ||
+                (t is IOException && Thread.currentThread().isInterrupted)) {
                 Thread.currentThread().interrupt()
-                InterruptedIOException("DASH open interrupted").apply { initCause(t) }
+                OwnerInterrupted(t)
             } else t
             synchronized(lock) { pending.remove(key) }
             flight.completeExceptionally(cause)

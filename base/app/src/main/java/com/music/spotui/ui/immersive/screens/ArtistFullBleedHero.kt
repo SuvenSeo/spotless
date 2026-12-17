@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+package com.music.spotui.ui.immersive.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
+import com.bumptech.glide.integration.compose.GlideImage
+import com.music.spotui.data.preferences.Transparency
+import com.music.spotui.data.preferences.TransparencyPref
+import com.music.spotui.ui.components.spotifyImageUrl
+import com.music.spotui.ui.immersive.Immersive
+
+internal val ArtistHeroTextShadow = Shadow(Color.Black.copy(alpha = 0.72f), Offset(0f, 1f), 5f)
+
+/** The photo follows the actual label, optional rank and action-row height in the same lazy item.
+ * There is only one image draw: no second blurred copy, offscreen mask or independently scrolling tail. */
+@OptIn(ExperimentalGlideComposeApi::class)
+@Composable
+internal fun ArtistFullBleedHero(imageUrl: String?, tint: Color, content: @Composable () -> Unit) {
+    val model = spotifyImageUrl(imageUrl)
+    ArtistHeroFrame(tint, artwork = {
+        if (model != null) GlideImage(
+            model = model, contentDescription = null,
+            contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+            modifier = Modifier.matchParentSize(),
+        )
+    }, content = content)
+}
+
+@Composable
+internal fun ArtistHeroFrame(tint: Color, artwork: @Composable BoxScope.() -> Unit, content: @Composable () -> Unit) {
+    val page = Immersive.Page
+    val light = Immersive.light
+    // A neutral veil helps type over highlights. Unlike the old opaque wash it retains image detail
+    // through the buttons. Only the last 32dp (or 8% on a very short hero) merges into the page.
+    val veil = if (light) Color.White else Color.Black
+    val floor = lerp(page, tint, if (light) .14f else .30f)
+    Box(Modifier.fillMaxWidth().background(floor)) {
+        artwork()
+        Box(Modifier.matchParentSize().drawWithCache {
+            val scrim = Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = .22f), .20f to Color.Transparent, .47f to Color.Transparent,
+                .65f to veil.copy(alpha = if (light) .74f else .57f),
+                .82f to veil.copy(alpha = if (light) .74f else .57f),
+                1f to veil.copy(alpha = if (light) .26f else .18f),
+            )
+            val feather = Brush.verticalGradient(
+                0f to page.copy(alpha = 0f), .25f to page.copy(alpha = .11f),
+                .50f to page.copy(alpha = .50f), .75f to page.copy(alpha = .89f), 1f to page,
+                startY = (size.height - minOf(32.dp.toPx(), size.height * .08f)), endY = size.height,
+            )
+            onDrawBehind { drawRect(scrim); drawRect(feather) }
+        })
+        Column(Modifier.fillMaxWidth()) { content() }
+    }
+}
+
+/** Local to the two artist side buttons. A sampled tint over the actual photo, not a second GPU blur.
+ * The system's reduce-transparency choice remains an opaque plate. */
+@Composable
+internal fun artistHeroControlPlate(tint: Color): Modifier {
+    val theme = TransparencyPref.current
+    val light = Immersive.light
+    val base = if (light) Color.White else Color(0xFF19191B)
+    val fill = when (theme) {
+        Transparency.SOLID -> Immersive.Raised
+        Transparency.FROSTED -> lerp(base, tint, .12f).copy(alpha = .88f)
+        Transparency.GLASS -> lerp(base, tint, .18f).copy(alpha = if (light) .78f else .68f)
+    }
+    return Modifier.background(fill, CircleShape)
+        .border(1.dp, (if (light) Color.Black else Color.White).copy(alpha = if (light) .16f else .21f), CircleShape)
+}

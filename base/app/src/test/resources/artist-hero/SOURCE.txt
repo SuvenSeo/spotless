@@ -1,0 +1,8 @@
+Test-only photo (not shipped in the application).
+William P. Gottlieb, Portrait of Billie Holiday, Carnegie Hall, New York, N.Y.,
+between 1946 and 1948. Library of Congress, Gottlieb Collection, LC-GLB23-0426.
+The photographer dedicated the collection to the public domain.
+https://www.loc.gov/resource/music.musgottlieb-04261/
+https://commons.wikimedia.org/wiki/File:(Portrait_of_Billie_Holiday,_Carnegie_Hall,_New_York,_N.Y.,_between_1946_and_1948)_(LOC)_(5020400014).jpg
+Downloaded original SHA-256: 02808c105a0c8d03741344e8d240d19661b52028ce00517cfc2d32f91317e265
+Downscaled proportionately and re-encoded for offline tests.

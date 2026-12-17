@@ -118,6 +118,7 @@ fun ImmersiveCircleButton(
     modifier: Modifier = Modifier,
     tint: Color = Immersive.Accent,
     size: androidx.compose.ui.unit.Dp = 44.dp,
+    plate: Modifier? = null,
 ) {
     // A toggle (save, follow, download) changes glyph and colour in a short spring and fade
     // instead of in one frame; nothing runs on first display.
@@ -127,7 +128,7 @@ fun ImmersiveCircleButton(
             .immersiveClickable(onClick = onClick)
             .size(size)
             .clip(CircleShape)
-            .background(Immersive.Raised),
+            .then(plate ?: Modifier.background(Immersive.Raised)),
         contentAlignment = Alignment.Center,
     ) {
         GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = shownTint, modifier = Modifier.size(22.dp)) }

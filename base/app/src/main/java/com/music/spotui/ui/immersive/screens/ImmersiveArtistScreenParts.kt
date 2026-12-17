@@ -263,6 +263,7 @@ internal fun ArtistPlayCircle(
     size: Dp,
     iconScale: Float,
     containerColor: Color,
+    iconInk: Color? = null,
 ) {
     val description = stringResource(if (playing) R.string.immersive_detail_pause else R.string.immersive_shell_play)
     Box(
@@ -271,20 +272,22 @@ internal fun ArtistPlayCircle(
             .size(size)
             .clip(CircleShape)
             // Offscreen so the clear below cuts the circle drawn under it, not whatever the page has behind.
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .then(if (iconInk == null) Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen } else Modifier)
             .drawWithContent {
                 drawCircle(containerColor)
                 val box = this.size.minDimension * iconScale
+                val ink = iconInk ?: Color.Black
+                val blend = if (iconInk == null) BlendMode.Clear else BlendMode.SrcOver
                 val unit = box / 24f
                 val origin = Offset((this.size.width - box) / 2f, (this.size.height - box) / 2f)
                 if (playing) {
                     for (x in PlayBarLefts) {
                         drawRoundRect(
-                            color = Color.Black,
+                            color = ink,
                             topLeft = Offset(origin.x + x * unit, origin.y + 4.5f * unit),
                             size = Size(3.5f * unit, 15f * unit),
                             cornerRadius = CornerRadius(1.2f * unit),
-                            blendMode = BlendMode.Clear,
+                            blendMode = blend,
                         )
                     }
                 } else {
@@ -294,13 +297,13 @@ internal fun ArtistPlayCircle(
                         lineTo(origin.x + 6.8f * unit, origin.y + 19.2f * unit)
                         close()
                     }
-                    drawPath(triangle, Color.Black, blendMode = BlendMode.Clear)
+                    drawPath(triangle, ink, blendMode = blend)
                     // The same round-joined pen the icon is drawn with.
                     drawPath(
                         triangle,
-                        Color.Black,
+                        ink,
                         style = Stroke(width = 2f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        blendMode = BlendMode.Clear,
+                        blendMode = blend,
                     )
                 }
             }

@@ -255,6 +255,7 @@ internal fun PlayerSeekBar(
     modifier: Modifier = Modifier,
     mixZone: () -> ClosedFloatingPointRange<Float>? = { null },
     mixColor: Color = Immersive.OnArtwork,
+    trackInk: Color = Color.White,
 ) {
     val seekDescription = stringResource(R.string.playback_seek_description)
     // TalkBack reads a rounded value, not the frame's: one update a percent, not sixty a second.
@@ -277,8 +278,8 @@ internal fun PlayerSeekBar(
             idleHeight = 8.dp,
             activeHeight = if (com.music.spotui.data.preferences.Spotless13LookPref.on) 12.dp else 16.dp,
             touchHeight = 34.dp,
-            activeColor = Color.White,
-            inactiveColor = Color.White.copy(alpha = 0.30f),
+            activeColor = trackInk,
+            inactiveColor = trackInk.copy(alpha = 0.30f),
             mixZone = mixZone,
             mixColor = mixColor,
             modifier = Modifier
@@ -489,6 +490,7 @@ internal fun OriginalScrubber(
     state: ImmersivePlayerState,
     onSeek: (Long) -> Unit,
     centerLabel: (@Composable () -> Unit)? = null,
+    cinematic: Boolean = false,
 ) {
     val scrub = rememberPlayerScrub(state.occurrenceKey, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
@@ -510,8 +512,9 @@ internal fun OriginalScrubber(
             // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
             mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
             mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
+            trackInk = if (cinematic) Immersive.OnArtwork else Color.White,
         )
-        OriginalScrubTimes(frame, scrub, state, centerLabel)
+        OriginalScrubTimes(frame, scrub, state, centerLabel, cinematic)
         TintedSpeedNote(Modifier.align(Alignment.CenterHorizontally).offset(y = (-4).dp))
     }
 }
@@ -523,9 +526,10 @@ private fun OriginalScrubTimes(
     scrub: PlayerScrub,
     state: ImmersivePlayerState,
     centerLabel: (@Composable () -> Unit)?,
+    cinematic: Boolean = false,
 ) {
     PlayerScrubTimes(
-        scrub, state, frame, ::originalFormatTime, Immersive.Caption, 0.55f,
+        scrub, state, frame, ::originalFormatTime, Immersive.Caption, if (cinematic) .84f else .55f,
         lift = if (centerLabel == null) 9.dp else 3.dp,
         centerLabel = centerLabel,
     )

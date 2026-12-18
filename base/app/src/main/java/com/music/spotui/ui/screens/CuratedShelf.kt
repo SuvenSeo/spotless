@@ -73,6 +73,7 @@ internal fun CuratedShelf(query: String) {
     fun change(action: suspend () -> Boolean, close: Boolean = false) {
         if (saving) return
         saving = true
+        failed = false
         scope.launch {
             try {
                 failed = !action()
@@ -96,7 +97,7 @@ internal fun CuratedShelf(query: String) {
     val featured = shown.firstOrNull { it.id == "spotless.palette.rose-pine" }.takeIf { query.isBlank() }
     Column(Modifier.fillMaxWidth().testTag("curatedShelf")) {
         if (featured != null && immersive) {
-            ApertureHero(featured, onPreview = { previewKey = featured.key })
+            ApertureHero(featured, onPreview = { failed = false; previewKey = featured.key })
         } else {
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 13.dp, bottom = 7.dp)) {
                 Text(stringResource(R.string.curated_headline), color = LookText,
@@ -121,7 +122,7 @@ internal fun CuratedShelf(query: String) {
                         }
                         Text(palette.name, color = LookText, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 7.dp))
-                        OutlinedButton(onClick = { previewKey = palette.key },
+                        OutlinedButton(onClick = { failed = false; previewKey = palette.key },
                             modifier = Modifier.heightIn(min = 48.dp).testTag("preview:" + palette.id)) {
                             Text(stringResource(if (state.current == palette.key) R.string.curated_active else R.string.curated_preview))
                         }
@@ -158,7 +159,8 @@ internal fun CuratedShelf(query: String) {
                     Text(stringResource(R.string.curated_restore))
                 }
             }
-            if (state.canUndo) TextButton(onClick = { change(CuratedAppearance::undo) }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+            if (state.canUndo) TextButton(onClick = { change(CuratedAppearance::undo) }, enabled = !saving,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("curatedUndo")) {
                 Text(stringResource(R.string.curated_undo))
             }
             if (failed) Text(stringResource(R.string.curated_error), color = LookText)
@@ -169,7 +171,7 @@ internal fun CuratedShelf(query: String) {
         onChange = { change(CuratedAppearance::toggleQueueTime, close = true) },
     )
     CuratedMarket.resolve(previewKey)?.let { palette ->
-        PaletteFittingRoom(palette, saving, dismiss = { if (!saving) previewKey = null }, apply = {
+        PaletteFittingRoom(palette, saving, failed, dismiss = { if (!saving) { previewKey = null; failed = false } }, apply = {
             change({ CuratedAppearance.apply(palette) }, close = true)
         })
     }
@@ -207,7 +209,10 @@ private fun ApertureHero(palette: CuratedMarket.Palette, onPreview: () -> Unit) 
 }
 
 @Composable
-private fun PaletteFittingRoom(palette: CuratedMarket.Palette, saving: Boolean, dismiss: () -> Unit, apply: () -> Unit) {
+private fun PaletteFittingRoom(
+    palette: CuratedMarket.Palette, saving: Boolean, error: Boolean,
+    dismiss: () -> Unit, apply: () -> Unit,
+) {
     var original by rememberSaveable(palette.key) { mutableStateOf(false) }
     var light by rememberSaveable(palette.key) { mutableStateOf(Immersive.light) }
     val current = CuratedMarket.resolve(CuratedAppearance.selection.current)
@@ -227,7 +232,7 @@ private fun PaletteFittingRoom(palette: CuratedMarket.Palette, saving: Boolean, 
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.fillMaxSize().background(fill).safeDrawingPadding().testTag("curatedFittingRoot")) {
             val wide = maxWidth > 580.dp && maxHeight < 535.dp
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.curated_fitting_room), color = ink, style = Immersive.Title,
@@ -236,15 +241,29 @@ private fun PaletteFittingRoom(palette: CuratedMarket.Palette, saving: Boolean, 
                         Text(stringResource(R.string.extensions_cancel), color = ink)
                     }
                 }
-                if (wide) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        FittingSleeve(palette.name, ink, fill, accent, Modifier.weight(1f), compact = true)
-                        FittingActions(original, light, saving, ink, { original = !original }, { light = !light }, apply,
-                            Modifier.weight(1f))
+                // Gallery content (including the comparison controls) can scroll independently.
+                // Apply remains in view in small windows, landscape and with large text.
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    if (wide) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            FittingSleeve(palette.name, ink, fill, accent, Modifier.weight(1f), compact = true)
+                            FittingActions(original, light, ink, { original = !original }, { light = !light },
+                                Modifier.weight(1f))
+                        }
+                    } else {
+                        FittingSleeve(palette.name, ink, fill, accent, Modifier.fillMaxWidth(), compact = false)
+                        FittingActions(original, light, ink, { original = !original }, { light = !light })
                     }
-                } else {
-                    FittingSleeve(palette.name, ink, fill, accent, Modifier.fillMaxWidth(), compact = false)
-                    FittingActions(original, light, saving, ink, { original = !original }, { light = !light }, apply)
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    if (error) {
+                        Text(stringResource(R.string.curated_error), color = ink, style = Immersive.Caption,
+                            modifier = Modifier.padding(bottom = 6.dp))
+                    }
+                    Button(onClick = apply, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        .testTag("applyCuratedPalette"), contentPadding = PaddingValues(10.dp)) {
+                        Text(stringResource(R.string.curated_apply))
+                    }
                 }
             }
         }
@@ -276,8 +295,8 @@ private fun FittingSleeve(name: String, ink: Color, page: Color, accent: Color, 
 
 @Composable
 private fun FittingActions(
-    original: Boolean, light: Boolean, saving: Boolean, ink: Color, compare: () -> Unit, brightness: () -> Unit,
-    apply: () -> Unit, modifier: Modifier = Modifier,
+    original: Boolean, light: Boolean, ink: Color, compare: () -> Unit, brightness: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -291,10 +310,6 @@ private fun FittingActions(
             TextButton(onClick = brightness, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Text(stringResource(if (light) R.string.curated_dark else R.string.curated_light), color = ink)
             }
-        }
-        Button(onClick = apply, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            .testTag("applyCuratedPalette"), contentPadding = PaddingValues(10.dp)) {
-            Text(stringResource(R.string.curated_apply))
         }
     }
 }

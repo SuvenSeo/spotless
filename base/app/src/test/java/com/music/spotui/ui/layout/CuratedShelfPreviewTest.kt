@@ -7,7 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.ui.look.LocalLook
@@ -37,7 +40,9 @@ import org.robolectric.annotation.GraphicsMode
 class CuratedShelfPreviewTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun previewAndCancelDoNotCommitThenApplyAndUndoRestoreOriginal() {
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xxhdpi")
+    fun previewAndCancelDoNotCommitThenApplyAndUndoRestoreOriginal() {
         val context = RuntimeEnvironment.getApplication()
         val kv = context.getSharedPreferences("spotless.curated.appearance.v1", Context.MODE_PRIVATE)
         kv.edit().clear().commit()
@@ -47,23 +52,39 @@ class CuratedShelfPreviewTest {
         rule.setContent { MaterialTheme { CuratedShelf("Nord") } }
         val nord = CuratedMarket.palettes.single { it.name == "Nord" }
         rule.onNodeWithTag("preview:" + nord.id).performClick()
-        rule.onNodeWithText(resource(R.string.curated_compare)).performClick()
+        rule.onNodeWithText(resource(R.string.curated_compare)).performScrollTo().assertIsDisplayed().performClick()
+        rule.onNodeWithText(resource(R.string.curated_original_preview)).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(resource(R.string.extensions_cancel)).performClick()
-        rule.runOnIdle { assertNull(CuratedAppearance.selection.current) }
+        rule.onNodeWithTag("curatedFittingRoot").assertDoesNotExist()
+        rule.runOnIdle {
+            assertNull(CuratedAppearance.selection.current)
+            assertNull(kv.getString("current", null))
+        }
         rule.onNodeWithTag("preview:" + nord.id).performClick()
-        rule.onNodeWithTag("applyCuratedPalette").performClick()
-        rule.waitUntil(5000) { kv.getString("current", null) == nord.key }
+        rule.onNodeWithTag("applyCuratedPalette").assertIsDisplayed().performClick()
+        awaitSave("Apply Nord") {
+            kv.getString("current", null) == nord.key && CuratedAppearance.selection.current == nord.key
+        }
+        rule.onNodeWithTag("curatedFittingRoot").assertDoesNotExist()
         rule.runOnIdle {
             assertEquals(nord.key, CuratedAppearance.selection.current)
             assertEquals(nord.key, kv.getString("current", null))
         }
-        rule.onNodeWithText(resource(R.string.curated_undo)).performClick()
-        rule.waitUntil(5000) { kv.getString("current", null) == null }
+        rule.onNodeWithTag("curatedUndo").assertIsDisplayed().performClick()
+        awaitSave("Undo Nord") { kv.getString("current", null) == null && CuratedAppearance.selection.current == null }
         rule.runOnIdle {
             assertNull(CuratedAppearance.selection.current)
             assertNull(kv.getString("current", null))
         }
     }
+    private fun awaitSave(phase: String, condition: () -> Boolean) {
+        try {
+            rule.waitUntil(5_000, condition)
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("Marketplace did not finish the \"$phase\" transaction", e)
+        }
+    }
+
     @Test fun revisedMobileArtworkFixtures() {
         val out = System.getProperty("spotless.curated.screenshots") ?: return
         val dir = java.io.File(out).apply { mkdirs() }

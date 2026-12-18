@@ -45,6 +45,19 @@ jobs:
             :extensions:test --tests '*CuratedMarketTest' \
             :app:testDebugUnitTest --tests '*CuratedShelfPreviewTest' --tests '*LocalQueueOrderTest' \
               --tests '*QueueOccurrenceTest' --tests '*FlacQueueToggleTest' --tests '*PlaybackRecoveryHostTest'
+      - name: Diagnose a Marketplace fixture failure
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for report in Path("base/app/build/test-results/testDebugUnitTest").glob("TEST-*CuratedShelfPreviewTest.xml"):
+              for node in ET.parse(report).iter("failure"):
+                  print(node.get("message", "Marketplace fixture failure"))
+                  for line in (node.text or "").splitlines():
+                      if "CuratedShelfPreviewTest.kt:" in line:
+                          print(line.strip())
+          PY
 
   emulator:
     if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/qa/android-curated-marketplace'
@@ -74,10 +87,10 @@ jobs:
           nohup "$ANDROID_HOME/emulator/emulator" -avd curated-android11 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/curated-emulator.log" 2>&1 &
           timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
           adb shell getprop ro.product.cpu.abilist
-      - name: Run offline native media and WebView regression checks
+      - name: Run native Marketplace, offline media and WebView regression checks
         working-directory: base
         run: |
           set -euo pipefail
           ./gradlew --no-daemon -PspotlessMarketplacePreview=true -Pabis=arm64-v8a \
             :app:connectedDebugAndroidTest \
-            '-Pandroid.testInstrumentationRunnerArguments.class=com.music.spotui.data.offline.OfflineCryptoTest,com.music.spotui.data.offline.AacTranscoderTest,app.myspoti.host.android.WebPlayerHostDetachTest'
+            '-Pandroid.testInstrumentationRunnerArguments.class=com.music.spotui.data.offline.OfflineCryptoTest,com.music.spotui.data.offline.AacTranscoderTest,app.myspoti.host.android.WebPlayerHostDetachTest,com.music.spotui.ui.layout.CuratedMarketplaceDeviceTest'

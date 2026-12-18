@@ -1,6 +1,8 @@
 package com.music.spotui.ui.layout
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
@@ -28,6 +30,7 @@ import com.music.spotui.extensions.CuratedAppearance
 import com.music.spotui.ui.screens.CuratedShelf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,7 +48,8 @@ class CuratedShelfPreviewTest {
     @Test
     @Config(qualifiers = "w320dp-h640dp-xxhdpi")
     fun previewAndCancelDoNotCommitThenApplyAndUndoRestoreOriginal() {
-        val context = RuntimeEnvironment.getApplication()
+        val raw = RuntimeEnvironment.getApplication()
+        val context = raw.applicationContext ?: raw
         val kv = context.getSharedPreferences("spotless.curated.appearance.v1", Context.MODE_PRIVATE)
         kv.edit().clear().commit()
         CuratedAppearance.init(context)
@@ -83,6 +87,40 @@ class CuratedShelfPreviewTest {
             assertNull(kv.getString("current", null))
         }
     }
+    @Test fun rebindingApplicationStoreKeepsTransactionsInThatStore() {
+        val original = RuntimeEnvironment.getApplication()
+        fun scopedContext(suffix: String): Context = object : ContextWrapper(original) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                baseContext.getSharedPreferences("$name.$suffix", mode)
+        }
+        val first = scopedContext("qa-first")
+        val second = scopedContext("qa-second")
+        val name = "spotless.curated.appearance.v1"
+        val a = first.getSharedPreferences(name, Context.MODE_PRIVATE)
+        val b = second.getSharedPreferences(name, Context.MODE_PRIVATE)
+        assertTrue(a.edit().clear().commit())
+        assertTrue(b.edit().clear().commit())
+        val nord = CuratedMarket.palettes.single { it.name == "Nord" }
+        try {
+            CuratedAppearance.init(first)
+            assertTrue(kotlinx.coroutines.runBlocking { CuratedAppearance.apply(nord) })
+            assertEquals(nord.key, a.getString("current", null))
+            assertNull(b.getString("current", null))
+            CuratedAppearance.init(second)
+            assertNull(CuratedAppearance.selection.current)
+            CuratedAppearance.init(first)
+            assertEquals(nord.key, CuratedAppearance.selection.current)
+            assertTrue(kotlinx.coroutines.runBlocking { CuratedAppearance.undo() })
+            assertNull(a.getString("current", null))
+            assertNull(b.getString("current", null))
+        } finally {
+            CuratedAppearance.init(original)
+            a.edit().clear().commit()
+            b.edit().clear().commit()
+        }
+    }
+
     private fun awaitSave(phase: String, snapshot: () -> String, condition: () -> Boolean) {
         try {
             rule.waitUntil(5_000, condition)

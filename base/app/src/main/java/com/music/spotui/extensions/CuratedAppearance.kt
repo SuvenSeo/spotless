@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 
 /** Dedicated presentation-only storage; changes never touch audio or the legacy plugin registry. */
 internal object CuratedAppearance {
-    private var prefs: SharedPreferences? = null
+    @Volatile private var prefs: SharedPreferences? = null
     private val gate = Mutex()
     var selection by mutableStateOf(CuratedMarket.Selection())
         private set
@@ -23,8 +23,11 @@ internal object CuratedAppearance {
         private set
 
     fun init(context: Context) {
-        if (prefs != null) return
-        val p = context.getSharedPreferences("spotless.curated.appearance.v1", Context.MODE_PRIVATE)
+        // An Android app normally has one store. Rebinding the app context must not retain an old
+        // context's handle or make a successful commit appear in the wrong UI/profile.
+        val app = context.applicationContext ?: context
+        val p = app.getSharedPreferences("spotless.curated.appearance.v1", Context.MODE_PRIVATE)
+        if (prefs === p) return
         prefs = p
         queueTime = runCatching { p.getString("queue-time", null) }.getOrNull() == CuratedQueueTime.KEY
         selection = CuratedMarket.Selection(
@@ -51,8 +54,9 @@ internal object CuratedAppearance {
                             .putBoolean("undo", next.canUndo).commit()
                     }.getOrDefault(false)
                 }
-                if (ok) selection = next
-                ok
+                val currentStore = ok && prefs === store
+                if (currentStore) selection = next
+                currentStore
             }
         }
 
@@ -64,8 +68,9 @@ internal object CuratedAppearance {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { p.edit().putString("queue-time", key).commit() }.getOrDefault(false)
             }
-            if (ok) queueTime = next
-            ok
+            val currentStore = ok && prefs === p
+            if (currentStore) queueTime = next
+            currentStore
         }
     }
 

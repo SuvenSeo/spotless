@@ -11,6 +11,8 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.ui.look.LocalLook
@@ -61,8 +63,10 @@ class CuratedShelfPreviewTest {
             assertNull(kv.getString("current", null))
         }
         rule.onNodeWithTag("preview:" + nord.id).performClick()
-        rule.onNodeWithTag("applyCuratedPalette").assertIsDisplayed().performClick()
-        awaitSave("Apply Nord") {
+        // Validate Robolectric's actual button callback, not its cross-window touch injector.
+        // CuratedMarketplaceDeviceTest separately exercises the Android touch targets.
+        rule.onNodeWithTag("applyCuratedPalette").assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+        awaitSave("Apply Nord", { "stored=${kv.getString("current", null)}; visibleState=${CuratedAppearance.selection.current}" }) {
             kv.getString("current", null) == nord.key && CuratedAppearance.selection.current == nord.key
         }
         rule.onNodeWithTag("curatedFittingRoot").assertDoesNotExist()
@@ -70,18 +74,20 @@ class CuratedShelfPreviewTest {
             assertEquals(nord.key, CuratedAppearance.selection.current)
             assertEquals(nord.key, kv.getString("current", null))
         }
-        rule.onNodeWithTag("curatedUndo").assertIsDisplayed().performClick()
-        awaitSave("Undo Nord") { kv.getString("current", null) == null && CuratedAppearance.selection.current == null }
+        rule.onNodeWithTag("curatedUndo").assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+        awaitSave("Undo Nord", { "stored=${kv.getString("current", null)}; visibleState=${CuratedAppearance.selection.current}" }) {
+            kv.getString("current", null) == null && CuratedAppearance.selection.current == null
+        }
         rule.runOnIdle {
             assertNull(CuratedAppearance.selection.current)
             assertNull(kv.getString("current", null))
         }
     }
-    private fun awaitSave(phase: String, condition: () -> Boolean) {
+    private fun awaitSave(phase: String, snapshot: () -> String, condition: () -> Boolean) {
         try {
             rule.waitUntil(5_000, condition)
         } catch (e: ComposeTimeoutException) {
-            throw AssertionError("Marketplace did not finish the \"$phase\" transaction", e)
+            throw AssertionError("Marketplace did not finish the \"$phase\" transaction (${snapshot()})", e)
         }
     }
 

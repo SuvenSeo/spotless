@@ -1,0 +1,80 @@
+package com.music.spotui.ui.layout
+
+import android.content.Context
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.music.spotui.data.preferences.Look
+import com.music.spotui.ui.look.LocalLook
+import com.music.spotui.ui.immersive.Immersive
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import app.myspoti.engine.R
+import app.myspoti.extensions.CuratedMarket
+import com.music.spotui.extensions.CuratedAppearance
+import com.music.spotui.ui.screens.CuratedShelf
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+class CuratedShelfPreviewTest {
+    @get:Rule val rule = createComposeRule()
+
+    @Test fun previewAndCancelDoNotCommitThenApplyAndUndoRestoreOriginal() {
+        val context = RuntimeEnvironment.getApplication()
+        val kv = context.getSharedPreferences("spotless.curated.appearance.v1", Context.MODE_PRIVATE)
+        kv.edit().clear().commit()
+        CuratedAppearance.init(context)
+        kotlinx.coroutines.runBlocking { CuratedAppearance.restore() }
+        val resource = { id: Int -> context.getString(id) }
+        rule.setContent { MaterialTheme { CuratedShelf("Nord") } }
+        val nord = CuratedMarket.palettes.single { it.name == "Nord" }
+        rule.onNodeWithTag("preview:" + nord.id).performClick()
+        rule.onNodeWithText(resource(R.string.curated_compare)).performClick()
+        rule.onNodeWithText(resource(R.string.extensions_cancel)).performClick()
+        rule.runOnIdle { assertNull(CuratedAppearance.selection.current) }
+        rule.onNodeWithTag("preview:" + nord.id).performClick()
+        rule.onNodeWithTag("applyCuratedPalette").performClick()
+        rule.waitUntil(5000) { kv.getString("current", null) == nord.key }
+        rule.runOnIdle {
+            assertEquals(nord.key, CuratedAppearance.selection.current)
+            assertEquals(nord.key, kv.getString("current", null))
+        }
+        rule.onNodeWithText(resource(R.string.curated_undo)).performClick()
+        rule.waitUntil(5000) { kv.getString("current", null) == null }
+        rule.runOnIdle {
+            assertNull(CuratedAppearance.selection.current)
+            assertNull(kv.getString("current", null))
+        }
+    }
+    @Test fun revisedMobileArtworkFixtures() {
+        val out = System.getProperty("spotless.curated.screenshots") ?: return
+        val dir = java.io.File(out).apply { mkdirs() }
+        CuratedAppearance.init(RuntimeEnvironment.getApplication())
+        rule.setContent {
+            CompositionLocalProvider(LocalLook provides Look.IMMERSIVE) {
+                MaterialTheme { Box(Modifier.fillMaxSize().background(Immersive.Page)) { CuratedShelf("") } }
+            }
+        }
+        rule.onRoot().captureRoboImage(java.io.File(dir, "spotless-android-market-discover.png"))
+        rule.onNodeWithTag("curatedFeaturedPreview").performClick()
+        rule.onNodeWithTag("curatedFittingRoot").captureRoboImage(java.io.File(dir, "spotless-android-market-fitting-room.png"))
+    }
+}

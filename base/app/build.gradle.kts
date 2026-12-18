@@ -118,6 +118,9 @@ android {
                 }
                 if (recordScreenshots) it.systemProperty("roborazzi.test.record", "true")
                 else it.systemProperty("roborazzi.test.verify", "true")
+                providers.gradleProperty("spotlessCuratedScreenshots").orNull?.let { destination ->
+                    it.systemProperty("spotless.curated.screenshots", destination)
+                }
             }
         }
     }
@@ -129,8 +132,12 @@ android {
     val version = (findProperty("appVersionName") as String?) ?: "16.0.1-beta.1"
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
+    // Prototype must not accidentally appear in the stable channel while visual QA is pending.
+    val marketplacePreview = providers.gradleProperty("spotlessMarketplacePreview").orNull == "true"
+    require(beta || !marketplacePreview) { "Marketplace preview is available only in isolated beta builds" }
     val releasePackage = if (beta) "app.spotless.music.beta" else "app.spotless.music"
     defaultConfig {
+        buildConfigField("boolean", "SPOTLESS_MARKETPLACE_PREVIEW", "$marketplacePreview")
         // Attested providers see the new real application ID; no attempt to impersonate the old ID.
         applicationId = if (automixLab) "app.myspoti.automixlab" else releasePackage
         buildConfigField("String", "UPDATE_PACKAGE", "\"$releasePackage\"")

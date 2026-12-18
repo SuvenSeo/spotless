@@ -636,6 +636,7 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
                 }
                 PillButton(if (editing) "OK" else stringResource(R.string.curation_actions_edit_button_title)) { editing = !editing }
             }
+            com.music.spotui.ui.screens.CuratedQueueTimeWidget(q)
             LazyColumn(state = listState, modifier = Modifier.weight(1f).then(drag.dropBar())) {
                 q.current?.let { cur ->
                     item(key = "current") {

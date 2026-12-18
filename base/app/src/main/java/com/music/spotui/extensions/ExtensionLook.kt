@@ -49,7 +49,20 @@ object ExtensionLook {
     }
 
     /** The colour a look sets for [key] ([UiStyle.ACCENT], [UiStyle.BACKGROUND], [UiStyle.SURFACE]), or null. */
-    fun color(key: String): Color? = applied.colors[key]?.let { Color(it) }
+    fun color(key: String, light: Boolean = false): Color? {
+        if (shielded) return null
+        CuratedAppearance.roles(light)?.let { roles ->
+            if (key == UiStyle.ACCENT) return Color(roles.accent)
+            // OLED owns dark backgrounds; packages cannot turn those pixels back on.
+            if (light || !app.myspoti.power.EnergySettings.oledBlack) when (key) {
+                UiStyle.BACKGROUND -> return Color(roles.background)
+                UiStyle.SURFACE -> return Color(roles.surface)
+            }
+        }
+        // Legacy UI manifests are still dark-only for background roles.
+        if (light && key != UiStyle.ACCENT) return null
+        return applied.colors[key]?.let { Color(it) }
+    }
 
     /** Whether a look hides [part]. */
     fun hides(part: UiPart): Boolean = part in applied.hidden

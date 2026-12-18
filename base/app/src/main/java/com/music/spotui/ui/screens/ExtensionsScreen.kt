@@ -103,12 +103,13 @@ fun ExtensionsScreen(navController: NavController) {
     var askUrl by remember { mutableStateOf(false) }
     var askRepo by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf(if (registry.extensions.isEmpty()) 0 else 1) }
+    val curatedEnabled = app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_PREVIEW
+    var tab by rememberSaveable { mutableStateOf(if (curatedEnabled) 2 else if (registry.extensions.isEmpty()) 0 else 1) }
     var query by rememberSaveable { mutableStateOf("") }
     var categoryKey by rememberSaveable { mutableStateOf<String?>(null) }
     val category = categoryKey?.let { Category.of(it) }
 
-    LaunchedEffect(registry.repositories) { ExtensionStore.refresh(registry.repositories) }
+    LaunchedEffect(tab, registry.repositories) { if (tab != 2) ExtensionStore.refresh(registry.repositories) }
     val catalogs = repos.values.mapNotNull { r -> r.catalog?.let { r.url to it } }
     val installedCodes = registry.extensions.associate { it.id to it.versionCode }
     // Updates in a repository, and GitHub updates waiting for the user's OK.
@@ -124,14 +125,16 @@ fun ExtensionsScreen(navController: NavController) {
     val present = if (tab == 0) (storeSources.flatMap { repos[it]?.catalog?.extensions.orEmpty() } + discovered.map { it.item }).map { it.category() }.toSet()
         else registry.extensions.mapNotNull { Extensions.manifest(it.id)?.category() }.toSet()
 
-    Page(R.string.extensions_title, navController, top = {
+    Page(if (curatedEnabled) R.string.curated_title else R.string.extensions_title, navController, top = {
         Tabs(tab, updates.size) { tab = it }
     }) {
         SearchField(query) { query = it }
-        CategoryChips(Category.entries.filter { it in present || it == category }, category) { categoryKey = it?.key }
+        if (tab != 2) CategoryChips(Category.entries.filter { it in present || it == category }, category) { categoryKey = it?.key }
         if (downloading) Text(stringResource(R.string.extensions_loading), color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
 
-        if (tab == 0) {
+        if (tab == 2) {
+            CuratedShelf(query)
+        } else if (tab == 0) {
             if (registry.repositories.none { !ExtensionStore.isOfficial(it) } && !officialShown) EmptyState()
             var shown = 0
             storeSources.forEach { url ->
@@ -178,7 +181,7 @@ fun ExtensionsScreen(navController: NavController) {
             }
             if (registry.extensions.isEmpty()) {
                 Text(stringResource(R.string.extensions_none), color = AppMuted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                OutlinedButton(onClick = { tab = 0 }, modifier = Modifier.padding(horizontal = 20.dp), border = BorderStroke(1.dp, AppMuted.copy(alpha = 0.6f))) {
+                OutlinedButton(onClick = { tab = if (curatedEnabled) 2 else 0 }, modifier = Modifier.padding(horizontal = 20.dp), border = BorderStroke(1.dp, AppMuted.copy(alpha = 0.6f))) {
                     Text(stringResource(R.string.extensions_browse_store), color = AppText)
                 }
             }
@@ -234,17 +237,22 @@ fun ExtensionsScreen(navController: NavController) {
 /** "Store" and "Installed", the latter with the number of updates waiting. */
 @Composable
 private fun Tabs(selected: Int, updates: Int, onSelect: (Int) -> Unit) {
+    val curatedEnabled = app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_PREVIEW
     if (com.music.spotui.ui.navigation.isImmersive()) {
         val installed = stringResource(R.string.extensions_installed)
         com.music.spotui.ui.immersive.pages.ImmersiveSegmentedControl(
-            options = listOf(stringResource(R.string.extensions_tab_store), if (updates > 0) "$installed ($updates)" else installed),
-            selectedIndex = selected, onSelect = onSelect,
+            options = if (curatedEnabled) listOf(stringResource(R.string.curated_tab), if (updates > 0) "$installed ($updates)" else installed, stringResource(R.string.curated_advanced))
+                else listOf(stringResource(R.string.extensions_tab_store), if (updates > 0) "$installed ($updates)" else installed),
+            selectedIndex = if (curatedEnabled) 2 - selected else selected,
+            onSelect = { onSelect(if (curatedEnabled) 2 - it else it) },
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
         return
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        listOf(R.string.extensions_tab_store, R.string.extensions_installed).forEachIndexed { i, label ->
+        val tabs = if (curatedEnabled) listOf(2 to R.string.curated_tab, 1 to R.string.extensions_installed, 0 to R.string.curated_advanced)
+            else listOf(0 to R.string.extensions_tab_store, 1 to R.string.extensions_installed)
+        tabs.forEach { (i, label) ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { onSelect(i) }.padding(top = 10.dp),

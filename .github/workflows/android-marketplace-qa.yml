@@ -1,0 +1,83 @@
+name: Android Marketplace QA (no release)
+on:
+  push:
+    branches: [qa/android-curated-marketplace]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-marketplace-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/qa/android-curated-marketplace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-read-only: true
+      - name: Verify checkout and compile beta APK locally on the runner
+        working-directory: base
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          ./gradlew --no-daemon -PspotlessMarketplacePreview=true -Pabis=arm64-v8a :app:assembleDebug
+      - name: Test curated model, Compose preview and queue continuity
+        working-directory: base
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon -PspotlessMarketplacePreview=true \
+            :extensions:test --tests '*CuratedMarketTest' \
+            :app:testDebugUnitTest --tests '*CuratedShelfPreviewTest' --tests '*LocalQueueOrderTest' \
+              --tests '*QueueOccurrenceTest' --tests '*FlacQueueToggleTest' --tests '*PlaybackRecoveryHostTest'
+
+  emulator:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/qa/android-curated-marketplace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-30;google_apis;x86_64"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-read-only: true
+      - name: Boot Android 11 emulator without audio output
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          printf 'no\n' | avdmanager create avd -n curated-android11 --force -k "system-images;android-30;google_apis;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd curated-android11 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/curated-emulator.log" 2>&1 &
+          timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb shell getprop ro.product.cpu.abilist
+      - name: Run offline native media and WebView regression checks
+        working-directory: base
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon -PspotlessMarketplacePreview=true -Pabis=arm64-v8a \
+            :app:connectedDebugAndroidTest \
+            '-Pandroid.testInstrumentationRunnerArguments.class=com.music.spotui.data.offline.OfflineCryptoTest,com.music.spotui.data.offline.AacTranscoderTest,app.myspoti.host.android.WebPlayerHostDetachTest'

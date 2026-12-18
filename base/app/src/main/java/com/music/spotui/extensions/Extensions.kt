@@ -168,6 +168,7 @@ object Extensions {
     fun init(application: Application) {
         if (isReady) return
         ctx = application
+        if (app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_PREVIEW) CuratedAppearance.init(application)
         dir = File(application.filesDir, "extensions")
         _registry.value = Registry.read(File(dir, "registry.json")).let { r ->
             // Always-allow grants without an operation on a multiplexed endpoint (GraphQL) covered every

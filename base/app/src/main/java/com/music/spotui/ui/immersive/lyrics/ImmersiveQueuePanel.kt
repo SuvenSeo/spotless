@@ -437,6 +437,9 @@ fun ImmersiveQueuePanel(
                     }.takeIf { byKey.isNotEmpty() || selecting },
                 )
             }
+            if (com.music.spotui.extensions.CuratedAppearance.queueTime) item(key = "curated-queue-time") {
+                com.music.spotui.ui.screens.CuratedQueueTimeWidget(queue)
+            }
             if (hasCurrent) {
                 item(key = "heading-now") {
                     QueueHeading(

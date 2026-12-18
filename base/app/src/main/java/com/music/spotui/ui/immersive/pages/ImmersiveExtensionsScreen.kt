@@ -110,12 +110,13 @@ fun ImmersiveExtensionsScreen(navController: NavController) {
     var askUrl by remember { mutableStateOf(false) }
     var askRepo by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf(if (registry.extensions.isEmpty()) 0 else 1) }
+    val curatedEnabled = app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_PREVIEW
+    var tab by rememberSaveable { mutableStateOf(if (curatedEnabled) 2 else if (registry.extensions.isEmpty()) 0 else 1) }
     var query by rememberSaveable { mutableStateOf("") }
     var categoryKey by rememberSaveable { mutableStateOf<String?>(null) }
     val category = categoryKey?.let { Category.of(it) }
 
-    LaunchedEffect(registry.repositories) { ExtensionStore.refresh(registry.repositories) }
+    LaunchedEffect(tab, registry.repositories) { if (tab != 2) ExtensionStore.refresh(registry.repositories) }
     val catalogs = repos.values.mapNotNull { r -> r.catalog?.let { r.url to it } }
     val installedCodes = registry.extensions.associate { it.id to it.versionCode }
     // Updates in a repository, and GitHub updates waiting for the user's OK.
@@ -138,12 +139,13 @@ fun ImmersiveExtensionsScreen(navController: NavController) {
         (if (github != null) githubShown.size else 0)
     val installedLabel = stringResource(R.string.extensions_installed)
 
-    ImmersivePage(title = stringResource(R.string.extensions_title), onBack = { navController.popBackStack() }) {
+    ImmersivePage(title = stringResource(if (curatedEnabled) R.string.curated_title else R.string.extensions_title), onBack = { navController.popBackStack() }) {
         item(key = "ext:tabs") {
             ImmersiveSegmentedControl(
-                options = listOf(stringResource(R.string.extensions_tab_store), if (updates.isNotEmpty()) "$installedLabel (${updates.size})" else installedLabel),
-                selectedIndex = tab,
-                onSelect = { tab = it },
+                options = if (curatedEnabled) listOf(stringResource(R.string.curated_tab), if (updates.isNotEmpty()) "$installedLabel (${updates.size})" else installedLabel, stringResource(R.string.curated_advanced))
+                    else listOf(stringResource(R.string.extensions_tab_store), if (updates.isNotEmpty()) "$installedLabel (${updates.size})" else installedLabel),
+                selectedIndex = if (curatedEnabled) 2 - tab else tab,
+                onSelect = { tab = if (curatedEnabled) 2 - it else it },
                 modifier = Modifier.padding(horizontal = Immersive.Gutter, vertical = 4.dp),
             )
         }
@@ -154,7 +156,7 @@ fun ImmersiveExtensionsScreen(navController: NavController) {
                 modifier = Modifier.padding(horizontal = Immersive.Gutter, vertical = 8.dp),
             )
         }
-        if (categories.isNotEmpty()) item(key = "ext:categories") {
+        if (tab != 2 && categories.isNotEmpty()) item(key = "ext:categories") {
             ImmersiveChipRow {
                 (listOf<Category?>(null) + categories).forEach { c ->
                     ImmersiveChip(stringResource(categoryLabel(c)), selected = c == category) { categoryKey = if (c == category) null else c?.key }
@@ -165,7 +167,9 @@ fun ImmersiveExtensionsScreen(navController: NavController) {
             Text(stringResource(R.string.extensions_loading), style = Immersive.Caption)
         }
 
-        if (tab == 0) {
+        if (tab == 2) {
+            item(key = "curated:shelf") { com.music.spotui.ui.screens.CuratedShelf(query) }
+        } else if (tab == 0) {
             if (registry.repositories.none { !ExtensionStore.isOfficial(it) } && !officialShown) immersiveBlock("empty") { EmptyState() }
             storeSources.forEach { url ->
                 val repo = repos[url] ?: ExtensionStore.Repo(url, loading = true)
@@ -218,7 +222,7 @@ fun ImmersiveExtensionsScreen(navController: NavController) {
             if (registry.extensions.isEmpty()) immersiveBlock("none") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.extensions_none), style = Immersive.Subhead)
-                    ImmersiveButton(stringResource(R.string.extensions_browse_store), onClick = { tab = 0 })
+                    ImmersiveButton(stringResource(R.string.extensions_browse_store), onClick = { tab = if (curatedEnabled) 2 else 0 })
                 }
             }
             // A source that said its account needs a sign-in: its page, where the extension offers it.

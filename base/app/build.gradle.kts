@@ -129,15 +129,12 @@ android {
 
     // Spotless 14 starts a separate Android install. Keep protocol and source namespaces compatible.
     // Local builds (no version given) are on the beta side, like the phone test builds.
-    val version = (findProperty("appVersionName") as String?) ?: "16.0.1-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "16.1.0-beta.1"
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
-    // Prototype must not accidentally appear in the stable channel while visual QA is pending.
-    val marketplacePreview = providers.gradleProperty("spotlessMarketplacePreview").orNull == "true"
-    require(beta || !marketplacePreview) { "Marketplace preview is available only in isolated beta builds" }
     val releasePackage = if (beta) "app.spotless.music.beta" else "app.spotless.music"
     defaultConfig {
-        buildConfigField("boolean", "SPOTLESS_MARKETPLACE_PREVIEW", "$marketplacePreview")
+        buildConfigField("boolean", "SPOTLESS_MARKETPLACE_ENABLED", (!automixLab).toString())
         // Attested providers see the new real application ID; no attempt to impersonate the old ID.
         applicationId = if (automixLab) "app.myspoti.automixlab" else releasePackage
         buildConfigField("String", "UPDATE_PACKAGE", "\"$releasePackage\"")
@@ -147,7 +144,7 @@ android {
         minSdk = 29
         targetSdk = 36
         // CI release builds pass the tag's version (-PappVersionName / -PappVersionCode).
-        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 16001
+        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 16100
         versionName = version
         // GitHub "owner/repo" whose releases the app checks for updates. CI sets it to the
         // repository it builds; -PupdateRepo / MYSPOTI_UPDATE_REPO still override it.
@@ -348,7 +345,7 @@ dependencies {
  */
 tasks.register("collectApks") {
     mustRunAfter("assembleRelease")
-    val version = (findProperty("appVersionName") as String?) ?: "16.0.1-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "16.1.0-beta.1"
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     val app = when { findProperty("overDev") != null -> "Spotless-dev"; beta -> "Spotless-Beta"; else -> "Spotless" }
     // Copies: the configuration cache cannot keep a reference to the script's own values.

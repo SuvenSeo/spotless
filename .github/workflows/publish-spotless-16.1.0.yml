@@ -1,0 +1,44 @@
+# The release ref only stages a verified draft. An exact separate approval ref can publish.
+name: Spotless 16.1.0 release gates
+on:
+  push:
+    branches: [release/spotless-16.1.0, approve/spotless-16.1.0]
+
+concurrency:
+  group: spotless-android-stable
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  candidate:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/release/spotless-16.1.0'
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/spotless-android-stable-quality.yml
+    secrets:
+      MYSPOTI_STABLE_KEYSTORE_BASE64: ${{ secrets.MYSPOTI_STABLE_KEYSTORE_BASE64 }}
+      MYSPOTI_STABLE_KEYSTORE_PASSWORD: ${{ secrets.MYSPOTI_STABLE_KEYSTORE_PASSWORD }}
+      MYSPOTI_STABLE_KEY_ALIAS: ${{ secrets.MYSPOTI_STABLE_KEY_ALIAS }}
+      MYSPOTI_STABLE_KEY_PASSWORD: ${{ secrets.MYSPOTI_STABLE_KEY_PASSWORD }}
+    with:
+      version: "16.1.0"
+      expected_head: ${{ github.sha }}
+      signed_candidate: true
+      stage_verified_draft: true
+      publish: false
+
+  publish:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/approve/spotless-16.1.0'
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/spotless-android-stable-quality.yml
+    with:
+      version: "16.1.0"
+      expected_head: ${{ github.sha }}
+      publish: true
+      use_approval_branch: true

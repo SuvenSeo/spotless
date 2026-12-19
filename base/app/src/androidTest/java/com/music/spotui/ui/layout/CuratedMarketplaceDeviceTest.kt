@@ -30,7 +30,7 @@ class CuratedMarketplaceDeviceTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun fittingRoomAppliesPersistsAndUndoesATheme() {
-        assumeTrue(BuildConfig.SPOTLESS_MARKETPLACE_PREVIEW)
+        assumeTrue(BuildConfig.SPOTLESS_MARKETPLACE_ENABLED)
         val activity = rule.activity
         val context = activity.applicationContext
         val prefs = context.getSharedPreferences("spotless.curated.appearance.v1", Context.MODE_PRIVATE)

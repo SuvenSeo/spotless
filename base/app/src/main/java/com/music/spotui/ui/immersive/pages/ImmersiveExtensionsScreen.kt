@@ -110,7 +110,7 @@ fun ImmersiveExtensionsScreen(navController: NavController) {
     var askUrl by remember { mutableStateOf(false) }
     var askRepo by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
-    val curatedEnabled = app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_PREVIEW
+    val curatedEnabled = app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_ENABLED
     var tab by rememberSaveable { mutableStateOf(if (curatedEnabled) 2 else if (registry.extensions.isEmpty()) 0 else 1) }
     var query by rememberSaveable { mutableStateOf("") }
     var categoryKey by rememberSaveable { mutableStateOf<String?>(null) }

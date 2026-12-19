@@ -4,6 +4,11 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 16.1.0
+
+- **Marketplace:** Find Discover under Settings → Extensions. Preview Nord, Catppuccin and Rosé Pine before applying; undo a change or restore your default look. These curated palettes are bundled and work offline.
+- **Queue Time:** Turn on this optional tool from Discover to see remaining durations for tracks with known lengths. It never edits your queue.
+
 ## 16.0.1
 
 - **Landscape player:** Full Bleed Now Playing has a cinematic landscape layout with one centered square sleeve, an artwork-colored backdrop, and readable lyrics beside the transport. Play/Pause, Previous, Next and output controls remain available when Lyrics or Queue is open.

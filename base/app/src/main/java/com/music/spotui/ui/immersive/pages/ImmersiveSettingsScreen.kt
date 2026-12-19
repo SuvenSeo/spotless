@@ -396,6 +396,14 @@ private fun SettingsRoot(
         }
         immersiveGroup("more") {
             row { ImmersiveGroupRow(stringResource(R.string.settings_section_display), icon = Icons.Rounded.Palette, chevron = true, onClick = { open(SettingsPage.Display) }) }
+            if (app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_ENABLED) row {
+                ImmersiveGroupRow(stringResource(R.string.curated_title),
+                    detail = stringResource(R.string.curated_marketplace_entry_detail),
+                    icon = Icons.Rounded.Extension, chevron = true,
+                    onClick = {
+                        navController.navigate(Routes.Marketplace.route) { launchSingleTop = true }
+                    })
+            }
             row { ImmersiveGroupRow(stringResource(R.string.settings_section_data), icon = Icons.Rounded.SignalCellularAlt, chevron = true, onClick = { open(SettingsPage.Data) }) }
             row {
                 ImmersiveGroupRow(

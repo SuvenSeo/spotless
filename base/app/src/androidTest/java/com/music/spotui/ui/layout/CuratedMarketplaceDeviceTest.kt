@@ -6,15 +6,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import app.myspoti.engine.BuildConfig
 import app.myspoti.engine.R
 import app.myspoti.extensions.CuratedMarket
+import app.myspoti.extensions.CuratedTool
 import com.music.spotui.extensions.CuratedAppearance
 import com.music.spotui.ui.screens.CuratedShelf
+import com.music.spotui.ui.screens.MarketplaceScreen
+import com.music.spotui.ui.screens.MarketplaceSettingsEntry
+import com.music.spotui.ui.navigation.Routes
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -56,4 +66,39 @@ class CuratedMarketplaceDeviceTest {
         rule.waitUntil(8_000) { prefs.getString("current", null) == null && CuratedAppearance.selection.current == null }
         rule.runOnIdle { assertNull(prefs.getString("current", null)) }
     }
+    @Test fun opensMarketplaceDestinationAndManagesOnlyTheLayoutPackage() {
+        assumeTrue(BuildConfig.SPOTLESS_MARKETPLACE_ENABLED)
+        val context = rule.activity.applicationContext
+        CuratedAppearance.init(context)
+        val tool = CuratedTool.TextFirstQueue
+        assertTrue(runBlocking {
+            CuratedAppearance.manageTool(tool, app.myspoti.extensions.CuratedToolAction.Remove)
+        })
+        rule.setContent {
+            MaterialTheme {
+                val nav = rememberNavController()
+                NavHost(nav, startDestination = Routes.Settings.route) {
+                    composable(Routes.Settings.route) { MarketplaceSettingsEntry(nav) }
+                    composable(Routes.Marketplace.route) { MarketplaceScreen(nav) }
+                }
+            }
+        }
+        rule.onNodeWithTag("curated-open-marketplace").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("curatedShelf").assertIsDisplayed()
+        val filter = "curated-section:Layouts"
+        rule.onNodeWithTag("curatedShelfFilters").performScrollToNode(hasTestTag(filter))
+        rule.onNodeWithTag(filter).performClick()
+        rule.onNodeWithTag("curated-tool:" + tool.id).performClick()
+        rule.onNodeWithText(context.getString(R.string.curated_compare)).performScrollTo().performClick()
+        rule.onNodeWithText(context.getString(R.string.curated_show_package_preview)).assertIsDisplayed()
+        rule.onNodeWithTag("curated-presentation:" + tool.id).performScrollTo().performClick()
+        rule.waitUntil(8_000) { CuratedAppearance.enabled(tool) }
+        rule.onNodeWithTag("curated-presentation:" + tool.id).performScrollTo().performClick()
+        rule.waitUntil(8_000) { !CuratedAppearance.enabled(tool) && tool in CuratedAppearance.installedTools }
+        rule.onNodeWithTag("curated-remove:" + tool.id).performScrollTo().performClick()
+        rule.waitUntil(8_000) { tool !in CuratedAppearance.installedTools }
+        rule.onNodeWithContentDescription(context.getString(R.string.accessibility_navigate_back)).performClick()
+        rule.onNodeWithTag("curated-open-marketplace").assertIsDisplayed()
+    }
+
 }

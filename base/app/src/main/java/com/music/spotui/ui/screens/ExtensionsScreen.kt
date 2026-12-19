@@ -125,15 +125,15 @@ fun ExtensionsScreen(navController: NavController) {
     val present = if (tab == 0) (storeSources.flatMap { repos[it]?.catalog?.extensions.orEmpty() } + discovered.map { it.item }).map { it.category() }.toSet()
         else registry.extensions.mapNotNull { Extensions.manifest(it.id)?.category() }.toSet()
 
-    Page(if (curatedEnabled) R.string.curated_title else R.string.extensions_title, navController, top = {
+    Page(R.string.extensions_title, navController, top = {
         Tabs(tab, updates.size) { tab = it }
     }) {
-        SearchField(query) { query = it }
+        if (tab != 2) ExtensionSearchField(query, onChange = { query = it })
         if (tab != 2) CategoryChips(Category.entries.filter { it in present || it == category }, category) { categoryKey = it?.key }
         if (downloading) Text(stringResource(R.string.extensions_loading), color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
 
         if (tab == 2) {
-            CuratedShelf(query)
+            MarketplaceSettingsEntry(navController)
         } else if (tab == 0) {
             if (registry.repositories.none { !ExtensionStore.isOfficial(it) } && !officialShown) EmptyState()
             var shown = 0
@@ -274,19 +274,23 @@ private fun Tabs(selected: Int, updates: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
+internal fun ExtensionSearchField(
+    query: String, onChange: (String) -> Unit,
+    placeholderRes: Int = R.string.extensions_search, focusOnOpen: Boolean = false,
+) {
     val focus = remember { FocusRequester() }
+    LaunchedEffect(focusOnOpen) { if (focusOnOpen) focus.requestFocus() }
     if (com.music.spotui.ui.navigation.isImmersive()) {
         com.music.spotui.ui.immersive.components.ImmersiveSearchField(
             query = query, onQueryChange = onChange, onSubmit = {},
-            placeholder = stringResource(R.string.extensions_search),
+            placeholder = stringResource(placeholderRes), focusRequester = focus,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
         return
     }
     OutlinedTextField(
         value = query, onValueChange = onChange, singleLine = true,
-        placeholder = { Text(stringResource(R.string.extensions_search), color = AppMuted) },
+        placeholder = { Text(stringResource(placeholderRes), color = AppMuted) },
         leadingIcon = { Icon(Icons.Default.Search, null, tint = AppMuted) },
         trailingIcon = if (query.isEmpty()) null else { { SearchClearButton(focus, AppMuted) { onChange("") } } },
         shape = RoundedCornerShape(24.dp),

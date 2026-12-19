@@ -243,7 +243,12 @@ private fun MyNavHostContent(
             com.music.spotui.ui.screens.CaptureTestScreen(navHostController)
         }
 
-        // Extensions: the Store and Installed tabs; one installed extension's page; a repository's extension before install.
+        // Curated Android Marketplace uses the usual page scaffold and live app transport.
+        if (app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_ENABLED) page(Routes.Marketplace.route) {
+            com.music.spotui.ui.screens.MarketplaceScreen(navHostController)
+        }
+        // Legacy plug-in management is a separate destination.
+        // Store and Installed tabs; an installed extension's page; a repository extension before install.
         page(Routes.Extensions.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveExtensionsScreen(navHostController) else com.music.spotui.ui.screens.ExtensionsScreen(navHostController)
         }

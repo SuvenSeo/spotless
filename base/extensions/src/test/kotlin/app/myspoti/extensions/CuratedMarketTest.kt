@@ -65,4 +65,12 @@ class CuratedMarketTest {
         assertEquals(CuratedQueueTime.Length(0L, 2, 2), CuratedQueueTime.length(listOf(0, -1)))
         assertEquals(CuratedQueueTime.Length(4294967294L, 0, 2), CuratedQueueTime.length(listOf(Int.MAX_VALUE, Int.MAX_VALUE)))
     }
+    @Test fun removingPresetDoesNotLeaveAnUndoReference() {
+        val nord = CuratedMarket.palettes[0]
+        val catppuccin = CuratedMarket.palettes[1]
+        val previous = CuratedMarket.Selection().apply(nord).apply(catppuccin)
+        assertEquals(CuratedMarket.Selection(catppuccin.key), previous.without(nord.key))
+        assertEquals(CuratedMarket.Selection(), previous.without(catppuccin.key))
+    }
+
 }

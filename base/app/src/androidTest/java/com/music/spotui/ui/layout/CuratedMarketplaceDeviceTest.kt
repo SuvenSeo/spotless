@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasTestTag
@@ -54,14 +55,16 @@ class CuratedMarketplaceDeviceTest {
         rule.setContent { MaterialTheme { CuratedShelf("Nord") } }
         rule.onNodeWithTag(openNord).assertIsDisplayed().performClick()
         rule.onNodeWithText(context.getString(R.string.curated_compare)).performScrollTo().assertIsDisplayed().performClick()
-        rule.onNodeWithText(context.getString(R.string.extensions_cancel)).performScrollTo().assertIsDisplayed().performClick()
+        rule.onNodeWithText(context.getString(R.string.extensions_cancel))
+            .also { if (!it.isDisplayed()) it.performScrollTo() }.assertIsDisplayed().performClick()
         rule.onNodeWithTag("curatedFittingRoot").assertDoesNotExist()
         rule.runOnIdle {
             assertNull(prefs.getString("current", null))
             assertNull(CuratedAppearance.selection.current)
         }
         rule.onNodeWithTag(openNord).assertIsDisplayed().performClick()
-        rule.onNodeWithTag("applyCuratedPalette").performScrollTo().assertIsDisplayed().performClick()
+        rule.onNodeWithTag("applyCuratedPalette")
+            .also { if (!it.isDisplayed()) it.performScrollTo() }.assertIsDisplayed().performClick()
         rule.waitUntil(8_000) { prefs.getString("current", null) == nord.key && CuratedAppearance.selection.current == nord.key }
         rule.onNodeWithTag("curatedFittingRoot").assertDoesNotExist()
         rule.runOnIdle { assertEquals(nord.key, prefs.getString("current", null)) }

@@ -446,6 +446,7 @@ fun SettingsScreen(navController: NavController) {
             if (tab == TAB_LOOK) {
 
             Section(R.string.settings_section_display)
+            if (app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_ENABLED) MarketplaceSettingsEntry(navController)
             com.music.spotui.ui.components.HapticSettingsRow(immersive = false)
             ThemeModeRow()
             OptionRow(

@@ -139,7 +139,7 @@ fun ImmersiveExtensionsScreen(navController: NavController) {
         (if (github != null) githubShown.size else 0)
     val installedLabel = stringResource(R.string.extensions_installed)
 
-    ImmersivePage(title = stringResource(if (curatedEnabled) R.string.curated_title else R.string.extensions_title), onBack = { navController.popBackStack() }) {
+    ImmersivePage(title = stringResource(R.string.extensions_title), onBack = { navController.popBackStack() }) {
         item(key = "ext:tabs") {
             ImmersiveSegmentedControl(
                 options = if (curatedEnabled) listOf(stringResource(R.string.curated_tab), if (updates.isNotEmpty()) "$installedLabel (${updates.size})" else installedLabel, stringResource(R.string.curated_advanced))
@@ -149,7 +149,7 @@ fun ImmersiveExtensionsScreen(navController: NavController) {
                 modifier = Modifier.padding(horizontal = Immersive.Gutter, vertical = 4.dp),
             )
         }
-        item(key = "ext:search") {
+        if (tab != 2) item(key = "ext:search") {
             ImmersiveSearchField(
                 query = query, onQueryChange = { query = it }, onSubmit = {},
                 placeholder = stringResource(R.string.extensions_search),
@@ -168,7 +168,7 @@ fun ImmersiveExtensionsScreen(navController: NavController) {
         }
 
         if (tab == 2) {
-            item(key = "curated:shelf") { com.music.spotui.ui.screens.CuratedShelf(query) }
+            item(key = "curated:link") { com.music.spotui.ui.screens.MarketplaceSettingsEntry(navController) }
         } else if (tab == 0) {
             if (registry.repositories.none { !ExtensionStore.isOfficial(it) } && !officialShown) immersiveBlock("empty") { EmptyState() }
             storeSources.forEach { url ->

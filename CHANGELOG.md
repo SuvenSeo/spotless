@@ -4,6 +4,12 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 16.2.0
+
+- **Record Shop:** Open Marketplace directly from Settings. Browse layouts, tweaks, listening tools and the bundled Nord, Catppuccin and Rosé Pine themes. Preview, apply, undo or restore your look in the Fitting Room. Installed separates disabling a package from removing it. New labels may fall back to English.
+- **Queue customization:** Text-first Queue removes the artwork column to leave more room for titles. Manual Queue Count shows how many tracks you added. Queue Time and Queue Duplicates are read-only. These tools do not reorder the queue or change playback.
+- **Offline by design:** The reviewed packages ship with Spotless. No network catalog, creator uploads or third-party scripts are required.
+
 ## 16.1.1
 
 - **Marketplace:** Find Discover under Settings → Extensions. Preview Nord, Catppuccin and Rosé Pine before applying; undo a change or restore your default look. These curated palettes are bundled and work offline. Marketplace copy is translated for 11 Android locale variants and falls back to English elsewhere.

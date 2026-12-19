@@ -636,7 +636,7 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
                 }
                 PillButton(if (editing) "OK" else stringResource(R.string.curation_actions_edit_button_title)) { editing = !editing }
             }
-            com.music.spotui.ui.screens.CuratedQueueTimeWidget(q)
+            com.music.spotui.ui.screens.CuratedListeningWidgets(q)
             LazyColumn(state = listState, modifier = Modifier.weight(1f).then(drag.dropBar())) {
                 q.current?.let { cur ->
                     item(key = "current") {
@@ -1017,7 +1017,8 @@ private fun QueueHeaderItem(entry: QEntry.Header, contextName: String, drag: Que
     ) {
         Box(Modifier.weight(1f)) {
             SheetHeader(
-                if (entry.queuedSection) stringResource(R.string.next_in_queue)
+                if (entry.queuedSection) com.music.spotui.ui.screens.CuratedManualQueueTitle(
+                    stringResource(R.string.next_in_queue), drag.queued.size)
                 else if (contextName.isNotBlank()) stringResource(R.string.next_from, contextName) else stringResource(R.string.next_up)
             )
         }
@@ -1181,12 +1182,14 @@ private fun QueueSheetRow(
             .padding(horizontal = 20.dp),
     ) {
         leading()
-        GlideImage(
-            transition = CrossFade,
-            model = song.coverUri, contentDescription = "", contentScale = ContentScale.Crop,
-            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)),
-        )
-        Spacer(Modifier.width(12.dp))
+        if (!com.music.spotui.ui.screens.curatedTextFirstQueue()) {
+            GlideImage(
+                transition = CrossFade,
+                model = song.coverUri, contentDescription = "", contentScale = ContentScale.Crop,
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (current) {

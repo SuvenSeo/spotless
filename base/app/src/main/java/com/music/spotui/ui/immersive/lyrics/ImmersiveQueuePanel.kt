@@ -437,8 +437,8 @@ fun ImmersiveQueuePanel(
                     }.takeIf { byKey.isNotEmpty() || selecting },
                 )
             }
-            if (com.music.spotui.extensions.CuratedAppearance.queueTime) item(key = "curated-queue-time") {
-                com.music.spotui.ui.screens.CuratedQueueTimeWidget(queue)
+            if (com.music.spotui.extensions.CuratedAppearance.listeningWidgets) item(key = "curated-listening-tools") {
+                com.music.spotui.ui.screens.CuratedListeningWidgets(queue)
             }
             if (hasCurrent) {
                 item(key = "heading-now") {
@@ -474,7 +474,10 @@ fun ImmersiveQueuePanel(
             if (queuedKeys.isNotEmpty()) {
                 item(key = "heading-queued", contentType = "queue:heading") {
                     QueueHeading(
-                        title = stringResource(if (editorial) R.string.edition_queue_your_queue else R.string.next_in_queue),
+                        title = com.music.spotui.ui.screens.CuratedManualQueueTitle(
+                            stringResource(if (editorial) R.string.edition_queue_your_queue else R.string.next_in_queue),
+                            queuedKeys.size,
+                        ),
                         modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion(reduceMotion, fluid)),
                         editorial = editorial,
                     ) {
@@ -957,16 +960,18 @@ private fun QueueRow(
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GlideImage(
-            model = cover,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(Immersive.CoverSmall)
-                .background(Immersive.Text.copy(alpha = 0.08f)),
-        )
-        Spacer(Modifier.width(12.dp))
+        if (!com.music.spotui.ui.screens.curatedTextFirstQueue()) {
+            GlideImage(
+                model = cover,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(Immersive.CoverSmall)
+                    .background(Immersive.Text.copy(alpha = 0.08f)),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Text(
                 text = title,

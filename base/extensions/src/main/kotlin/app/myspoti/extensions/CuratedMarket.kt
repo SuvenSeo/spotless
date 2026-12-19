@@ -42,5 +42,12 @@ object CuratedMarket {
         }
         fun restore(): Selection = if (current != null) Selection(null, resolve(current)?.key, true) else this
         fun undo(): Selection = if (canUndo) Selection(resolve(previous)?.key) else this
+
+        /** Removing an installed palette cannot leave a dangling active or one-shot Undo reference. */
+        fun without(key: String): Selection = when (key) {
+            current -> Selection()
+            previous -> Selection(current)
+            else -> this
+        }
     }
 }

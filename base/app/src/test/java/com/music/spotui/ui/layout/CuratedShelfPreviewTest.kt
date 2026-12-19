@@ -115,6 +115,8 @@ class CuratedShelfPreviewTest {
         rule.onNodeWithTag(filter).performScrollTo().performClick()
         rule.onNodeWithTag("curated-tool:" + CuratedTool.QueueTime.id).assertIsDisplayed()
         rule.onNodeWithTag("curated-tool:" + CuratedTool.QueueDuplicates.id).assertDoesNotExist()
+        // Category browsing belongs to Discover, not the separate Installed tab.
+        rule.onNodeWithTag("curated-section:Discover").performScrollTo().performClick()
         val tools = "curated-section:Tools"
         rule.onNodeWithTag("curatedShelfFilters").performScrollToNode(hasTestTag(tools))
         rule.onNodeWithTag(tools).performClick()

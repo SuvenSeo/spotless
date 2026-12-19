@@ -154,3 +154,48 @@ jobs:
             ${{ runner.temp }}/android-record-shop-preview/Visual-Provenance.json
           retention-days: 7
           if-no-files-found: error
+      - name: Check out the reviewed production candidate separately for the Settings comparison
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c734fe9c8c3d06dffd152e20e77bf44488ba88cf
+          path: candidate-settings
+          persist-credentials: false
+      - name: Record only the changed light Settings reference and run its independent pixel contrast assertions
+        working-directory: candidate-settings/base
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = c734fe9c8c3d06dffd152e20e77bf44488ba88cf
+          test "$(git rev-parse 'HEAD^{tree}')" = 9386ed75565857e759f27d5d1d337532c1c1076c
+          ref=app/src/test/screenshots/light-settings.png
+          out="$RUNNER_TEMP/record-shop-settings-inspection"
+          mkdir -p "$out"
+          echo "0ece0224b5d06fd48e75ff15b3f0237d7916a5b5e4ee5481aef170bd7e859be8  $ref" | sha256sum -c
+          cp "$ref" "$out/Previous.png"
+          ./gradlew --no-daemon :app:testDebugUnitTest -PappVersionName=16.2.0 -PappVersionCode=16200 \
+            -PrecordScreenshots --tests 'com.music.spotui.ui.layout.LightContrastTest.settings'
+          test "$(git diff --name-only)" = base/app/src/test/screenshots/light-settings.png
+          cp "$ref" "$out/Candidate.png"
+          python3 - "$out" <<'PY'
+          import hashlib, json, os, struct, sys, xml.etree.ElementTree as ET
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          report=ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.music.spotui.ui.layout.LightContrastTest.xml")
+          cases=list(report.iter("testcase"))
+          assert len(cases)==1 and cases[0].get("name")=="settings" and not any(cases[0].find(tag) is not None for tag in ("skipped","error","failure"))
+          imgs={}
+          for name in ("Previous.png","Candidate.png"):
+              data=(root/name).read_bytes()
+              assert data.startswith(b"\x89PNG\r\n\x1a\n")
+              imgs[name]={"bytes":len(data),"dimensions":struct.unpack(">II",data[16:24]),"sha256":hashlib.sha256(data).hexdigest()}
+          assert imgs["Previous.png"]["dimensions"]==imgs["Candidate.png"]["dimensions"] and imgs["Previous.png"]["sha256"]!=imgs["Candidate.png"]["sha256"]
+          json.dump({"source_commit":"c734fe9c8c3d06dffd152e20e77bf44488ba88cf","source_tree":"9386ed75565857e759f27d5d1d337532c1c1076c","run":os.environ["GITHUB_RUN_ID"],"test":"LightContrastTest.settings","images":imgs},(root/"Provenance.json").open("w"),indent=2)
+          PY
+      - name: Upload before and after for review only, never update the repository automatically
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-16.2.0-settings-comparison
+          path: ${{ runner.temp }}/record-shop-settings-inspection/
+          retention-days: 7
+          if-no-files-found: error

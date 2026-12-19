@@ -9,16 +9,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.music.spotui.data.preferences.Look
+import com.music.spotui.data.preferences.ThemeMode
+import com.music.spotui.data.preferences.ThemeModePref
 import com.music.spotui.ui.look.LocalLook
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.theme.SpotuiTheme
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -141,17 +148,63 @@ class CuratedShelfPreviewTest {
         }
     }
 
-    @Test fun revisedMobileArtworkFixtures() {
-        val out = System.getProperty("spotless.curated.screenshots") ?: return
-        val dir = java.io.File(out).apply { mkdirs() }
+    private fun setUpActualImmersiveShelf() {
         CuratedAppearance.init(RuntimeEnvironment.getApplication())
         rule.setContent {
             CompositionLocalProvider(LocalLook provides Look.IMMERSIVE) {
-                MaterialTheme { Box(Modifier.fillMaxSize().background(Immersive.Page)) { CuratedShelf("") } }
+                SpotuiTheme { Box(Modifier.fillMaxSize().background(Immersive.Page)) { CuratedShelf("") } }
             }
         }
-        rule.onRoot().captureRoboImage(java.io.File(dir, "spotless-android-market-discover.png"))
-        rule.onNodeWithTag("curatedFeaturedPreview").performClick()
-        rule.onNodeWithTag("curatedFittingRoot").captureRoboImage(java.io.File(dir, "spotless-android-market-fitting-room.png"))
+    }
+
+    @Test fun fittingSleeveLeavesExactPageColorAtTheJoinInDarkAndLight() {
+        val app = RuntimeEnvironment.getApplication()
+        val before = ThemeModePref.mode
+        val rose = CuratedMarket.palettes.single { it.id == "spotless.palette.rose-pine" }
+        try {
+            ThemeModePref.set(app, ThemeMode.DARK)
+            setUpActualImmersiveShelf()
+            rule.onNodeWithTag("curatedFeaturedPreview").performClick()
+            fun checkJoin(light: Boolean) {
+                val dialog = rule.onNodeWithTag("curatedFittingRoot").assertIsDisplayed()
+                val art = rule.onNodeWithTag("curatedFittingArtwork").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val bounds = dialog.fetchSemanticsNode().boundsInRoot
+                val pixels = dialog.captureToImage().toPixelMap()
+                val y = (art.bottom - bounds.top).toInt()
+                assertTrue("The join must be inside the captured fitting room", y >= 2 && y + 1 < pixels.height)
+                val expected = Color(rose.roles(light).background).toArgb()
+                for (percent in listOf(.12f, .36f, .68f, .90f)) {
+                    val x = (pixels.width * percent).toInt()
+                    assertEquals("Last row of fading artwork ($percent, light=$light)", expected, pixels[x, y - 2].toArgb())
+                    assertEquals("Artwork must not paint outside its bounds ($percent, light=$light)", expected, pixels[x, y + 1].toArgb())
+                }
+            }
+            checkJoin(false)
+            rule.onNodeWithText(app.getString(R.string.curated_light)).performScrollTo().performClick()
+            checkJoin(true)
+        } finally {
+            ThemeModePref.set(app, before)
+        }
+    }
+
+    @Test fun revisedMobileArtworkFixtures() {
+        val out = System.getProperty("spotless.curated.screenshots") ?: return
+        val app = RuntimeEnvironment.getApplication()
+        val dir = java.io.File(out).apply { mkdirs() }
+        val before = ThemeModePref.mode
+        try {
+            ThemeModePref.set(app, ThemeMode.DARK)
+            setUpActualImmersiveShelf()
+            rule.onRoot().captureRoboImage(java.io.File(dir, "spotless-android-market-discover.png"))
+            rule.onNodeWithTag("curatedFeaturedPreview").performClick()
+            rule.onNodeWithTag("curatedFittingRoot").captureRoboImage(java.io.File(dir, "spotless-android-market-fitting-room.png"))
+            rule.onNodeWithText(app.getString(R.string.curated_light)).performScrollTo().performClick()
+            rule.onNodeWithTag("curatedFittingRoot").captureRoboImage(java.io.File(dir, "spotless-android-market-fitting-light.png"))
+            rule.onNodeWithText(app.getString(R.string.extensions_cancel)).performClick()
+            rule.runOnIdle { ThemeModePref.set(app, ThemeMode.LIGHT) }
+            rule.onRoot().captureRoboImage(java.io.File(dir, "spotless-android-market-discover-light.png"))
+        } finally {
+            ThemeModePref.set(app, before)
+        }
     }
 }

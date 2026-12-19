@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -94,6 +96,9 @@ internal fun CuratedShelf(query: String) {
         }
     }
     val immersive = com.music.spotui.ui.navigation.isImmersive()
+    // The optional Material accent may be illegible on the actual Classic or Immersive page.
+    val outlinedInk = ButtonDefaults.outlinedButtonColors(contentColor = LookText)
+    val textButtonInk = ButtonDefaults.textButtonColors(contentColor = LookText)
     val featured = shown.firstOrNull { it.id == "spotless.palette.rose-pine" }.takeIf { query.isBlank() }
     Column(Modifier.fillMaxWidth().testTag("curatedShelf")) {
         if (featured != null && immersive) {
@@ -122,7 +127,7 @@ internal fun CuratedShelf(query: String) {
                         }
                         Text(palette.name, color = LookText, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 7.dp))
-                        OutlinedButton(onClick = { failed = false; previewKey = palette.key },
+                        OutlinedButton(onClick = { failed = false; previewKey = palette.key }, colors = outlinedInk,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("preview:" + palette.id)) {
                             Text(stringResource(if (state.current == palette.key) R.string.curated_active else R.string.curated_preview))
                         }
@@ -147,7 +152,7 @@ internal fun CuratedShelf(query: String) {
                         Text(stringResource(R.string.curated_queue_card), color = LookMuted, fontSize = 12.sp)
                         if (CuratedAppearance.queueTime) Text(stringResource(R.string.curated_tool_active), color = LookText, fontSize = 11.sp)
                     }
-                    OutlinedButton(onClick = { queueDetail = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    OutlinedButton(onClick = { queueDetail = true }, colors = outlinedInk, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.curated_view_tool))
                     }
                 }
@@ -155,11 +160,11 @@ internal fun CuratedShelf(query: String) {
             if (state.current != null) {
                 Text(stringResource(R.string.curated_current, CuratedMarket.resolve(state.current)?.name.orEmpty()),
                     color = LookText, fontWeight = FontWeight.SemiBold)
-                OutlinedButton(onClick = { change(CuratedAppearance::restore) }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                OutlinedButton(onClick = { change(CuratedAppearance::restore) }, enabled = !saving, colors = outlinedInk, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.curated_restore))
                 }
             }
-            if (state.canUndo) TextButton(onClick = { change(CuratedAppearance::undo) }, enabled = !saving,
+            if (state.canUndo) TextButton(onClick = { change(CuratedAppearance::undo) }, enabled = !saving, colors = textButtonInk,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("curatedUndo")) {
                 Text(stringResource(R.string.curated_undo))
             }
@@ -273,11 +278,13 @@ private fun PaletteFittingRoom(
 @Composable
 private fun FittingSleeve(name: String, ink: Color, page: Color, accent: Color, modifier: Modifier, compact: Boolean) {
     Column(modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (compact) 1.55f else 1.18f)) {
-            // The sample stays the same in A/B. Only chrome and appearance roles change.
+        Box(Modifier.fillMaxWidth().aspectRatio(if (compact) 1.55f else 1.18f)
+            .clipToBounds().testTag("curatedFittingArtwork")) {
+            // Canvas strokes may extend beyond their bounds. Clip them before the footer starts,
+            // and finish the fade early enough that the seam is exactly the page color in both modes.
             CuratedSleeveArtwork(Color(0xFF3D5576), Modifier.matchParentSize())
             Box(Modifier.matchParentSize().background(
-                Brush.verticalGradient(.55f to Color.Transparent, 1f to page),
+                Brush.verticalGradient(.52f to Color.Transparent, .92f to page, 1f to page),
             ))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {

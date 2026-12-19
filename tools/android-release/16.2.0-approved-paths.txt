@@ -18,6 +18,7 @@ base/app/src/main/java/com/music/spotui/ui/screens/SettingsScreen.kt
 base/app/src/main/res/drawable-nodpi/curated_record_shop_sleeve.webp
 base/app/src/main/res/values/curated_market.xml
 base/app/src/test/java/com/music/spotui/ui/layout/CuratedShelfPreviewTest.kt
+base/app/src/test/screenshots/light-settings.png
 base/extensions/src/main/kotlin/app/myspoti/extensions/CuratedListeningTools.kt
 base/extensions/src/main/kotlin/app/myspoti/extensions/CuratedMarket.kt
 base/extensions/src/test/kotlin/app/myspoti/extensions/CuratedListeningToolsTest.kt

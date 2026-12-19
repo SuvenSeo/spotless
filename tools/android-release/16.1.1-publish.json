@@ -1,0 +1,45 @@
+{
+  "schema": 2,
+  "candidate_commit": "6a9cd8f987fc16cc7e3ce6bf72cb10277bf85697",
+  "verification_sha256": "efe5207c79fc074536c278151d520937d2da3a32bbc2f3c8563064024b529d5b",
+  "device_review": {
+    "schema": 2,
+    "candidate_commit": "6a9cd8f987fc16cc7e3ce6bf72cb10277bf85697",
+    "verification_sha256": "efe5207c79fc074536c278151d520937d2da3a32bbc2f3c8563064024b529d5b",
+    "arm64_apk_sha256": "9dd8785f30ade38a010ce171c746a95e526e4d516460aaa0a070795115a43f8f",
+    "authorization": {
+      "repository_owner": "SuvenSeo",
+      "decision": "Ship Spotless 16.1.1 with the three real-phone checks deferred",
+      "manual_only": true
+    },
+    "native_visual_evidence": {
+      "run": 50450569727,
+      "artifact": 17293844226,
+      "archive_sha256": "sha256:fff336f87f875159570e9b6ee44753224d3874210567aca3ddcdfac4af53f40e",
+      "candidate_commit": "6a9cd8f987fc16cc7e3ce6bf72cb10277bf85697",
+      "candidate_tree": "94d6a7bf5d59d8625c53ea200422e31dc7f508a3"
+    },
+    "checks": {
+      "REAL_PHONE_landscape_rotation_cutout_and_controls": {
+        "result": "deferred",
+        "evidence": "Owner-authorized deferral, not run. Physical rotation in both landscape orientations, cutout/navigation geometry and touch controls were not observed. Layout regressions and native fixtures passed separately."
+      },
+      "REAL_PHONE_60_120Hz_transitions_scroll_and_input": {
+        "result": "deferred",
+        "evidence": "Owner-authorized deferral, not run. No physical 60 Hz or 120 Hz display timing, input, or scroll performance is claimed."
+      },
+      "REAL_PHONE_playback_seek_interruption_and_route_continuity": {
+        "result": "deferred",
+        "evidence": "Owner-authorized deferral, not run. No audible phone playback, seek/interruption or speaker/Bluetooth continuity is claimed. Signed emulator upgrade and offline test coverage are separate."
+      },
+      "NATIVE_PREVIEW_landscape_and_artist_visual_review": {
+        "result": "pass",
+        "evidence": "Inspected exact-candidate Android Compose artwork, transport, layout and capture at https://github.com/SuvenSeo/spotless/actions/runs/50450569727/artifacts/17293844226. Landscape Now Playing and Lyrics, portrait player and Artist fixtures reviewed against the passing pinned source. Native graphics fixtures are not physical handset evidence."
+      },
+      "NATIVE_PREVIEW_marketplace_android_visual_review": {
+        "result": "pass",
+        "evidence": "Inspected the distinct light/dark Android Discover and Fitting Room screenshots in the exact-candidate archive from https://github.com/SuvenSeo/spotless/actions/runs/50450569727/artifacts/17293844226. Palette labels, controls, original art fade and distinct appearances observed. The same pinned native tests exercised preview/cancel/apply/undo, seam equality and locale fallback."
+      }
+    }
+  }
+}

@@ -21,6 +21,82 @@ VARIANTS = {"ARMv8": {"arm64-v8a"}, "ARMv7": {"armeabi-v7a"},
 GITHUB_PATH = re.compile(r"^[A-Za-z0-9_./+@-]+$")
 
 
+# One-release owner deferral. Present on approve/spotless-16.1.1 only;
+# the signed candidate, workflows and general physical-test requirement are unchanged.
+V1611_DEFER = {
+    "candidate": "6a9cd8f987fc16cc7e3ce6bf72cb10277bf85697",
+    "tree": "94d6a7bf5d59d8625c53ea200422e31dc7f508a3",
+    "checker_blob": "27eaf53bf985d514ead83570fa30f716a24e07a8",
+    "draft": 488836708,
+    "manifest": "efe5207c79fc074536c278151d520937d2da3a32bbc2f3c8563064024b529d5b",
+    "arm": "9dd8785f30ade38a010ce171c746a95e526e4d516460aaa0a070795115a43f8f",
+    "run": 50451041540,
+    "attempt": 1,
+    "visual_run": 50450569727,
+    "visual_attempt": 1,
+    "visual_workflow_head": "dab4783b6a7bea8c4e300bf1c52e5f898c9d3628",
+    "visual_artifact": 17293844226,
+    "visual_digest": "sha256:fff336f87f875159570e9b6ee44753224d3874210567aca3ddcdfac4af53f40e"
+}
+V1611_AUTHORIZATION = {
+    "repository_owner": "SuvenSeo",
+    "decision": "Ship Spotless 16.1.1 with the three real-phone checks deferred",
+    "manual_only": True
+}
+V1611_VISUAL = {
+    "run": 50450569727,
+    "artifact": 17293844226,
+    "archive_sha256": "sha256:fff336f87f875159570e9b6ee44753224d3874210567aca3ddcdfac4af53f40e",
+    "candidate_commit": "6a9cd8f987fc16cc7e3ce6bf72cb10277bf85697",
+    "candidate_tree": "94d6a7bf5d59d8625c53ea200422e31dc7f508a3"
+}
+V1611_VERDICTS = {
+    "REAL_PHONE_landscape_rotation_cutout_and_controls": "deferred",
+    "REAL_PHONE_60_120Hz_transitions_scroll_and_input": "deferred",
+    "REAL_PHONE_playback_seek_interruption_and_route_continuity": "deferred",
+    "NATIVE_PREVIEW_landscape_and_artist_visual_review": "pass",
+    "NATIVE_PREVIEW_marketplace_android_visual_review": "pass"
+}
+V1611_REQUIRED_JOBS = {
+    "155669007018": [
+        "candidate / host",
+        "Check reviewed stable revision",
+        "Regression-test the fail-closed release contract",
+        "First independent release dependency receipt",
+        "Unit tests and screenshot comparison on the exact stable version",
+        "Preserve and require the complete, passing host suite",
+        "Lint non-baselined errors",
+        "Verify installed release notes and focused checks with the stable build version",
+        "Record focused app test cases separately from the full suite",
+        "Verify performance tooling and ART rule syntax",
+        "Lossless FLAC extension tests"
+    ],
+    "155669007280": [
+        "candidate / release_lint",
+        "Check reviewed stable revision",
+        "Require full release-variant lint on the exact stable version"
+    ],
+    "155673639148": [
+        "candidate / signed_candidate",
+        "Check reviewed stable revision",
+        "Compare exact same-revision dependencies on a second runner",
+        "Verify the exact previous stable and new signed APK sets",
+        "Verify ART profile on the exact signed candidate",
+        "Prove signed update transports reconstruct byte-identical APKs",
+        "Verify exact signed in-place upgrade and restart on Android API 30",
+        "Verify Liked Songs chooser with real Android screen taps",
+        "Prepare sealed candidate",
+        "Stage a private draft only"
+    ],
+    "155667522804": [
+        "capture",
+        "Verify untouched release source",
+        "Capture pinned native Compose review images with offline fixtures",
+        "Store only review PNGs and provenance"
+    ]
+}
+
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
@@ -76,12 +152,21 @@ def preflight(args):
                 os.environ.get("GITHUB_EVENT_NAME") == "push", "Wrong explicit approval branch")
         order = Path(f"tools/android-release/{args.version}-publish.json")
         order_rel = order.as_posix()
-        require(command("git", "diff", "--no-renames", "--name-only", "HEAD^", "HEAD") == order_rel and
-                len(command("git", "rev-list", "--parents", "-n1", "HEAD").split()) == 2,
-                "Approval commit must add exactly one release evidence file")
+        require(len(command("git", "rev-list", "--parents", "-n1", "HEAD").split()) == 2,
+                "Approval must be a single-parent commit")
         approval = json_read(order)
-        require(approval["schema"] == 1, "Unknown approval schema")
         candidate = approval["candidate_commit"]
+        changed = set(command("git", "diff", "--no-renames", "--name-only", "HEAD^", "HEAD").splitlines())
+        if approval["schema"] == 1:
+            require(changed == {order_rel}, "Approval commit must add exactly one release evidence file")
+        else:
+            bound = V1611_DEFER
+            require(approval["schema"] == 2 and args.version == "16.1.1" and candidate == bound["candidate"] and
+                    approval["verification_sha256"] == bound["manifest"] and
+                    approval["device_review"]["schema"] == 2 and
+                    changed == {order_rel, "tools/android_release_quality.py"} and
+                    command("git", "rev-parse", f"{candidate}^{{tree}}") == bound["tree"],
+                    "The one-time exception requires the exact 16.1.1 candidate, approval checker and evidence file")
         require(COMMIT.fullmatch(candidate) and command("git", "rev-parse", "HEAD^") == candidate and
                 command("git", "diff", "--no-renames", "--diff-filter=A", "--name-only",
                         candidate, run_head) == order_rel and
@@ -258,6 +343,87 @@ def seal(args):
     print(f"Draft verification manifest SHA-256: {sha256(args.output)}")
 
 
+def public_action_result(kind, ident):
+    # Exact evidence is read from the repository, not inferred from an approval comment.
+    from urllib.request import Request, urlopen
+    require(kind in {"runs", "jobs", "artifacts"} and type(ident) is int, "Invalid Actions evidence reference")
+    endpoint = f"https://api.github.com/repos/SuvenSeo/spotless/actions/{kind}/{ident}"
+    req = Request(endpoint, headers={"Accept": "application/vnd.github+json",
+                                     "X-GitHub-Api-Version": "2022-11-28",
+                                     "User-Agent": "Spotless-16.1.1-approved-release-evidence"})
+    with urlopen(req, timeout=15) as response:
+        require(response.status == 200 and response.geturl() == endpoint, "Unexpected GitHub evidence redirect")
+        return json.load(response)
+
+
+def v1611_automated_evidence(bound):
+    def exact_run(run_id, commit, branch, name, attempt):
+        run = public_action_result("runs", run_id)
+        require(run.get("id") == run_id and run.get("head_sha") == commit and
+                run.get("head_branch") == branch and run.get("event") == "push" and
+                run.get("name") == name and run.get("status") == "completed" and
+                run.get("conclusion") == "success" and run.get("run_attempt") == attempt and
+                run.get("repository", {}).get("full_name") == "SuvenSeo/spotless" and
+                run.get("head_repository", {}).get("full_name") == "SuvenSeo/spotless",
+                f"Required exact workflow did not pass: {name}")
+    exact_run(bound["run"], bound["candidate"], "release/spotless-16.1.1",
+              "Spotless 16.1.1 release gates", bound["attempt"])
+    exact_run(bound["visual_run"], bound["visual_workflow_head"], "qa/android-curated-marketplace",
+              "Android Marketplace Native Visual Proof", bound["visual_attempt"])
+    for reference, (job_name, *steps) in V1611_REQUIRED_JOBS.items():
+        job_id = int(reference)
+        visual = job_name == "capture"
+        run = bound["visual_run"] if visual else bound["run"]
+        commit = bound["visual_workflow_head"] if visual else bound["candidate"]
+        attempt = bound["visual_attempt"] if visual else bound["attempt"]
+        job = public_action_result("jobs", job_id)
+        require(job.get("id") == job_id and job.get("run_id") == run and
+                job.get("run_attempt") == attempt and job.get("name") == job_name and
+                job.get("head_sha") == commit and job.get("status") == "completed" and
+                job.get("conclusion") == "success", f"The exact automated job did not pass: {job_name}")
+        recorded = job.get("steps", [])
+        for name in steps:
+            matches = [step for step in recorded if step.get("name") == name]
+            require(len(matches) == 1 and matches[0].get("status") == "completed" and
+                    matches[0].get("conclusion") == "success", f"Required automated step did not pass: {name}")
+    artifact = public_action_result("artifacts", bound["visual_artifact"])
+    require(artifact.get("id") == bound["visual_artifact"] and
+            artifact.get("name") == "android-16.1.1-native-visual-review" and
+            artifact.get("digest") == bound["visual_digest"] and artifact.get("expired") is False and
+            artifact.get("workflow_run", {}).get("id") == bound["visual_run"] and
+            artifact.get("workflow_run", {}).get("head_sha") == bound["visual_workflow_head"],
+            "Missing or different native visual review archive")
+
+
+def v1611_owner_deferral(args, spec, manifest, draft, signoff):
+    bound = V1611_DEFER
+    require(args.version == "16.1.1" and os.environ.get("GITHUB_REPOSITORY") == "SuvenSeo/spotless" and
+            os.environ.get("GITHUB_REF") == "refs/heads/approve/spotless-16.1.1" and
+            os.environ.get("GITHUB_EVENT_NAME") == "push" and
+            signoff["candidate_commit"] == bound["candidate"] and
+            signoff["verification_sha256"] == bound["manifest"] == args.approved_digest and
+            signoff["arm64_apk_sha256"] == bound["arm"] and draft["id"] == bound["draft"] and
+            manifest["ci_run_id"] == str(bound["run"]), "Wrong version, approval branch, draft, or signed binary")
+    require(signoff["authorization"] == V1611_AUTHORIZATION and signoff["native_visual_evidence"] == V1611_VISUAL,
+            "Missing exact owner authorization or native review provenance")
+    require(set(spec["manual_gates"]) == V1611_VERDICTS.keys() == signoff["checks"].keys(), "Wrong manual checklist")
+    for gate, disposition in V1611_VERDICTS.items():
+        observed = signoff["checks"][gate]
+        require(observed["result"] == disposition and isinstance(observed["evidence"], str) and
+                len(observed["evidence"].strip()) >= 24, f"Wrong disposition or missing evidence: {gate}")
+    require(manifest["host"] == {"pass": 2960, "failure": 0, "error": 0, "skipped": 5} and
+            manifest["pointer"] == {"pass": 1, "failure": 0, "error": 0, "skipped": 0} and
+            manifest["signed_smoke"] == "Android API 30 emulator with ARM translation, muted, signed upgrade/restart",
+            "Sealed automated test totals differ from the observed run")
+    path = f"{bound['candidate']}:tools/android_release_quality.py"
+    require(command("git", "rev-parse", path) == bound["checker_blob"], "The immutable candidate checker drifted")
+    original = command("git", "show", path)
+    readback = command(sys.executable, "-B", "-c", original, "staged", args.version, "--manifest",
+                       str(args.manifest), "--release", str(args.release))
+    require(readback == str(draft["id"]), "The immutable candidate draft gate did not pass")
+    v1611_automated_evidence(bound)
+
+
 def staged(args):
     spec = reference(args.version)
     manifest = json_read(args.manifest)
@@ -293,15 +459,18 @@ def staged(args):
         signoff = json_read(args.signoff)
         arm = f"Spotless-{args.version}-ARMv8.apk"
         arm_sha = next(a["digest"].removeprefix("sha256:") for a in assets if a["name"] == arm)
-        require(signoff["schema"] == 1 and signoff["candidate_commit"] == head and
+        require(signoff["schema"] in {1, 2} and signoff["candidate_commit"] == head and
                 signoff["verification_sha256"] == evidence_sha and
                 signoff["arm64_apk_sha256"] == arm_sha, "Signoff is for different APK bytes")
         verdicts = signoff["checks"]
         require(isinstance(verdicts, dict) and verdicts.keys() == set(spec["manual_gates"]),
                 "Incomplete hardware / language review checklist")
-        for gate, verdict in verdicts.items():
-            require(verdict["result"] == "pass" and isinstance(verdict["evidence"], str) and
-                    len(verdict["evidence"].strip()) >= 12, f"Required real coverage not established: {gate}")
+        if signoff["schema"] == 2:
+            v1611_owner_deferral(args, spec, manifest, draft, signoff)
+        else:
+            for gate, verdict in verdicts.items():
+                require(verdict["result"] == "pass" and isinstance(verdict["evidence"], str) and
+                        len(verdict["evidence"].strip()) >= 12, f"Required real coverage not established: {gate}")
     print(draft["id"])
 
 def main():

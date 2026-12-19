@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curated_tab">Descubrir</string>
+    <string name="curated_title">Catálogo</string>
+    <string name="curated_sleeves">Elegido para Spotless</string>
+    <string name="curated_tools">Herramientas de escucha</string>
+    <string name="curated_current">Paleta activa: %1$s</string>
+    <string name="curated_spotless_selects">SELECCIÓN DE SPOTLESS</string>
+    <string name="curated_rose_description">Una forma más cálida de ver la oscuridad.</string>
+    <string name="curated_advanced">Avanzado</string>
+    <string name="curated_headline">Dale tu toque</string>
+    <string name="curated_intro">Una pequeña colección de paletas de la comunidad, adaptadas y revisadas por Spotless. Disponibles sin conexión.</string>
+    <string name="curated_restore">Restaurar diseño original</string>
+    <string name="curated_undo">Deshacer cambio</string>
+    <string name="curated_error">No se pudo guardar la apariencia. Se conservó tu paleta anterior.</string>
+    <string name="curated_credit">Paleta original de %1$s · Adaptación de Spotless · MIT</string>
+    <string name="curated_active">Paleta activa</string>
+    <string name="curated_preview">Probar paleta</string>
+    <string name="curated_notice">Solo cambia la apariencia. No accede a tu cuenta, cola ni reproducción.</string>
+    <string name="curated_original_preview">Paleta base</string>
+    <string name="curated_fitting_room">Probador</string>
+    <string name="curated_demo_track">Señal nocturna</string>
+    <string name="curated_palette_preview">Paleta seleccionada</string>
+    <string name="curated_demo">Reproductor de muestra · sin sonido</string>
+    <string name="curated_palette">Mostrar paleta</string>
+    <string name="curated_compare">Comparar con la base</string>
+    <string name="curated_dark">Vista previa oscura</string>
+    <string name="curated_light">Vista previa clara</string>
+    <string name="curated_apply">Aplicar paleta</string>
+    <string name="curated_queue_time">Duración de la cola</string>
+    <string name="curated_queue_card">Descubre cuánto dura tu cola.</string>
+    <string name="curated_view_tool">Ver herramienta</string>
+    <string name="curated_tool_active">Activada</string>
+    <string name="curated_tool_sample">COLA DE EJEMPLO</string>
+    <string name="curated_tool_example">Duración conocida de %1$d elementos siguientes</string>
+    <string name="curated_queue_why">Lee las duraciones de las pistas que ya están en la cola de este dispositivo. No puede editar la cola, acceder a una cuenta ni leer el historial de escucha.</string>
+    <string name="curated_queue_credit">Herramienta de solo lectura · inspirada en Theblockbuster1</string>
+    <string name="curated_queue_info">Suma las duraciones en la pantalla de la cola. No modifica la cola ni hace solicitudes.</string>
+    <string name="curated_enable_tool">Activar duración de la cola</string>
+    <string name="curated_disable_tool">Desactivar duración de la cola</string>
+    <string name="curated_manual_time">Añadido manualmente: %1$s</string>
+    <string name="curated_context_time">Siguiente según la reproducción actual: %1$s</string>
+    <string name="curated_repeating">La repetición está activada. No hay una hora de finalización fija.</string>
+    <string name="curated_duration_unknown">Duración desconocida</string>
+    <string name="curated_duration_partial">Al menos %1$s</string>
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curated_tab">Odkrywaj</string>
+    <string name="curated_title">Katalog</string>
+    <string name="curated_sleeves">Wybrane dla Spotless</string>
+    <string name="curated_tools">Narzędzia do słuchania</string>
+    <string name="curated_current">Aktywna paleta: %1$s</string>
+    <string name="curated_spotless_selects">WYBÓR SPOTLESS</string>
+    <string name="curated_rose_description">Cieplejsze oblicze ciemności.</string>
+    <string name="curated_advanced">Zaawansowane</string>
+    <string name="curated_headline">Po swojemu</string>
+    <string name="curated_intro">Mała kolekcja palet społeczności, dostosowanych i sprawdzonych przez Spotless. Działa także offline.</string>
+    <string name="curated_restore">Przywróć oryginał</string>
+    <string name="curated_undo">Cofnij zmianę</string>
+    <string name="curated_error">Nie udało się zapisać wyglądu. Zachowano poprzednią paletę.</string>
+    <string name="curated_credit">Oryginalna paleta: %1$s · adaptacja Spotless · MIT</string>
+    <string name="curated_active">Aktywna paleta</string>
+    <string name="curated_preview">Wypróbuj paletę</string>
+    <string name="curated_notice">Zmienia tylko wygląd. Bez dostępu do konta, kolejki i odtwarzania.</string>
+    <string name="curated_original_preview">Paleta bazowa</string>
+    <string name="curated_fitting_room">Przymierzalnia</string>
+    <string name="curated_demo_track">Wieczorny sygnał</string>
+    <string name="curated_palette_preview">Wybrana paleta</string>
+    <string name="curated_demo">Przykładowy odtwarzacz · bez dźwięku</string>
+    <string name="curated_palette">Pokaż paletę</string>
+    <string name="curated_compare">Porównaj z bazową</string>
+    <string name="curated_dark">Ciemny podgląd</string>
+    <string name="curated_light">Jasny podgląd</string>
+    <string name="curated_apply">Zastosuj paletę</string>
+    <string name="curated_queue_time">Czas kolejki</string>
+    <string name="curated_queue_card">Sprawdź, na jak długo wystarczy kolejka.</string>
+    <string name="curated_view_tool">Zobacz narzędzie</string>
+    <string name="curated_tool_active">Włączone</string>
+    <string name="curated_tool_sample">PRZYKŁADOWA KOLEJKA</string>
+    <string name="curated_tool_example">Znany czas trwania %1$d następnych pozycji</string>
+    <string name="curated_queue_why">Odczytuje długości utworów znajdujących się już w kolejce na tym urządzeniu. Nie zmienia kolejki, nie łączy się z kontem i nie odczytuje historii słuchania.</string>
+    <string name="curated_queue_credit">Tylko odczyt · inspiracja: Theblockbuster1</string>
+    <string name="curated_queue_info">Sumuje czasy na ekranie kolejki. Nie zmienia kolejki ani nie wysyła żądań.</string>
+    <string name="curated_enable_tool">Włącz czas kolejki</string>
+    <string name="curated_disable_tool">Wyłącz czas kolejki</string>
+    <string name="curated_manual_time">Dodane ręcznie: %1$s</string>
+    <string name="curated_context_time">Następne z bieżącego wyboru: %1$s</string>
+    <string name="curated_repeating">Powtarzanie jest włączone. Nie ma ustalonego czasu zakończenia.</string>
+    <string name="curated_duration_unknown">Nieznana długość</string>
+    <string name="curated_duration_partial">Co najmniej %1$s</string>
+</resources>

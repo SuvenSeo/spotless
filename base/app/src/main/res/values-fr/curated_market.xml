@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curated_tab">Découvrir</string>
+    <string name="curated_title">Catalogue</string>
+    <string name="curated_sleeves">Sélection Spotless</string>
+    <string name="curated_tools">Outils d’écoute</string>
+    <string name="curated_current">Palette active : %1$s</string>
+    <string name="curated_spotless_selects">LES CHOIX DE SPOTLESS</string>
+    <string name="curated_rose_description">Une autre nuance du sombre, plus chaleureuse.</string>
+    <string name="curated_advanced">Avancé</string>
+    <string name="curated_headline">À votre image</string>
+    <string name="curated_intro">Une petite collection de palettes communautaires, adaptées et vérifiées par Spotless. Disponibles hors connexion.</string>
+    <string name="curated_restore">Rétablir l’original</string>
+    <string name="curated_undo">Annuler la modification</string>
+    <string name="curated_error">Impossible d’enregistrer l’apparence. Votre palette précédente reste active.</string>
+    <string name="curated_credit">Palette originale de %1$s · Adaptation Spotless · MIT</string>
+    <string name="curated_active">Palette active</string>
+    <string name="curated_preview">Essayer la palette</string>
+    <string name="curated_notice">Apparence uniquement. Aucun accès au compte, à la file d’attente ou à la lecture.</string>
+    <string name="curated_original_preview">Palette de base</string>
+    <string name="curated_fitting_room">Cabine d’essayage</string>
+    <string name="curated_demo_track">Signal du soir</string>
+    <string name="curated_palette_preview">Palette sélectionnée</string>
+    <string name="curated_demo">Lecteur de démonstration · sans son</string>
+    <string name="curated_palette">Afficher la palette</string>
+    <string name="curated_compare">Comparer à la palette de base</string>
+    <string name="curated_dark">Aperçu sombre</string>
+    <string name="curated_light">Aperçu clair</string>
+    <string name="curated_apply">Appliquer la palette</string>
+    <string name="curated_queue_time">Durée de la file d’attente</string>
+    <string name="curated_queue_card">Voyez combien de temps dure votre file d’attente.</string>
+    <string name="curated_view_tool">Voir l’outil</string>
+    <string name="curated_tool_active">Activé</string>
+    <string name="curated_tool_sample">EXEMPLE DE FILE D’ATTENTE</string>
+    <string name="curated_tool_example">Durée connue de %1$d éléments à venir</string>
+    <string name="curated_queue_why">Lit la durée des titres déjà présents dans la file d’attente de cet appareil. L’outil ne peut ni modifier la file, ni accéder à un compte ou à l’historique d’écoute.</string>
+    <string name="curated_queue_credit">Outil en lecture seule · inspiré de Theblockbuster1</string>
+    <string name="curated_queue_info">Additionne les durées sur l’écran de la file d’attente. Aucune modification ni requête.</string>
+    <string name="curated_enable_tool">Activer la durée de la file d’attente</string>
+    <string name="curated_disable_tool">Désactiver la durée de la file d’attente</string>
+    <string name="curated_manual_time">Ajouts manuels : %1$s</string>
+    <string name="curated_context_time">À suivre dans l’écoute en cours : %1$s</string>
+    <string name="curated_repeating">La répétition est active. Il n’y a pas d’heure de fin fixe.</string>
+    <string name="curated_duration_unknown">Durée inconnue</string>
+    <string name="curated_duration_partial">Au moins %1$s</string>
+</resources>

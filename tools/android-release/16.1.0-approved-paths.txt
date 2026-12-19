@@ -19,6 +19,16 @@ base/app/src/main/java/com/music/spotui/ui/screens/CuratedShelf.kt
 base/app/src/main/java/com/music/spotui/ui/screens/CuratedSleeveArtwork.kt
 base/app/src/main/java/com/music/spotui/ui/screens/ExtensionsScreen.kt
 base/app/src/main/res/drawable-nodpi/curated_aperture_vinyl.webp
+base/app/src/main/res/values-de/curated_market.xml
+base/app/src/main/res/values-el/curated_market.xml
+base/app/src/main/res/values-es/curated_market.xml
+base/app/src/main/res/values-fr/curated_market.xml
+base/app/src/main/res/values-it/curated_market.xml
+base/app/src/main/res/values-pl/curated_market.xml
+base/app/src/main/res/values-pt-rBR/curated_market.xml
+base/app/src/main/res/values-pt/curated_market.xml
+base/app/src/main/res/values-ru/curated_market.xml
+base/app/src/main/res/values-zh/curated_market.xml
 base/app/src/main/res/values/curated_market.xml
 base/app/src/test/java/com/music/spotui/ui/layout/CuratedShelfPreviewTest.kt
 base/extensions/src/main/kotlin/app/myspoti/extensions/CuratedMarket.kt

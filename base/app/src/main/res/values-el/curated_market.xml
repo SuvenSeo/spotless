@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curated_tab">Ανακάλυψη</string>
+    <string name="curated_title">Κατάλογος</string>
+    <string name="curated_sleeves">Επιλογές για το Spotless</string>
+    <string name="curated_tools">Εργαλεία ακρόασης</string>
+    <string name="curated_current">Ενεργή παλέτα: %1$s</string>
+    <string name="curated_spotless_selects">ΕΠΙΛΟΓΕΣ ΤΟΥ SPOTLESS</string>
+    <string name="curated_rose_description">Η πιο ζεστή πλευρά του σκοτεινού.</string>
+    <string name="curated_advanced">Για προχωρημένους</string>
+    <string name="curated_headline">Δώσε του το δικό σου στιλ</string>
+    <string name="curated_intro">Μια μικρή συλλογή με παλέτες της κοινότητας που προσάρμοσε και έλεγξε το Spotless. Διαθέσιμη και εκτός σύνδεσης.</string>
+    <string name="curated_restore">Επαναφορά αρχικού</string>
+    <string name="curated_undo">Αναίρεση αλλαγής</string>
+    <string name="curated_error">Δεν ήταν δυνατή η αποθήκευση της εμφάνισης. Η προηγούμενη παλέτα διατηρήθηκε.</string>
+    <string name="curated_credit">Αρχική παλέτα από %1$s · Προσαρμογή Spotless · MIT</string>
+    <string name="curated_active">Ενεργή παλέτα</string>
+    <string name="curated_preview">Δοκιμή παλέτας</string>
+    <string name="curated_notice">Μόνο εμφάνιση. Χωρίς πρόσβαση στον λογαριασμό, στην ουρά ή στην αναπαραγωγή.</string>
+    <string name="curated_original_preview">Βασική παλέτα</string>
+    <string name="curated_fitting_room">Δοκιμαστήριο</string>
+    <string name="curated_demo_track">Βραδινό σήμα</string>
+    <string name="curated_palette_preview">Επιλεγμένη παλέτα</string>
+    <string name="curated_demo">Δείγμα προγράμματος αναπαραγωγής · χωρίς ήχο</string>
+    <string name="curated_palette">Προβολή παλέτας</string>
+    <string name="curated_compare">Σύγκριση με τη βασική</string>
+    <string name="curated_dark">Σκούρα προεπισκόπηση</string>
+    <string name="curated_light">Φωτεινή προεπισκόπηση</string>
+    <string name="curated_apply">Εφαρμογή παλέτας</string>
+    <string name="curated_queue_time">Διάρκεια ουράς</string>
+    <string name="curated_queue_card">Δες πόσο διαρκεί η ουρά σου.</string>
+    <string name="curated_view_tool">Προβολή εργαλείου</string>
+    <string name="curated_tool_active">Ενεργό</string>
+    <string name="curated_tool_sample">ΠΑΡΑΔΕΙΓΜΑ ΟΥΡΑΣ</string>
+    <string name="curated_tool_example">Γνωστή διάρκεια για %1$d επόμενες καταχωρίσεις</string>
+    <string name="curated_queue_why">Διαβάζει μόνο τις διάρκειες κομματιών που υπάρχουν ήδη στην ουρά αυτής της συσκευής. Δεν μπορεί να τροποποιήσει την ουρά, να συνδεθεί σε λογαριασμό ή να διαβάσει το ιστορικό ακρόασης.</string>
+    <string name="curated_queue_credit">Εργαλείο μόνο για ανάγνωση · εμπνευσμένο από τον Theblockbuster1</string>
+    <string name="curated_queue_info">Προσθέτει τις διάρκειες στην οθόνη της ουράς. Χωρίς αλλαγές ή αιτήματα.</string>
+    <string name="curated_enable_tool">Ενεργοποίηση διάρκειας ουράς</string>
+    <string name="curated_disable_tool">Απενεργοποίηση διάρκειας ουράς</string>
+    <string name="curated_manual_time">Χειροκίνητες προσθήκες: %1$s</string>
+    <string name="curated_context_time">Επόμενα από την τρέχουσα επιλογή: %1$s</string>
+    <string name="curated_repeating">Η επανάληψη είναι ενεργή. Δεν υπάρχει συγκεκριμένη ώρα λήξης.</string>
+    <string name="curated_duration_unknown">Άγνωστη διάρκεια</string>
+    <string name="curated_duration_partial">Τουλάχιστον %1$s</string>
+</resources>

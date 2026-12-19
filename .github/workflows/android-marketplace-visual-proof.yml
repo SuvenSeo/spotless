@@ -1,0 +1,152 @@
+# Review assets from exact stable source. No credentials, signing, APK upload, or release write.
+name: Android Marketplace Native Visual Proof
+on:
+  push:
+    branches: [qa/android-curated-marketplace]
+    paths: [.github/workflows/android-marketplace-visual-proof.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/qa/android-curated-marketplace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: base
+    env:
+      EXACT_SOURCE: ef4e2d27566a3052ce40cd4bebd5499cd3215fc0
+      EXACT_TREE: d0cc2094bbbf11fd2af4296476dd3a43267caf4d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.EXACT_SOURCE }}
+          persist-credentials: false
+      - name: Verify untouched release source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXACT_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$EXACT_TREE"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-read-only: true
+      - name: Fetch and verify the Android unit test runtime
+        run: |
+          set -euo pipefail
+          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
+          dest="$HOME/.m2/repository/$coord"
+          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          mkdir -p "$dest"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
+               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
+              mv "$dest/$jar.part" "$dest/$jar"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified Android unit test runtime"
+          exit 1
+
+      - name: Bootstrap the verified Android updater dependency
+        run: |
+          set -euo pipefail
+          # Scope this to the already pinned XZ for Java artifact. No source or runtime version change.
+          verified="$RUNNER_TEMP/spotless-verified-maven"
+          coord=org/tukaani/xz/1.12
+          jar=xz-1.12.jar
+          digest=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b
+          mkdir -p "$verified/$coord"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 60 "$repo/$coord/$jar" -o "$verified/$coord/$jar.part" &&
+               printf '%s  %s\n' "$digest" "$verified/$coord/$jar.part" | sha256sum -c; then
+              mv "$verified/$coord/$jar.part" "$verified/$coord/$jar"
+              break
+            fi
+          done
+          test -s "$verified/$coord/$jar"
+          echo "SPOTLESS_VERIFIED_MAVEN=$verified" >> "$GITHUB_ENV"
+          initdir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$initdir"
+          cat > "$initdir/spotless-xz-verified.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              if (settings.rootProject.name != "Myspoti") return
+              def repos = settings.dependencyResolutionManagement.repositories
+              repos.exclusiveContent {
+                  forRepository {
+                      repos.maven {
+                          name = "SpotlessVerifiedXz"
+                          url = new File(System.getenv("SPOTLESS_VERIFIED_MAVEN")).toURI()
+                          metadataSources { artifact() }
+                      }
+                  }
+                  filter { includeVersion("org.tukaani", "xz", "1.12") }
+              }
+          }
+          GRADLE
+      - name: Capture exact-version native Compose review images with offline fixtures
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+          SPOTLESS_PREVIEW_EXPORT: "1"
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/android-visual-proof"
+          mkdir -p "$out"
+          ./gradlew --no-daemon :app:testDebugUnitTest \
+            -PappVersionName=16.1.0 -PappVersionCode=16100 \
+            -PrecordScreenshots "-PspotlessCuratedScreenshots=$out" \
+            --tests '*CuratedShelfPreviewTest' \
+            --tests '*FullBleedPanelEntryTest.wideNativePreview' \
+            --tests '*FullBleedPanelEntryTest.cinematicLyricsNativePreview' \
+            --tests '*FullBleedPanelEntryTest.portraitNativePreview' \
+            --tests '*ArtistHeroNativeTest.nativePortraitUsesLiveControlsAndRealOfflineArt'
+          cp app/build/reports/spotless-16-0-1-preview/{portrait,landscape,landscape-lyrics}.png "$out/"
+          cp app/build/outputs/artist-hero/spotless-artist-16.0.1.png "$out/artist-portrait.png"
+          cp app/src/test/resources/artist-hero/SOURCE.txt "$out/Artist-photo-source.txt"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          python3 - "$out" <<'PYTHONS'
+          import hashlib, json, os, struct, sys, xml.etree.ElementTree as ET
+          from pathlib import Path
+          out=Path(sys.argv[1])
+          expected={'spotless-android-market-discover.png','spotless-android-market-fitting-room.png',
+                    'portrait.png','landscape.png','landscape-lyrics.png','artist-portrait.png'}
+          assert {p.name for p in out.glob('*.png')}==expected
+          photos=[]
+          for p in sorted(out.glob('*.png')):
+              data=p.read_bytes()
+              assert data[:8]==b"\x89PNG\r\n\x1a\n"
+              w,h=struct.unpack(">II",data[16:24])
+              assert w>=320 and h>=320 and len(data)>=10000
+              photos.append(dict(name=p.name,width=w,height=h,sha256=hashlib.sha256(data).hexdigest()))
+          report_dir=Path("app/build/test-results/testDebugUnitTest")
+          required={'revisedMobileArtworkFixtures','previewAndCancelDoNotCommitThenApplyAndUndoRestoreOriginal',
+                    'marketplaceCopyUsesAndroidLocaleAndEnglishFallback','wideNativePreview','cinematicLyricsNativePreview',
+                    'portraitNativePreview','nativePortraitUsesLiveControlsAndRealOfflineArt'}
+          valid={}
+          for result in report_dir.glob('TEST-*.xml'):
+              for case in ET.parse(result).iter('testcase'):
+                  if case.get('name') in required:
+                      assert not list(case.findall('failure')) and not list(case.findall('error')) and not list(case.findall('skipped'))
+                      valid[case.get('name')]=case.get('classname')
+          assert required==valid.keys()
+          (out/'Visual-Provenance.json').write_text(json.dumps(dict(commit=os.environ['EXACT_SOURCE'],tree=os.environ['EXACT_TREE'],
+              instrument="Robolectric API35 native Android graphics and real Compose UI; offline fixtures; not a physical device or signed APK",
+              tests=valid,images=photos),indent=2)+'\n')
+          PYTHONS
+      - name: Store only review PNGs and provenance
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-16.1.0-native-visual-review
+          path: ${{ runner.temp }}/android-visual-proof/
+          retention-days: 7
+          if-no-files-found: error

@@ -2,6 +2,9 @@ name: Android Marketplace QA (no release)
 on:
   push:
     branches: [qa/android-curated-marketplace]
+    paths-ignore:
+      - .github/workflows/android-marketplace-qa.yml
+      - .github/workflows/android-marketplace-visual-proof.yml
 
 permissions:
   contents: read

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.data.preferences.ThemeMode
 import com.music.spotui.data.preferences.ThemeModePref
@@ -220,6 +221,12 @@ class CuratedShelfPreviewTest {
     @Test fun recordShopFeaturedLayoutUsesTheWorkingPresentationDetail() {
         val context = RuntimeEnvironment.getApplication()
         setUpActualImmersiveShelf()
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("curatedFeaturedLayout:label", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action -> action(layouts) }
+        assertEquals("The cream Preview button must keep dark ink in either app appearance",
+            Color(0xFF071513).toArgb(), layouts.single().layoutInput.style.color.toArgb())
         rule.onNodeWithTag("curatedFeaturedLayout").performClick()
         rule.onNodeWithTag("curatedItem:" + CuratedTool.TextFirstQueue.id).assertIsDisplayed()
         rule.onNodeWithText(context.getString(R.string.curated_compare)).performScrollTo().performClick()
@@ -241,11 +248,16 @@ class CuratedShelfPreviewTest {
                 val art = rule.onNodeWithTag("curatedFittingArtwork").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 val bounds = dialog.fetchSemanticsNode().boundsInRoot
                 val pixels = dialog.captureToImage().toPixelMap()
+                val top = (art.top - bounds.top).toInt()
                 val y = (art.bottom - bounds.top).toInt()
-                assertTrue("The join must be inside the captured fitting room", y >= 2 && y + 1 < pixels.height)
+                assertTrue("Both joins must be inside the captured fitting room",
+                    top >= 2 && top + 1 < y && y + 1 < pixels.height)
+                val masthead = Color(0xFF082229).toArgb()
                 val expected = Color(rose.roles(light).background).toArgb()
                 for (percent in listOf(.12f, .36f, .68f, .90f)) {
                     val x = (pixels.width * percent).toInt()
+                    assertEquals("Last masthead row ($percent, light=$light)", masthead, pixels[x, top - 2].toArgb())
+                    assertEquals("First artwork row ($percent, light=$light)", masthead, pixels[x, top + 1].toArgb())
                     assertEquals("Last row of fading artwork ($percent, light=$light)", expected, pixels[x, y - 2].toArgb())
                     assertEquals("Artwork must not paint outside its bounds ($percent, light=$light)", expected, pixels[x, y + 1].toArgb())
                 }

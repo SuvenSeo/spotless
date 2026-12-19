@@ -176,9 +176,12 @@ internal fun RecordShopCover(
 
 @Composable
 internal fun RecordShopPreviewButton(onClick: () -> Unit, tag: String) {
+    val ink = Color(0xFF071513)
     Button(onClick = onClick, colors = ButtonDefaults.buttonColors(
-        containerColor = RecordShopWhite, contentColor = Color(0xFF071513),
+        containerColor = RecordShopWhite, contentColor = ink,
     ), modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) {
-        Text(stringResource(R.string.curated_preview_short), style = Immersive.BodyStrong)
+        // The immersive text style supplies its own color; keep the cream pill's own contrast.
+        Text(stringResource(R.string.curated_preview_short), color = ink, style = Immersive.BodyStrong,
+            modifier = Modifier.testTag("$tag:label"))
     }
 }

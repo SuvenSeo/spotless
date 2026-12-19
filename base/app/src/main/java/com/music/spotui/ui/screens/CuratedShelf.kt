@@ -120,6 +120,7 @@ private val CuratedTool.tint: Color get() = when (this) {
 }
 
 private val RecordShopCategories = listOf(ShelfSection.Themes, ShelfSection.Layouts, ShelfSection.Tweaks, ShelfSection.Tools)
+private val FittingMasthead = Color(0xFF082229)
 
 /** The curated destination has no dependency on the legacy registry or music providers. */
 @Composable
@@ -437,10 +438,10 @@ private fun PaletteFittingRoom(
         val compactHeight = maxHeight < 565.dp || LocalDensity.current.fontScale > 1.45f
         val sample: @Composable () -> Unit = {
             if (wide) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth()) {
                     FittingSleeve(palette.name, ink, fill, accent, Modifier.weight(1f), compact = true)
                     FittingActions(original, light, ink, { original = !original }, { light = !light },
-                        Modifier.weight(1f))
+                        Modifier.weight(1f).align(Alignment.CenterVertically))
                 }
             } else {
                 FittingSleeve(palette.name, ink, fill, accent, Modifier.fillMaxWidth(), compact = false)
@@ -469,11 +470,11 @@ private fun PaletteFittingRoom(
             }
         }
         Column(Modifier.fillMaxSize()) {
-            RecordShopCover(fill, strength = .85f) {
-                Column {
-                    RecordShopToolbar(stringResource(R.string.curated_fitting_room), true, dismiss)
-                    Spacer(Modifier.height(5.dp))
-                }
+            // Fade in the one sample sleeve from this masthead; never fade to a light page and
+            // immediately restart different artwork. Keep the Back control fixed while scrolling.
+            Column(Modifier.fillMaxWidth().background(FittingMasthead)) {
+                RecordShopToolbar(stringResource(R.string.curated_fitting_room), true, dismiss)
+                Spacer(Modifier.height(5.dp))
             }
             // At short heights or large text, scroll the actions with the sample and chrome inset
             // rather than leaving no viewport for the settings between fixed controls.
@@ -503,7 +504,10 @@ private fun FittingSleeve(name: String, ink: Color, page: Color, accent: Color, 
                 colorFilter = ColorFilter.tint(lerp(Color(0xFF142D34), accent, .44f), BlendMode.Color),
                 modifier = Modifier.matchParentSize())
             Box(Modifier.matchParentSize().background(
-                Brush.verticalGradient(.52f to Color.Transparent, .92f to page, 1f to page),
+                Brush.verticalGradient(
+                    0f to FittingMasthead, .03f to FittingMasthead, .23f to Color.Transparent,
+                    .52f to Color.Transparent, .92f to page, 1f to page,
+                ),
             ))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {

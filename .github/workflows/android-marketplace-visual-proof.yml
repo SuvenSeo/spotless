@@ -1,4 +1,4 @@
-# Review assets from exact stable source. No credentials, signing, APK upload, or release write.
+# Review assets from pinned review source. No credentials, signing, APK upload, or release write.
 name: Android Marketplace Native Visual Proof
 on:
   push:
@@ -17,8 +17,8 @@ jobs:
       run:
         working-directory: base
     env:
-      EXACT_SOURCE: ef4e2d27566a3052ce40cd4bebd5499cd3215fc0
-      EXACT_TREE: d0cc2094bbbf11fd2af4296476dd3a43267caf4d
+      EXACT_SOURCE: 477bb91d40600e3a627a4db832464a5cf4e3b702
+      EXACT_TREE: d84268437d5d3ef4661a9ff22869b540bfc8cf27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -94,7 +94,7 @@ jobs:
               }
           }
           GRADLE
-      - name: Capture exact-version native Compose review images with offline fixtures
+      - name: Capture pinned native Compose review images with offline fixtures
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
           SPOTLESS_PREVIEW_EXPORT: "1"
@@ -119,6 +119,7 @@ jobs:
           from pathlib import Path
           out=Path(sys.argv[1])
           expected={'spotless-android-market-discover.png','spotless-android-market-fitting-room.png',
+                    'spotless-android-market-discover-light.png','spotless-android-market-fitting-light.png',
                     'portrait.png','landscape.png','landscape-lyrics.png','artist-portrait.png'}
           assert {p.name for p in out.glob('*.png')}==expected
           photos=[]
@@ -130,6 +131,7 @@ jobs:
               photos.append(dict(name=p.name,width=w,height=h,sha256=hashlib.sha256(data).hexdigest()))
           report_dir=Path("app/build/test-results/testDebugUnitTest")
           required={'revisedMobileArtworkFixtures','previewAndCancelDoNotCommitThenApplyAndUndoRestoreOriginal',
+                    'fittingSleeveLeavesExactPageColorAtTheJoinInDarkAndLight',
                     'marketplaceCopyUsesAndroidLocaleAndEnglishFallback','wideNativePreview','cinematicLyricsNativePreview',
                     'portraitNativePreview','nativePortraitUsesLiveControlsAndRealOfflineArt'}
           valid={}

@@ -1,0 +1,45 @@
+{
+  "schema": 2,
+  "candidate_commit": "b5eb39a1de243a19ecb3ba180b88fd94356cc597",
+  "verification_sha256": "a407d3f2d0852600a785dce46b653865e7b5819e46296135c76ae36c926061fe",
+  "device_review": {
+    "schema": 2,
+    "candidate_commit": "b5eb39a1de243a19ecb3ba180b88fd94356cc597",
+    "verification_sha256": "a407d3f2d0852600a785dce46b653865e7b5819e46296135c76ae36c926061fe",
+    "arm64_apk_sha256": "51b62eec2c0acb402088884f424abcab3e6c4d86e5c93dfd7bc52a6ac969da39",
+    "authorization": {
+      "repository_owner": "SuvenSeo",
+      "decision": "Ship 16.2.0 without phone checks",
+      "manual_only": true
+    },
+    "native_visual_evidence": {
+      "run": 50485862815,
+      "artifact": 17308844065,
+      "archive_sha256": "sha256:2bd36e05b914933bca6ded89606ecab550454ccc61e4dfaabd75d43ae7fe94eb",
+      "candidate_commit": "b5eb39a1de243a19ecb3ba180b88fd94356cc597",
+      "candidate_tree": "02afede0646b2ce67991d6ef5b54584e46020163"
+    },
+    "checks": {
+      "REAL_PHONE_landscape_rotation_cutout_and_controls": {
+        "result": "deferred",
+        "evidence": "Owner-authorized deferral, not run. Physical rotation in both landscape orientations, cutout/navigation geometry and touch controls were not observed. Layout regressions and native fixtures passed separately."
+      },
+      "REAL_PHONE_60_120Hz_transitions_scroll_and_input": {
+        "result": "deferred",
+        "evidence": "Owner-authorized deferral, not run. No physical 60 Hz or 120 Hz display timing, input, or scroll performance is claimed."
+      },
+      "REAL_PHONE_playback_seek_interruption_and_route_continuity": {
+        "result": "deferred",
+        "evidence": "Owner-authorized deferral, not run. No audible phone playback, seek/interruption or speaker/Bluetooth continuity is claimed. Signed emulator upgrade and offline test coverage are separate."
+      },
+      "NATIVE_PREVIEW_landscape_and_artist_visual_review": {
+        "result": "pass",
+        "evidence": "Inspected exact-candidate Android Compose artwork, transport, layout and capture at https://github.com/SuvenSeo/spotless/actions/runs/50485862815/artifacts/17308844065. Landscape Now Playing and Lyrics, portrait player and Artist fixtures reviewed against the passing pinned source. Native graphics fixtures are not physical handset evidence."
+      },
+      "NATIVE_PREVIEW_marketplace_android_visual_review": {
+        "result": "pass",
+        "evidence": "Reviewed exact Android Record Shop Discover, Fitting Room and Installed captures, including dark Preview contrast and light artwork transition: https://github.com/SuvenSeo/spotless/actions/runs/50485862815/artifacts/17308844065. Native captures and API 30 offline flows do not stand in for phone tests."
+      }
+    }
+  }
+}

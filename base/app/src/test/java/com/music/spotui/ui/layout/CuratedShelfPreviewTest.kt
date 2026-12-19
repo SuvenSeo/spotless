@@ -121,6 +121,18 @@ class CuratedShelfPreviewTest {
         }
     }
 
+    @Test fun marketplaceCopyUsesAndroidLocaleAndEnglishFallback() {
+        val context = RuntimeEnvironment.getApplication()
+        fun previewLabel(tag: String): String {
+            val config = android.content.res.Configuration(context.resources.configuration)
+            config.setLocales(android.os.LocaleList(java.util.Locale.forLanguageTag(tag)))
+            return context.createConfigurationContext(config).getString(R.string.curated_preview)
+        }
+        assertEquals("Palette ausprobieren", previewLabel("de-DE"))
+        assertEquals("நிறத் தொகுப்பை முயன்று பார்", previewLabel("ta-IN"))
+        assertEquals("Try palette", previewLabel("ja-JP"))
+    }
+
     private fun awaitSave(phase: String, snapshot: () -> String, condition: () -> Boolean) {
         try {
             rule.waitUntil(5_000, condition)

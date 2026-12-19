@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- Localized in the Marketplace rollout locales. Android uses English in other locales, as for the updater. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="curated_tab">Discover</string>
     <string name="curated_title">Marketplace</string>
     <string name="curated_sleeves">Picked for Spotless</string>

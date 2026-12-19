@@ -28,6 +28,7 @@ base/app/src/main/res/values-pl/curated_market.xml
 base/app/src/main/res/values-pt-rBR/curated_market.xml
 base/app/src/main/res/values-pt/curated_market.xml
 base/app/src/main/res/values-ru/curated_market.xml
+base/app/src/main/res/values-ta/curated_market.xml
 base/app/src/main/res/values-zh/curated_market.xml
 base/app/src/main/res/values/curated_market.xml
 base/app/src/test/java/com/music/spotui/ui/layout/CuratedShelfPreviewTest.kt

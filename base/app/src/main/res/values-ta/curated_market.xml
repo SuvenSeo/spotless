@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curated_tab">கண்டறி</string>
+    <string name="curated_title">சந்தை</string>
+    <string name="curated_sleeves">Spotless க்காகத் தேர்ந்தெடுத்தவை</string>
+    <string name="curated_tools">இசை கேட்கும் கருவிகள்</string>
+    <string name="curated_current">செயலில் உள்ள நிறத் தொகுப்பு: %1$s</string>
+    <string name="curated_spotless_selects">SPOTLESS தேர்வுகள்</string>
+    <string name="curated_rose_description">இருண்ட தோற்றத்துக்கும் ஒரு வெம்மை.</string>
+    <string name="curated_advanced">மேம்பட்டவை</string>
+    <string name="curated_headline">உங்களுக்கு ஏற்ற தோற்றம்</string>
+    <string name="curated_intro">சமூகம் உருவாக்கிய சில நிறத் தொகுப்புகளை Spotless தழுவிச் சரிபார்த்துள்ளது. இணையமின்றிப் பயன்படுத்தலாம்.</string>
+    <string name="curated_restore">அசல் தோற்றத்தை மீட்டமை</string>
+    <string name="curated_undo">மாற்றத்தைச் செயல்தவிர்</string>
+    <string name="curated_error">தோற்றத்தைச் சேமிக்க முடியவில்லை. முந்தைய நிறத் தொகுப்பு தொடர்கிறது.</string>
+    <string name="curated_credit">அசல் நிறத் தொகுப்பு: %1$s · Spotless தழுவல் · MIT</string>
+    <string name="curated_active">செயலில் உள்ள நிறத் தொகுப்பு</string>
+    <string name="curated_preview">நிறத் தொகுப்பை முயன்று பார்</string>
+    <string name="curated_notice">தோற்றம் மட்டும் மாறும். கணக்கு, பாடல் வரிசை அல்லது இசைப்பை அணுகாது.</string>
+    <string name="curated_original_preview">அடிப்படை நிறத் தொகுப்பு</string>
+    <string name="curated_fitting_room">தோற்றச் சோதனை</string>
+    <string name="curated_demo_track">மாலைச் சிக்னல்</string>
+    <string name="curated_palette_preview">தேர்ந்தெடுத்த நிறத் தொகுப்பு</string>
+    <string name="curated_demo">மாதிரி இசைப்பான் · ஒலி இல்லை</string>
+    <string name="curated_palette">நிறத் தொகுப்பைக் காட்டு</string>
+    <string name="curated_compare">அடிப்படைத் தோற்றத்துடன் ஒப்பிடு</string>
+    <string name="curated_dark">இருண்ட முன்னோட்டம்</string>
+    <string name="curated_light">ஒளிரும் முன்னோட்டம்</string>
+    <string name="curated_apply">நிறத் தொகுப்பைப் பயன்படுத்து</string>
+    <string name="curated_queue_time">பாடல் வரிசை நேரம்</string>
+    <string name="curated_queue_card">வரிசையில் எவ்வளவு நேர இசை உள்ளது என அறியலாம்.</string>
+    <string name="curated_view_tool">கருவியைப் பார்</string>
+    <string name="curated_tool_active">இயக்கப்பட்டது</string>
+    <string name="curated_tool_sample">மாதிரிப் பாடல் வரிசை</string>
+    <string name="curated_tool_example">அடுத்து வரும் %1$d பதிவுகளில் தெரிந்த மொத்த நேரம்</string>
+    <string name="curated_queue_why">இந்தச் சாதனத்தின் வரிசையில் ஏற்கெனவே உள்ள பாடல்களின் நேரத்தை மட்டும் படிக்கும். வரிசையை மாற்றவோ, கணக்குடன் இணையவோ, கேட்டவை வரலாற்றைப் படிக்கவோ முடியாது.</string>
+    <string name="curated_queue_credit">படிக்க மட்டும் · Theblockbuster1 உருவாக்கத்திலிருந்து உந்துதல்</string>
+    <string name="curated_queue_info">வரிசைத் திரையில் பாடல் நேரங்களைக் கூட்டிக் காட்டும். வரிசையை மாற்றாது; கோரிக்கைகளை அனுப்பாது.</string>
+    <string name="curated_enable_tool">பாடல் வரிசை நேரத்தை இயக்கு</string>
+    <string name="curated_disable_tool">பாடல் வரிசை நேரத்தை நிறுத்து</string>
+    <string name="curated_manual_time">நீங்கள் சேர்த்தவை: %1$s</string>
+    <string name="curated_context_time">தற்போதைய தேர்விலிருந்து அடுத்தவை: %1$s</string>
+    <string name="curated_repeating">மீண்டும் இசைத்தல் இயக்கப்பட்டுள்ளது. முடியும் நேரம் நிர்ணயிக்கப்படவில்லை.</string>
+    <string name="curated_duration_unknown">நேரம் தெரியவில்லை</string>
+    <string name="curated_duration_partial">குறைந்தது %1$s</string>
+</resources>

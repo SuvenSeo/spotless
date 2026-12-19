@@ -101,7 +101,8 @@
     "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#minimumTheaterWidthReservesTheFullTransportTargetAtScaledType",
     "com.music.spotui.ui.immersive.screens.ArtistHeroNativeTest#lightArtistRankHasReadableInkOverBlackAndWhiteArt",
     "com.music.spotui.ui.layout.CuratedShelfPreviewTest#previewAndCancelDoNotCommitThenApplyAndUndoRestoreOriginal",
-    "com.music.spotui.ui.layout.CuratedShelfPreviewTest#rebindingApplicationStoreKeepsTransactionsInThatStore"
+    "com.music.spotui.ui.layout.CuratedShelfPreviewTest#rebindingApplicationStoreKeepsTransactionsInThatStore",
+    "com.music.spotui.ui.layout.CuratedShelfPreviewTest#marketplaceCopyUsesAndroidLocaleAndEnglishFallback"
   ],
   "manual_gates": [
     "REAL_PHONE_landscape_rotation_cutout_and_controls",

@@ -11,15 +11,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.data.preferences.ThemeMode
 import com.music.spotui.data.preferences.ThemeModePref
@@ -195,14 +196,21 @@ class CuratedShelfPreviewTest {
         try {
             ThemeModePref.set(app, ThemeMode.DARK)
             setUpActualImmersiveShelf()
-            rule.onRoot().captureRoboImage(java.io.File(dir, "spotless-android-market-discover.png"))
+            fun save(node: SemanticsNodeInteraction, name: String) {
+                val bitmap = node.captureToImage().asAndroidBitmap()
+                java.io.File(dir, name).outputStream().use {
+                    assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            save(rule.onRoot(), "spotless-android-market-discover.png")
             rule.onNodeWithTag("curatedFeaturedPreview").performClick()
-            rule.onNodeWithTag("curatedFittingRoot").captureRoboImage(java.io.File(dir, "spotless-android-market-fitting-room.png"))
+            save(rule.onNodeWithTag("curatedFittingRoot"), "spotless-android-market-fitting-room.png")
             rule.onNodeWithText(app.getString(R.string.curated_light)).performScrollTo().performClick()
-            rule.onNodeWithTag("curatedFittingRoot").captureRoboImage(java.io.File(dir, "spotless-android-market-fitting-light.png"))
+            rule.onNodeWithText(app.getString(R.string.curated_dark)).assertIsDisplayed()
+            save(rule.onNodeWithTag("curatedFittingRoot"), "spotless-android-market-fitting-light.png")
             rule.onNodeWithText(app.getString(R.string.extensions_cancel)).performClick()
             rule.runOnIdle { ThemeModePref.set(app, ThemeMode.LIGHT) }
-            rule.onRoot().captureRoboImage(java.io.File(dir, "spotless-android-market-discover-light.png"))
+            save(rule.onRoot(), "spotless-android-market-discover-light.png")
         } finally {
             ThemeModePref.set(app, before)
         }

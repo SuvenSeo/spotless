@@ -1,5 +1,5 @@
 # Exact reviewed changes from stable v16.0.1.
-.github/workflows/publish-spotless-16.1.0.yml
+.github/workflows/publish-spotless-16.1.1.yml
 CHANGELOG.md
 THIRD_PARTY_NOTICES.md
 base/app/build.gradle.kts
@@ -35,5 +35,5 @@ base/app/src/test/java/com/music/spotui/ui/layout/CuratedShelfPreviewTest.kt
 base/extensions/src/main/kotlin/app/myspoti/extensions/CuratedMarket.kt
 base/extensions/src/main/kotlin/app/myspoti/extensions/CuratedQueueTime.kt
 base/extensions/src/test/kotlin/app/myspoti/extensions/CuratedMarketTest.kt
-tools/android-release/16.1.0-approved-paths.txt
-tools/android-release/16.1.0.json
+tools/android-release/16.1.1-approved-paths.txt
+tools/android-release/16.1.1.json

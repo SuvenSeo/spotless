@@ -4,7 +4,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
-## 16.1.0
+## 16.1.1
 
 - **Marketplace:** Find Discover under Settings → Extensions. Preview Nord, Catppuccin and Rosé Pine before applying; undo a change or restore your default look. These curated palettes are bundled and work offline. Marketplace copy is translated for 11 Android locale variants and falls back to English elsewhere.
 - **Queue Time:** Turn on this optional tool from Discover to see remaining durations for tracks with known lengths. It never edits your queue.

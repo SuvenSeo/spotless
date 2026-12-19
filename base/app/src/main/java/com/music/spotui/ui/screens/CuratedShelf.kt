@@ -1,6 +1,7 @@
 package com.music.spotui.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
@@ -98,6 +100,7 @@ internal fun CuratedShelf(query: String) {
     val immersive = com.music.spotui.ui.navigation.isImmersive()
     // The optional Material accent may be illegible on the actual Classic or Immersive page.
     val outlinedInk = ButtonDefaults.outlinedButtonColors(contentColor = LookText)
+    val outline = BorderStroke(1.dp, LookText.copy(alpha = .50f))
     val textButtonInk = ButtonDefaults.textButtonColors(contentColor = LookText)
     val featured = shown.firstOrNull { it.id == "spotless.palette.rose-pine" }.takeIf { query.isBlank() }
     Column(Modifier.fillMaxWidth().testTag("curatedShelf")) {
@@ -127,7 +130,7 @@ internal fun CuratedShelf(query: String) {
                         }
                         Text(palette.name, color = LookText, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 7.dp))
-                        OutlinedButton(onClick = { failed = false; previewKey = palette.key }, colors = outlinedInk,
+                        OutlinedButton(onClick = { failed = false; previewKey = palette.key }, colors = outlinedInk, border = outline,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("preview:" + palette.id)) {
                             Text(stringResource(if (state.current == palette.key) R.string.curated_active else R.string.curated_preview))
                         }
@@ -152,7 +155,7 @@ internal fun CuratedShelf(query: String) {
                         Text(stringResource(R.string.curated_queue_card), color = LookMuted, fontSize = 12.sp)
                         if (CuratedAppearance.queueTime) Text(stringResource(R.string.curated_tool_active), color = LookText, fontSize = 11.sp)
                     }
-                    OutlinedButton(onClick = { queueDetail = true }, colors = outlinedInk, modifier = Modifier.heightIn(min = 48.dp)) {
+                    OutlinedButton(onClick = { queueDetail = true }, colors = outlinedInk, border = outline, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.curated_view_tool))
                     }
                 }
@@ -160,7 +163,7 @@ internal fun CuratedShelf(query: String) {
             if (state.current != null) {
                 Text(stringResource(R.string.curated_current, CuratedMarket.resolve(state.current)?.name.orEmpty()),
                     color = LookText, fontWeight = FontWeight.SemiBold)
-                OutlinedButton(onClick = { change(CuratedAppearance::restore) }, enabled = !saving, colors = outlinedInk, modifier = Modifier.heightIn(min = 48.dp)) {
+                OutlinedButton(onClick = { change(CuratedAppearance::restore) }, enabled = !saving, colors = outlinedInk, border = outline, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.curated_restore))
                 }
             }
@@ -205,13 +208,22 @@ private fun ApertureHero(palette: CuratedMarket.Palette, onPreview: () -> Unit) 
                 Text(palette.name, style = Immersive.Title.copy(fontSize = 38.sp), color = Immersive.Text,
                     modifier = Modifier.semantics { heading() })
                 Text(stringResource(R.string.curated_rose_description), style = Immersive.Subhead, color = Immersive.Text)
-                Button(onClick = onPreview, modifier = Modifier.heightIn(min = 48.dp).testTag("curatedFeaturedPreview")) {
+                val cue = Color(palette.accent(Immersive.light))
+                Button(onClick = onPreview, colors = paletteButtonColors(cue),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("curatedFeaturedPreview")) {
                     Text(stringResource(R.string.curated_preview))
                 }
             }
         }
     }
 }
+
+// Pick the higher-contrast text for an opaque palette swatch in either appearance.
+@Composable
+private fun paletteButtonColors(fill: Color) = ButtonDefaults.buttonColors(
+    containerColor = fill,
+    contentColor = if (fill.luminance() >= .179f) Color.Black else Color.White,
+)
 
 @Composable
 private fun PaletteFittingRoom(
@@ -265,7 +277,8 @@ private fun PaletteFittingRoom(
                         Text(stringResource(R.string.curated_error), color = ink, style = Immersive.Caption,
                             modifier = Modifier.padding(bottom = 6.dp))
                     }
-                    Button(onClick = apply, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    Button(onClick = apply, enabled = !saving, colors = paletteButtonColors(accent),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                         .testTag("applyCuratedPalette"), contentPadding = PaddingValues(10.dp)) {
                         Text(stringResource(R.string.curated_apply))
                     }
@@ -311,7 +324,8 @@ private fun FittingActions(
             color = ink, style = Immersive.Subhead)
         Text(stringResource(R.string.curated_notice), color = ink, style = Immersive.Caption)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = compare, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            OutlinedButton(onClick = compare, border = BorderStroke(1.dp, ink.copy(alpha = .50f)),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Text(stringResource(if (original) R.string.curated_palette else R.string.curated_compare), color = ink)
             }
             TextButton(onClick = brightness, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {

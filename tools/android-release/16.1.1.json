@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "16.1.0",
-  "version_code": 16100,
+  "version": "16.1.1",
+  "version_code": 16101,
   "previous": "16.0.1",
   "previous_code": 16001,
   "base_commit": "8310aef659b737aa427b58234d7e253c293cc9d4",
@@ -102,7 +102,8 @@
     "com.music.spotui.ui.immersive.screens.ArtistHeroNativeTest#lightArtistRankHasReadableInkOverBlackAndWhiteArt",
     "com.music.spotui.ui.layout.CuratedShelfPreviewTest#previewAndCancelDoNotCommitThenApplyAndUndoRestoreOriginal",
     "com.music.spotui.ui.layout.CuratedShelfPreviewTest#rebindingApplicationStoreKeepsTransactionsInThatStore",
-    "com.music.spotui.ui.layout.CuratedShelfPreviewTest#marketplaceCopyUsesAndroidLocaleAndEnglishFallback"
+    "com.music.spotui.ui.layout.CuratedShelfPreviewTest#marketplaceCopyUsesAndroidLocaleAndEnglishFallback",
+    "com.music.spotui.ui.layout.CuratedShelfPreviewTest#fittingSleeveLeavesExactPageColorAtTheJoinInDarkAndLight"
   ],
   "manual_gates": [
     "REAL_PHONE_landscape_rotation_cutout_and_controls",

@@ -17,8 +17,8 @@ jobs:
       run:
         working-directory: base
     env:
-      EXACT_SOURCE: 477bb91d40600e3a627a4db832464a5cf4e3b702
-      EXACT_TREE: d84268437d5d3ef4661a9ff22869b540bfc8cf27
+      EXACT_SOURCE: 6a9cd8f987fc16cc7e3ce6bf72cb10277bf85697
+      EXACT_TREE: 94d6a7bf5d59d8625c53ea200422e31dc7f508a3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -103,7 +103,7 @@ jobs:
           out="$RUNNER_TEMP/android-visual-proof"
           mkdir -p "$out"
           ./gradlew --no-daemon :app:testDebugUnitTest \
-            -PappVersionName=16.1.0 -PappVersionCode=16100 \
+            -PappVersionName=16.1.1 -PappVersionCode=16101 \
             -PrecordScreenshots "-PspotlessCuratedScreenshots=$out" \
             --tests '*CuratedShelfPreviewTest' \
             --tests '*FullBleedPanelEntryTest.wideNativePreview' \
@@ -129,6 +129,9 @@ jobs:
               w,h=struct.unpack(">II",data[16:24])
               assert w>=320 and h>=320 and len(data)>=10000
               photos.append(dict(name=p.name,width=w,height=h,sha256=hashlib.sha256(data).hexdigest()))
+          hashes={entry['name']:entry['sha256'] for entry in photos}
+          assert hashes['spotless-android-market-discover.png'] != hashes['spotless-android-market-discover-light.png']
+          assert hashes['spotless-android-market-fitting-room.png'] != hashes['spotless-android-market-fitting-light.png']
           report_dir=Path("app/build/test-results/testDebugUnitTest")
           required={'revisedMobileArtworkFixtures','previewAndCancelDoNotCommitThenApplyAndUndoRestoreOriginal',
                     'fittingSleeveLeavesExactPageColorAtTheJoinInDarkAndLight',
@@ -148,7 +151,7 @@ jobs:
       - name: Store only review PNGs and provenance
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: android-16.1.0-native-visual-review
+          name: android-16.1.1-native-visual-review
           path: ${{ runner.temp }}/android-visual-proof/
           retention-days: 7
           if-no-files-found: error

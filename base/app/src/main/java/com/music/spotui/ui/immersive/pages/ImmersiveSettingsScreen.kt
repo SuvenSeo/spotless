@@ -1282,6 +1282,15 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
         immersiveGroup("display") {
             row { com.music.spotui.ui.components.HapticSettingsRow(immersive = true) }
             row {
+                val launch = com.music.spotui.data.preferences.LaunchAnimationPref
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_launch_animation_title),
+                    checked = launch.on,
+                    onChecked = { launch.set(ctx, it) },
+                    detail = stringResource(R.string.settings_launch_animation_detail),
+                )
+            }
+            row {
                 val fullScreen = com.music.spotui.data.preferences.FullScreenPref
                 ImmersiveSwitchRow(
                     stringResource(R.string.settings_full_screen_title),
@@ -1802,9 +1811,8 @@ private fun PlayerStyleRow() {
     val studio = studioHomeActive()
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(stringResource(R.string.settings_player_style_title), style = Immersive.Body)
-        if (studio || Spotless13LookPref.on) Text(
-            stringResource(if (studio) R.string.settings_studio_layout_override
-                else R.string.settings_spotless_13_player_override),
+        if (studio) Text(
+            stringResource(R.string.settings_studio_layout_override),
             modifier = Modifier.padding(top = 4.dp),
             style = Immersive.Caption,
             color = Immersive.TextSecondary,

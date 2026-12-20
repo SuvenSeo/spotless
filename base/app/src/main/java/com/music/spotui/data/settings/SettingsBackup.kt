@@ -10,6 +10,7 @@ import com.music.spotui.data.preferences.CrossfadePref
 import com.music.spotui.data.preferences.HapticModePref
 import com.music.spotui.data.preferences.HiddenSongs
 import com.music.spotui.data.preferences.Spotless13LookPref
+import com.music.spotui.data.preferences.LaunchAnimationPref
 import com.music.spotui.data.preferences.StudioLayoutPref
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,7 +34,7 @@ object SettingsBackup {
     private val keepOut = Regex("(?i)token|cookie|auth|password|passwd|secret|e-?mail|device|account|csrf|otp|verifier")
     private val notPortable = setOf("LoggedIn", "confirmed_library_profile", "automix_start_lead", "compatible_output")
     private val typedBooleans = setOf(
-        "spotless_13_look", StudioLayoutPref.KEY, AdaptiveLiquidGlassPref.KEY,
+        "spotless_13_look", StudioLayoutPref.KEY, AdaptiveLiquidGlassPref.KEY, LaunchAnimationPref.KEY,
         "strict_lossless", "hide_podcasts", "hide_explicit", "hide_ai_guess",
         "enabled", "skip_silence", "spatial", "crossfeed", "loudness_opt_in",
         AUTOMIX, "automix_on_next", "automix_album_order", "automix_show", "automix_session_dj",
@@ -148,6 +149,7 @@ object SettingsBackup {
     fun refresh(context: Context, result: Applied) {
         val display = result.edited[SETTINGS].orEmpty()
         if ("spotless_13_look" in display) Spotless13LookPref.init(context)
+        if (LaunchAnimationPref.KEY in display) LaunchAnimationPref.init(context)
         if (StudioLayoutPref.KEY in display) StudioLayoutPref.init(context)
         if (AdaptiveLiquidGlassPref.KEY in display) AdaptiveLiquidGlassPref.init(context)
         if (HapticModePref.KEY in display || "haptics" in display) HapticModePref.init(context)

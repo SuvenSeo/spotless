@@ -376,7 +376,9 @@ internal fun ImmersiveHomeContent(
             val artworkTop = if (bleed) apertureHeader?.plus(8.dp) ?: header else 0.dp
             // One sweep for every placeholder the feed draws while it loads (see ImmersiveSkeletonSweep).
             ImmersiveSkeletonSweep(active = home is Response.Loading) {
-                val feedArrival = com.music.spotui.ui.immersive.components.fluidFeedArrival(
+                // The retro feed keeps its original fixed composition. Do not translate the entire
+                // glass-recorded list at the same time that the first legacy row dissolves in.
+                val feedArrival = if (previous) Modifier else com.music.spotui.ui.immersive.components.fluidFeedArrival(
                     loading = home is Response.Loading && !offline && frontSession == null && frontRecents.isEmpty(),
                     ready = edition == null && !feed?.sections.isNullOrEmpty(),
                 )
@@ -448,7 +450,9 @@ internal fun ImmersiveHomeContent(
                         feed != null && feed.sections.isNotEmpty() -> {
                             highlights.remaining.forEachIndexed { index, section ->
                                 item(key = "home:section:$index:${section.title}", contentType = "home:section") {
-                                    Box(arrivingRow()) {
+                                    // A single lead-shelf dissolve is enough for the retro feed. Avoid
+                                    // alpha layers on every shelf while the original glass is drawing.
+                                    Box(if (!previous || index == 0) arrivingRow() else Modifier) {
                                         HomeCardGlass(atmosphere) {
                                             if (previous && index == 0 && section.items.none { it is HomeItem.Artist })
                                                 HeroSection(navController, section, playingContext)

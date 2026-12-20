@@ -448,6 +448,13 @@ fun SettingsScreen(navController: NavController) {
             Section(R.string.settings_section_display)
             if (app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_ENABLED) MarketplaceSettingsEntry(navController)
             com.music.spotui.ui.components.HapticSettingsRow(immersive = false)
+            val launch = com.music.spotui.data.preferences.LaunchAnimationPref
+            OptionRow(
+                label = stringResource(R.string.settings_launch_animation_title),
+                detail = stringResource(R.string.settings_launch_animation_detail),
+                checked = launch.on,
+                onChecked = { launch.set(ctx, it) },
+            )
             ThemeModeRow()
             OptionRow(
                 label = stringResource(R.string.settings_amoled_theme),

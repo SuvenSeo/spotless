@@ -175,4 +175,25 @@ class PreviousHomeLayoutTest {
             rule.runOnUiThread { HomeLayoutPref.set(context, HomeLayout.CURRENT) }
         }
     }
+    @Test fun startupLogoCanBeDisabledAndReenabledFromDisplay() {
+        val app = RuntimeEnvironment.getApplication()
+        val launch = com.music.spotui.data.preferences.LaunchAnimationPref
+        launch.set(app, true)
+        try {
+            rule.setContent {
+                val nav = rememberNavController()
+                LayoutChecks.host { ImmersiveSettingsScreen(nav) }
+            }
+            rule.onNodeWithText(app.getString(R.string.settings_section_display)).performClick()
+            rule.onNodeWithTag("spotless_display_settings_list").performScrollToKey("group:display")
+            val toggle = rule.onNodeWithText(app.getString(R.string.settings_launch_animation_title))
+            toggle.assertIsOn().performClick().assertIsOff()
+            rule.captureSpotless13("startup-logo-off")
+            rule.runOnIdle { launch.init(app) }
+            toggle.assertIsOff().performClick().assertIsOn()
+        } finally {
+            launch.set(app, true)
+        }
+    }
+
 }

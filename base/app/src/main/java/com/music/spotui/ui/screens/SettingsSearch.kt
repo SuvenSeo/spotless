@@ -88,6 +88,7 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_adaptive_liquid_glass_title, R.string.settings_adaptive_liquid_glass_detail, "Display"),
         SettingsEntry(R.string.settings_haptics_title, R.string.settings_haptics_detail, "Display"),
         SettingsEntry(R.string.settings_fluid_motion_title, R.string.settings_fluid_motion_detail, "Display"),
+        SettingsEntry(R.string.settings_launch_animation_title, R.string.settings_launch_animation_detail, "Display", group = "display"),
         SettingsEntry(R.string.settings_previous_home_layout_title, R.string.settings_previous_home_layout_detail, "Display"),
         // Individual styles lead to the layout picker.
         SettingsEntry(R.string.settings_home_layout_title, 0, "HomeLayout", listOf(
@@ -183,6 +184,7 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_section_storage, 0, "3"),
         SettingsEntry(R.string.settings_tab_appearance, 0, "4"),
         SettingsEntry(R.string.settings_haptics_title, R.string.settings_haptics_detail, "4"),
+        SettingsEntry(R.string.settings_launch_animation_title, R.string.settings_launch_animation_detail, "4"),
         SettingsEntry(R.string.settings_section_display, 0, "4"),
         SettingsEntry(R.string.settings_appearance_title, R.string.settings_appearance_detail, "4"),
         SettingsEntry(R.string.supporter_accent, 0, "4"),

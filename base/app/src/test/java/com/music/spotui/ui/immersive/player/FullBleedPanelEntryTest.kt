@@ -218,6 +218,23 @@ class FullBleedPanelEntryTest {
     }
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun spotless13FullBleedUsesTheWideSleeveAndKeepsTransportReachable() {
+        val app = RuntimeEnvironment.getApplication()
+        val old = Spotless13LookPref.on
+        try {
+            Spotless13LookPref.set(app, true)
+            show(reduce = false, previewArt = true)
+            rule.onNodeWithTag("wideFullBleedSleeve").assertIsDisplayed()
+            control(R.string.immersive_player_play).assertIsDisplayed()
+            widePreview("legacy-full-bleed-landscape")
+            control(R.string.immersive_player_play).performTouchInput { click() }
+            assertEquals(1, transportTaps)
+        } finally {
+            Spotless13LookPref.set(app, old)
+        }
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
     fun cinematicLyricsNativePreview() {
         show(reduce = false, previewArt = true, previewLyricsSynced = true)
         val fullSleeve = rule.onNodeWithTag("wideFullBleedSleeve").assertIsDisplayed().bounds()
@@ -562,23 +579,30 @@ class FullBleedPanelEntryTest {
         assertEquals("settled transport bottom must not move", oldTransport.bottom, transport.bounds().bottom, 1f)
     }
 
-    @Test fun switchingSpotless13ShowsTheOriginalPlayerAndQueueWithoutChangingSavedStyle() {
+    @Test fun spotless13HonorsFullBleedWhileOriginalStillUsesItsLegacyMeshAndQueue() {
         val app = RuntimeEnvironment.getApplication()
         val previousBackdrop = PlayerBackdropPref.style
         val previousLook = Spotless13LookPref.on
         try {
             Spotless13LookPref.set(app, false)
             PlayerBackdropPref.setStyle(app, PlayerGround.COVER)
-            show(reduce = true, touchShield = true)
+            show(reduce = true, touchShield = true, previewArt = true)
             rule.onNodeWithTag("fullBleedTitleHeader").assertIsDisplayed()
 
             rule.runOnUiThread { Spotless13LookPref.set(app, true) }
             draw(600)
+            rule.onNodeWithTag("fullBleedTitleHeader").assertIsDisplayed()
+            assertEquals(PlayerStyle.FULL_BLEED, PlayerStylePref.style)
+            assertEquals(PlayerGround.COVER, PlayerBackdropPref.style)
+            if (System.getenv("SPOTLESS13_CAPTURE") == "true") awaitSharpSleeve()
+            rule.captureSpotless13("player-13-full-bleed")
+
+            // Before testing the existing retro player, choose Original explicitly.
+            rule.runOnUiThread { PlayerStylePref.set(app, PlayerStyle.ORIGINAL) }
+            draw(600)
             rule.onNodeWithTag("fullBleedTitleHeader").assertDoesNotExist()
             rule.onNodeWithText(title).assertIsDisplayed()
             assertEquals(PlayerGround.MESH, immersivePlayerBackdrop)
-            assertEquals(PlayerStyle.FULL_BLEED, PlayerStylePref.style)
-            assertEquals(PlayerGround.COVER, PlayerBackdropPref.style)
             rule.captureSpotless13("player-13")
 
             control(R.string.immersive_player_queue).performClick()
@@ -595,6 +619,16 @@ class FullBleedPanelEntryTest {
             control(R.string.immersive_player_lyrics_close).assertIsDisplayed()
             rule.runOnUiThread { back.onBackPressed() }
             draw(600)
+
+            rule.runOnUiThread { PlayerStylePref.set(app, PlayerStyle.FULL_BLEED) }
+            draw(600)
+            rule.onNodeWithTag("fullBleedTitleHeader").assertIsDisplayed()
+            control(R.string.immersive_player_queue).performClick()
+            draw(600)
+            rule.onNodeWithTag("fullBleedInlineQueue").assertIsDisplayed()
+            rule.runOnUiThread { back.onBackPressed() }
+            draw(600)
+            assertTrue(Spotless13LookPref.on)
 
             rule.runOnUiThread { Spotless13LookPref.set(app, false) }
             draw(600)

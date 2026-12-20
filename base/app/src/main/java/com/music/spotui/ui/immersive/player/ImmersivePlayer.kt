@@ -272,12 +272,12 @@ internal fun Modifier.dragToClose(): Modifier {
 }
 
 /**
- * 13.0.1 opened on the Original card over a swatch mesh, not the Classic app look.
- * Read one effective layout for the music page, episodes and the mini-player handoff.
- * Never write the user's choices: switching the preset off restores them immediately.
+ * 13.0.1 still supplies the Original player's mesh and controls, but an explicit Full Bleed
+ * choice wins. Music, episodes and the mini-player handoff share this decision.
+ * Changing the Home/appearance preset never writes the saved player style.
  */
 internal val immersiveFullBleedPlayer: Boolean
-    get() = !Spotless13LookPref.on && PlayerStylePref.fullBleed
+    get() = PlayerStylePref.fullBleed
 
 internal val immersivePlayerBackdrop: PlayerGround
     get() = if (Spotless13LookPref.on) PlayerGround.MESH else PlayerBackdropPref.style

@@ -147,6 +147,7 @@ class MainActivity : AppCompatActivity() {
                 action = intent.action, categories = intent.categories,
                 hasData = intent.data != null || com.music.spotui.shortcuts.HomeShortcuts.intentRoute(intent) != null,
                 savedWindow = savedInstanceState != null, taskRoot = isTaskRoot,
+                logoEnabled = com.music.spotui.data.preferences.LaunchAnimationPref.on,
             ) &&
             com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE &&
             getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode != true

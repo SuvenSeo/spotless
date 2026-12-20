@@ -4,6 +4,12 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 16.2.1
+
+- **Spotless 13 look:** Full Bleed now works with the 13.0.1 look. Choose it under Settings → Display → Player style. Original still keeps the 13.0.1 player's mesh.
+- **Startup:** Use Settings → Display → Startup logo animation to skip the Spotless animation on launch. It stays on unless you turn it off. Android’s own startup screen is unchanged.
+- **Legacy Home:** Fewer animations overlap while the 13.0.1 feed appears. The layout and scrolling controls stay the same.
+
 ## 16.2.0
 
 - **Record Shop:** Open Marketplace directly from Settings. Browse layouts, tweaks, listening tools and the bundled Nord, Catppuccin and Rosé Pine themes. Preview, apply, undo or restore your look in the Fitting Room. Installed separates disabling a package from removing it. New labels may fall back to English.

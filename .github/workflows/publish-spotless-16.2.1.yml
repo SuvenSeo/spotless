@@ -258,7 +258,11 @@ jobs:
               w,h = struct.unpack(">II", data[16:24])
               assert w >= 320 and h >= 320 and len(data) >= 10000
               photos.append(dict(name=p.name, width=w, height=h, bytes=len(data), sha256=hashlib.sha256(data).hexdigest()))
-          assert len({item['sha256'] for item in photos}) == len(names)
+          # Both looks must share exactly the same Full Bleed landscape rendering; only that
+          # pair may match. An unrelated duplicate frame is a capture/fixture failure.
+          digests = {item['name']: item['sha256'] for item in photos}
+          assert digests['legacy-full-bleed-landscape.png'] == digests['landscape.png'], "Legacy look altered Full Bleed landscape"
+          assert len(set(digests.values())) == len(names) - 1, "Unexpected repeated native frame"
           report = Path("app/build/test-results/testDebugUnitTest")
           required = {'revisedMobileArtworkFixtures','previewAndCancelDoNotCommitThenApplyAndUndoRestoreOriginal',
                       'fittingSleeveLeavesExactPageColorAtTheJoinInDarkAndLight','marketplaceCopyUsesAndroidLocaleAndEnglishFallback',

@@ -4,8 +4,9 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
-## 16.2.1
+## 16.2.2
 
+- **Cold startup:** Launcher housekeeping no longer holds up launch, and Welcome and TV avoid phone-only setup reads.
 - **Spotless 13 look:** Full Bleed now works with the 13.0.1 look. Choose it under Settings → Display → Player style. Original still keeps the 13.0.1 player's mesh.
 - **Startup:** Use Settings → Display → Startup logo animation to skip the Spotless animation on launch. It stays on unless you turn it off. Android’s own startup screen is unchanged.
 - **Legacy Home:** Fewer animations overlap while the 13.0.1 feed appears. The layout and scrolling controls stay the same.

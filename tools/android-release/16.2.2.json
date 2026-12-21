@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "16.2.1",
-  "version_code": 16201,
+  "version": "16.2.2",
+  "version_code": 16202,
   "previous": "16.2.0",
   "previous_code": 16200,
   "base_commit": "b5eb39a1de243a19ecb3ba180b88fd94356cc597",
@@ -120,7 +120,12 @@
     "com.music.spotui.ui.layout.PreviousHomeLayoutTest#startupLogoCanBeDisabledAndReenabledFromDisplay",
     "com.music.spotui.ui.layout.PreviousHomeLayoutTest#displayPickerRestoresOldHomeAndCanSwitchBack",
     "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#spotless13HonorsFullBleedWhileOriginalStillUsesItsLegacyMeshAndQueue",
-    "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#spotless13FullBleedUsesTheWideSleeveAndKeepsTransportReachable"
+    "com.music.spotui.ui.immersive.player.FullBleedPanelEntryTest#spotless13FullBleedUsesTheWideSleeveAndKeepsTransportReachable",
+    "app.myspoti.StartupPresentationTest#welcomeAndTvDoNotReadPhoneSetup",
+    "app.myspoti.StartupPresentationTest#signedInPhoneReadsEachDecisionOnceIncludingAfterWelcome",
+    "com.music.spotui.shortcuts.ShortcutRefreshWorkerTest#busyWorkerReadsOnlyTheNewestPendingRequest",
+    "com.music.spotui.shortcuts.ShortcutRefreshWorkerTest#identicalSuccessfulStateIsSkippedButRateLimitingCanRetry",
+    "com.music.spotui.shortcuts.ShortcutRefreshWorkerTest#aFailedPublicationDoesNotKillTheWorker"
   ],
   "manual_gates": [
     "REAL_PHONE_landscape_rotation_cutout_and_controls",

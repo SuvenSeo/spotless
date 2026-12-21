@@ -63,15 +63,10 @@ class MyspotiApplication : Application() {
         SongPlayer.attachEngine(Graph.currentSongState)
         // Bit-perfect USB follows the DAC and the effects from launch (Android 14 and later).
         com.music.spotui.audio.BitPerfect.install(this)
-        // The launcher's long-press shortcuts, published for what the last session left.
-        com.music.spotui.shortcuts.HomeShortcuts.refresh(this)
         // Headphones or Bluetooth gone: pause rather than play on the speaker.
         com.music.spotui.di.NoisyAudio.register(this)
         // The equalizer's AutoEq curves follow the headphones: a known output gets its curve back.
         com.music.spotui.data.preferences.EqProfiles.watchOutputs(this)
-        // Downloaded songs are no longer reported to Spotify: drop the old report queue,
-        // whose replays sent play commands that took over the Web Player.
-        runCatching { java.io.File(filesDir, "wrapped_queue.json").delete() }
         PlaybackService.library = object : MediaLibrary {
             override suspend fun children(context: Context, parentId: String): List<MediaBrowserCompat.MediaItem> =
                 AutoBrowser.children(context, parentId)
@@ -92,6 +87,7 @@ class MyspotiApplication : Application() {
                 "output setup" to "compatible PCM=${output.compatibleOutputForSession}; skip silences=${output.skipSilence} (settings, not measured hardware output)",
             ) + app.myspoti.extensions.PlaybackTrace.report(com.music.spotui.extensions.Extensions.attempts.last())
         }
+        scheduleLauncherMaintenance()
         prefetch()
         // New releases of the artists followed, said in a notification (a setting).
         com.music.spotui.data.NewReleaseNotifier.start(this)
@@ -117,6 +113,17 @@ class MyspotiApplication : Application() {
                     com.music.spotui.data.preferences.applyStreamingQuality(ctx)
                     com.music.spotui.extensions.Extensions.profileChanged()
                 }
+        }
+    }
+
+    /** Launcher housekeeping never has to finish before a screen can be used. */
+    private fun scheduleLauncherMaintenance() {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            // Welcome, TV and background starts may never produce a phone Home.
+            withTimeoutOrNull(LAUNCHER_MAINTENANCE_LIMIT_MS) { homeUsable.first { it } }
+            com.music.spotui.shortcuts.HomeShortcuts.refresh(this@MyspotiApplication)
+            // No current code reads this obsolete offline reporting queue.
+            runCatching { java.io.File(filesDir, "wrapped_queue.json").delete() }
         }
     }
 
@@ -195,6 +202,7 @@ class MyspotiApplication : Application() {
     }
 
     companion object {
+        private const val LAUNCHER_MAINTENANCE_LIMIT_MS = 2_000L
         private const val WARMUP_IDLE_MS = 10_000L
         private const val WARMUP_LIMIT_MS = 12_000L
         private val homeUsable = MutableStateFlow(false)

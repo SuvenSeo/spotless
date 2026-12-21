@@ -1,8 +1,8 @@
 # The release ref only stages a verified draft. An exact separate approval ref can publish.
-name: Spotless 16.2.1 release gates
+name: Spotless 16.2.2 release gates
 on:
   push:
-    branches: [release/spotless-16.2.1, approve/spotless-16.2.1]
+    branches: [release/spotless-16.2.2, approve/spotless-16.2.2]
 
 concurrency:
   group: spotless-android-stable
@@ -15,7 +15,7 @@ permissions:
 jobs:
   marketplace_device:
     name: Verify exact Record Shop flows on Android API 30
-    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/release/spotless-16.2.1'
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/release/spotless-16.2.2'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -33,7 +33,7 @@ jobs:
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B tools/android_release_quality.py preflight 16.2.1 "$GITHUB_SHA"
+        run: python3 -B tools/android_release_quality.py preflight 16.2.2 "$GITHUB_SHA"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
@@ -83,7 +83,7 @@ jobs:
       - name: Run offline Record Shop Android instrumentation with the exact release version
         run: |
           set -euo pipefail
-          test "$VERSION" = 16.2.1 && test "$CODE" = 16201
+          test "$VERSION" = 16.2.2 && test "$CODE" = 16202
           test "$RUNNER_ENVIRONMENT" = github-hosted && test -e /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           sdkmanager 'emulator' 'system-images;android-30;google_apis;x86_64'
@@ -135,7 +135,7 @@ jobs:
           if-no-files-found: ignore
   native_review:
     name: Capture exact candidate native visual evidence
-    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/release/spotless-16.2.1'
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/release/spotless-16.2.2'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     defaults:
@@ -151,7 +151,7 @@ jobs:
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B tools/android_release_quality.py preflight 16.2.1 "$GITHUB_SHA"
+        run: python3 -B tools/android_release_quality.py preflight 16.2.2 "$GITHUB_SHA"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
@@ -236,6 +236,8 @@ jobs:
             --tests '*LaunchAnimationPrefTest' \
             --tests '*EmeraldLaunchPolicyTest' \
             --tests '*PreviousHomeLayoutTest' \
+            --tests '*StartupPresentationTest' \
+            --tests '*ShortcutRefreshWorkerTest' \
             --tests '*FullBleedPanelEntryTest.spotless13*'
           cp app/build/reports/spotless13-visuals/{player-13-full-bleed,startup-logo-off}.png "$out/"
           cp app/build/reports/spotless-16-0-1-preview/legacy-full-bleed-landscape.png "$out/"
@@ -271,6 +273,7 @@ jobs:
                       'cinematicLyricsNativePreview', 'portraitNativePreview',
                       'nativePortraitUsesLiveControlsAndRealOfflineArt'}
           required |= {'settingsSearchSurfacesTheSameChoiceInBothLooks', 'spotless13HonorsFullBleedWhileOriginalStillUsesItsLegacyMeshAndQueue', 'missingOrMalformedPreferencePreservesTheExistingIntro', 'disablingLogoSkipsAnOtherwiseEligibleColdLaunch', 'displayPickerRestoresOldHomeAndCanSwitchBack', 'startupLogoCanBeDisabledAndReenabledFromDisplay', 'spotless13FullBleedUsesTheWideSleeveAndKeepsTransportReachable', 'disabledPersistsAndBackupRestoresItEvenWithoutAPreexistingKey'}
+          required |= {'welcomeAndTvDoNotReadPhoneSetup', 'signedInPhoneReadsEachDecisionOnceIncludingAfterWelcome', 'busyWorkerReadsOnlyTheNewestPendingRequest', 'identicalSuccessfulStateIsSkippedButRateLimitingCanRetry', 'aFailedPublicationDoesNotKillTheWorker'}
           valid = {}
           for result in report.glob('TEST-*.xml'):
               for case in ET.parse(result).iter('testcase'):
@@ -289,7 +292,7 @@ jobs:
       - name: Store only native preview PNGs and provenance
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: android-16.2.1-native-visual-review
+          name: android-16.2.2-native-visual-review
           path: |
             ${{ runner.temp }}/android-record-shop-preview/*.png
             ${{ runner.temp }}/android-record-shop-preview/Visual-Provenance.json
@@ -297,7 +300,7 @@ jobs:
           if-no-files-found: error
   candidate:
     needs: [marketplace_device, native_review]
-    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/release/spotless-16.2.1'
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/release/spotless-16.2.2'
     permissions:
       actions: read
       contents: write
@@ -308,20 +311,20 @@ jobs:
       MYSPOTI_STABLE_KEY_ALIAS: ${{ secrets.MYSPOTI_STABLE_KEY_ALIAS }}
       MYSPOTI_STABLE_KEY_PASSWORD: ${{ secrets.MYSPOTI_STABLE_KEY_PASSWORD }}
     with:
-      version: "16.2.1"
+      version: "16.2.2"
       expected_head: ${{ github.sha }}
       signed_candidate: true
       stage_verified_draft: true
       publish: false
 
   publish:
-    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/approve/spotless-16.2.1'
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/approve/spotless-16.2.2'
     permissions:
       actions: read
       contents: write
     uses: ./.github/workflows/spotless-android-stable-quality.yml
     with:
-      version: "16.2.1"
+      version: "16.2.2"
       expected_head: ${{ github.sha }}
       publish: true
       use_approval_branch: true

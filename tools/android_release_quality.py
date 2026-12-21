@@ -19,6 +19,15 @@ PACKAGE = "app.spotless.music"
 VARIANTS = {"ARMv8": {"arm64-v8a"}, "ARMv7": {"armeabi-v7a"},
             "universal": {"arm64-v8a", "armeabi-v7a"}, "TV": {"arm64-v8a", "armeabi-v7a"}}
 GITHUB_PATH = re.compile(r"^[A-Za-z0-9_./+@-]+$")
+PHYSICAL_GATE_PREFIX = "REAL_PHONE_"
+# The only paths a separately reviewed policy commit may change when it is
+# placed between an already sealed candidate and its approval commit. The
+# candidate, its draft and its APKs stay byte for byte unchanged.
+POLICY_TRANSITION_PATHS = {
+    "docs/android-release-quality.md",
+    "tools/android_release_quality.py",
+    "tools/android_release_quality_test.py",
+}
 
 
 def require(ok, message):
@@ -63,6 +72,80 @@ def reference(version):
     return result
 
 
+def validate_signoff(signoff, spec, version, candidate, evidence_sha, arm_sha, draft_id):
+    """Validate manual-gate evidence for one exact sealed draft.
+
+    Schema 1 is the original rule: every manual gate must pass. Schema 2 lets
+    the authenticated repository owner mark only REAL_PHONE_ gates as
+    "not_run", for this one draft, candidate, verification manifest and
+    ARM64 APK. Every other gate, native visual review included, must pass.
+    Signing, artifact integrity, automated tests and updater checks are
+    enforced elsewhere in this file and are never waivable here.
+    """
+    require(isinstance(signoff, dict) and signoff.get("schema") in (1, 2),
+            "Unknown signoff schema")
+    require(signoff.get("candidate_commit") == candidate and
+            signoff.get("verification_sha256") == evidence_sha and
+            signoff.get("arm64_apk_sha256") == arm_sha,
+            "Signoff is for different APK bytes")
+    verdicts = signoff.get("checks")
+    require(isinstance(verdicts, dict) and verdicts.keys() == set(spec["manual_gates"]),
+            "Incomplete hardware / language review checklist")
+    for gate, verdict in verdicts.items():
+        require(isinstance(verdict, dict) and set(verdict) == {"result", "evidence"} and
+                isinstance(verdict["evidence"], str) and
+                len(verdict["evidence"].strip()) >= 12,
+                f"Required real coverage not established: {gate}")
+    if signoff["schema"] == 1:
+        for gate, verdict in verdicts.items():
+            require(verdict["result"] == "pass",
+                    f"Required real coverage not established: {gate}")
+        return
+    require(set(signoff) == {"schema", "candidate_commit", "verification_sha256",
+                             "arm64_apk_sha256", "draft_id", "tag", "authorization",
+                             "native_visual_evidence", "checks"},
+            "Unexpected not-run signoff fields")
+    require(type(signoff["draft_id"]) is int and signoff["draft_id"] == draft_id and
+            draft_id > 0 and signoff["tag"] == "v" + version,
+            "Not-run approval is not tied to this exact draft")
+    not_run = [gate for gate in spec["manual_gates"]
+               if verdicts[gate]["result"] == "not_run"]
+    require(not_run and all(gate.startswith(PHYSICAL_GATE_PREFIX) for gate in not_run),
+            "Only physical phone checks may be marked not run")
+    for gate, verdict in verdicts.items():
+        if gate in not_run:
+            require(verdict["evidence"].startswith("Not run."),
+                    f"Not-run check must say so plainly: {gate}")
+        else:
+            require(verdict["result"] == "pass",
+                    f"Required real coverage not established: {gate}")
+    authorization = signoff["authorization"]
+    owner = os.environ.get("GITHUB_REPOSITORY", "").split("/")[0]
+    require(isinstance(authorization, dict) and
+            set(authorization) == {"maintainer", "decision", "scope", "physical_checks"} and
+            authorization["scope"] == "physical_checks_only" and
+            authorization["physical_checks"] == not_run and
+            isinstance(authorization["decision"], str) and
+            "v" + version in authorization["decision"] and
+            str(draft_id) in authorization["decision"] and
+            authorization["maintainer"] == owner and owner and
+            authorization["maintainer"] == os.environ.get("GITHUB_ACTOR"),
+            "Not-run approval needs the authenticated maintainer for this exact draft")
+    visual = signoff["native_visual_evidence"]
+    require(isinstance(visual, dict) and
+            set(visual) == {"run", "artifact", "archive_sha256",
+                            "candidate_commit", "candidate_tree"} and
+            type(visual["run"]) is int and visual["run"] > 0 and
+            type(visual["artifact"]) is int and visual["artifact"] > 0 and
+            isinstance(visual["archive_sha256"], str) and
+            visual["archive_sha256"].startswith("sha256:") and
+            SHA.fullmatch(visual["archive_sha256"].removeprefix("sha256:")) and
+            visual["candidate_commit"] == candidate and
+            isinstance(visual["candidate_tree"], str) and
+            COMMIT.fullmatch(visual["candidate_tree"]),
+            "Native visual evidence is not tied to the exact candidate")
+
+
 def preflight(args):
     spec = reference(args.version)
     require(os.environ.get("GITHUB_REPOSITORY") == "SuvenSeo/spotless", "Wrong repository")
@@ -80,14 +163,45 @@ def preflight(args):
                 len(command("git", "rev-list", "--parents", "-n1", "HEAD").split()) == 2,
                 "Approval commit must add exactly one release evidence file")
         approval = json_read(order)
-        require(approval["schema"] == 1, "Unknown approval schema")
+        require(approval.get("schema") in (1, 2), "Unknown approval schema")
         candidate = approval["candidate_commit"]
-        require(COMMIT.fullmatch(candidate) and command("git", "rev-parse", "HEAD^") == candidate and
-                command("git", "diff", "--no-renames", "--diff-filter=A", "--name-only",
+        require(isinstance(candidate, str) and COMMIT.fullmatch(candidate) and
+                isinstance(approval.get("verification_sha256"), str) and
+                SHA.fullmatch(approval["verification_sha256"]),
+                "Invalid approval candidate or evidence SHA")
+        parent = command("git", "rev-parse", "HEAD^")
+        if parent == candidate:
+            transition = False
+        else:
+            # Transition for a draft sealed before this policy existed: one
+            # separately reviewed policy commit, changing only the policy
+            # files, sits between the unchanged candidate and the approval
+            # commit. The policy exception never lives in the approval
+            # commit itself, which still adds only the publish file.
+            transition = True
+            require(approval["schema"] == 2 and
+                    command("git", "rev-list", "--parents", "-n1", parent).split() ==
+                    [parent, candidate] and
+                    set(command("git", "diff", "--no-renames", "--name-only", "-z",
+                                candidate, parent).split("\x00")) - {""} ==
+                    POLICY_TRANSITION_PATHS,
+                    "Approval must follow the candidate or one reviewed policy commit")
+        require(command("git", "diff", "--no-renames", "--diff-filter=A", "--name-only",
                         candidate, run_head) == order_rel and
                 command("git", "ls-remote", "origin", release_ref).split()[0] == candidate,
-                "Approval must immediately follow the still-current candidate with no code changes")
-        require(SHA.fullmatch(approval["verification_sha256"]), "Invalid approval evidence SHA")
+                "Approval must follow the still-current candidate with no code changes")
+        if approval["schema"] == 2:
+            signoff = approval.get("device_review")
+            require(isinstance(signoff, dict), "Missing not-run device review")
+            validate_signoff(signoff, spec, args.version, candidate,
+                             approval["verification_sha256"],
+                             signoff.get("arm64_apk_sha256"),
+                             signoff.get("draft_id"))
+            require(signoff["native_visual_evidence"]["candidate_tree"] ==
+                    command("git", "rev-parse", f"{candidate}^{{tree}}"),
+                    "Native visual evidence is for a different candidate tree")
+            print(f"Physical checks marked not run under reviewed policy; "
+                  f"transition={transition}")
     else:
         require(os.environ.get("GITHUB_REF") == release_ref, "Wrong stable release branch")
         candidate = run_head
@@ -293,15 +407,8 @@ def staged(args):
         signoff = json_read(args.signoff)
         arm = f"Spotless-{args.version}-ARMv8.apk"
         arm_sha = next(a["digest"].removeprefix("sha256:") for a in assets if a["name"] == arm)
-        require(signoff["schema"] == 1 and signoff["candidate_commit"] == head and
-                signoff["verification_sha256"] == evidence_sha and
-                signoff["arm64_apk_sha256"] == arm_sha, "Signoff is for different APK bytes")
-        verdicts = signoff["checks"]
-        require(isinstance(verdicts, dict) and verdicts.keys() == set(spec["manual_gates"]),
-                "Incomplete hardware / language review checklist")
-        for gate, verdict in verdicts.items():
-            require(verdict["result"] == "pass" and isinstance(verdict["evidence"], str) and
-                    len(verdict["evidence"].strip()) >= 12, f"Required real coverage not established: {gate}")
+        validate_signoff(signoff, spec, args.version, head, evidence_sha,
+                         arm_sha, draft["id"])
     print(draft["id"])
 
 def main():

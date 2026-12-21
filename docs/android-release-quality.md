@@ -42,3 +42,30 @@ The same signed candidate is installed over the official ARMv8 15.0.15 APK in an
 The versioned caller maps only the four existing stable-signer credentials when it starts a signing run. The reusable workflow does not inherit other secrets. Approval and read-only modes do not receive signing material; the signing runner still removes its temporary key and verifies the established certificate. No key needs to be exported or replaced for this setup.
 
 Different signing certificate, unsupported emulator ABI/API, missing runtime dependency receipt, missing P0 test, lost remote asset, prior release drift, hardware or localization gaps and wrong approval digest are blockers, not warnings.
+
+## Marking physical checks not run
+
+When no authorized compatible physical device is available, schema 2 of the
+publish file lets the authenticated repository owner mark only the
+`REAL_PHONE_` manual gates as `not_run` for one exact signed release. This
+is a record that the checks did not happen, never a pass and never evidence
+of rotation, refresh-rate, touch, playback or audio-route behaviour. The
+approval must name the exact draft ID, tag, candidate commit, verification
+manifest SHA-256 and ARM64 APK SHA-256, list exactly the physical gates
+marked `not_run`, and be pushed by that maintainer; the workflow checks the
+authenticated actor against the repository owner. Native visual reviews
+must still pass against exact-candidate evidence, and signing, artifact
+integrity, automated tests and updater reconstruction remain mandatory and
+unwaivable. Any other gate marked `not_run`, a different draft, or a
+different actor blocks publication.
+
+This policy is changed only in its own separately reviewed commit. It is
+never added inside a release approval commit, which still adds exactly one
+publish file. For a draft sealed before this policy existed, the reviewed
+policy commit may sit between the unchanged candidate and the approval
+commit, changing only `tools/android_release_quality.py`,
+`tools/android_release_quality_test.py` and this document. The release
+branch, sealed draft and APKs stay unchanged, and the transition applies
+only when the schema 2 approval explicitly binds that existing draft as
+above. Independent review of the policy commit must finish before it is
+placed on an approval branch.

@@ -102,14 +102,41 @@ class AndroidReleaseQualityTest(unittest.TestCase):
 
     def staged(self, mutate):
         params, manifest, contents, digest, signoff = self.staged_fixture()
-        change = {"contents": contents, "digest": digest, "signoff": signoff}
+        change = {"contents": contents, "digest": digest, "signoff": signoff,
+                  "params": params, "manifest": manifest}
         mutate(change)
+        params = change["params"]
         release = self.write("release.json", json.dumps(change["contents"]))
         review = self.write("signoff.json", json.dumps(change["signoff"]))
         args = argparse.Namespace(version=VERSION, manifest=manifest, release=release,
                                   approved_digest=change["digest"], signoff=review)
-        with patch.object(quality, "reference", return_value=params), patch.dict(os.environ, {"RELEASE_SHA": HEAD}):
+        env = {"RELEASE_SHA": HEAD, "GITHUB_REPOSITORY": "SuvenSeo/spotless",
+               "GITHUB_ACTOR": "SuvenSeo"}
+        env.update(change.get("env", {}))
+        with patch.object(quality, "reference", return_value=params), patch.dict(os.environ, env):
             self.command(quality.staged, args)
+
+    def not_run_signoff(self, digest):
+        return {
+            "schema": 2, "arm64_apk_sha256": "d" * 64, "candidate_commit": HEAD,
+            "verification_sha256": digest, "draft_id": 16, "tag": "v" + VERSION,
+            "authorization": {
+                "maintainer": "SuvenSeo",
+                "decision": "Mark physical checks not run for v16.0.0 draft 16 only",
+                "scope": "physical_checks_only",
+                "physical_checks": ["REAL_PHONE_rotation"],
+            },
+            "native_visual_evidence": {
+                "run": 1, "artifact": 2, "archive_sha256": "sha256:" + "e" * 64,
+                "candidate_commit": HEAD, "candidate_tree": "f" * 40,
+            },
+            "checks": {
+                "REAL_PHONE_rotation": {"result": "not_run",
+                                        "evidence": "Not run. No physical rotation claim."},
+                "NATIVE_PREVIEW_visual": {"result": "pass",
+                                          "evidence": "fake native visual review reference"},
+            },
+        }
 
     def test_verified_draft_shape_is_valid_but_tampered_content_or_missing_proof_is_blocked(self):
         self.staged(lambda _: None)
@@ -126,6 +153,40 @@ class AndroidReleaseQualityTest(unittest.TestCase):
         for i, mutate in enumerate(bad):
             with self.subTest(check=i), self.assertRaises(ValueError):
                 self.staged(mutate)
+
+    def staged_not_run(self, mutate=lambda _: None):
+        def prepare(change):
+            gates = ["REAL_PHONE_rotation", "NATIVE_PREVIEW_visual"]
+            change["params"]["manual_gates"] = gates
+            manifest = json.loads(change["manifest"].read_text())
+            manifest["usertest_required"] = gates
+            change["manifest"].write_text(json.dumps(manifest))
+            digest = hashlib.sha256(change["manifest"].read_bytes()).hexdigest()
+            change["digest"] = digest
+            for asset in change["contents"]["assets"]:
+                if asset["name"] == change["manifest"].name:
+                    asset["size"] = change["manifest"].stat().st_size
+                    asset["digest"] = "sha256:" + digest
+            change["signoff"] = self.not_run_signoff(digest)
+            mutate(change)
+        self.staged(prepare)
+
+    def test_physical_not_run_needs_exact_draft_and_authenticated_maintainer(self):
+        self.staged_not_run()
+        bad = (
+            lambda x: x["signoff"]["checks"]["NATIVE_PREVIEW_visual"].update(result="not_run"),
+            lambda x: x["signoff"].update(draft_id=17),
+            lambda x: x["signoff"].update(tag="v16.0.1"),
+            lambda x: x["signoff"]["authorization"].update(physical_checks=[]),
+            lambda x: x["signoff"]["authorization"].update(scope="all_checks"),
+            lambda x: x["signoff"]["checks"]["REAL_PHONE_rotation"].update(
+                evidence="Deferred by owner, no observation recorded here."),
+            lambda x: x.update(env={"GITHUB_ACTOR": "someone-else"}),
+            lambda x: x["signoff"].update(schema=1),
+        )
+        for i, mutate in enumerate(bad):
+            with self.subTest(check=i), self.assertRaises(ValueError):
+                self.staged_not_run(mutate)
 
 
 if __name__ == "__main__":

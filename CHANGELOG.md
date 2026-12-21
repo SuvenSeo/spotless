@@ -4,6 +4,8 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+- Move launcher housekeeping off the start-up path and load phone setup only when its screens need it.
+
 ## 16.2.1
 
 - **Spotless 13 look:** Full Bleed now works with the 13.0.1 look. Choose it under Settings → Display → Player style. Original still keeps the 13.0.1 player's mesh.

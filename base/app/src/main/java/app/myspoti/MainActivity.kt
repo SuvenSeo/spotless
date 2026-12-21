@@ -136,10 +136,7 @@ class MainActivity : AppCompatActivity() {
         // The user's rotation choice (portrait by default); changes are applied from the UI below.
         requestedOrientation = orientationFor(resources.configuration)
         signedIn = prefs.getBoolean("LoggedIn", false)
-        setupNeeded = com.music.spotui.ui.screens.Setup.needed(this)
-        lookOffered = com.music.spotui.data.preferences.LookPref.isOffered(this)
-        // A TV has one look of its own and no setup to go through (no battery or file prompts there).
-        if (tv) { setupNeeded = false; lookOffered = true }
+        readSignedInPresentation()
         // A newly created root Home can animate even if its feed is already cached. A warm
         // resume runs no onCreate; a restored, deep-link or TV window needs no second splash.
         launchIntro = !tv && signedIn && !setupNeeded &&
@@ -295,6 +292,17 @@ class MainActivity : AppCompatActivity() {
         // Only on a fresh start: on recreation (theme, locale, process restore)
         // the same intent would play its link again. New links arrive in onNewIntent.
         if (savedInstanceState == null) handle(intent)
+    }
+
+    private fun readSignedInPresentation(enteringSignedIn: Boolean = signedIn) {
+        val presentation = StartupPresentation.read(
+            signedIn = enteringSignedIn,
+            tv = tv,
+            setup = { com.music.spotui.ui.screens.Setup.needed(this) },
+            offer = { com.music.spotui.data.preferences.LookPref.isOffered(this) },
+        )
+        setupNeeded = presentation.setupNeeded
+        lookOffered = presentation.lookOffered
     }
 
     /**
@@ -557,6 +565,8 @@ class MainActivity : AppCompatActivity() {
             MyspotiRuntime.host.flushCookies()
         }
         if (!signedIn) {
+            // Resolve phone-only setup before exposing the signed-in root.
+            readSignedInPresentation(enteringSignedIn = true)
             prefs.edit().putBoolean("LoggedIn", true).apply()
             signedIn = true
         }

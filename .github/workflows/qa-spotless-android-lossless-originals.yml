@@ -85,14 +85,14 @@ jobs:
           (cd .. && bash tools/quality/emulator_originals.sh --generate-fixtures)
           python3 ../tools/quality/test_original_audio.py
           ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest --tests '*LosslessPathTest' -Pabis=arm64-v8a -PappVersionName=16.2.2 -PappVersionCode=16202
-      - name: Boot exclusive Android API 30 QA emulator
+      - name: Boot exclusive Android API 35 QA emulator
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test -c /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          sdkmanager emulator 'system-images;android-30;google_apis;x86_64'
-          printf 'no\n' | avdmanager create avd -n spotless-originals -k 'system-images;android-30;google_apis;x86_64'
+          sdkmanager emulator 'system-images;android-35;google_apis;x86_64'
+          printf 'no\n' | avdmanager create avd -n spotless-originals -k 'system-images;android-35;google_apis;x86_64'
           nohup "$ANDROID_HOME/emulator/emulator" -avd spotless-originals -port 5554 -no-window -no-snapshot \
             -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/originals-emulator.log" 2>&1 &
           timeout 240 bash -c 'adb -s emulator-5554 wait-for-device; until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'

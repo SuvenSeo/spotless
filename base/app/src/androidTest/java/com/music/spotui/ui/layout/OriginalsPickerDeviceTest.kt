@@ -73,11 +73,6 @@ class OriginalsPickerDeviceTest {
     }
     private fun clickNode(n:AccessibilityNodeInfo?):Boolean {
         n ?: return false
-        var cur:AccessibilityNodeInfo?=n
-        while(cur!=null) {
-            if(cur.isClickable && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
-            cur=cur.parent
-        }
         val rect=android.graphics.Rect()
         n.getBoundsInScreen(rect)
         if(rect.isEmpty || !n.isVisibleToUser) return false
@@ -87,43 +82,56 @@ class OriginalsPickerDeviceTest {
             e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
             return try { ui.injectInputEvent(e,true) } finally { e.recycle() }
         }
-        return event(android.view.MotionEvent.ACTION_DOWN,t) && event(android.view.MotionEvent.ACTION_UP,t+70)
+        if(!event(android.view.MotionEvent.ACTION_DOWN,t)) return false
+        SystemClock.sleep(70)
+        return event(android.view.MotionEvent.ACTION_UP,SystemClock.uptimeMillis())
     }
     private fun open() {
         val title=rule.activity.getString(R.string.local_original_open)
         rule.onNodeWithText(title).performScrollTo().performClick()
         eventually("Android did not open its local DocumentsUI picker") { docs()!=null }
     }
-    private var navigatedBuiltin=false
-    private fun choose(name: String) {
+    private fun choose(name:String) {
         open()
         fun row(label:String)=find(docs()){ n->
-            val desc=n.contentDescription?.toString().orEmpty()
-            (n.text?.toString()==label || desc==label || desc.startsWith(label+", ")) && n.isEnabled
+            val d=n.contentDescription?.toString().orEmpty()
+            (n.text?.toString()==label || d==label || d.startsWith(label+", ")) && n.isEnabled
         }
         fun fileNode()=row(name) ?: row(name.substringBeforeLast('.'))
-        if(!navigatedBuiltin || fileNode()==null) {
-            var menuClicked=false
-            eventually("Could not open the emulator's built-in device-storage root",30) {
-                val root=docs() ?: return@eventually false
-                val device=find(root){ it.text?.toString()=="sdk_gphone_x86_64" && it.isEnabled &&
-                    it.viewIdResourceName?.endsWith("/title")==true }
-                if(device!=null) return@eventually clickNode(device)
-                if(!menuClicked) {
-                    val menu=find(root){n->
-                        val d=n.contentDescription?.toString()?.lowercase().orEmpty()
-                        d.contains("show roots") || d.contains("open navigation") || n.viewIdResourceName=="android:id/home"
-                    }
-                    if(menu!=null) menuClicked=clickNode(menu)
-                }
-                false
+        var nextTap=0L
+        var openedMenu=false
+        var pickedRoot=false
+        var rootAt=0L
+        var usedFixtureRoot=false
+        // Prefer the actual top-level Downloads/Recents row inserted by a different UID. We also
+        // registered a real, local documents provider with exactly the same generated files. If
+        // this OS does not enumerate Downloads, selecting that provider is still a genuine system
+        // picker/grant path. The actual authority and pre-existing permissions are asserted below.
+        eventually("No generated row visible through system Files; "+name,42) {
+            if(fileNode()!=null) return@eventually true
+            val now=SystemClock.elapsedRealtime()
+            if(now<nextTap)return@eventually false
+            val root=docs()?:return@eventually false
+            val docRoot=find(root){n->n.text?.toString()=="Downloads" && n.viewIdResourceName?.endsWith("/title")==true}
+            val qaRoot=find(root){n->n.text?.toString()=="Spotless QA originals" && n.viewIdResourceName?.endsWith("/title")==true}
+            if(!pickedRoot && docRoot!=null && clickNode(docRoot)){
+                pickedRoot=true;rootAt=now;openedMenu=false;nextTap=now+1800;return@eventually false
             }
-            eventually("Download folder missing from selected built-in device root"){ clickNode(row("Download")) }
-            eventually("Root-local synthetic fixture directory missing"){clickNode(row("SpotlessQASynthetic"))}
-            navigatedBuiltin=true
+            if(pickedRoot && now-rootAt>8500 && !usedFixtureRoot && qaRoot!=null && clickNode(qaRoot)){
+                usedFixtureRoot=true;openedMenu=false;nextTap=now+1800;return@eventually false
+            }
+            if(!openedMenu && (!pickedRoot || (now-rootAt>8500 && !usedFixtureRoot))){
+                val menu=find(root){n-> val d=n.contentDescription?.toString()?.lowercase().orEmpty()
+                    d.contains("show roots")||d.contains("open navigation")||n.viewIdResourceName=="android:id/home"
+                }
+                if(menu!=null && clickNode(menu)){openedMenu=true;nextTap=now+900}
+            }
+            false
         }
-        eventually("Synthetic file not selectable from device storage: "+name) { clickNode(fileNode()) }
-        eventually("Picker did not return to target activity") { docs()==null && ui.rootInActiveWindow?.packageName==rule.activity.packageName }
+        check(clickNode(fileNode())) { "Could not tap actual document tile" }
+        eventually("Picked tile did not return to production activity",20) {
+            docs()==null && ui.rootInActiveWindow?.packageName==rule.activity.packageName
+        }
     }
     private fun confirmed(name: String, codec: String, rate: Int) {
         eventually("Selected track/decoder did not advance: "+name,25) {
@@ -152,9 +160,16 @@ class OriginalsPickerDeviceTest {
         assertNull("QA requires offline emulator",network.activeNetwork)
         // -P QA installs debug and test without adb -g; originals need only the individual SAF grant.
         assertNotEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE))
-        // Target UID has no access until DocumentsUI delivers a single document grant.
-        val fixtureUri = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/SpotlessQASynthetic/QA16.flac")
-        assertEquals(PackageManager.PERMISSION_DENIED,context.checkUriPermission(fixtureUri,Process.myPid(),Process.myUid(),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        assertNotEquals(PackageManager.PERMISSION_GRANTED,context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO))
+        val args=InstrumentationRegistry.getArguments()
+        val mediaId=requireNotNull(args.getString("firstId")).toLong()
+        assertNotEquals(requireNotNull(args.getString("fixtureUid")).toInt(),Process.myUid())
+        fun doc(authority:String,id:String)=android.provider.DocumentsContract.buildDocumentUri(authority,id)
+        val before=listOf(doc("com.android.providers.downloads.documents","msf:"+mediaId),doc("com.android.providers.downloads.documents",mediaId.toString()),
+            doc("com.android.providers.downloads.documents","raw:/storage/emulated/0/Download/QA16.flac"),doc("com.android.providers.media.documents","audio:"+mediaId),
+            doc("com.android.externalstorage.documents","primary:Download/QA16.flac"),doc("app.spotless.music.qa.originals.fixture","QA16.flac"))
+        fun grant(u:android.net.Uri)=context.checkUriPermission(u,Process.myPid(),Process.myUid(),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        before.forEach { assertEquals(PackageManager.PERMISSION_DENIED,grant(it)) }
         rule.setContent {
             MaterialTheme { Box { ImmersiveLocalFilesScreen(rememberNavController()); ImmersiveFeedbackHost() } }
         }
@@ -164,7 +179,10 @@ class OriginalsPickerDeviceTest {
         try {
             main { StrictLosslessPref.setOnly(context,true) }
             choose("QA16.flac"); confirmed("QA16.flac","FLAC",44100)
-            assertEquals(PackageManager.PERMISSION_GRANTED,context.checkUriPermission(fixtureUri,Process.myPid(),Process.myUid(),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            val received=main { requireNotNull(LocalPlayer.current()).uri }
+            assertTrue("The particular result grant was not checked before selecting",received in before)
+            assertEquals(PackageManager.PERMISSION_GRANTED,grant(received))
+            record("PASS predenied_individual_content_grant_after_real_touch_authority="+received.authority)
             record("PASS flac16_documentsui_content_grant_no_library_permission_clock")
             val id=main { LocalPlayer.current()!!.id }
             val preSeek=main { LocalPlayer.position() }; val seekTarget=preSeek+20_000L

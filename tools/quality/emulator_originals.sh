@@ -32,23 +32,26 @@ mapfile -t tests < <(find base/app/build/outputs/apk/androidTest/debug -type f -
 test "${#apps[@]}" -eq 1; test "${#tests[@]}" -eq 1
 adbq install -t "${apps[0]}" >/dev/null
 adbq install -t "${tests[0]}" >/dev/null
-# A real user would browse these local originals via the system's built-in device-storage root.
-# Seed only the disposable emulator; no media scanner or third-party provider is needed.
-seed=base/app/src/androidTest/assets/qa_originals
-test -d "$seed"
-adbq shell mkdir -p /sdcard/Download/SpotlessQASynthetic
-for media in QA16.flac QA24.flac QAALAC.m4a QAAAC.m4a QAWave.wav QABroken.flac; do
-  adbq push "$seed/$media" "/sdcard/Download/SpotlessQASynthetic/$media" >/dev/null
-done
 runner=$(adbq shell pm list instrumentation | tr -d '\r' | sed -n 's,^instrumentation:\([^ ]*\) (target=app\.spotless\.music\.dev)$,\1,p')
 test -n "$runner"
+testpkg=${runner%%/*}
+test "$testpkg" != app.spotless.music.dev
+adbq shell am start -W -n "$testpkg/com.music.spotui.ui.layout.OriginalsDownloadsSeeder"
+info=
+for n in $(seq 1 45); do
+  info=$(adbq logcat -d -s SpotlessQASeed:I | sed -n 's/^.*published=6 firstId=\([0-9][0-9]*\) ownerUid=\([0-9][0-9]*\).*$/\1 \2/p' | tail -n 1)
+  test -z "$info" || break
+  sleep 1
+done
+test -n "$info" || { adbq logcat -d -s SpotlessQASeed:I; exit 1; }
+read -r firstId fixtureUid <<< "$info"
 set +e
-timeout 420 adb -s "$serial" shell am instrument -w -r -e class com.music.spotui.ui.layout.OriginalsPickerDeviceTest "$runner" | tr -d '\r' | tee "$RUNNER_TEMP/originals-instrumentation.log"
+timeout 420 adb -s "$serial" shell am instrument -w -r -e firstId "$firstId" -e fixtureUid "$fixtureUid" -e class com.music.spotui.ui.layout.OriginalsPickerDeviceTest "$runner" | tr -d '\r' | tee "$RUNNER_TEMP/originals-instrumentation.log"
 code=${PIPESTATUS[0]}
 set -e
 log="$RUNNER_TEMP/originals-instrumentation.log"
 {
- echo '### Personal originals, API 30 emulator'
+ echo '### Personal originals, API 35 emulator'
  echo 'Debug app only, no sign-in; fixture files synthesized for this run. Audio output disabled; this measures in-app decoding and playback position, not audible quality.'
  grep -F 'INSTRUMENTATION_STATUS: qa_case=' "$log" | sed 's/.*qa_case=/- /' || true
 } >> "$GITHUB_STEP_SUMMARY"

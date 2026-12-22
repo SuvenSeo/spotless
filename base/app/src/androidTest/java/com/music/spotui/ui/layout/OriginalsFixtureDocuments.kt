@@ -45,3 +45,41 @@ class OriginalsFixtureDocuments : DocumentsProvider() {
         return ParcelFileDescriptor.open(dst,ParcelFileDescriptor.MODE_READ_ONLY)
     }
 }
+
+/** Creates fixed synthetic files as the TEST APK's UID, not the player. No storage grants or
+ * ActivityResults are ever given to Spotless by this fixture. The Android picker stays in charge. */
+class OriginalsDownloadsSeeder : android.app.Activity() {
+    override fun onCreate(state:android.os.Bundle?) {
+        super.onCreate(state)
+        Thread {
+            try {
+                check(packageName != "app.spotless.music.dev")
+                val folder=android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val files=linkedMapOf("QA16.flac" to "audio/flac","QA24.flac" to "audio/flac",
+                    "QAALAC.m4a" to "audio/mp4","QAAAC.m4a" to "audio/mp4","QAWave.wav" to "audio/wav","QABroken.flac" to "audio/flac")
+                var first=0L
+                files.forEach { (name,mime) ->
+                    val cv=android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,name)
+                        put(android.provider.MediaStore.MediaColumns.MIME_TYPE,mime)
+                        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,android.os.Environment.DIRECTORY_DOWNLOADS+"/")
+                        put(android.provider.MediaStore.MediaColumns.IS_PENDING,1)
+                    }
+                    val u=requireNotNull(contentResolver.insert(folder,cv))
+                    val count=assets.open("qa_originals/"+name).use { src ->requireNotNull(contentResolver.openOutputStream(u)).use { dest->src.copyTo(dest) } }
+                    check(count>0)
+                    check(contentResolver.update(u,android.content.ContentValues().apply {put(android.provider.MediaStore.MediaColumns.IS_PENDING,0)},null,null)==1)
+                    contentResolver.query(u,arrayOf(android.provider.MediaStore.MediaColumns.SIZE,android.provider.MediaStore.MediaColumns.IS_PENDING,
+                        android.provider.MediaStore.MediaColumns.OWNER_PACKAGE_NAME),null,null,null)!!.use {
+                        check(it.moveToFirst() && it.getLong(0)==count && it.getInt(1)==0 && it.getString(2)==packageName)
+                    }
+                    if(name=="QA16.flac") first=android.content.ContentUris.parseId(u)
+                }
+                check(first>0)
+                android.util.Log.i("SpotlessQASeed","published=6 firstId="+first+" ownerUid="+android.os.Process.myUid())
+            } catch(e:Exception) {
+                android.util.Log.e("SpotlessQASeed","seed failed: "+e.javaClass.simpleName)
+            } finally {runOnUiThread {finish()} }
+        }.start()
+    }
+}

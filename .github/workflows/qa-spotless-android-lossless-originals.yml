@@ -27,7 +27,7 @@ jobs:
           # Full IDs are deterministic in the full-history runner and the shallow review checkout.
           test "$(git rev-parse "$reviewed^{tree}")" = d2c3e9cad51e7529b1e1ed350fda7f25e4542326
           git diff --binary --full-index "$base" "$reviewed" | sha256sum | grep -F 0af9de870fa81dad8912d87764c7259fedcc0a16f28816918a7b0eb28c8ec62e
-          diff -u <(printf '%s\n' .github/workflows/qa-spotless-android-lossless-originals.yml base/app/src/androidTest/java/com/music/spotui/ui/layout/OriginalsPickerDeviceTest.kt tools/quality/emulator_originals.sh) <(git diff --name-only "$reviewed" HEAD)
+          diff -u <(printf '%s\n' .github/workflows/qa-spotless-android-lossless-originals.yml base/app/src/androidTest/AndroidManifest.xml base/app/src/androidTest/java/com/music/spotui/ui/layout/OriginalsFixtureDocuments.kt base/app/src/androidTest/java/com/music/spotui/ui/layout/OriginalsPickerDeviceTest.kt tools/quality/emulator_originals.sh) <(git diff --name-only "$reviewed" HEAD)
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
@@ -80,6 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null; then sudo apt-get -qq update && sudo apt-get install -y ffmpeg; fi
+          (cd .. && bash tools/quality/emulator_originals.sh --generate-fixtures)
           python3 ../tools/quality/test_original_audio.py
           ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest --tests '*LosslessPathTest' -Pabis=arm64-v8a -PappVersionName=16.2.2 -PappVersionCode=16202
       - name: Boot exclusive Android API 30 QA emulator

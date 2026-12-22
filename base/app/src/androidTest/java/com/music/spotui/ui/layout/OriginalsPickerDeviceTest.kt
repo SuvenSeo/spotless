@@ -71,13 +71,13 @@ class OriginalsPickerDeviceTest {
     }
     private fun choose(name: String) {
         open()
-        fun fileNode()=find(docs()){ it.text?.toString()==name }
+        fun fileNode()=find(docs()){ it.text?.toString() in setOf(name, name.substringBeforeLast('.')) }
         if(fileNode()==null) {
             val menu=find(docs()){ it.contentDescription?.toString() in setOf("Show roots","Open navigation drawer","Show navigation drawer") }
             assertTrue("Could not open DocumentsUI roots", clickNode(menu))
-            eventually("Could not find the Downloads root") { clickNode(find(docs()){ it.text?.toString()=="Downloads" && it.isEnabled }) }
+            eventually("Could not find the generated QA provider") { clickNode(find(docs()){ it.text?.toString()=="Spotless QA originals" && it.isEnabled }) }
         }
-        eventually("Synthetic file not selectable from Downloads: "+name) { clickNode(fileNode()) }
+        eventually("Synthetic file not selectable from the system picker: "+name) { clickNode(fileNode()) }
         eventually("Picker did not return to target activity") { docs()==null && ui.rootInActiveWindow?.packageName==rule.activity.packageName }
     }
     private fun confirmed(name: String, codec: String, rate: Int) {
@@ -106,6 +106,9 @@ class OriginalsPickerDeviceTest {
         assertNull("QA requires offline emulator",network.activeNetwork)
         // -P QA installs debug and test without adb -g; originals need only the individual SAF grant.
         assertNotEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE))
+        // Target UID has no access until DocumentsUI delivers a single document grant.
+        val fixtureUri = android.provider.DocumentsContract.buildDocumentUri("app.spotless.music.qa.originals.fixture", "QA16.flac")
+        assertEquals(PackageManager.PERMISSION_DENIED,context.checkUriPermission(fixtureUri,Process.myPid(),Process.myUid(),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
         rule.setContent {
             MaterialTheme { Box { ImmersiveLocalFilesScreen(rememberNavController()); ImmersiveFeedbackHost() } }
         }
@@ -115,6 +118,7 @@ class OriginalsPickerDeviceTest {
         try {
             main { StrictLosslessPref.setOnly(context,true) }
             choose("QA16.flac"); confirmed("QA16.flac","FLAC",44100)
+            assertEquals(PackageManager.PERMISSION_GRANTED,context.checkUriPermission(fixtureUri,Process.myPid(),Process.myUid(),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
             record("PASS flac16_documentsui_content_grant_no_library_permission_clock")
             val id=main { LocalPlayer.current()!!.id }
             main { LocalPlayer.seekTo(4000L) }

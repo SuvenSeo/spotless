@@ -92,6 +92,31 @@ class OriginalsPickerDeviceTest {
         SystemClock.sleep(120)
         return event(android.view.MotionEvent.ACTION_UP,SystemClock.uptimeMillis())
     }
+    private fun swipeUp():Boolean {
+        val root=docs() ?: return false
+        val rect=android.graphics.Rect(); root.getBoundsInScreen(rect)
+        if(rect.isEmpty) return false
+        val x=rect.exactCenterX(); val y0=rect.top+rect.height()*0.78f; val y1=rect.top+rect.height()*0.38f
+        val t=SystemClock.uptimeMillis()
+        fun event(action:Int,whenMs:Long,y:Float):Boolean {
+            val props=android.view.MotionEvent.PointerProperties().apply {
+                id=0; toolType=android.view.MotionEvent.TOOL_TYPE_FINGER
+            }
+            val coords=android.view.MotionEvent.PointerCoords().apply {
+                this.x=x; this.y=y; pressure=1f; size=1f
+            }
+            val e=android.view.MotionEvent.obtain(t,whenMs,action,1,arrayOf(props),arrayOf(coords),
+                0,0,1f,1f,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0)
+            return try { ui.injectInputEvent(e,true) } finally { e.recycle() }
+        }
+        if(!event(android.view.MotionEvent.ACTION_DOWN,t,y0)) return false
+        for(step in 1..8) {
+            SystemClock.sleep(30)
+            if(!event(android.view.MotionEvent.ACTION_MOVE,SystemClock.uptimeMillis(),y0+(y1-y0)*step/8f)) return false
+        }
+        SystemClock.sleep(60)
+        return event(android.view.MotionEvent.ACTION_UP,SystemClock.uptimeMillis(),y1)
+    }
     private fun open() {
         val title=rule.activity.getString(R.string.local_original_open)
         rule.onNodeWithText(title).performScrollTo().performClick()
@@ -120,7 +145,11 @@ class OriginalsPickerDeviceTest {
             val now=SystemClock.elapsedRealtime()
             if(now<nextTap)return@eventually false
             val root=docs()?:return@eventually false
-            if(inStandalone()) { nextTap=now+1500; return@eventually false }
+            if(inStandalone()) {
+                // The last grid row can sit below the fold with only its preview icon visible.
+                if(swipeUp()) record("INFO scrolled_picker_for="+name)
+                nextTap=now+1500; return@eventually false
+            }
             val named=find(root){it.text?.toString()=="Seeded audio originals" && it.viewIdResourceName?.endsWith("/title")==true}
             if(named!=null && now-selectedAt>2500L && clickNode(named)){
                 record("INFO tapped_real_system_root=standalone")

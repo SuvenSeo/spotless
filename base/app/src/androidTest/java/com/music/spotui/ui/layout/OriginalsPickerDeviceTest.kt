@@ -78,12 +78,18 @@ class OriginalsPickerDeviceTest {
         if(rect.isEmpty || !n.isVisibleToUser) return false
         val t=SystemClock.uptimeMillis()
         fun event(action:Int,whenMs:Long):Boolean {
-            val e=android.view.MotionEvent.obtain(t,whenMs,action,rect.exactCenterX(),rect.exactCenterY(),0)
-            e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+            val props=android.view.MotionEvent.PointerProperties().apply {
+                id=0; toolType=android.view.MotionEvent.TOOL_TYPE_FINGER
+            }
+            val coords=android.view.MotionEvent.PointerCoords().apply {
+                x=rect.exactCenterX(); y=rect.exactCenterY(); pressure=1f; size=1f
+            }
+            val e=android.view.MotionEvent.obtain(t,whenMs,action,1,arrayOf(props),arrayOf(coords),
+                0,0,1f,1f,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0)
             return try { ui.injectInputEvent(e,true) } finally { e.recycle() }
         }
         if(!event(android.view.MotionEvent.ACTION_DOWN,t)) return false
-        SystemClock.sleep(70)
+        SystemClock.sleep(120)
         return event(android.view.MotionEvent.ACTION_UP,SystemClock.uptimeMillis())
     }
     private fun open() {

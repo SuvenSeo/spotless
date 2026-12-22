@@ -1,6 +1,6 @@
 # Spotless Android: verified originals, not a universal music feed
 
-**Private development patch. Base: Android 16.2.2, eb5c266e01ce02f5f9cd78189fec142012858853.** No version, signature, updater, provider credentials, store or release changes.
+**Android 16.2.3. Base: Android 16.2.2, eb5c266e01ce02f5f9cd78189fec142012858853.** No provider credentials or store changes.
 
 ## What works in the change
 Immersive → Local Files → Open a lossless file opens Android's local document picker even without whole-library permission. Pick a single, supported original on your device. The picker grants temporary access only to that document. There is no app-side download, copy, upload or transcode. Re-select the file if Android revokes the grant. Existing volume, DSP, accessibility/compatibility and route choices stay intact. Nothing promises bit-perfect output at the headphones.
@@ -29,4 +29,4 @@ Run `python3 tools/quality/test_original_audio.py` from a checkout with Java (jd
 
 Sources: [FLAC STREAMINFO, RFC 9639 §8.2](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.2), [Apple ALAC cookie](https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt), [MediaExtractor](https://developer.android.com/reference/android/media/MediaExtractor).
 
-**Still needed before shipping:** APK compile and native picker/playback/phone tests. Check cancellation or unsupported file with an existing queue, seek/pause and queue isolation on a real playable original, FLAC-only on/off, metadata changes between tracks and achievable output precision on the actual route. Automated desktop round trips do not measure an Android decoder, speaker, USB DAC or Bluetooth device. No release was published.
+**Verification:** the real DocumentsUI picker flow passed on an Android API 30 emulator with synthetic files: FLAC 16-bit and 24-bit/96 kHz playback without library permission, seek/pause/resume, cancellation preserving the queue, strict AAC, ALAC and truncated FLAC rejection without queue replacement, and PCM WAV playback. ALAC was unsupported on that emulator image and is not promised on every device. Physical phone checks were not run for this release; automated tests do not measure a speaker, USB DAC or Bluetooth device.

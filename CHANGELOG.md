@@ -2,7 +2,7 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
-## Unreleased
+## 16.2.3
 
 - **Your originals:** Open a local lossless file directly from Immersive Local Files without scanning your library. FLAC-only remains strict. The quality sheet and diagnostics use the current decoder input and report encoded FLAC/ALAC depth when available; provider claims do not activate the lossless indicator.
 

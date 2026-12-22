@@ -69,7 +69,10 @@ object Feedback {
         // The same words twice in quick succession (a double tap, a retry loop) are said once. A
         // message with a button always shows: its Undo is for the newest change, not the last one.
         if (action == null) {
-            if (text == lastText && now - lastAt < DEDUPE_MS) return
+            // Suppress a repeat only while the same card is showing or queued. If it already
+            // left the screen, for example while a system picker was open, say it again.
+            if (text == lastText && now - lastAt < DEDUPE_MS &&
+                (current?.text == text || waiting.any { it.text == text })) return
             if (current?.text == text || waiting.any { it.text == text }) return
         }
         lastText = text; lastAt = now

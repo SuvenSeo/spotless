@@ -201,6 +201,7 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
     var choosingFolders by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var pickGeneration by remember { mutableIntStateOf(0) }
+    val notOpenedText = stringResource(R.string.local_original_not_opened)
     val localPicker = remember { object : ActivityResultContracts.OpenDocument() {
         override fun createIntent(context: android.content.Context, input: Array<String>) =
             super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
@@ -221,7 +222,7 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
                 val unchanged = before == (SongPlayer.nowPlaying.value.uri to LocalPlayer.current()?.id)
                 if (generation == pickGeneration && unchanged) {
                     if (original == null || strict != com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) {
-                        com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.local_original_not_opened))
+                        com.music.spotui.ui.feedback.Feedback.show(context, notOpenedText)
                     } else LocalPlayer.playPickedOriginal(original)
                 }
             }

@@ -184,6 +184,7 @@ internal object NerdStats {
     private fun db(v: Float): String = String.format(Locale.US, "%+.1f", v)
 
     /** The bit depth a PCM encoding says, or null (a compressed format, or none reported). */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun bits(c: Context, encoding: Int): String? = when (encoding) {
         C.ENCODING_PCM_8BIT -> c.getString(R.string.nerd_bit_depth_value, 8)
         C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> c.getString(R.string.nerd_bit_depth_value, 16)

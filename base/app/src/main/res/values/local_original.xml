@@ -1,4 +1,4 @@
-<resources>
-    <string name="local_original_open">Open a lossless file</string>
-    <string name="local_original_not_opened">File not opened. Choose a supported FLAC, ALAC or PCM file. FLAC-only accepts only FLAC.</string>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="local_original_open" tools:ignore="MissingTranslation">Open a lossless file</string>
+    <string name="local_original_not_opened" tools:ignore="MissingTranslation">File not opened. Choose a supported FLAC, ALAC or PCM file. FLAC-only accepts only FLAC.</string>
 </resources>

@@ -45,6 +45,6 @@ log="$RUNNER_TEMP/originals-instrumentation.log"
  grep -F 'INSTRUMENTATION_STATUS: qa_case=' "$log" | sed 's/.*qa_case=/- /' || true
 } >> "$GITHUB_STEP_SUMMARY"
 test "$code" -eq 0
-grep -F 'OK (1 test)' "$log"
+grep -F 'OK (2 tests)' "$log"
 grep -F 'qa_case=PASS flac24_96000_selected_input_and_native_playback' "$log"
 grep -F 'qa_case=PASS strict_AAC_rejected_without_queue_replacement' "$log"

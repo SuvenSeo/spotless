@@ -44,7 +44,22 @@ class OriginalsPickerDeviceTest {
     private fun eventually(label: String, seconds: Int = 15, check: () -> Boolean) {
         val deadline=SystemClock.elapsedRealtime()+seconds*1000L
         do { if (check()) return; SystemClock.sleep(90) } while (SystemClock.elapsedRealtime()<deadline)
-        fail(label)
+        fail(label+"; "+uiState())
+    }
+    private fun uiState(): String {
+        val root=ui.rootInActiveWindow ?: return "no active window"
+        val labels=linkedSetOf<String>()
+        fun walk(n:AccessibilityNodeInfo, depth:Int) {
+            if(depth>12 || labels.size>65) return
+            if(n.isVisibleToUser) {
+                val words=listOfNotNull(n.text?.toString(),n.contentDescription?.toString(),n.viewIdResourceName?.substringAfterLast('/'))
+                    .filter { !it.contains("://") && !it.contains("/storage") }.joinToString("|").take(90)
+                if(words.isNotBlank()) labels+=words
+            }
+            for(k in 0 until n.childCount) n.getChild(k)?.let { walk(it,depth+1) }
+        }
+        walk(root,0)
+        return root.packageName.toString()+": "+labels.joinToString(", ").take(1600)
     }
     private fun record(s:String) = inst.sendStatus(2, Bundle().apply { putString("qa_case", s) })
     private fun docs(): AccessibilityNodeInfo? = ui.rootInActiveWindow?.takeIf {
@@ -56,13 +71,23 @@ class OriginalsPickerDeviceTest {
         for(i in 0 until n.childCount) find(n.getChild(i), match)?.let { return it }
         return null
     }
-    private fun clickNode(n: AccessibilityNodeInfo?): Boolean {
-        var cur=n
+    private fun clickNode(n:AccessibilityNodeInfo?):Boolean {
+        n ?: return false
+        var cur:AccessibilityNodeInfo?=n
         while(cur!=null) {
             if(cur.isClickable && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
             cur=cur.parent
         }
-        return false
+        val rect=android.graphics.Rect()
+        n.getBoundsInScreen(rect)
+        if(rect.isEmpty || !n.isVisibleToUser) return false
+        val t=SystemClock.uptimeMillis()
+        fun event(action:Int,whenMs:Long):Boolean {
+            val e=android.view.MotionEvent.obtain(t,whenMs,action,rect.exactCenterX(),rect.exactCenterY(),0)
+            e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+            return try { ui.injectInputEvent(e,true) } finally { e.recycle() }
+        }
+        return event(android.view.MotionEvent.ACTION_DOWN,t) && event(android.view.MotionEvent.ACTION_UP,t+70)
     }
     private fun open() {
         val title=rule.activity.getString(R.string.local_original_open)
@@ -72,10 +97,25 @@ class OriginalsPickerDeviceTest {
     private fun choose(name: String) {
         open()
         fun fileNode()=find(docs()){ it.text?.toString() in setOf(name, name.substringBeforeLast('.')) }
+        // A first launch can already have the navigation drawer open. Even when the window is
+        // active, its toolbar/roots may still be initializing on a freshly booted emulator.
         if(fileNode()==null) {
-            val menu=find(docs()){ it.contentDescription?.toString() in setOf("Show roots","Open navigation drawer","Show navigation drawer") }
-            assertTrue("Could not open DocumentsUI roots", clickNode(menu))
-            eventually("Could not find the generated QA provider") { clickNode(find(docs()){ it.text?.toString()=="Spotless QA originals" && it.isEnabled }) }
+            var menuClicked=false
+            eventually("DocumentsUI did not expose QA provider or its navigation affordance",30) {
+                if(fileNode()!=null) return@eventually true
+                val root=docs() ?: return@eventually false
+                val item=find(root){ it.text?.toString()=="Spotless QA originals" && it.isEnabled }
+                if(item!=null) return@eventually clickNode(item)
+                if(!menuClicked) {
+                    val menu=find(root){ n ->
+                        val desc=n.contentDescription?.toString()?.lowercase().orEmpty()
+                        desc.contains("show roots") || desc.contains("open navigation") || desc.contains("show navigation") ||
+                            desc=="open from" || desc=="navigate up" || n.viewIdResourceName=="android:id/home"
+                    }
+                    if(menu!=null) menuClicked=clickNode(menu)
+                }
+                false
+            }
         }
         eventually("Synthetic file not selectable from the system picker: "+name) { clickNode(fileNode()) }
         eventually("Picker did not return to target activity") { docs()==null && ui.rootInActiveWindow?.packageName==rule.activity.packageName }
@@ -102,6 +142,7 @@ class OriginalsPickerDeviceTest {
     }
     @Test fun pickOriginalsAndRejectLossyWithoutReplacingCurrentQueue() {
         val context=rule.activity.applicationContext
+        ui.serviceInfo=ui.serviceInfo.apply { flags=flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
         val network=context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         assertNull("QA requires offline emulator",network.activeNetwork)
         // -P QA installs debug and test without adb -g; originals need only the individual SAF grant.
@@ -121,8 +162,9 @@ class OriginalsPickerDeviceTest {
             assertEquals(PackageManager.PERMISSION_GRANTED,context.checkUriPermission(fixtureUri,Process.myPid(),Process.myUid(),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
             record("PASS flac16_documentsui_content_grant_no_library_permission_clock")
             val id=main { LocalPlayer.current()!!.id }
-            main { LocalPlayer.seekTo(4000L) }
-            eventually("Seek did not take effect") { main { LocalPlayer.position() in 3800L..16000L && LocalPlayer.current()?.id==id } }
+            val preSeek=main { LocalPlayer.position() }; val seekTarget=preSeek+20_000L
+            main { LocalPlayer.seekTo(seekTarget) }
+            eventually("Seek did not take effect") { main { LocalPlayer.position() in (seekTarget-700L)..(seekTarget+7000L) && LocalPlayer.current()?.id==id } }
             main { LocalPlayer.pause() }
             eventually("Paused selected format persisted") { main { !LocalPlayer.isPlaying() && currentLocalInput()==null } }
             main { LocalPlayer.resume() }; confirmed("QA16.flac","FLAC",44100)
@@ -160,4 +202,66 @@ class OriginalsPickerDeviceTest {
             } else record("UNAVAILABLE Android_UID_traffic_counters; emulator_offline")
         } finally { main { LocalPlayer.stop(); StrictLosslessPref.setOnly(context,false) } }
     }
+    /** Independent real platform decoder/player check with an app-owned MediaStore fixture. This
+     * is deliberately NOT counted as an OS picker test and does not supply grants to the picker. */
+    @Test fun productionInspectorAndPlayerOpenGeneratedMediaStoreOriginals() {
+        val c=rule.activity.applicationContext
+        val resolver=c.contentResolver
+        val network=c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        assertNull(network.activeNetwork)
+        assertNotEquals(PackageManager.PERMISSION_GRANTED,c.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE))
+        val inserted=mutableListOf<android.net.Uri>()
+        fun stage(name:String,mime:String):android.net.Uri {
+            val values=android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,name)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE,mime)
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,"Music/SpotlessQASynthetic/")
+                put(android.provider.MediaStore.MediaColumns.IS_PENDING,1)
+            }
+            val u=requireNotNull(resolver.insert(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,values))
+            inserted+=u
+            inst.context.assets.open("qa_originals/"+name).use { src -> requireNotNull(resolver.openOutputStream(u)).use { out->src.copyTo(out) } }
+            resolver.update(u,android.content.ContentValues().apply {put(android.provider.MediaStore.MediaColumns.IS_PENDING,0)},null,null)
+            return u
+        }
+        fun inspect(u:android.net.Uri,strict:Boolean)=kotlinx.coroutines.runBlocking { com.music.spotui.data.local.PickedOriginal.inspect(c,u,strict) }
+        try {
+            main { StrictLosslessPref.setOnly(c,true) }
+            val fl=stage("QA16.flac","audio/flac")
+            val t=assertNotNullAndGet(inspect(fl,true),"Android rejected generated MediaStore FLAC 16/44.1")
+            main { LocalPlayer.playPickedOriginal(t) }
+            confirmed(t.title,"FLAC",44100)
+            record("PASS separate_MediaStore_production_inspector_and_player_FLAC16")
+            val start=main { LocalPlayer.position() };val target=start+20_000L
+            main { LocalPlayer.seekTo(target) }
+            eventually("Independent native seek failed"){main { LocalPlayer.position() in (target-700L)..(target+7000L) }}
+            main { LocalPlayer.pause() }
+            eventually("Independent native pause leaked input format"){ main { !LocalPlayer.isPlaying() && currentLocalInput()==null }}
+            main { LocalPlayer.resume() }; confirmed(t.title,"FLAC",44100)
+            record("PASS separate_MediaStore_seek_pause_resume_stale_state")
+            val aac=stage("QAAAC.m4a","audio/mp4")
+            val alac=stage("QAALAC.m4a","audio/mp4")
+            val broken=stage("QABroken.flac","audio/flac")
+            assertNull(inspect(aac,false)); assertNull(inspect(aac,true));assertNull(inspect(alac,true));assertNull(inspect(broken,true))
+            assertEquals(t.id,main{ LocalPlayer.current()?.id });assertTrue(main{LocalPlayer.isPlaying()})
+            record("PASS separate_MediaStore_inspector_AAC_malformed_and_strict_ALAC_with_queue_unchanged")
+            val next=assertNotNullAndGet(inspect(stage("QA24.flac","audio/flac"),true),"Android rejected generated MediaStore FLAC 24/96")
+            main { LocalPlayer.playPickedOriginal(next) };confirmed(next.title,"FLAC",96000)
+            val f=main{currentLocalInput()!!}
+            assertEquals(24,OriginalAudio.encodedBits(f.sampleMimeType,f.sampleRate,f.channelCount,f.initializationData))
+            record("PASS separate_MediaStore_current_FLAC24_96000_and_24_encoded_bits")
+            main { StrictLosslessPref.setOnly(c,false) }
+            val pcm=inspect(stage("QAWave.wav","audio/wav"),false)
+            if(pcm==null) record("UNSUPPORTED separate_MediaStore_PCM_prep_on_image")
+            else {main {LocalPlayer.playPickedOriginal(pcm)};confirmed(pcm.title,"PCM",44100);record("PASS separate_MediaStore_native_PCM")}
+            val al=inspect(alac,false)
+            if(al==null) record("UNSUPPORTED separate_MediaStore_ALAC_prep_on_image")
+            else {main {LocalPlayer.playPickedOriginal(al)};confirmed(al.title,"ALAC",44100);record("PASS separate_MediaStore_native_ALAC")}
+        } finally {
+            main{LocalPlayer.stop();StrictLosslessPref.setOnly(c,false)}
+            inserted.forEach { resolver.delete(it,null,null) }
+        }
+    }
+    private fun <T:Any> assertNotNullAndGet(value:T?,label:String):T { assertNotNull(label,value);return requireNotNull(value) }
+
 }

@@ -207,18 +207,23 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
     } }
     val openOriginal = rememberLauncherForActivityResult(localPicker) { uri: Uri? ->
         val generation = ++pickGeneration
-        if (uri != null) scope.launch {
+        if (uri != null) scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
             val strict = com.music.spotui.data.preferences.StrictLosslessPref.onlyOn
             // If the user starts something else while inspection runs, their newer choice wins.
+            // Player state is read only here on the main thread, never after the IO hop.
             val before = SongPlayer.nowPlaying.value.uri to LocalPlayer.current()?.id
             val original = kotlinx.coroutines.withTimeoutOrNull(20_000) {
-                com.music.spotui.data.local.PickedOriginal.inspect(context, uri, strict)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.music.spotui.data.local.PickedOriginal.inspect(context, uri, strict)
+                }
             }
-            val unchanged = before == (SongPlayer.nowPlaying.value.uri to LocalPlayer.current()?.id)
-            if (generation == pickGeneration && unchanged) {
-                if (original == null || strict != com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) {
-                    com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.local_original_not_opened))
-                } else LocalPlayer.playPickedOriginal(original)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                val unchanged = before == (SongPlayer.nowPlaying.value.uri to LocalPlayer.current()?.id)
+                if (generation == pickGeneration && unchanged) {
+                    if (original == null || strict != com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) {
+                        com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.local_original_not_opened))
+                    } else LocalPlayer.playPickedOriginal(original)
+                }
             }
         }
     }

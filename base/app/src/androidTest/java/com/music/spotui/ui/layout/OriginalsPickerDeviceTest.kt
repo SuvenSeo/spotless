@@ -131,7 +131,7 @@ class OriginalsPickerDeviceTest {
             n ?: return "null"
             val rect=android.graphics.Rect(); n.getBoundsInScreen(rect)
             var chain=""; var p:AccessibilityNodeInfo?=n; var hops=0
-            while(p!=null && hops<6) {
+            while(p!=null && hops<14) {
                 val r=android.graphics.Rect(); p.getBoundsInScreen(r)
                 chain+=" ["+p.className+" click="+p.isClickable+" enabled="+p.isEnabled+" bounds="+r.toShortString()+"]"
                 p=p.parent; hops++
@@ -155,16 +155,23 @@ class OriginalsPickerDeviceTest {
                 0 -> clickNode(node)
                 1 -> {
                     var p:AccessibilityNodeInfo?=node; var done=false; var hops=0
-                    while(p!=null && !done && hops<6) {
+                    while(p!=null && !done && hops<14) {
                         if(p.isClickable) done=p.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                         p=p.parent; hops++
                     }
                     done
                 }
                 else -> {
-                    var p:AccessibilityNodeInfo?=node; var hops=0
-                    while(p!=null && !p.isClickable && hops<6) { p=p.parent; hops++ }
-                    clickNode(p ?: node)
+                    // Tap the centre of the whole tile, the largest ancestor that still
+                    // looks like one grid item rather than the full directory list.
+                    var p:AccessibilityNodeInfo?=node; var tile:AccessibilityNodeInfo?=node; var hops=0
+                    while(p!=null && hops<14) {
+                        val r=android.graphics.Rect(); p.getBoundsInScreen(r)
+                        if(r.width() in 80..320 && r.height() in 80..320) tile=p
+                        p=p.parent; hops++
+                    }
+                    record("INFO tile_centre "+describe(tile).take(400))
+                    clickNode(tile ?: node)
                 }
             }
             record("INFO tile_attempt="+attempt+" acted="+acted)

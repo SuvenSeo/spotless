@@ -79,6 +79,7 @@ set +e
 timeout 420 adb -s "$serial" shell am instrument -w -r -e firstId "$firstId" -e fixtureUid "$fixtureUid" -e class com.music.spotui.ui.layout.OriginalsPickerDeviceTest "$runner" | tr -d '\r' | tee "$RUNNER_TEMP/originals-instrumentation.log"
 code=${PIPESTATUS[0]}
 set -e
+if [ "$code" -eq 0 ] && ! grep -Fq 'OK (2 tests)' "$RUNNER_TEMP/originals-instrumentation.log"; then code=1; fi
 if [ "$code" -ne 0 ]; then
   diag="${RUNNER_TEMP:-$PWD}/originals-diagnostics"; mkdir -p "$diag"; echo "Picker diagnostics in $diag"
   adbq exec-out screencap -p > "$diag/picker.png" 2>/dev/null || true

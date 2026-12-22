@@ -15,7 +15,7 @@ fixture=$(mktemp -d "$RUNNER_TEMP/audio-fixture-XXXXXX")
 cleanup() { adbq shell am force-stop app.spotless.music.dev >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 encode(){
-  ffmpeg -hide_banner -loglevel error -nostdin -f lavfi -i "sine=frequency=997:sample_rate=$1:duration=$2" -ac 2 -sample_fmt "$3" -c:a "$4" "$fixture/$5"
+  ffmpeg -hide_banner -loglevel error -nostdin -f lavfi -i "aevalsrc=0.317123*sin(2*PI*997*t):s=$1:d=$2" -ac 2 -sample_fmt "$3" -c:a "$4" "$fixture/$5"
 }
 encode 44100 180 s16 flac QA16.flac
 encode 96000 150 s32 flac QA24.flac

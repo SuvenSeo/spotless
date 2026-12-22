@@ -1,0 +1,52 @@
+{
+  "schema": 2,
+  "candidate_commit": "958dea9a34e25bd00a3506d91f477fb976db52c6",
+  "verification_sha256": "cca88cbe3086f7cc14d68179d451630647a7294cbdc89b0f558c8186064533b5",
+  "device_review": {
+    "schema": 2,
+    "candidate_commit": "958dea9a34e25bd00a3506d91f477fb976db52c6",
+    "verification_sha256": "cca88cbe3086f7cc14d68179d451630647a7294cbdc89b0f558c8186064533b5",
+    "arm64_apk_sha256": "6af8b6f2765579d2cccf5a32c50ab29fb2dff74fc0d5a5cf7c0a538382eac2c9",
+    "draft_id": 492677545,
+    "tag": "v16.2.3",
+    "authorization": {
+      "maintainer": "SuvenSeo",
+      "decision": "Mark the three physical checks not run for v16.2.3 draft 492677545 only",
+      "scope": "physical_checks_only",
+      "physical_checks": [
+        "REAL_PHONE_landscape_rotation_cutout_and_controls",
+        "REAL_PHONE_60_120Hz_transitions_scroll_and_input",
+        "REAL_PHONE_playback_seek_interruption_and_route_continuity"
+      ]
+    },
+    "native_visual_evidence": {
+      "run": 51033941394,
+      "artifact": 17535339234,
+      "archive_sha256": "sha256:bc7a448c7cd0acd923ffdc652e1869c2ac7c152e822705c0be722102e3abdfce",
+      "candidate_commit": "958dea9a34e25bd00a3506d91f477fb976db52c6",
+      "candidate_tree": "b0c2175f2a7271e38573f01abcfdafee859ef461"
+    },
+    "checks": {
+      "REAL_PHONE_landscape_rotation_cutout_and_controls": {
+        "result": "not_run",
+        "evidence": "Not run. No authorized compatible physical device was available, and the maintainer phone and third party labs were not used. Physical landscape rotation, cutout and navigation geometry and touch controls were not observed."
+      },
+      "REAL_PHONE_60_120Hz_transitions_scroll_and_input": {
+        "result": "not_run",
+        "evidence": "Not run. No physical 60 Hz or 120 Hz display timing, scrolling or touch input was observed or is claimed."
+      },
+      "REAL_PHONE_playback_seek_interruption_and_route_continuity": {
+        "result": "not_run",
+        "evidence": "Not run. No audible physical playback, seeking, interruption handling or speaker to Bluetooth switching was observed or is claimed."
+      },
+      "NATIVE_PREVIEW_landscape_and_artist_visual_review": {
+        "result": "pass",
+        "evidence": "Inspected exact candidate native captures in run 51033941394 artifact 17535339234: landscape player, landscape lyrics, portrait player, Spotless 13 Full Bleed and artist portrait. Transport, sleeve, lyrics and artist actions were readable with no clipping in the captures. Native fixtures are not physical handset evidence."
+      },
+      "NATIVE_PREVIEW_marketplace_android_visual_review": {
+        "result": "pass",
+        "evidence": "Inspected exact candidate Marketplace captures in run 51033941394 artifact 17535339234: Discover and Installed in dark and light, Fitting Room in dark and light, and layout detail. Text, themes, tools and actions were readable with no clipping in the captures."
+      }
+    }
+  }
+}

@@ -99,32 +99,33 @@ class OriginalsPickerDeviceTest {
         }
         fun fileNode()=row(name) ?: row(name.substringBeforeLast('.'))
         var nextTap=0L
-        var openedMenu=false
-        var pickedRoot=false
-        var rootAt=0L
-        var usedFixtureRoot=false
-        // Prefer the actual top-level Downloads/Recents row inserted by a different UID. We also
-        // registered a real, local documents provider with exactly the same generated files. If
-        // this OS does not enumerate Downloads, selecting that provider is still a genuine system
-        // picker/grant path. The actual authority and pre-existing permissions are asserted below.
-        eventually("No generated row visible through system Files; "+name,42) {
-            if(fileNode()!=null) return@eventually true
+        var lastMenu=0L
+        var selectedAt=0L
+        var source=""
+        // Navigate by actual tile text. The standalone normal fixture app advertised this root and
+        // published the same six byte-verified Downloads. Never inject a result or grant a URI.
+        eventually("No generated row visible through Files: "+name,40) {
+            if(fileNode()!=null)return@eventually true
             val now=SystemClock.elapsedRealtime()
             if(now<nextTap)return@eventually false
             val root=docs()?:return@eventually false
-            val docRoot=find(root){n->n.text?.toString()=="Downloads" && n.viewIdResourceName?.endsWith("/title")==true}
-            val qaRoot=find(root){n->n.text?.toString()=="Spotless QA originals" && n.viewIdResourceName?.endsWith("/title")==true}
-            if(!pickedRoot && docRoot!=null && clickNode(docRoot)){
-                pickedRoot=true;rootAt=now;openedMenu=false;nextTap=now+1800;return@eventually false
+            val named=find(root){it.text?.toString()=="Seeded audio originals" && it.viewIdResourceName?.endsWith("/title")==true}
+            val downloads=find(root){it.text?.toString()=="Downloads" && it.viewIdResourceName?.endsWith("/title")==true}
+            val desired=when {
+                named!=null && source!="standalone" -> named
+                downloads!=null && (source.isEmpty() || (source=="standalone" && now-selectedAt>7000L)) -> downloads
+                else -> null
             }
-            if(pickedRoot && now-rootAt>8500 && !usedFixtureRoot && qaRoot!=null && clickNode(qaRoot)){
-                usedFixtureRoot=true;openedMenu=false;nextTap=now+1800;return@eventually false
+            if(desired!=null && clickNode(desired)){
+                source=if(desired===named)"standalone" else "Downloads"
+                record("INFO tapped_real_system_root="+source)
+                selectedAt=now;nextTap=now+1400;return@eventually false
             }
-            if(!openedMenu && (!pickedRoot || (now-rootAt>8500 && !usedFixtureRoot))){
-                val menu=find(root){n-> val d=n.contentDescription?.toString()?.lowercase().orEmpty()
-                    d.contains("show roots")||d.contains("open navigation")||n.viewIdResourceName=="android:id/home"
-                }
-                if(menu!=null && clickNode(menu)){openedMenu=true;nextTap=now+900}
+            // Re-open the drawer only after giving an actually selected root time to load.
+            if((source.isEmpty()||now-selectedAt>7000L)&&now-lastMenu>3500L){
+                val menu=find(root){n->val d=n.contentDescription?.toString()?.lowercase().orEmpty()
+                    d.contains("show roots")||d.contains("open navigation")||n.viewIdResourceName=="android:id/home"}
+                if(menu!=null && clickNode(menu)){lastMenu=now;nextTap=now+1200L}
             }
             false
         }
@@ -167,7 +168,7 @@ class OriginalsPickerDeviceTest {
         fun doc(authority:String,id:String)=android.provider.DocumentsContract.buildDocumentUri(authority,id)
         val before=listOf(doc("com.android.providers.downloads.documents","msf:"+mediaId),doc("com.android.providers.downloads.documents",mediaId.toString()),
             doc("com.android.providers.downloads.documents","raw:/storage/emulated/0/Download/QA16.flac"),doc("com.android.providers.media.documents","audio:"+mediaId),
-            doc("com.android.externalstorage.documents","primary:Download/QA16.flac"),doc("app.spotless.music.qa.originals.fixture","QA16.flac"))
+            doc("com.android.externalstorage.documents","primary:Download/QA16.flac"),doc("org.spotless.qa.origseed.documents","QA16.flac"))
         fun grant(u:android.net.Uri)=context.checkUriPermission(u,Process.myPid(),Process.myUid(),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         before.forEach { assertEquals(PackageManager.PERMISSION_DENIED,grant(it)) }
         rule.setContent {

@@ -17,6 +17,32 @@ head -c 18 "$fixture/QA16.flac" > "$fixture/QABroken.flac"
   exit 0
 fi
 
+if [ "${1:-}" = --build-picker-fixture ]; then
+  # Independently installed Java-only APK: no AndroidTest/Spotless application classes or Kotlin runtime.
+  # Build from the exact committed fixture source and this run's generated tones. Never uploaded.
+  : "${ANDROID_HOME:?}" "${RUNNER_TEMP:?}"
+  root=tools/quality/fixtures/originals
+  assets=base/app/src/androidTest/assets/qa_originals
+  bt="$ANDROID_HOME/build-tools/36.0.0"
+  jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -n 1)
+  test -s "$jar"
+  q="$RUNNER_TEMP/standalone-originals-fixture"; mkdir -p "$q/classes" "$q/dex"
+  java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -classpath "$jar" -d "$q/classes" "$root/Seeder.java" "$root/OriginalsProvider.java"
+  mapfile -t classes < <(find "$q/classes" -name '*.class' | sort)
+  test "${#classes[@]}" -ge 2
+  "$bt/d8" --min-api 29 --lib "$jar" --output "$q/dex" "${classes[@]}"
+  "$bt/aapt2" link -o "$q/fixture-unsigned.apk" --manifest "$root/AndroidManifest.xml" -I "$jar" -A "$assets"
+  (cd "$q/dex" && zip -q -0 "$q/fixture-unsigned.apk" classes.dex)
+  "$bt/zipalign" -f 4 "$q/fixture-unsigned.apk" "$q/fixture-aligned.apk"
+  keytool -genkeypair -noprompt -keystore "$q/temporary-fixture-key.p12" -storetype PKCS12 -storepass android -keypass android \
+    -alias fixture -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Ephemeral generated test fixture' >/dev/null 2>&1
+  "$bt/apksigner" sign --ks "$q/temporary-fixture-key.p12" --ks-pass pass:android --out "$q/fixture.apk" "$q/fixture-aligned.apk"
+  "$bt/apksigner" verify "$q/fixture.apk"
+  unzip -Z1 "$q/fixture.apk" | grep -Fx assets/QA16.flac
+  "$bt/aapt2" dump badging "$q/fixture.apk" | grep -F "package: name='org.spotless.qa.origseed'"
+  exit 0
+fi
+
 serial=emulator-5554
 adbq() { adb -s "$serial" "$@"; }
 test "$(adbq shell getprop ro.kernel.qemu | tr -d '\r')" = 1
@@ -34,31 +60,21 @@ adbq install -t "${apps[0]}" >/dev/null
 adbq install -t "${tests[0]}" >/dev/null
 runner=$(adbq shell pm list instrumentation | tr -d '\r' | sed -n 's,^instrumentation:\([^ ]*\) (target=app\.spotless\.music\.dev)$,\1,p')
 test -n "$runner"
-# Use the documented platform Content command as the regular adb shell UID. No test activity,
-# app permission grants, raw paths, forced index scans or injected ActivityResults are involved.
-fixtureUid=$(adbq shell id -u | tr -d '\r')
-test "$fixtureUid" = 2000
-base=content://media/external_primary/downloads
-seed=base/app/src/androidTest/assets/qa_originals
-for media in QA16.flac QA24.flac QAALAC.m4a QAAAC.m4a QAWave.wav QABroken.flac; do
-  case "$media" in *.flac) mime=audio/flac;; *.wav) mime=audio/wav;; *.m4a) mime=audio/mp4;; *) exit 1;; esac
-  adbq shell content insert --uri "$base" --bind "_display_name:s:$media" --bind "mime_type:s:$mime" --bind relative_path:s:Download/ --bind is_pending:i:1
-  # Older 'content insert' does not print the new URI. Resolve the one unique fixed QA row.
-  rows=$(adbq shell content query --uri "$base?includePending=1" --projection _id:_display_name:is_pending:owner_package_name | tr -d '\r')
-  id=$(printf '%s\n' "$rows" | awk -v name="$media" 'index($0,"_display_name=" name ",") && /is_pending=1/ && /owner_package_name=com.android.shell/ {if(match($0,/_id=[0-9]+/))print substr($0,RSTART+4,RLENGTH-4)}')
-  [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing unique pending shell-owned synthetic row for $media"; printf '%s\n' "$rows" | grep -F "_display_name=$media," || true; exit 1; }
-  u="$base/$id"
-  adbq shell -T content write --uri "$u" < "$seed/$media"
-  adbq shell content update --uri "$u" --bind is_pending:i:0
-  expected=$(sha256sum "$seed/$media" | cut -d' ' -f1)
-  actual=$(adbq exec-out content read --uri "$u" | sha256sum | cut -d' ' -f1)
-  [[ "$actual" = "$expected" ]] || { echo "Synthetic row bytes mismatch for $media"; exit 1; }
-  row=$(adbq shell content query --uri "$u" --projection _id:_display_name:is_pending:owner_package_name)
-  [[ "$row" = *"is_pending=0"* && "$row" = *"owner_package_name=com.android.shell"* ]] || { echo "Not committed as shell for $media"; exit 1; }
-  echo "Verified separate-UID, committed, byte-exact generated fixture $media"
-  if [[ "$media" = QA16.flac ]]; then firstId=$id; fi
+# A normal Java-only Android application, separate UID and certificate; never any permission on Spotless.
+bash tools/quality/emulator_originals.sh --build-picker-fixture
+pkg=org.spotless.qa.origseed
+adbq install -t "$RUNNER_TEMP/standalone-originals-fixture/fixture.apk"
+adbq shell am start -W -n "$pkg/.Seeder"
+report=
+for i in $(seq 1 80); do
+  report=$(adbq shell run-as "$pkg" cat files/seed-status 2>/dev/null | tr -d '\r' || true)
+  [[ "$report" == published=* || "$report" == seed_failure=* ]] && break
+  sleep 1
 done
-test -n "$firstId"
+echo "Separate normal fixture: $report"
+[[ "$report" =~ ^published=6\ firstId=([0-9]+)\ fixtureUid=([0-9]+)$ ]] || { adbq logcat -b crash -d -t 65 | grep -E 'origseed|FATAL|Exception:' | cut -c1-200 || true; exit 1; }
+firstId=${BASH_REMATCH[1]};fixtureUid=${BASH_REMATCH[2]}
+test "$fixtureUid" != 2000 && test "$fixtureUid" != 0
 set +e
 timeout 420 adb -s "$serial" shell am instrument -w -r -e firstId "$firstId" -e fixtureUid "$fixtureUid" -e class com.music.spotui.ui.layout.OriginalsPickerDeviceTest "$runner" | tr -d '\r' | tee "$RUNNER_TEMP/originals-instrumentation.log"
 code=${PIPESTATUS[0]}

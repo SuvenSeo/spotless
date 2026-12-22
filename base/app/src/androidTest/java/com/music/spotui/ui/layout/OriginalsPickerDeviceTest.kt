@@ -202,8 +202,16 @@ class OriginalsPickerDeviceTest {
     }
     private fun rejected(oldId:Long) {
         val reason=rule.activity.getString(R.string.local_original_not_opened)
+        var seen=false
         eventually("No rejection feedback or wrong current item") { main {
-            Feedback.current?.text==reason && LocalPlayer.current()?.id==oldId && LocalPlayer.isPlaying() &&
+            val feedback=Feedback.current?.text==reason
+            if(feedback && !seen) {
+                seen=true
+                record("INFO rejection_state id="+LocalPlayer.current()?.id+" old="+oldId+
+                    " title="+LocalPlayer.current()?.title+" playing="+LocalPlayer.isPlaying()+
+                    " upcoming="+LocalPlayer.upcoming().size+" position="+LocalPlayer.position())
+            }
+            feedback && LocalPlayer.current()?.id==oldId && LocalPlayer.isPlaying() &&
                 LocalPlayer.upcoming().isEmpty()
         } }
     }

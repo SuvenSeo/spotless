@@ -1,0 +1,4 @@
+<resources>
+    <string name="local_original_open">Otwórz plik bezstratny</string>
+    <string name="local_original_not_opened">Nie otwarto pliku. Wybierz obsługiwany plik FLAC, ALAC lub PCM. Tryb Tylko FLAC akceptuje wyłącznie FLAC.</string>
+</resources>

@@ -55,15 +55,16 @@ object LosslessPath {
         val path = LocalPlayer.outputPath() ?: return null
         if (format.sampleRate > 0 && format.sampleRate != path.sampleRate) return null
         if (path.bitPerfect && BitPerfect.state !is BitPerfect.State.Playing) return null
-        return of(format.sampleMimeType, format.pcmEncoding, format.sampleRate, path)
+        val depth = com.music.spotui.audio.OriginalAudio.encodedBits(format.sampleMimeType, format.sampleRate, format.channelCount, format.initializationData)
+        return of(format.sampleMimeType, format.pcmEncoding, format.sampleRate, path, depth)
     }
 
     /** The rule itself, kept apart for the unit tests. */
-    fun of(mime: String?, pcmEncoding: Int, sampleRate: Int, path: HiResSink.Path?): Reading? {
+    fun of(mime: String?, pcmEncoding: Int, sampleRate: Int, path: HiResSink.Path?, sourceDepth: Int = 0): Reading? {
         path ?: return null
         val codec = codecOf(mime) ?: return null
-        val bits = bitsOf(pcmEncoding)
-        val rate = if (sampleRate != Format.NO_VALUE) sampleRate else path.sampleRate
+        val bits = sourceDepth.takeIf { it > 0 } ?: if (codec == "PCM") bitsOf(pcmEncoding) else null
+        val rate = sampleRate
         if (rate <= 0) return null
         val hiRes = (bits ?: 16) > 16 || rate > 48_000
         // Finer than 16 bits but out as 16: cut, so no badge.
@@ -80,7 +81,6 @@ object LosslessPath {
         return when (mime.orEmpty().substringBefore(';').trim().lowercase()) {
             "audio/flac", "audio/x-flac" -> "FLAC"
             "audio/alac", "audio/x-alac" -> "ALAC"
-            "audio/wav", "audio/x-wav" -> "WAV"
             "audio/raw" -> "PCM"
             else -> null
         }

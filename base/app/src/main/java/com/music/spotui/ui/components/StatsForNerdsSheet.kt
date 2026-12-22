@@ -109,7 +109,7 @@ internal object NerdStats {
         row(R.string.nerd_announced, id?.let(ExtensionAudio::qualityOf))
         // The extension's own quality setting (manifest role quality) when it played or fetched the song.
         row(R.string.nerd_ext_quality, id?.let { Extensions.attempts.latest(it)?.sourceQuality } ?: download?.extensionQuality)
-        val f = LocalPlayer.audioFormat()
+        val f = currentLocalInput()
         if (f == null) {
             if (!CastPlayback.active) row(R.string.nerd_codec, c.getString(R.string.nerd_format_unknown))
         } else {
@@ -118,7 +118,12 @@ internal object NerdStats {
             row(R.string.nerd_codec, mime?.let { codecName(it) + codecs + (if (it.contains('/')) " · $it" else "") })
             row(R.string.nerd_container, f.containerMimeType)
             row(R.string.nerd_sample_rate, f.sampleRate.takeIf { it > 0 }?.let(::khz))
-            row(R.string.nerd_bit_depth, bits(c, f.pcmEncoding) ?: stream?.bitDepth?.let { c.getString(R.string.nerd_bit_depth_announced, it) })
+            val codedBits = com.music.spotui.audio.OriginalAudio.encodedBits(f.sampleMimeType, f.sampleRate, f.channelCount, f.initializationData)
+            row(R.string.nerd_bit_depth, when {
+                codedBits > 0 -> c.getString(R.string.nerd_bit_depth_value, codedBits)
+                f.sampleMimeType == "audio/raw" -> bits(c, f.pcmEncoding)
+                else -> stream?.bitDepth?.let { c.getString(R.string.nerd_bit_depth_announced, it) }
+            })
             row(R.string.nerd_channels, f.channelCount.takeIf { it > 0 }?.toString())
         }
         val kbps = (f?.bitrate?.takeIf { it > 0 } ?: f?.averageBitrate?.takeIf { it > 0 })?.let { c.getString(R.string.nerd_bitrate_value, it / 1000) }

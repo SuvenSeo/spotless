@@ -1,0 +1,4 @@
+<resources>
+    <string name="local_original_open">打开无损音频文件</string>
+    <string name="local_original_not_opened">文件未打开。请选择受支持的 FLAC、ALAC 或 PCM 文件。仅 FLAC 模式只接受 FLAC。</string>
+</resources>

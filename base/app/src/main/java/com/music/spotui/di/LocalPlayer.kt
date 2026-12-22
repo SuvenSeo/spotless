@@ -851,6 +851,12 @@ object LocalPlayer {
         startMs: Long = 0L, continues: Boolean = false, paused: Boolean = false) =
         play(list, index, shuffle, context, contextUri, startMs, continues, paused, savedOrder = null)
 
+    /** Explicit file selection: never import an account queue or find a replacement recording. */
+    internal fun playPickedOriginal(track: LocalTrack) {
+        if (track.uri.scheme != android.content.ContentResolver.SCHEME_CONTENT) return
+        play(listOf(track), 0, savedOrder = SavedOrder(emptySet(), null))
+    }
+
     /** Immutable item descriptors can be built off the player looper. Identity, not a track id,
      * keeps repeated occurrences safe through queue adoption, shuffle and restore. */
     internal suspend fun prepareItems(list: List<LocalTrack>): Map<LocalTrack, MediaItem> {
@@ -3071,6 +3077,23 @@ object LocalPlayer {
     fun position() = if (CastPlayback.active) CastPlayback.position() else exo?.currentPosition ?: 0L
     fun duration() = exo?.duration?.takeIf { it > 0 } ?: current()?.durationMs ?: 0L
     /** The format the decoder reports for the song playing (its input; Android may resample), or null. */
+    /** The currently selected INPUT for this exact item, not a decoder format left over on a skip. */
+    internal fun selectedInput(track: LocalTrack): androidx.media3.common.Format? {
+        val p = exo ?: return null
+        if (CastPlayback.active || current() !== track || !p.isPlaying) return null
+        val item = p.currentMediaItem ?: return null
+        if (item.mediaId != track.id.toString() || item.localConfiguration?.uri != track.uri) return null
+        val decoder = p.audioFormat ?: return null
+        val matches = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
+            (0 until group.length).filter { group.isTrackSelected(it) }.map { group.getTrackFormat(it) }
+        }
+        return matches.singleOrNull()?.takeIf { f ->
+            !f.sampleMimeType.isNullOrBlank() && f.sampleMimeType.equals(decoder.sampleMimeType, ignoreCase = true) &&
+                (f.sampleRate <= 0 || decoder.sampleRate <= 0 || f.sampleRate == decoder.sampleRate) &&
+                (f.channelCount <= 0 || decoder.channelCount <= 0 || f.channelCount == decoder.channelCount)
+        }
+    }
+
     fun audioFormat(): androidx.media3.common.Format? = if (CastPlayback.active) null else exo?.audioFormat
     /** The length the player knows of the audio itself (null: not known), never Spotify's. */
     fun knownLength(): Long? = if (CastPlayback.active) null else exo?.duration?.takeIf { it != C.TIME_UNSET && it > 0 }

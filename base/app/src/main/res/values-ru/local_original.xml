@@ -1,0 +1,4 @@
+<resources>
+    <string name="local_original_open">Открыть файл без потерь</string>
+    <string name="local_original_not_opened">Файл не открыт. Выберите поддерживаемый файл FLAC, ALAC или PCM. В режиме «Только FLAC» допустим только FLAC.</string>
+</resources>

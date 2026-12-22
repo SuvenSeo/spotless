@@ -4,6 +4,8 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+- **Your originals:** Open a local lossless file directly from Immersive Local Files without scanning your library. FLAC-only remains strict. The quality sheet and diagnostics use the current decoder input and report encoded FLAC/ALAC depth when available; provider claims do not activate the lossless indicator.
+
 ## 16.2.2
 
 - **Cold startup:** Launcher housekeeping no longer holds up launch, and Welcome and TV avoid phone-only setup reads.

@@ -1,0 +1,4 @@
+<resources>
+    <string name="local_original_open">Abrir un archivo sin pérdida</string>
+    <string name="local_original_not_opened">No se abrió el archivo. Elige un archivo FLAC, ALAC o PCM compatible. El modo solo FLAC admite únicamente FLAC.</string>
+</resources>

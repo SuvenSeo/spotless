@@ -98,6 +98,7 @@ fun detectedLabel(f: androidx.media3.common.Format?): String? {
     f ?: return null
     val parts = listOfNotNull(
         f.sampleMimeType ?: f.codecs,
+        com.music.spotui.audio.OriginalAudio.encodedBits(f.sampleMimeType, f.sampleRate, f.channelCount, f.initializationData).takeIf { it > 0 }?.let { "$it-bit" },
         f.sampleRate.takeIf { it > 0 }?.let { r -> if (r % 1000 == 0) "${r / 1000} kHz" else "%.1f kHz".format(java.util.Locale.US, r / 1000.0) },
         f.channelCount.takeIf { it > 0 }?.let { "$it ch" },
         f.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbit/s" },

@@ -200,6 +200,23 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
     adding?.let { t -> AddLocalToPlaylistSheet(t, onDismiss = { adding = null }) }
     var choosingFolders by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var pickGeneration by remember { mutableIntStateOf(0) }
+    val localPicker = remember { object : ActivityResultContracts.OpenDocument() {
+        override fun createIntent(context: android.content.Context, input: Array<String>) =
+            super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+    } }
+    val openOriginal = rememberLauncherForActivityResult(localPicker) { uri: Uri? ->
+        val generation = ++pickGeneration
+        if (uri != null) scope.launch {
+            val strict = com.music.spotui.data.preferences.StrictLosslessPref.onlyOn
+            val original = com.music.spotui.data.local.PickedOriginal.inspect(context, uri, strict)
+            if (generation == pickGeneration) {
+                if (original == null || strict != com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) {
+                    com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.local_original_not_opened))
+                } else LocalPlayer.playPickedOriginal(original)
+            }
+        }
+    }
     if (choosingFolders) LocalFoldersSheet(
         onChanged = { scope.launch { tracks = LocalMusic.tracks(context) } },
         onDismiss = { choosingFolders = false },
@@ -219,6 +236,11 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
             { ImmersiveBarAction(Icons.Rounded.Folder, stringResource(R.string.local_folders_button), onClick = { choosingFolders = true }) }
         } else null,
     ) {
+        item(key = "open-original") {
+            ImmersiveButton(stringResource(R.string.local_original_open), onClick = {
+                openOriginal.launch(arrayOf("audio/*", "application/flac"))
+            }, filled = false, modifier = Modifier.padding(horizontal = Immersive.Gutter, vertical = 6.dp))
+        }
         when {
             !granted -> item(key = "permission") {
                 LocalEmpty(

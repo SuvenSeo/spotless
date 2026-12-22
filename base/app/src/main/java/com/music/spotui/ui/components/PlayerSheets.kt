@@ -187,20 +187,23 @@ private fun spotifyQualityLabel(uri: String): String {
 }
 
 /**
- * Whether the sound playing on this phone is lossless (FLAC, Hi-Res, or an extension that announced
- * one), so the source line can say it at a glance rather than in a whisper: Spotify and the lossy
+ * Whether the selected source on this phone is FLAC or ALAC, so the source line can say it at a glance rather than in a whisper: Spotify and the lossy
  * fallbacks stay neutral. Read from what is actually playing, not from a setting.
  */
 @Composable
 fun playingSourceLossless(): Boolean {
     val uri = SongPlayer.nowPlaying.value.uri
-    if (SongPlayer.routing || !com.music.spotui.di.LocalPlayer.active.value) return false
-    val t = com.music.spotui.di.LocalPlayer.current() ?: return false
-    val mime = com.music.spotui.di.LocalPlayer.audioFormat()?.sampleMimeType.orEmpty()
-    if (mime.contains("flac", ignoreCase = true)) return true
-    val id = t.uri.takeIf { it.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME }?.lastPathSegment ?: return false
-    val announced = com.music.spotui.extensions.ExtensionAudio.qualityOf(id).orEmpty()
-    return announced.contains("FLAC", ignoreCase = true) || announced.contains("24-bit", ignoreCase = true) || announced.contains("Hi-Res", ignoreCase = true)
+    if (SongPlayer.routing || SongPlayer.isBuffering || !LocalPlayer.active.value ||
+        SongPlayer.activeDevice.value != null || com.music.spotui.cast.CastPlayback.active) return false
+    return androidx.compose.runtime.key(uri) {
+        val verified by androidx.compose.runtime.produceState(false) {
+            while (true) {
+                value = com.music.spotui.audio.OriginalAudio.losslessCodec(currentLocalInput()?.sampleMimeType) != null
+                kotlinx.coroutines.delay(1_000)
+            }
+        }
+        verified
+    }
 }
 
 /** The name of the extension streaming the song playing, for the mini player; null otherwise (see [playingSourceLabel]). */
@@ -348,12 +351,13 @@ internal fun streamingLabel(q: com.music.spotui.data.preferences.StreamingQualit
 /** A decoder can still describe the last song during a handoff. Only trust a playing
  * input that belongs to the track on screen, never a manifest label or a file suffix. */
 internal fun currentLocalInput(): androidx.media3.common.Format? {
-    if (!LocalPlayer.active.value || SongPlayer.routing || SongPlayer.isBuffering || !LocalPlayer.isPlaying()) return null
+    if (!LocalPlayer.active.value || SongPlayer.routing || SongPlayer.isBuffering || !LocalPlayer.isPlaying() ||
+        SongPlayer.activeDevice.value != null || com.music.spotui.cast.CastPlayback.active) return null
     val track = LocalPlayer.current() ?: return null
     val uri = SongPlayer.nowPlaying.value.uri
     val expected = if (track.uri.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME)
         "spotify:track:${track.uri.lastPathSegment ?: return null}" else "local:${track.id}"
-    return if (uri == expected) LocalPlayer.audioFormat() else null
+    return if (uri == expected) LocalPlayer.selectedInput(track) else null
 }
 
 /** The sound quality page: what plays now (codec and bitrate, the downloaded file, or what an extension announced), and the setting. */
@@ -363,29 +367,25 @@ fun QualitySheet(onDismiss: () -> Unit) {
     val local = com.music.spotui.di.LocalPlayer.active.value
     val immersive = isImmersive()
     val player = com.music.spotui.di.LocalPlayer
-    val currentUri = if (immersive) SongPlayer.nowPlaying.value.uri else ""
-    val playing = immersive && Graph.currentSongState.playingState.value
+    val currentUri = SongPlayer.nowPlaying.value.uri
+    val playing = Graph.currentSongState.playingState.value
     val answers = com.music.spotui.extensions.ExtensionAudio.answers.intValue
-    val canRead = !immersive || (playing && !SongPlayer.routing && !SongPlayer.isBuffering &&
+    val canRead = (playing && !SongPlayer.routing && !SongPlayer.isBuffering &&
         currentUri.isNotBlank() && SongPlayer.activeDevice.value == null && !com.music.spotui.cast.CastPlayback.active)
-    val now by androidx.compose.runtime.produceState<String?>(null, local, answers, currentUri, canRead) {
-        value = null
-        value = if (!canRead) "" else if (local) {
-            val t = player.current()
-            if (immersive) {
-                // Media3 can still expose the previous input until a source has finished preparing.
-                detectedLabel(currentLocalInput()).orEmpty()
+    val now = androidx.compose.runtime.key(local, currentUri, canRead) {
+        val observed by androidx.compose.runtime.produceState<String?>(null, answers) {
+            value = null
+            if (!canRead) value = "" else if (local) {
+                while (true) {
+                    value = detectedLabel(currentLocalInput()).orEmpty()
+                    kotlinx.coroutines.delay(1_000L)
+                }
             } else {
-                val file = t?.let { com.music.spotui.data.offline.OfflineStore.byLocalId(it.id) }
-                file?.let { "${it.file.substringAfterLast('.').uppercase()} · ${it.source}" }
-                    ?: t?.uri?.takeIf { it.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME }
-                        ?.let { com.music.spotui.extensions.ExtensionAudio.qualityOf(it.lastPathSegment.orEmpty()) }
-                    ?: ""
+                val (bitrate, mime) = app.myspoti.host.android.MyspotiRuntime.spotify.player.audioInfo()
+                value = if (bitrate <= 0 || mime.isBlank()) "" else "${codecName(mime)} · ${bitrate / 1000} kbit/s"
             }
-        } else {
-            val (bitrate, mime) = app.myspoti.host.android.MyspotiRuntime.spotify.player.audioInfo()
-            if (bitrate <= 0 || (immersive && mime.isBlank())) "" else "${codecName(mime)} · ${bitrate / 1000} kbit/s"
         }
+        observed
     }
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -425,7 +425,7 @@ fun QualitySheet(onDismiss: () -> Unit) {
                 if (why) WhySourceSheet(detailsId, when {
                     !local -> null
                     immersive -> detectedLabel(currentLocalInput())
-                    else -> detectedLabel(player.audioFormat())
+                    else -> detectedLabel(currentLocalInput())
                 }) { why = false }
             }
             // Another audio source for this song and the next ones, until the app restarts.

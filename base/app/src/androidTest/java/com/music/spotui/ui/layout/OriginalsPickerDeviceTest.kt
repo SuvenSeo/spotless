@@ -94,30 +94,35 @@ class OriginalsPickerDeviceTest {
         rule.onNodeWithText(title).performScrollTo().performClick()
         eventually("Android did not open its local DocumentsUI picker") { docs()!=null }
     }
+    private var navigatedBuiltin=false
     private fun choose(name: String) {
         open()
-        fun fileNode()=find(docs()){ it.text?.toString() in setOf(name, name.substringBeforeLast('.')) }
-        // A first launch can already have the navigation drawer open. Even when the window is
-        // active, its toolbar/roots may still be initializing on a freshly booted emulator.
-        if(fileNode()==null) {
+        fun row(label:String)=find(docs()){ n->
+            val desc=n.contentDescription?.toString().orEmpty()
+            (n.text?.toString()==label || desc==label || desc.startsWith(label+", ")) && n.isEnabled
+        }
+        fun fileNode()=row(name) ?: row(name.substringBeforeLast('.'))
+        if(!navigatedBuiltin || fileNode()==null) {
             var menuClicked=false
-            eventually("DocumentsUI did not expose QA provider or its navigation affordance",30) {
-                if(fileNode()!=null) return@eventually true
+            eventually("Could not open the emulator's built-in device-storage root",30) {
                 val root=docs() ?: return@eventually false
-                val item=find(root){ it.text?.toString()=="Spotless QA originals" && it.isEnabled }
-                if(item!=null) return@eventually clickNode(item)
+                val device=find(root){ it.text?.toString()=="sdk_gphone_x86_64" && it.isEnabled &&
+                    it.viewIdResourceName?.endsWith("/title")==true }
+                if(device!=null) return@eventually clickNode(device)
                 if(!menuClicked) {
-                    val menu=find(root){ n ->
-                        val desc=n.contentDescription?.toString()?.lowercase().orEmpty()
-                        desc.contains("show roots") || desc.contains("open navigation") || desc.contains("show navigation") ||
-                            desc=="open from" || desc=="navigate up" || n.viewIdResourceName=="android:id/home"
+                    val menu=find(root){n->
+                        val d=n.contentDescription?.toString()?.lowercase().orEmpty()
+                        d.contains("show roots") || d.contains("open navigation") || n.viewIdResourceName=="android:id/home"
                     }
                     if(menu!=null) menuClicked=clickNode(menu)
                 }
                 false
             }
+            eventually("Download folder missing from selected built-in device root"){ clickNode(row("Download")) }
+            eventually("Root-local synthetic fixture directory missing"){clickNode(row("SpotlessQASynthetic"))}
+            navigatedBuiltin=true
         }
-        eventually("Synthetic file not selectable from the system picker: "+name) { clickNode(fileNode()) }
+        eventually("Synthetic file not selectable from device storage: "+name) { clickNode(fileNode()) }
         eventually("Picker did not return to target activity") { docs()==null && ui.rootInActiveWindow?.packageName==rule.activity.packageName }
     }
     private fun confirmed(name: String, codec: String, rate: Int) {
@@ -148,7 +153,7 @@ class OriginalsPickerDeviceTest {
         // -P QA installs debug and test without adb -g; originals need only the individual SAF grant.
         assertNotEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE))
         // Target UID has no access until DocumentsUI delivers a single document grant.
-        val fixtureUri = android.provider.DocumentsContract.buildDocumentUri("app.spotless.music.qa.originals.fixture", "QA16.flac")
+        val fixtureUri = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/SpotlessQASynthetic/QA16.flac")
         assertEquals(PackageManager.PERMISSION_DENIED,context.checkUriPermission(fixtureUri,Process.myPid(),Process.myUid(),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
         rule.setContent {
             MaterialTheme { Box { ImmersiveLocalFilesScreen(rememberNavController()); ImmersiveFeedbackHost() } }
@@ -228,6 +233,22 @@ class OriginalsPickerDeviceTest {
         try {
             main { StrictLosslessPref.setOnly(c,true) }
             val fl=stage("QA16.flac","audio/flac")
+            // Diagnose only generated media. Never log a filename/URI, a user location or credentials.
+            resolver.openAssetFileDescriptor(fl,"r")!!.use { fd ->
+                val e=android.media.MediaExtractor()
+                try {
+                    if(fd.declaredLength>=0) e.setDataSource(fd.fileDescriptor,fd.startOffset,fd.declaredLength) else e.setDataSource(fd.fileDescriptor)
+                    val n=e.trackCount
+                    if(n>0) {
+                        e.selectTrack(0); val f=e.getTrackFormat(0)
+                        val rate=f.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE); val ch=f.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+                        val raw=ByteArray(42); val bytes=android.system.Os.pread(fd.fileDescriptor,raw,0,raw.size,fd.startOffset)
+                        val cfg=android.media.MediaFormat.createAudioFormat("audio/flac",rate,ch)
+                        val available=android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).findDecoderForFormat(cfg)!=null
+                        record("INFO synthetic FLAC track="+f.getString(android.media.MediaFormat.KEY_MIME)+" tracks="+n+" sampleSize="+e.sampleSize+" flags="+e.sampleFlags+" rate="+rate+" channels="+ch+" prefixBytes="+bytes+" parsedBits="+OriginalAudio.encodedBits("audio/flac",rate,ch,listOf(raw))+" decoderAvailable="+available)
+                    } else record("INFO synthetic FLAC platform extractor reported zero tracks")
+                } finally {e.release()}
+            }
             val t=assertNotNullAndGet(inspect(fl,true),"Android rejected generated MediaStore FLAC 16/44.1")
             main { LocalPlayer.playPickedOriginal(t) }
             confirmed(t.title,"FLAC",44100)

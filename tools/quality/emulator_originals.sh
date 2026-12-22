@@ -32,6 +32,14 @@ mapfile -t tests < <(find base/app/build/outputs/apk/androidTest/debug -type f -
 test "${#apps[@]}" -eq 1; test "${#tests[@]}" -eq 1
 adbq install -t "${apps[0]}" >/dev/null
 adbq install -t "${tests[0]}" >/dev/null
+# A real user would browse these local originals via the system's built-in device-storage root.
+# Seed only the disposable emulator; no media scanner or third-party provider is needed.
+seed=base/app/src/androidTest/assets/qa_originals
+test -d "$seed"
+adbq shell mkdir -p /sdcard/Download/SpotlessQASynthetic
+for media in QA16.flac QA24.flac QAALAC.m4a QAAAC.m4a QAWave.wav QABroken.flac; do
+  adbq push "$seed/$media" "/sdcard/Download/SpotlessQASynthetic/$media" >/dev/null
+done
 runner=$(adbq shell pm list instrumentation | tr -d '\r' | sed -n 's,^instrumentation:\([^ ]*\) (target=app\.spotless\.music\.dev)$,\1,p')
 test -n "$runner"
 set +e

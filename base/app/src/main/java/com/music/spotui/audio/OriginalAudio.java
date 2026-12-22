@@ -18,6 +18,16 @@ public final class OriginalAudio {
         String codec=losslessCodec(mime);
         return flacOnly ? "FLAC".equals(codec) : codec!=null || (confirmedPcm && "audio/raw".equalsIgnoreCase(mime));
     }
+    /** Android 11 may decode FLAC inside MediaExtractor. Raw track output alone cannot prove FLAC.
+     * Used only by the local document preflight after it successfully selects a real audio sample. */
+    public static String preflightMime(String trackMime, boolean confirmedPcm, boolean flacOnly, int rate, int channels, byte[] prefix) {
+        if ("audio/raw".equals(trackMime) && prefix!=null && prefix.length>=4 && be32(prefix,0)==0x664c6143L) {
+            if (rate<=0 || channels<=0 || channels>8 || encodedBits("audio/flac",rate,channels,
+                    java.util.Collections.singletonList(prefix))<=0) return null;
+            return "audio/flac";
+        }
+        return canOpen(trackMime, confirmedPcm, flacOnly) ? trackMime : null;
+    }
     private static int u(byte[] a,int i) {return a[i]&255;}
     private static long be32(byte[] a,int i) {return ((long)u(a,i)<<24)|(u(a,i+1)<<16)|(u(a,i+2)<<8)|u(a,i+3);}
     /** Bounded read from Media3 initialization data for this selected stream, no I/O. Zero is unknown. */

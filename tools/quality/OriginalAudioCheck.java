@@ -47,6 +47,18 @@ class OriginalAudioCheck {
         eq(false,OriginalAudio.canOpen("audio/alac",false,true),"ALAC is not FLAC");
         eq(true,OriginalAudio.canOpen("audio/raw",true,false),"identified PCM");
         eq(false,OriginalAudio.canOpen("audio/raw",true,true),"PCM is not FLAC");
+        // Android 11's FLAC extractor returns PCM track MIME even for actual FLAC input.
+        eq("audio/flac",OriginalAudio.preflightMime("audio/raw",false,true,44100,2,fl16),"API30 decoded track with corroborated FLAC 16/44.1");
+        eq("audio/flac",OriginalAudio.preflightMime("audio/raw",false,true,96000,2,fl24),"API30 decoded track with corroborated FLAC 24/96");
+        eq(null,OriginalAudio.preflightMime("audio/raw",true,true,48000,2,fl16),"mismatched decoded rate");
+        eq(null,OriginalAudio.preflightMime("audio/raw",true,false,44100,1,fl16),"mismatched FLAC may not downgrade into PCM");
+        eq(null,OriginalAudio.preflightMime("audio/raw",true,true,44100,2,null),"unverified PCM is not FLAC");
+        eq(null,OriginalAudio.preflightMime("audio/raw",true,true,-1,2,fl16),"unknown rate cannot corroborate source");
+        eq(null,OriginalAudio.preflightMime("audio/raw",true,true,44100,0,fl16),"unknown channels cannot corroborate source");
+        eq(null,OriginalAudio.preflightMime("audio/mp4a-latm",false,true,44100,2,fl16),"bytes cannot promote lossy selected track");
+        eq(null,OriginalAudio.preflightMime("audio/raw",true,true,44100,2,Arrays.copyOf(fl16,18)),"truncated source header cannot pass");
+        eq("audio/raw",OriginalAudio.preflightMime("audio/raw",true,false,44100,2,null),"regular confirmed raw unaffected outside strict");
+        eq("audio/flac",OriginalAudio.preflightMime("audio/flac",false,true,44100,2,null),"direct encoded format unaffected");
         System.out.println(passed+" production format/negative checks passed");
     }
 }

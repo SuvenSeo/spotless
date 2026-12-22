@@ -27,7 +27,9 @@ jobs:
           # Full IDs are deterministic in the full-history runner and the shallow review checkout.
           test "$(git rev-parse "$reviewed^{tree}")" = d2c3e9cad51e7529b1e1ed350fda7f25e4542326
           git diff --binary --full-index "$base" "$reviewed" | sha256sum | grep -F 0af9de870fa81dad8912d87764c7259fedcc0a16f28816918a7b0eb28c8ec62e
-          diff -u <(printf '%s\n' .github/workflows/qa-spotless-android-lossless-originals.yml base/app/src/androidTest/AndroidManifest.xml base/app/src/androidTest/java/com/music/spotui/ui/layout/OriginalsFixtureDocuments.kt base/app/src/androidTest/java/com/music/spotui/ui/layout/OriginalsPickerDeviceTest.kt tools/quality/emulator_originals.sh) <(git diff --name-only "$reviewed" HEAD)
+          # Preserve both reviewed source patches: only these three production/focused host files changed next.
+          git diff --binary --full-index "$reviewed" HEAD -- base/app/src/main/java/com/music/spotui/audio/OriginalAudio.java base/app/src/main/java/com/music/spotui/data/local/PickedOriginal.kt tools/quality/OriginalAudioCheck.java | sha256sum | grep -F c6f37920b750e7ba0d30a4d8124906dc0821767579638f716d4c327304a5cb52
+          diff -u <(printf '%s\n' .github/workflows/qa-spotless-android-lossless-originals.yml base/app/src/androidTest/AndroidManifest.xml base/app/src/androidTest/java/com/music/spotui/ui/layout/OriginalsFixtureDocuments.kt base/app/src/androidTest/java/com/music/spotui/ui/layout/OriginalsPickerDeviceTest.kt base/app/src/main/java/com/music/spotui/audio/OriginalAudio.java base/app/src/main/java/com/music/spotui/data/local/PickedOriginal.kt tools/quality/OriginalAudioCheck.java tools/quality/emulator_originals.sh) <(git diff --name-only "$reviewed" HEAD)
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin

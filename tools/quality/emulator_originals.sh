@@ -79,6 +79,15 @@ set +e
 timeout 420 adb -s "$serial" shell am instrument -w -r -e firstId "$firstId" -e fixtureUid "$fixtureUid" -e class com.music.spotui.ui.layout.OriginalsPickerDeviceTest "$runner" | tr -d '\r' | tee "$RUNNER_TEMP/originals-instrumentation.log"
 code=${PIPESTATUS[0]}
 set -e
+if [ "$code" -ne 0 ]; then
+  diag="$RUNNER_TEMP/originals-diagnostics"; mkdir -p "$diag"
+  adbq exec-out screencap -p > "$diag/picker.png" 2>/dev/null || true
+  adbq shell uiautomator dump /sdcard/originals-window.xml >/dev/null 2>&1 || true
+  adbq pull /sdcard/originals-window.xml "$diag/window.xml" >/dev/null 2>&1 || true
+  adbq shell dumpsys activity top > "$diag/activity-top.txt" 2>/dev/null || true
+  adbq logcat -d -t 3000 > "$diag/logcat.txt" 2>/dev/null || true
+  grep -i -E "documentsui|origseed|AndroidRuntime|FATAL" "$diag/logcat.txt" | tail -80 || true
+fi
 log="$RUNNER_TEMP/originals-instrumentation.log"
 {
  echo '### Personal originals, API 30 emulator'

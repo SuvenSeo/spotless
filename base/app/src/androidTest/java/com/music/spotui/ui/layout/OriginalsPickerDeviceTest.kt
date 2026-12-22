@@ -50,7 +50,7 @@ class OriginalsPickerDeviceTest {
         val root=ui.rootInActiveWindow ?: return "no active window"
         val labels=linkedSetOf<String>()
         fun walk(n:AccessibilityNodeInfo, depth:Int) {
-            if(depth>12 || labels.size>65) return
+            if(depth>22 || labels.size>140) return
             if(n.isVisibleToUser) {
                 val words=listOfNotNull(n.text?.toString(),n.contentDescription?.toString(),n.viewIdResourceName?.substringAfterLast('/'))
                     .filter { !it.contains("://") && !it.contains("/storage") }.joinToString("|").take(90)
@@ -129,10 +129,52 @@ class OriginalsPickerDeviceTest {
             }
             false
         }
-        check(clickNode(fileNode())) { "Could not tap actual document tile" }
-        eventually("Picked tile did not return to production activity",20) {
-            docs()==null && ui.rootInActiveWindow?.packageName==rule.activity.packageName
+        fun describe(n:AccessibilityNodeInfo?):String {
+            n ?: return "null"
+            val rect=android.graphics.Rect(); n.getBoundsInScreen(rect)
+            var chain=""; var p:AccessibilityNodeInfo?=n; var hops=0
+            while(p!=null && hops<6) {
+                val r=android.graphics.Rect(); p.getBoundsInScreen(r)
+                chain+=" ["+p.className+" click="+p.isClickable+" enabled="+p.isEnabled+" bounds="+r.toShortString()+"]"
+                p=p.parent; hops++
+            }
+            return "class="+n.className+" text="+n.text+" desc="+n.contentDescription+
+                " enabled="+n.isEnabled+" clickable="+n.isClickable+" bounds="+rect.toShortString()+" chain="+chain
         }
+        fun returned()=docs()==null && ui.rootInActiveWindow?.packageName==rule.activity.packageName
+        fun waitReturn(seconds:Int):Boolean {
+            val deadline=SystemClock.elapsedRealtime()+seconds*1000L
+            while(SystemClock.elapsedRealtime()<deadline) { if(returned()) return true; SystemClock.sleep(120) }
+            return returned()
+        }
+        // Genuine user taps only, three ways, each recorded. No injected result or grant.
+        var attempt=0
+        while(attempt<3 && !returned()) {
+            val node=fileNode()
+            record("INFO tile_attempt="+attempt+" "+describe(node).take(700))
+            check(node!=null) { "Document tile vanished before tap: "+name }
+            val acted=when(attempt) {
+                0 -> clickNode(node)
+                1 -> {
+                    var p:AccessibilityNodeInfo?=node; var done=false; var hops=0
+                    while(p!=null && !done && hops<6) {
+                        if(p.isClickable) done=p.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        p=p.parent; hops++
+                    }
+                    done
+                }
+                else -> {
+                    var p:AccessibilityNodeInfo?=node; var hops=0
+                    while(p!=null && !p.isClickable && hops<6) { p=p.parent; hops++ }
+                    clickNode(p ?: node)
+                }
+            }
+            record("INFO tile_attempt="+attempt+" acted="+acted)
+            if(waitReturn(8)) break
+            record("INFO tile_attempt="+attempt+" still_in_picker "+uiState().take(700))
+            attempt++
+        }
+        eventually("Picked tile did not return to production activity",10) { returned() }
     }
     private fun confirmed(name: String, codec: String, rate: Int) {
         eventually("Selected track/decoder did not advance: "+name,25) {

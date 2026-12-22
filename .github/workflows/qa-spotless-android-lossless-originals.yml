@@ -104,3 +104,11 @@ jobs:
           adb -s emulator-5554 shell settings put global animator_duration_scale 1.0
       - name: Verify actual picker and original-file playback
         run: bash tools/quality/emulator_originals.sh
+      - name: Retain synthetic picker diagnostics
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: originals-picker-diagnostics
+          path: ${{ runner.temp }}/originals-diagnostics
+          retention-days: 7
+          if-no-files-found: ignore

@@ -81,7 +81,7 @@ code=${PIPESTATUS[0]}
 set -e
 log="$RUNNER_TEMP/originals-instrumentation.log"
 {
- echo '### Personal originals, API 35 emulator'
+ echo '### Personal originals, API 30 emulator'
  echo 'Debug app only, no sign-in; fixture files synthesized for this run. Audio output disabled; this measures in-app decoding and playback position, not audible quality.'
  grep -F 'INSTRUMENTATION_STATUS: qa_case=' "$log" | sed 's/.*qa_case=/- /' || true
 } >> "$GITHUB_STEP_SUMMARY"

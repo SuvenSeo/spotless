@@ -34,17 +34,31 @@ adbq install -t "${apps[0]}" >/dev/null
 adbq install -t "${tests[0]}" >/dev/null
 runner=$(adbq shell pm list instrumentation | tr -d '\r' | sed -n 's,^instrumentation:\([^ ]*\) (target=app\.spotless\.music\.dev)$,\1,p')
 test -n "$runner"
-testpkg=${runner%%/*}
-test "$testpkg" != app.spotless.music.dev
-adbq shell am start -W -n "$testpkg/com.music.spotui.ui.layout.OriginalsDownloadsSeeder"
-info=
-for n in $(seq 1 45); do
-  info=$(adbq logcat -d -s SpotlessQASeed:I | sed -n 's/^.*published=6 firstId=\([0-9][0-9]*\) ownerUid=\([0-9][0-9]*\).*$/\1 \2/p' | tail -n 1)
-  test -z "$info" || break
-  sleep 1
+# Use the documented platform Content command as the regular adb shell UID. No test activity,
+# app permission grants, raw paths, forced index scans or injected ActivityResults are involved.
+fixtureUid=$(adbq shell id -u | tr -d '\r')
+test "$fixtureUid" = 2000
+base=content://media/external_primary/downloads
+seed=base/app/src/androidTest/assets/qa_originals
+for media in QA16.flac QA24.flac QAALAC.m4a QAAAC.m4a QAWave.wav QABroken.flac; do
+  case "$media" in *.flac) mime=audio/flac;; *.wav) mime=audio/wav;; *.m4a) mime=audio/mp4;; *) exit 1;; esac
+  adbq shell content insert --uri "$base" --bind "_display_name:s:$media" --bind "mime_type:s:$mime" --bind relative_path:s:Download/ --bind is_pending:i:1
+  # Older 'content insert' does not print the new URI. Resolve the one unique fixed QA row.
+  rows=$(adbq shell content query --uri "$base?includePending=1" --projection _id:_display_name:is_pending:owner_package_name | tr -d '\r')
+  id=$(printf '%s\n' "$rows" | awk -v name="$media" 'index($0,"_display_name=" name ",") && /is_pending=1/ && /owner_package_name=com.android.shell/ {if(match($0,/_id=[0-9]+/))print substr($0,RSTART+4,RLENGTH-4)}')
+  [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing unique pending shell-owned synthetic row for $media"; printf '%s\n' "$rows" | grep -F "_display_name=$media," || true; exit 1; }
+  u="$base/$id"
+  adbq shell -T content write --uri "$u" < "$seed/$media"
+  adbq shell content update --uri "$u" --bind is_pending:i:0
+  expected=$(sha256sum "$seed/$media" | cut -d' ' -f1)
+  actual=$(adbq exec-out content read --uri "$u" | sha256sum | cut -d' ' -f1)
+  [[ "$actual" = "$expected" ]] || { echo "Synthetic row bytes mismatch for $media"; exit 1; }
+  row=$(adbq shell content query --uri "$u" --projection _id:_display_name:is_pending:owner_package_name)
+  [[ "$row" = *"is_pending=0"* && "$row" = *"owner_package_name=com.android.shell"* ]] || { echo "Not committed as shell for $media"; exit 1; }
+  echo "Verified separate-UID, committed, byte-exact generated fixture $media"
+  if [[ "$media" = QA16.flac ]]; then firstId=$id; fi
 done
-test -n "$info" || { adbq logcat -d -s SpotlessQASeed:I; exit 1; }
-read -r firstId fixtureUid <<< "$info"
+test -n "$firstId"
 set +e
 timeout 420 adb -s "$serial" shell am instrument -w -r -e firstId "$firstId" -e fixtureUid "$fixtureUid" -e class com.music.spotui.ui.layout.OriginalsPickerDeviceTest "$runner" | tr -d '\r' | tee "$RUNNER_TEMP/originals-instrumentation.log"
 code=${PIPESTATUS[0]}

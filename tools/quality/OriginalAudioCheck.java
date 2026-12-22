@@ -57,7 +57,12 @@ class OriginalAudioCheck {
         eq(null,OriginalAudio.preflightMime("audio/raw",true,true,44100,0,fl16),"unknown channels cannot corroborate source");
         eq(null,OriginalAudio.preflightMime("audio/mp4a-latm",false,true,44100,2,fl16),"bytes cannot promote lossy selected track");
         eq(null,OriginalAudio.preflightMime("audio/raw",true,true,44100,2,Arrays.copyOf(fl16,18)),"truncated source header cannot pass");
-        eq("audio/raw",OriginalAudio.preflightMime("audio/raw",true,false,44100,2,null),"regular confirmed raw unaffected outside strict");
+        eq(null,OriginalAudio.preflightMime("audio/raw",true,false,44100,2,null),"raw without container proof is not PCM");
+        byte[] wave=new byte[44]; System.arraycopy("RIFF".getBytes(),0,wave,0,4); System.arraycopy("WAVE".getBytes(),0,wave,8,4);
+        eq("audio/raw",OriginalAudio.preflightMime("audio/raw",true,false,44100,2,wave),"RIFF WAVE container proves PCM");
+        eq(null,OriginalAudio.preflightMime("audio/raw",true,true,44100,2,wave),"WAVE PCM is not FLAC");
+        byte[] aiff=new byte[44]; System.arraycopy("FORM".getBytes(),0,aiff,0,4); System.arraycopy("AIFF".getBytes(),0,aiff,8,4);
+        eq(null,OriginalAudio.preflightMime("audio/raw",true,false,44100,2,aiff),"AIFF raw is not proven playable PCM");
         eq("audio/flac",OriginalAudio.preflightMime("audio/flac",false,true,44100,2,null),"direct encoded format unaffected");
         System.out.println(passed+" production format/negative checks passed");
     }

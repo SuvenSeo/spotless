@@ -21,10 +21,20 @@ public final class OriginalAudio {
     /** Android 11 may decode FLAC inside MediaExtractor. Raw track output alone cannot prove FLAC.
      * Used only by the local document preflight after it successfully selects a real audio sample. */
     public static String preflightMime(String trackMime, boolean confirmedPcm, boolean flacOnly, int rate, int channels, byte[] prefix) {
-        if ("audio/raw".equals(trackMime) && prefix!=null && prefix.length>=4 && be32(prefix,0)==0x664c6143L) {
-            if (rate<=0 || channels<=0 || channels>8 || encodedBits("audio/flac",rate,channels,
-                    java.util.Collections.singletonList(prefix))<=0) return null;
-            return "audio/flac";
+        if ("audio/raw".equals(trackMime)) {
+            // Raw extractor output proves nothing by itself: Android 11 decodes FLAC to raw, and
+            // other PCM containers Media3 cannot open also arrive raw. Require container proof
+            // from the file prefix: native FLAC, or a RIFF/RF64 WAVE container for PCM.
+            if (rate<8000 || rate>384000 || channels<=0 || channels>8) return null;
+            if (prefix!=null && prefix.length>=4 && be32(prefix,0)==0x664c6143L) {
+                if (encodedBits("audio/flac",rate,channels,
+                        java.util.Collections.singletonList(prefix))<=0) return null;
+                return "audio/flac";
+            }
+            boolean wave = prefix!=null && prefix.length>=12 &&
+                    (be32(prefix,0)==0x52494646L || be32(prefix,0)==0x52463634L) && be32(prefix,8)==0x57415645L;
+            if (wave && confirmedPcm && !flacOnly) return "audio/raw";
+            return null;
         }
         return canOpen(trackMime, confirmedPcm, flacOnly) ? trackMime : null;
     }
@@ -57,6 +67,6 @@ public final class OriginalAudio {
             bits=u(a,o+5); n=u(a,o+9); rate=(int)r;
             if((bits!=16 && bits!=20 && bits!=24 && bits!=32)||n<1||n>8) return 0;
         }
-        return rate>0 && (hz<=0||hz==rate) && (channels<=0||channels==n) ? bits : 0;
+        return rate>0 && hz==rate && channels==n ? bits : 0;
     }
 }

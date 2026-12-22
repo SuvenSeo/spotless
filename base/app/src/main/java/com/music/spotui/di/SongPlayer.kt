@@ -2524,6 +2524,13 @@ object SongPlayer {
         val wasLocal = restoredLocal
         if (resumeRestoredLocal()) return
         if (resumeThroughExtensions(wasLocal)) return
+        // A restored local file that cannot play again (grant gone, permission revoked) must
+        // never fall through to resuming whatever Spotify had paused: that is a different song.
+        if (wasLocal && _nowPlaying.value.uri.startsWith("local:")) {
+            com.music.spotui.ui.feedback.Feedback.show(Graph.app,
+                Graph.app.getString(app.myspoti.engine.R.string.local_original_not_opened), long = true)
+            return
+        }
         if (!allowsSpotifyMusic() && !_nowPlaying.value.uri.startsWith("spotify:episode:")) {
             val song = _queue.value.current
             val uri = _nowPlaying.value.uri
@@ -4297,9 +4304,12 @@ object SongPlayer {
             ConnectMirror.onLocal(t, isPlaying, pos, dur)
             val source = if (t.uri.scheme == "file") com.music.spotui.data.local.ListenHistory.Source.DOWNLOAD
                 else com.music.spotui.data.local.ListenHistory.Source.LOCAL
-            trackListen("local:${t.id}", song, source, isPlaying,
+            // A picked document has only a temporary grant: never persist its URI or save it
+            // as a session to restore after process death. The user picks it again instead.
+            val picked = LocalPlayer.isPickedOriginal(t)
+            trackListen("local:${t.id}", if (picked) song.copy(url = "local:${t.id}") else song, source, isPlaying,
                 context = LocalPlayer.contextUri, episode = t.speech)
-            if (!t.isRadio) {
+            if (!t.isRadio && !picked) {
                 saveLastTrack(song.copy(coverUri = cover), localSessionUri(t), liked, LocalPlayer.contextUri,
                     LocalPlayer.contextName, LastSession.SOURCE_LOCAL)
             }
@@ -4404,7 +4414,8 @@ object SongPlayer {
             val items = upcoming.map { (_, t) -> QueueItem(localSong(t), "local:${t.id}", queueOccurrence(t), LOCAL) }
             _queue.value = EngineQueue(current = localSong(current), queued = items.take(queuedCount),
                 nextUp = items.drop(queuedCount), currentUid = queueOccurrence(current))
-            if (current.isRadio || savedSource != LastSession.SOURCE_LOCAL) return@post
+            if (current.isRadio || LocalPlayer.isPickedOriginal(current) ||
+                savedSource != LastSession.SOURCE_LOCAL) return@post
             val snapshot = makeLocalSnapshot(current, upcoming, queuedCount) ?: return@post
             val p = lastTrackPrefs()
             if (snapshot != lastLocalQueue && p.getString("uri", "") == localSessionUri(current)) {

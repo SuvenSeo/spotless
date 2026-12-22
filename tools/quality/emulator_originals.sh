@@ -80,7 +80,7 @@ timeout 420 adb -s "$serial" shell am instrument -w -r -e firstId "$firstId" -e 
 code=${PIPESTATUS[0]}
 set -e
 if [ "$code" -ne 0 ]; then
-  diag="$RUNNER_TEMP/originals-diagnostics"; mkdir -p "$diag"
+  diag="${RUNNER_TEMP:-$PWD}/originals-diagnostics"; mkdir -p "$diag"; echo "Picker diagnostics in $diag"
   adbq exec-out screencap -p > "$diag/picker.png" 2>/dev/null || true
   adbq shell uiautomator dump /sdcard/originals-window.xml >/dev/null 2>&1 || true
   adbq pull /sdcard/originals-window.xml "$diag/window.xml" >/dev/null 2>&1 || true

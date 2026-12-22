@@ -47,6 +47,10 @@ object LocalPlayer {
     private var playingQueued: LocalTrack? = null
     /** Where the queue comes from (Local Files, Downloaded…). */
     private var listName: String = ""
+    /** The one document the user picked in Files, if that is what is playing. Its grant is
+     * temporary, so it is never saved as a restorable session. */
+    private var pickedOriginal: LocalTrack? = null
+    internal fun isPickedOriginal(track: LocalTrack?): Boolean = track != null && track === pickedOriginal
     /** The songs of the song radio added after the list (see continueIfLast), and its name. */
     private val radioSongs: MutableSet<LocalTrack> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
     private var radioName: String = ""
@@ -450,7 +454,16 @@ object LocalPlayer {
             if (item.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME) com.music.spotui.extensions.Extensions.noteAttempt(item.lastPathSegment) { it.copy(error = "${error.errorCodeName}: ${error.cause ?: error.message.orEmpty()}") }
             // A file that is gone (a download deleted while the queue played): never left stopped on it.
             if (item.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME && DeletedDownloads.isMissingFile(error.errorCode, error.cause)) return fileGone(p, item)
-            if (item.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) return
+            if (item.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) {
+                // A picked document can lose its grant or fail to decode after preflight.
+                // Say so instead of stopping silently; never substitute another recording.
+                if (isPickedOriginal(current())) {
+                    p.pause()
+                    com.music.spotui.ui.feedback.Feedback.show(Graph.app,
+                        Graph.app.getString(app.myspoti.engine.R.string.local_original_not_opened), long = true)
+                }
+                return
+            }
             if (!p.playWhenReady) return
             val t = current() ?: return
             val lookupFailure = com.music.spotui.extensions.AudioRoute.failureOf(error)
@@ -848,12 +861,15 @@ object LocalPlayer {
     internal fun originalQueueOrder(): List<LocalTrack>? = unshuffled
 
     fun play(list: List<LocalTrack>, index: Int, shuffle: Boolean = false, context: String? = null, contextUri: String = "",
-        startMs: Long = 0L, continues: Boolean = false, paused: Boolean = false) =
+        startMs: Long = 0L, continues: Boolean = false, paused: Boolean = false) {
+        pickedOriginal = null
         play(list, index, shuffle, context, contextUri, startMs, continues, paused, savedOrder = null)
+    }
 
     /** Explicit file selection: never import an account queue or find a replacement recording. */
     internal fun playPickedOriginal(track: LocalTrack) {
         if (track.uri.scheme != android.content.ContentResolver.SCHEME_CONTENT) return
+        pickedOriginal = track
         play(listOf(track), 0, savedOrder = SavedOrder(emptySet(), null))
     }
 
@@ -960,7 +976,7 @@ object LocalPlayer {
         forgetRadio(); continues = false; deletedDownloads.clear()
         handler.removeCallbacks(radioSteady)
         exo?.let { it.stop(); it.clearMediaItems() }
-        tracks.clear(); unshuffled = null
+        tracks.clear(); unshuffled = null; pickedOriginal = null
         queued.clear(); playingQueued = null; radioSongs.clear()
         SongPlayer.restoreEngineQueue()
     }

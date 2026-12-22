@@ -101,31 +101,29 @@ class OriginalsPickerDeviceTest {
         var nextTap=0L
         var lastMenu=0L
         var selectedAt=0L
-        var source=""
-        // Navigate by actual tile text. The standalone normal fixture app advertised this root and
-        // published the same six byte-verified Downloads. Never inject a result or grant a URI.
-        eventually("No generated row visible through Files: "+name,40) {
-            if(fileNode()!=null)return@eventually true
+        // Navigate to the standalone fixture root first. The same files also appear in Downloads,
+        // where a tap did not return a result on this image, so a row there is not accepted.
+        // Never inject a result or grant a URI.
+        fun inStandalone():Boolean = find(docs()){ n->
+            n.text?.toString()=="Seeded audio originals" &&
+                (n.viewIdResourceName?.endsWith("/breadcrumb_text")==true ||
+                 n.viewIdResourceName?.endsWith("/directory_header")==true)
+        } != null
+        eventually("No generated row visible in standalone root: "+name,60) {
+            if(inStandalone() && fileNode()!=null)return@eventually true
             val now=SystemClock.elapsedRealtime()
             if(now<nextTap)return@eventually false
             val root=docs()?:return@eventually false
+            if(inStandalone()) { nextTap=now+1500; return@eventually false }
             val named=find(root){it.text?.toString()=="Seeded audio originals" && it.viewIdResourceName?.endsWith("/title")==true}
-            val downloads=find(root){it.text?.toString()=="Downloads" && it.viewIdResourceName?.endsWith("/title")==true}
-            val desired=when {
-                named!=null && source!="standalone" -> named
-                downloads!=null && (source.isEmpty() || (source=="standalone" && now-selectedAt>7000L)) -> downloads
-                else -> null
+            if(named!=null && now-selectedAt>2500L && clickNode(named)){
+                record("INFO tapped_real_system_root=standalone")
+                selectedAt=now;nextTap=now+2500;return@eventually false
             }
-            if(desired!=null && clickNode(desired)){
-                source=if(desired===named)"standalone" else "Downloads"
-                record("INFO tapped_real_system_root="+source)
-                selectedAt=now;nextTap=now+1400;return@eventually false
-            }
-            // Re-open the drawer only after giving an actually selected root time to load.
-            if((source.isEmpty()||now-selectedAt>7000L)&&now-lastMenu>3500L){
+            if(now-lastMenu>3500L){
                 val menu=find(root){n->val d=n.contentDescription?.toString()?.lowercase().orEmpty()
                     d.contains("show roots")||d.contains("open navigation")||n.viewIdResourceName=="android:id/home"}
-                if(menu!=null && clickNode(menu)){lastMenu=now;nextTap=now+1200L}
+                if(menu!=null && clickNode(menu)){lastMenu=now;nextTap=now+1500L}
             }
             false
         }

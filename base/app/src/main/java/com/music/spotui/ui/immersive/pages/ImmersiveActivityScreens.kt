@@ -209,8 +209,13 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
         val generation = ++pickGeneration
         if (uri != null) scope.launch {
             val strict = com.music.spotui.data.preferences.StrictLosslessPref.onlyOn
-            val original = com.music.spotui.data.local.PickedOriginal.inspect(context, uri, strict)
-            if (generation == pickGeneration) {
+            // If the user starts something else while inspection runs, their newer choice wins.
+            val before = SongPlayer.nowPlaying.value.uri to LocalPlayer.current()?.id
+            val original = kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                com.music.spotui.data.local.PickedOriginal.inspect(context, uri, strict)
+            }
+            val unchanged = before == (SongPlayer.nowPlaying.value.uri to LocalPlayer.current()?.id)
+            if (generation == pickGeneration && unchanged) {
                 if (original == null || strict != com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) {
                     com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.local_original_not_opened))
                 } else LocalPlayer.playPickedOriginal(original)

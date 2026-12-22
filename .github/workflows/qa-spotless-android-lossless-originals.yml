@@ -1,0 +1,101 @@
+# Only source + anonymous generated tests; debug APKs stay on disposable runners.
+name: Spotless Android lossless originals QA
+on:
+  push:
+    branches: [qa/spotless-android-lossless-originals]
+permissions:
+  contents: read
+jobs:
+  original:
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/qa/spotless-android-lossless-originals'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify reviewed Android source and QA-only changes
+        run: |
+          set -euo pipefail
+          base=eb5c266e01ce02f5f9cd78189fec142012858853
+          reviewed=9a2c72d16f9d7abf188c0c1162a8720166d6119b
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$reviewed^")" = "$base"
+          git merge-base --is-ancestor "$reviewed" HEAD
+          git diff --binary "$base" "$reviewed" | sha256sum | grep -F e3b1a1f8273a94937fd5014fbdefbfc22d6dd2065115b94719ee1064ed3db03c
+          diff -u <(printf '%s\n' .github/workflows/qa-spotless-android-lossless-originals.yml base/app/src/androidTest/java/com/music/spotui/ui/layout/OriginalsPickerDeviceTest.kt tools/quality/emulator_originals.sh) <(git diff --name-only "$reviewed" HEAD)
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-read-only: true
+      - name: Bootstrap the verified Android updater dependency
+        working-directory: base
+        run: |
+          set -euo pipefail
+          # Scope this to the already pinned XZ for Java artifact. No source or runtime version change.
+          verified="$RUNNER_TEMP/spotless-verified-maven"
+          coord=org/tukaani/xz/1.12
+          jar=xz-1.12.jar
+          digest=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b
+          mkdir -p "$verified/$coord"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 60 "$repo/$coord/$jar" -o "$verified/$coord/$jar.part" &&
+               printf '%s  %s\n' "$digest" "$verified/$coord/$jar.part" | sha256sum -c; then
+              mv "$verified/$coord/$jar.part" "$verified/$coord/$jar"
+              break
+            fi
+          done
+          test -s "$verified/$coord/$jar"
+          echo "SPOTLESS_VERIFIED_MAVEN=$verified" >> "$GITHUB_ENV"
+          initdir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$initdir"
+          cat > "$initdir/spotless-xz-verified.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              if (settings.rootProject.name != "Myspoti") return
+              def repos = settings.dependencyResolutionManagement.repositories
+              repos.exclusiveContent {
+                  forRepository {
+                      repos.maven {
+                          name = "SpotlessVerifiedXz"
+                          url = new File(System.getenv("SPOTLESS_VERIFIED_MAVEN")).toURI()
+                          metadataSources { artifact() }
+                      }
+                  }
+                  filter { includeVersion("org.tukaani", "xz", "1.12") }
+              }
+          }
+          GRADLE
+      - name: Synthetic host checks and runner-local Android compilation
+        working-directory: base
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get -qq update && sudo apt-get install -y ffmpeg; fi
+          python3 ../tools/quality/test_original_audio.py
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest --tests '*LosslessPathTest' -Pabis=arm64-v8a -PappVersionName=16.2.2 -PappVersionCode=16202
+      - name: Boot exclusive Android API 30 QA emulator
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdkmanager emulator 'system-images;android-30;google_apis;x86_64'
+          printf 'no\n' | avdmanager create avd -n spotless-originals -k 'system-images;android-30;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd spotless-originals -port 5554 -no-window -no-snapshot \
+            -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/originals-emulator.log" 2>&1 &
+          timeout 240 bash -c 'adb -s emulator-5554 wait-for-device; until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell svc wifi disable
+          adb -s emulator-5554 shell svc data disable
+          adb -s emulator-5554 shell settings put global window_animation_scale 1.0
+          adb -s emulator-5554 shell settings put global transition_animation_scale 1.0
+          adb -s emulator-5554 shell settings put global animator_duration_scale 1.0
+      - name: Verify actual picker and original-file playback
+        run: bash tools/quality/emulator_originals.sh

@@ -4,8 +4,6 @@ set -euo pipefail
 serial=emulator-5554
 adbq() { adb -s "$serial" "$@"; }
 test "$(adbq shell getprop ro.kernel.qemu | tr -d '\r')" = 1
-adbq shell settings put global airplane_mode_on 1
-adbq shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null
 adbq shell svc wifi disable
 adbq shell svc data disable
 adbq shell settings put global window_animation_scale 0

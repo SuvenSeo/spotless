@@ -9,7 +9,6 @@ import android.net.TrafficStats
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
-import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -125,7 +124,7 @@ class OriginalsPickerDeviceTest {
             main { LocalPlayer.resume() }; confirmed("QA16.flac","FLAC",44100)
             record("PASS seek_pause_resume_and_no_stale_format")
             open()
-            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            assertTrue("System Back did not dismiss the picker", ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
             eventually("Cancel changed the current file") { docs()==null && main { LocalPlayer.current()?.id==id && LocalPlayer.isPlaying() } }
             record("PASS canceled_picker_preserves_queue")
             choose("QAAAC.m4a"); rejected(id)

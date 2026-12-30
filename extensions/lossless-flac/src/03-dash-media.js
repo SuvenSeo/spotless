@@ -152,9 +152,22 @@
     return remaining;
   }
 
-  // The Android host currently decodes HTTP bodies as UTF-8. The marker and
-  // 34-byte STREAMINFO block length survive, but replacement characters or
-  // collapsed byte sequences make fixed-offset numbers unsafe to report.
+  // Exact byte-accurate STREAMINFO verification from base64-encoded prefix bytes.
+  function flacStreamInfoBytes(bytes) {
+    if (!bytes || bytes.length < 42) return null;
+    if (bytes[0] !== 0x66 || bytes[1] !== 0x4c || bytes[2] !== 0x61 || bytes[3] !== 0x43) return null; // "fLaC"
+    var blockType = bytes[4] & 0x7f;
+    if (blockType !== 0 || bytes[5] !== 0 || bytes[6] !== 0 || bytes[7] !== 34) return null;
+    var minBlock = (bytes[8] << 8) | bytes[9];
+    var maxBlock = (bytes[10] << 8) | bytes[11];
+    if (minBlock < 16 || maxBlock < minBlock) return null;
+    var hz = (bytes[18] << 12) | (bytes[19] << 4) | (bytes[20] >> 4);
+    var bits = (((bytes[20] & 1) << 4) | (bytes[21] >> 4)) + 1;
+    if (hz < 8000 || hz > 768000 || bits < 8 || bits > 32) return null;
+    return { format: 'flac', sampleRate: hz, bitDepth: bits };
+  }
+
+  // Legacy UTF-8 transport fallback for older hosts that do not send bodyBase64.
   function flacStreamInfo(body) {
     if (body.length < 22 || body.substring(0, 4) !== 'fLaC' ||
         (body.charCodeAt(4) !== 0 && body.charCodeAt(4) !== 128 && body.charCodeAt(4) !== 0xfffd) ||
@@ -221,21 +234,37 @@
     }
     if (totalBytes > 0 && totalBytes < 24576) return null;
 
+    var rawBytes = r.bodyBase64 ? base64ToBytes(r.bodyBase64) : null;
     var body = r.text || '';
-    if (body.indexOf('fLaC') === 0) {
-      var info = flacStreamInfo(body);
+    var isFlacPrefix = rawBytes && rawBytes.length >= 4
+      ? (rawBytes[0] === 0x66 && rawBytes[1] === 0x4c && rawBytes[2] === 0x61 && rawBytes[3] === 0x43)
+      : body.indexOf('fLaC') === 0;
+    if (isFlacPrefix) {
+      var info = rawBytes ? flacStreamInfoBytes(rawBytes) : flacStreamInfo(body);
       if (!info) return null;
       info.totalBytes = totalBytes;
       info.canonicalUrl = canonicalUrl;
       return info;
     }
-    if (body.indexOf('ID3') === 0 || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) {
+    var hasId3 = rawBytes && rawBytes.length >= 3
+      ? (rawBytes[0] === 0x49 && rawBytes[1] === 0x44 && rawBytes[2] === 0x33)
+      : body.indexOf('ID3') === 0;
+    var hasMpegSync = rawBytes && rawBytes.length >= 2 && rawBytes[0] === 0xff && (rawBytes[1] & 0xe0) === 0xe0;
+    if (hasId3 || hasMpegSync || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) {
       return { format: 'mp3', totalBytes: totalBytes };
     }
-    if ((body.length >= 8 && body.substring(4, 8) === 'ftyp') || ct.indexOf('mp4') >= 0 || ct.indexOf('m4a') >= 0 || ct.indexOf('aac') >= 0) {
+    var hasFtyp = rawBytes && rawBytes.length >= 8
+      ? (rawBytes[4] === 0x66 && rawBytes[5] === 0x74 && rawBytes[6] === 0x79 && rawBytes[7] === 0x70)
+      : (body.length >= 8 && body.substring(4, 8) === 'ftyp');
+    if (hasFtyp || ct.indexOf('mp4') >= 0 || ct.indexOf('m4a') >= 0 || ct.indexOf('aac') >= 0) {
       return { format: 'm4a', totalBytes: totalBytes };
     }
-    if (ct.indexOf('webm') >= 0 || ct.indexOf('opus') >= 0 || ct.indexOf('ogg') >= 0 || body.indexOf('OggS') === 0) {
+    var hasOgg = rawBytes && rawBytes.length >= 4
+      ? (rawBytes[0] === 0x4f && rawBytes[1] === 0x67 && rawBytes[2] === 0x67 && rawBytes[3] === 0x53)
+      : body.indexOf('OggS') === 0;
+    var hasEbml = rawBytes && rawBytes.length >= 4 &&
+      rawBytes[0] === 0x1a && rawBytes[1] === 0x45 && rawBytes[2] === 0xdf && rawBytes[3] === 0xa3;
+    if (hasOgg || hasEbml || ct.indexOf('webm') >= 0 || ct.indexOf('opus') >= 0 || ct.indexOf('ogg') >= 0) {
       return { format: 'webm', totalBytes: totalBytes };
     }
     return null;

@@ -21,8 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.URI
 
 /**
@@ -58,41 +59,46 @@ object ExtensionUpdates {
     /** One answer: [status], the [body] (at most the limit asked), the redirect [location] when not followed, the [finalUrl]. */
     internal class Answer(val status: Int, val body: ByteArray?, val location: String?, val finalUrl: String)
 
-    /** https only, no cookies. [follow]: follow redirects (else [Answer.location] is the target). */
+    /** https only, no cookies, routed through SafeNet. [follow]: follow redirects (else [Answer.location] is the target). */
     internal fun get(url: String, max: Int, follow: Boolean = true, accept: String? = null, method: String = "GET", body: String? = null, token: String? = null): Answer {
         val uri = runCatching { URI(url) }.getOrNull()
         if (uri?.scheme != "https" || uri.host.isNullOrBlank()) throw ExtensionException("an https address is needed")
         if (com.music.spotui.data.DataSaver.active) throw ExtensionException("the data saver is on")
-        val c = uri.toURL().openConnection() as HttpURLConnection
-        c.connectTimeout = 15_000; c.readTimeout = 20_000; c.useCaches = false
-        c.instanceFollowRedirects = follow
-        c.requestMethod = method
-        c.setRequestProperty("User-Agent", "Myspoti-Extensions/1")
-        c.setRequestProperty("Cache-Control", "no-cache"); c.setRequestProperty("Pragma", "no-cache")
-        accept?.let { c.setRequestProperty("Accept", it) }
-        token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
-        try {
-            if (body != null) {
-                c.doOutput = true
-                c.setRequestProperty("Content-Type", if (body.startsWith("{")) "application/json" else "application/x-www-form-urlencoded")
-                c.outputStream.use { it.write(body.toByteArray()) }
-            }
-            val status = c.responseCode
-            val stream = if (status in 200..299) c.inputStream else null
-            val bytes = stream?.use { s ->
-                val out = java.io.ByteArrayOutputStream()
-                val buf = ByteArray(16 * 1024)
-                while (true) {
-                    val n = s.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    if (out.size() > max) throw ExtensionException("larger than ${max / 1024} KB")
+        val headers = okhttp3.Headers.Builder()
+            .add("User-Agent", "Myspoti-Extensions/1")
+            .add("Cache-Control", "no-cache")
+            .add("Pragma", "no-cache")
+            .apply {
+                accept?.let { add("Accept", it) }
+                token?.let { add("Authorization", "Bearer $it") }
+            }.build()
+        val reqBody = body?.let {
+            val mediaType = if (it.startsWith("{")) "application/json" else "application/x-www-form-urlencoded"
+            it.toByteArray().toRequestBody(mediaType.toMediaTypeOrNull())
+        }
+        val req = okhttp3.Request.Builder().url(url).headers(headers).method(method, reqBody).build()
+        val client = app.myspoti.extensions.SafeNet.client.newBuilder()
+            .connectTimeout(15_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .readTimeout(20_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .followRedirects(follow)
+            .followSslRedirects(follow)
+            .build()
+        client.newCall(req).execute().use { r ->
+            val status = r.code
+            val bytes = if (status in 200..299) {
+                r.body.source().let { src ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = src.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > max) throw ExtensionException("larger than ${max / 1024} KB")
+                    }
+                    out.toByteArray()
                 }
-                out.toByteArray()
-            }
-            return Answer(status, bytes, c.getHeaderField("Location"), c.url.toString())
-        } finally {
-            c.disconnect()
+            } else null
+            return Answer(status, bytes, r.header("Location"), r.request.url.toString())
         }
     }
 

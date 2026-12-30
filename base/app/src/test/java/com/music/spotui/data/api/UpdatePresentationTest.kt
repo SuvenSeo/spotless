@@ -10,10 +10,11 @@ import org.junit.Test
 class UpdatePresentationTest {
     @Test fun sizeAndDigestComeFromTheSameApkAndMissingSizeIsNotGuessed() {
         val digest = "a".repeat(64)
-        val json = JSONObject("""{"tag_name":"v14.2.0","html_url":"https://example.invalid/release","assets":[
-          {"name":"Spotless-14.2.0-universal.apk","browser_download_url":"https://example.invalid/all","size":75000000},
-          {"name":"Spotless-14.2.0-ARMv7.apk","browser_download_url":"https://example.invalid/seven"},
-          {"name":"Spotless-14.2.0-ARMv8.apk","browser_download_url":"https://example.invalid/eight",
+        val base = "https://github.com/${app.myspoti.engine.BuildConfig.UPDATE_REPO}/releases/download/v14.2.0"
+        val json = JSONObject("""{"tag_name":"v14.2.0","html_url":"https://github.com/${app.myspoti.engine.BuildConfig.UPDATE_REPO}/releases/tag/v14.2.0","assets":[
+          {"name":"Spotless-14.2.0-universal.apk","browser_download_url":"$base/Spotless-14.2.0-universal.apk","size":75000000},
+          {"name":"Spotless-14.2.0-ARMv7.apk","browser_download_url":"$base/Spotless-14.2.0-ARMv7.apk"},
+          {"name":"Spotless-14.2.0-ARMv8.apk","browser_download_url":"$base/Spotless-14.2.0-ARMv8.apk",
            "digest":"sha256:$digest","size":45001229}]}""")
         val arm = UpdateChecker.releaseOf(json, beta = false, listOf("arm64-v8a", "armeabi-v7a"))
         assertEquals(45_001_229L, arm.apkBytes)
@@ -21,6 +22,10 @@ class UpdatePresentationTest {
         assertEquals(0L, UpdateChecker.releaseOf(json, beta = false, listOf("armeabi-v7a")).apkBytes)
         assertEquals(75_000_000L, UpdateChecker.releaseOf(json, beta = false, listOf("x86_64")).apkBytes)
         assertEquals(0L, UpdateChecker.releaseOf(json, beta = true, listOf("arm64-v8a")).apkBytes)
+        val foreign = JSONObject("""{"tag_name":"v14.2.0","html_url":"https://example.invalid/release","assets":[
+          {"name":"Spotless-14.2.0-ARMv8.apk","browser_download_url":"https://example.invalid/eight",
+           "digest":"sha256:$digest","size":45001229}]}""")
+        assertEquals("", UpdateChecker.releaseOf(foreign, beta = false, listOf("arm64-v8a")).apkUrl)
     }
 
     @Test fun releaseSectionsAreReadFromTheFeedAndPlainNotesSurvive() {

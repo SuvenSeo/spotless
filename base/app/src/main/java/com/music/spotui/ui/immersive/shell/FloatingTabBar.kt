@@ -100,6 +100,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -417,12 +419,14 @@ private fun ExpandedTabs(
                             .weight(1f)
                             .clip(shapes.tabShape)
                             .then(if (reduceMotion) Modifier else Modifier.pressScale(tabPress, pressedScale = 0.94f))
+                            .semantics { selected = isSelected }
                             .clickable(
                                 onClick = {
                                     if (!isSelected) com.music.spotui.di.Haptics.pick()
                                     tab.onClick()
                                 },
                                 indication = null,
+                                role = androidx.compose.ui.semantics.Role.Tab,
                                 interactionSource = tabPress,
                             )
                             .padding(sizes.tabExpandedContentPadding),
@@ -477,6 +481,7 @@ private fun ExpandedStandaloneTab(
             .clickable(
                 onClick = standaloneTab.onClick,
                 indication = null,
+                role = androidx.compose.ui.semantics.Role.Tab,
                 interactionSource = remember { MutableInteractionSource() },
             ),
     )

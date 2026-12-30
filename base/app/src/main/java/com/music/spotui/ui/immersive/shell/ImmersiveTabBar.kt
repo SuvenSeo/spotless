@@ -253,7 +253,7 @@ internal fun TabBarContent(
         ) {
             // Search is the odd one out: a circle of its own beside the pill.
             pillTabs.forEach { item ->
-                val tint = if (selectedTab == item.route) Immersive.Accent else Immersive.Text.copy(alpha = 0.65f)
+                val tint = if (selectedTab == item.route) Immersive.AccentInk else Immersive.Text.copy(alpha = 0.65f)
                 tab(
                     key = item.route,
                     icon = {
@@ -285,7 +285,7 @@ internal fun TabBarContent(
                 icon = {
                     TabIcon(
                         Routes.Search,
-                        if (selectedTab == Routes.Search.route) Immersive.Accent else Immersive.Text.copy(alpha = 0.65f),
+                        if (selectedTab == Routes.Search.route) Immersive.AccentInk else Immersive.Text.copy(alpha = 0.65f),
                         named = true,
                         selected = selectedTab == Routes.Search.route,
                         useCompactGlyphs = useCompactGlyphs,

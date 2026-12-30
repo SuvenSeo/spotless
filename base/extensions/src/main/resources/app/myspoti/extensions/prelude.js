@@ -130,7 +130,7 @@
     sources: Object.freeze({ race: function (hook, query, lanes) {
       return parse(host.sourceRace(String(hook),JSON.stringify(query),JSON.stringify(lanes)));
     } }),
-    features: Object.freeze(['audio.manifest', 'audio.expires', 'audio.quality', 'audio.source', 'audio.ahead', 'http.all', 'status', 'raw.base64', 'results', 'download.transform', 'audio.transform', 'sources.race', 'settings.section', 'util.sleep', 'lyrics.romanize'].concat(parse(host.info()).mirror ? ['player.localMute'] : [], parse(host.info()).attest ? ['attest'] : [])),
+    features: Object.freeze(['audio.manifest', 'audio.expires', 'audio.quality', 'audio.source', 'audio.ahead', 'http.all', 'http.bodyBase64', 'status', 'raw.base64', 'results', 'download.transform', 'audio.transform', 'sources.race', 'settings.section', 'util.sleep', 'util.randomHex', 'lyrics.romanize'].concat(parse(host.info()).mirror ? ['player.localMute'] : [], parse(host.info()).attest ? ['attest'] : [])),
 
     /**
      * A sign-in page (webview.auth): open({ url, callback, hidden }) shows url in a web view of its
@@ -192,6 +192,10 @@
       sha1: function (text) { return host.util('sha1', String(text)); },
       sha256: function (text) { return host.util('sha256', String(text)); },
       hmacSha256: function (key, text) { return host.util('hmacSha256', String(key) + '\u0000' + String(text)); },
+      randomHex: function (bytes) {
+        if (typeof bytes !== 'number' || !isFinite(bytes) || bytes < 1 || bytes > 256 || Math.floor(bytes) !== bytes) throw new TypeError('util.randomHex: an integer from 1 to 256');
+        return host.util('randomHex', String(bytes));
+      },
     }),
   };
 

@@ -760,6 +760,7 @@ object OfflineDownloader {
      * server ignores Range, retries each chunk three times).
      */
     internal fun rangedDownload(url: String, out: File, knownTotal: Long, headers: Map<String, String> = emptyMap()): Boolean {
+        if (knownTotal > MAX_DOWNLOAD_BYTES) throw IOException("stream exceeds size limit")
         val chunk = 4L * 1024 * 1024 // 4 MB: the stream gets its turn between two chunks
         var total = knownTotal
         java.io.RandomAccessFile(out, "rw").use { output ->
@@ -790,6 +791,7 @@ object OfflineDownloader {
                                     throw IOException("stream sent ${conn.response.header("Content-Range") ?: "no Content-Range"} for bytes $position-$end")
                             }
                             if (total <= 0) total = contentRangeTotal(conn.response.header("Content-Range")) ?: -1L
+                            if (total > MAX_DOWNLOAD_BYTES) throw IOException("stream exceeds size limit")
                             output.seek(output.length())
                             val expected = if (full) -1L else end - position + 1
                             var got = 0L
@@ -800,6 +802,7 @@ object OfflineDownloader {
                                     if (n < 0) break
                                     // Never more than the part asked for, whatever the server sends after it.
                                     val keep = if (expected >= 0) minOf(n.toLong(), expected - got).toInt() else n
+                                    if (output.length() + keep > MAX_DOWNLOAD_BYTES) throw IOException("stream exceeds size limit")
                                     output.write(buf, 0, keep)
                                     got += keep
                                     if (expected in 0..got) break
@@ -822,6 +825,8 @@ object OfflineDownloader {
         return true
     }
 
+    internal const val MAX_DOWNLOAD_BYTES = 512L * 1024 * 1024
+
     /**
      * The song playing here is loading: downloads wait (up to 30 s) so they do not starve
      * it, or the player's stall watchdog would take it for stuck and skip it.
@@ -835,7 +840,7 @@ object OfflineDownloader {
 
     private fun playerStarving(): Boolean = runCatching {
         com.music.spotui.di.SongPlayer.isPlaying() && com.music.spotui.di.SongPlayer.isBuffering &&
-            com.music.spotui.di.SongPlayer.activeDevice.value == null && !com.music.spotui.di.LocalPlayer.active.value
+            com.music.spotui.di.SongPlayer.activeDevice.value == null
     }.getOrDefault(false)
 
     private fun contentLength(url: String, headers: Map<String, String> = emptyMap()): Long =
@@ -867,7 +872,7 @@ object OfflineDownloader {
         val channels = ((bits ushr 41) and 7).toInt() + 1
         val bitDepth = ((bits ushr 36) and 31).toInt() + 1
         val totalSamples = bits and 0xFFFFFFFFFL
-        if (sampleRate !in 1..768_000 || bitDepth !in 4..32 || totalSamples <= 0) return null
+        if (sampleRate !in 8_000..768_000 || bitDepth !in 4..32 || totalSamples <= 0) return null
         return FlacStreamInfo(sampleRate, bitDepth, channels, totalSamples)
     }
 
@@ -893,7 +898,7 @@ object OfflineDownloader {
 
     /**
      * How well [file] fits [quality], up to [BEST_FIT]: hi-res wants more than 16-bit or 48 kHz,
-     * CD a 16-bit FLAC (a bigger one next), small a file kept as served (a FLAC is encoded to AAC
+     * CD a 16-bit/<=48 kHz FLAC (a bigger one next), small a file kept as served (a FLAC is encoded to AAC
      * on the phone). A lossy file for CD or hi-res comes last, but is still kept as served.
      */
     internal fun downloadFit(quality: com.music.spotui.data.preferences.DownloadQuality, file: app.myspoti.extensions.DownloadFile): Int = when (quality) {
@@ -905,7 +910,7 @@ object OfflineDownloader {
         }
         else -> when {
             !file.lossless -> 1
-            (file.bitDepth ?: 16) > 16 -> 2
+            (file.bitDepth ?: 16) > 16 || (file.sampleRate ?: 44_100) > 48_000 -> 2
             else -> 3
         }
     }

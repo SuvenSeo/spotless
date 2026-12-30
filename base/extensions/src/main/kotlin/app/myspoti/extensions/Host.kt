@@ -170,7 +170,7 @@ data class HttpRequest(
 )
 
 @Serializable
-data class HttpResponse(val status: Int, val headers: Map<String, String>, val body: String)
+data class HttpResponse(val status: Int, val headers: Map<String, String>, val body: String, val bodyBase64: String? = null)
 
 /**
  * Plain HTTP for extensions (OkHttp): no cookies, no cache, no redirect followed (the script sees
@@ -211,9 +211,9 @@ object BasicHttp {
             .newCall(okhttp3.Request.Builder().url(url).headers(headers.build()).method(method, body).build())
         call.execute().use { r ->
             val out = ByteArrayOutputStream()
+            val limit = prefix.takeIf { r.code == 200 || r.code == 206 }
             r.body.source().let { src ->
                 val buf = ByteArray(16 * 1024)
-                val limit = prefix.takeIf { r.code == 200 || r.code == 206 }
                 while (limit == null || out.size() < limit) {
                     val wanted = if (limit == null) buf.size else minOf(buf.size, limit - out.size())
                     val n = src.read(buf, 0, wanted)
@@ -222,8 +222,10 @@ object BasicHttp {
                     if (out.size() > MAX_BODY) throw IllegalStateException("response larger than ${MAX_BODY / 1024 / 1024} MB")
                 }
             }
+            val rawBytes = out.toByteArray()
             val responseHeaders = r.headers.names().associate { it.lowercase() to r.headers.values(it).joinToString(", ") }
-            return HttpResponse(r.code, responseHeaders, out.toString(Charsets.UTF_8.name()))
+            val b64 = if (limit != null) java.util.Base64.getEncoder().encodeToString(rawBytes) else null
+            return HttpResponse(r.code, responseHeaders, String(rawBytes, Charsets.UTF_8), bodyBase64 = b64)
         }
     }
 }

@@ -72,6 +72,7 @@ object BitPerfect : HiResSink.OutputPolicy {
     @Volatile private var armedNow = false
     override val armed: Boolean get() = armedNow
 
+    private val lock = Any()
     @Volatile private var dac: AudioDeviceInfo? = null
     @Volatile private var preferred: Any? = null
     private val statusGeneration = java.util.concurrent.atomic.AtomicLong()
@@ -120,46 +121,63 @@ object BitPerfect : HiResSink.OutputPolicy {
         val c = app ?: return
         if (!supported()) return
         val am = c.getSystemService(AudioManager::class.java) ?: return
-        val usb = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .firstOrNull { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
-        val now = on && usb != null && effectsOff()
-        // A stale callback must not mark a newly connected device or newly armed route as playing.
-        val sameDac = usb?.id == dac?.id
-        if (!now || !sameDac) {
-            statusGeneration.incrementAndGet()
-            release(am)
+        val nextState: State
+        synchronized(lock) {
+            val usb = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                .firstOrNull { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
+            val now = on && usb != null && effectsOff()
+            // A stale callback must not mark a newly connected device or newly armed route as playing.
+            val sameDac = usb?.id == dac?.id
+            if (!now || !sameDac) {
+                statusGeneration.incrementAndGet()
+                releaseLocked(am)
+            }
+            dac = usb
+            val wasArmed = armedNow
+            armedNow = now
+            nextState = when {
+                !on -> State.Off
+                usb == null -> State.NoDac
+                !now -> State.EffectsOn
+                wasArmed && sameDac && (state is State.Playing || state is State.NotThisSong) -> state
+                else -> State.Ready
+            }
         }
-        dac = usb
-        val wasArmed = armedNow
-        armedNow = now
-        state = when {
-            !on -> State.Off
-            usb == null -> State.NoDac
-            !now -> State.EffectsOn
-            wasArmed && sameDac && (state is State.Playing || state is State.NotThisSong) -> state
-            else -> State.Ready
-        }
+        state = nextState
     }
 
     /** Called on the playback thread just before a song's audio starts (see [HiResSink.configure]). */
     override fun prepare(encoding: Int, sampleRate: Int, channels: Int): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !armed) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
         val c = app ?: return false
-        val device = dac ?: return false
-        val request = statusGeneration.incrementAndGet()
         val am = c.getSystemService(AudioManager::class.java) ?: return false
-        val bits = if (encoding == androidx.media3.common.C.ENCODING_PCM_FLOAT) 24 else 16
-        val ok = runCatching { pick(am, device, encoding, sampleRate, channels) }.getOrDefault(false)
-        if (!ok) release(am)
+        val bits = when (encoding) {
+            androidx.media3.common.C.ENCODING_PCM_32BIT -> 32
+            androidx.media3.common.C.ENCODING_PCM_24BIT,
+            androidx.media3.common.C.ENCODING_PCM_FLOAT -> 24
+            else -> 16
+        }
+        val request: Long
+        val device: AudioDeviceInfo
+        val ok: Boolean
+        synchronized(lock) {
+            if (!armedNow) return false
+            device = dac ?: return false
+            request = statusGeneration.incrementAndGet()
+            ok = runCatching { pickLocked(am, device, encoding, sampleRate, channels) }.getOrDefault(false)
+            if (!ok) releaseLocked(am)
+        }
         val next = if (ok) State.Playing(sampleRate, bits) else State.NotThisSong(sampleRate, bits)
         main.post {
-            if (armed && dac?.id == device.id && statusGeneration.get() == request) state = next
+            synchronized(lock) {
+                if (armedNow && dac?.id == device.id && statusGeneration.get() == request) state = next
+            }
         }
         return ok
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun pick(am: AudioManager, device: AudioDeviceInfo, encoding: Int, sampleRate: Int, channels: Int): Boolean {
+    private fun pickLocked(am: AudioManager, device: AudioDeviceInfo, encoding: Int, sampleRate: Int, channels: Int): Boolean {
         val match = am.getSupportedMixerAttributes(device).firstOrNull {
             it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT &&
                 it.format.encoding == encoding && it.format.sampleRate == sampleRate && it.format.channelCount == channels
@@ -174,7 +192,7 @@ object BitPerfect : HiResSink.OutputPolicy {
     fun khz(sampleRate: Int): String =
         if (sampleRate % 1000 == 0) "${sampleRate / 1000}" else "${sampleRate / 1000}.${sampleRate % 1000 / 100}"
 
-    private fun release(am: AudioManager) {
+    private fun releaseLocked(am: AudioManager) {
         if (preferred == null) return
         val device = dac
         preferred = null

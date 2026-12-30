@@ -38,6 +38,7 @@ class SpatialProcessor(private val source: () -> Float? = { Spatial.current }) :
     private var width = 1f
     private var limiterGain = 1f
     private var release = 0f
+    private var glideRate = GLIDE_RATE
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
@@ -46,6 +47,7 @@ class SpatialProcessor(private val source: () -> Float? = { Spatial.current }) :
         float = enc == C.ENCODING_PCM_FLOAT
         // Back up in about 200 ms once a peak has passed.
         release = 1f - exp(-1f / (0.2f * inputAudioFormat.sampleRate))
+        glideRate = (1f - exp(-GLIDE_FRAMES / (0.018f * inputAudioFormat.sampleRate))).coerceIn(0.01f, 0.5f)
         return inputAudioFormat
     }
 
@@ -80,16 +82,18 @@ class SpatialProcessor(private val source: () -> Float? = { Spatial.current }) :
         var left = frames
         while (left > 0) {
             val block = min(left, GLIDE_FRAMES)
-            width += (target - width) * GLIDE_RATE
+            width += (target - width) * glideRate
             if (abs(target - width) < SETTLED) width = target
             // Back at width 1, nothing can go past full scale any more: the limiter lets go as fast
             // as a width glides, and the copy takes over once it has.
             val unwinding = width == 1f
-            if (unwinding) limiterGain += (1f - limiterGain) * GLIDE_RATE
+            if (unwinding) limiterGain += (1f - limiterGain) * glideRate
             val gain = makeup(width)
             repeat(block) {
-                val l = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
-                val r = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                val rawL = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                val rawR = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                val l = if (rawL.isFinite()) rawL else 0f
+                val r = if (rawR.isFinite()) rawR else 0f
                 val mid = (l + r) * 0.5f
                 val side = (l - r) * 0.5f * width
                 var outL = (mid + side) * gain

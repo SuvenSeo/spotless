@@ -264,6 +264,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
     override fun onDestroy() {
         instance = null
         handler.removeCallbacks(lyricTick)
+        handler.removeCallbacks(releaseWifi)
+        handler.removeCallbacks(closeStop)
         cancelLyrics()
         // Whatever only the service kept (a listen still open) is written before the process may go.
         controls?.onStopped()
@@ -279,15 +281,20 @@ class PlaybackService : MediaBrowserServiceCompat() {
      * a Spotify Connect device that plays is left playing. The pause fades out, then the
      * notification goes with the service.
      */
+    private val closeStop = Runnable {
+        if (current?.makesSound == true && !playingRemote && !keepsPlayingOnClose(this)) return@Runnable
+        if (current?.makesSound == true) return@Runnable
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        foreground = false
+        stopSelf()
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
+        handler.removeCallbacks(closeStop)
         // An ad or a song loading counts as playing: closing the app then stopped the service under it.
         if (current?.makesSound == true && !playingRemote && !keepsPlayingOnClose(this)) {
             controls?.pause()
-            handler.postDelayed({
-                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                foreground = false
-                stopSelf()
-            }, CLOSE_STOP_MS)
+            handler.postDelayed(closeStop, CLOSE_STOP_MS)
             return
         }
         if (current?.makesSound != true) stopSelf()
@@ -374,6 +381,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     private fun apply(raw: NowPlayingInfo) {
+        if (raw.makesSound) handler.removeCallbacks(closeStop)
         // Every surface fed from here (notification, lock screen, car, Bluetooth) is large: the queue and
         // the lists hand over the 64/300 px id, whatever the caller did; also the key of the cover cache.
         val info = raw.coverUrl?.let { raw.copy(coverUrl = Covers.large(it)) } ?: raw
@@ -605,17 +613,36 @@ class PlaybackService : MediaBrowserServiceCompat() {
             Covers.large(resolved).takeIf { it != resolved },
             resolved,
         ).distinct()
+        val saveData = runCatching {
+            connectivity?.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        }.getOrDefault(false)
         for (candidate in candidates) {
+            if (candidate.startsWith("http") && saveData) continue
             val bytes = runCatching {
                 if (candidate.startsWith("http")) {
                     http.newCall(Request.Builder().url(candidate).build()).execute().use { r ->
-                        if (r.isSuccessful) r.body.bytes() else null.also { android.util.Log.w("Myspoti", "cover http ${r.code} $candidate") }
+                        if (r.isSuccessful) r.body.byteStream().use { readCappedBytes(it, MAX_COVER_BYTES) }
+                        else null.also { android.util.Log.w("Myspoti", "cover http ${r.code} $candidate") }
                     }
-                } else contentResolver.openInputStream(Uri.parse(candidate))?.use { it.readBytes() }
+                } else contentResolver.openInputStream(Uri.parse(candidate))?.use { readCappedBytes(it, MAX_COVER_BYTES) }
             }.onFailure { android.util.Log.w("Myspoti", "cover $candidate: $it") }.getOrNull() ?: continue
             decode(bytes)?.let { return it }
         }
         return null
+    }
+
+    private fun readCappedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > maxBytes) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
     }
 
     /** Never decodes more pixels than needed, never keeps more than [COVER_MAX_PX] a side. */
@@ -678,6 +705,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
     private var watchWifiRoute = false
     private var wantsWifi = false
+    private val releaseWifi = Runnable {
+        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+    }
     private val refreshWifi = Runnable {
         // Read the default route after the callback, not the event's possibly lost network.
         // Re-check the policy as a pause or service shutdown can race with a queued callback.
@@ -689,12 +719,20 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
                 network == manager.activeNetwork
         }.getOrDefault(false)
+        handler.removeCallbacks(releaseWifi)
         runCatching {
             if (onWifi) {
+                val mode = if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
                 val wifi = wifiLock ?: applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
-                    .createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Myspoti:playback")
+                    .createWifiLock(mode, "Myspoti:playback")
                     .apply { setReferenceCounted(false) }.also { wifiLock = it }
                 if (!wifi.isHeld) wifi.acquire()
+                handler.postDelayed(releaseWifi, LOCK_TIMEOUT_MS)
             } else {
                 wifiLock?.takeIf { it.isHeld }?.release()
             }
@@ -987,6 +1025,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         private val http get() = SharedHttp.base
         /** The largest side kept for artwork: what Android's media controls expect (640 is Spotify's biggest cover). */
         private const val COVER_MAX_PX = 640
+        /** Maximum raw image bytes accepted when fetching notification/session artwork. */
+        private const val MAX_COVER_BYTES = 10 * 1024 * 1024
         /** About four 640 px covers. */
         private const val COVER_CACHE_BYTES = 8 * 1024 * 1024
         /** Pause before each new try of a failed cover; after the last one the cover waits for the next state change. */

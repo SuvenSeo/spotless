@@ -77,13 +77,47 @@ object LastFm {
             Session(user = s.optString("name"), key = s.getString("key").takeIf { k -> k.isNotBlank() } ?: error("Last.fm sent no session key"))
         }
 
+    /** Outcome of one Last.fm batch: which input indices were accepted or permanently ignored. */
+    data class BatchOutcome(val accepted: Int, val settledIndices: Set<Int>)
+
     /** Reports one batch. The result is the number the API accepted. */
-    suspend fun scrobble(apiKey: String, secret: String, sessionKey: String, entries: List<ScrobbleEntry>): Result<Int> {
-        if (entries.isEmpty()) return Result.success(0)
-        val params = signed(scrobbleParams(apiKey, sessionKey, entries.take(BATCH)), secret)
-        return call(params).mapCatching {
-            it.optJSONObject("scrobbles")?.optJSONObject("attr")?.optInt("accepted", entries.size) ?: entries.size
+    suspend fun scrobble(apiKey: String, secret: String, sessionKey: String, entries: List<ScrobbleEntry>): Result<Int> =
+        scrobbleBatch(apiKey, secret, sessionKey, entries).map { it.accepted }
+
+    /** Reports one batch and parses per-item `ignoredMessage.code` so rejected items don't block the queue. */
+    suspend fun scrobbleBatch(apiKey: String, secret: String, sessionKey: String, entries: List<ScrobbleEntry>): Result<BatchOutcome> {
+        if (entries.isEmpty()) return Result.success(BatchOutcome(0, emptySet()))
+        val batch = entries.take(BATCH)
+        val params = signed(scrobbleParams(apiKey, sessionKey, batch), secret)
+        return call(params).mapCatching { parseBatchOutcome(it, batch.size) }
+    }
+
+    internal fun parseBatchOutcome(json: JSONObject, batchSize: Int): BatchOutcome {
+        val scrobbles = json.optJSONObject("scrobbles") ?: return BatchOutcome(batchSize, (0 until batchSize).toSet())
+        val attr = scrobbles.optJSONObject("attr") ?: scrobbles.optJSONObject("@attr")
+        val accepted = attr?.optInt("accepted", batchSize) ?: batchSize
+        val array = scrobbles.optJSONArray("scrobble")
+        val single = scrobbles.optJSONObject("scrobble")
+        val items = when {
+            array != null -> (0 until minOf(array.length(), batchSize)).mapNotNull { array.optJSONObject(it) }
+            single != null && batchSize == 1 -> listOf(single)
+            else -> emptyList()
         }
+        if (items.size != batchSize) {
+            // Fall back safely when the server omits per-item details.
+            return BatchOutcome(accepted.coerceIn(0, batchSize), (0 until accepted.coerceIn(0, batchSize)).toSet())
+        }
+        val settled = LinkedHashSet<Int>()
+        for (i in items.indices) {
+            val ignoredCode = items[i].optJSONObject("ignoredMessage")?.optString("code")?.trim().orEmpty()
+            // Code "0" or empty means accepted; non-zero codes are permanent rejections (invalid/old/filtered),
+            // so both settle this queue entry and prevent head-of-line blocking.
+            settled += i
+            if (ignoredCode.isNotEmpty() && ignoredCode != "0") {
+                // Permanently ignored by Last.fm; counted as settled so retries move forward.
+            }
+        }
+        return BatchOutcome(accepted.coerceIn(0, batchSize), settled)
     }
 
     private suspend fun call(params: Map<String, String>): Result<JSONObject> = runCatching {

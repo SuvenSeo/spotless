@@ -15,13 +15,22 @@ internal object UpdatePayloads {
     private val digest = Regex("[a-f0-9]{64}")
     private val patch = Regex("""[.]from-([a-f0-9]{64})[.]spdelta[.]xz""")
 
-    fun fromAssets(assets: JSONArray?, apkUrl: String, apkBytes: Long, apkSha: String): List<UpdatePayload> {
+    fun fromAssets(
+        assets: JSONArray?,
+        apkUrl: String,
+        apkBytes: Long,
+        apkSha: String,
+        expectedRepo: String? = null,
+    ): List<UpdatePayload> {
         if (assets == null || apkBytes !in 1..MAX_BYTES || !digest.matches(apkSha)) return emptyList()
         val apk = apkUrl.toHttpUrlOrNull() ?: return emptyList()
         val path = apk.pathSegments
+        val repoMatch = expectedRepo == null ||
+            "${path.getOrNull(0)}/${path.getOrNull(1)}".equals(expectedRepo, ignoreCase = true)
         if (!apk.isHttps || apk.host != "github.com" || apk.port != 443 || apk.username.isNotEmpty() ||
             apk.password.isNotEmpty() || apk.query != null || apk.fragment != null || path.size != 6 ||
-            path[2] != "releases" || path[3] != "download" || !path.last().matches(Regex("Spotless-[A-Za-z0-9.-]+[.]apk"))
+            !repoMatch || path[2] != "releases" || path[3] != "download" ||
+            !path.last().matches(Regex("Spotless-[A-Za-z0-9.-]+[.]apk"))
         ) return emptyList()
         return (0 until assets.length()).asSequence().mapNotNull { assets.optJSONObject(it) }
             .mapNotNull { asset ->
@@ -50,12 +59,12 @@ internal object UpdatePayloads {
         }
     }.toString()
 
-    fun restore(raw: String?, apkUrl: String, apkBytes: Long, apkSha: String): List<UpdatePayload> {
+    fun restore(raw: String?, apkUrl: String, apkBytes: Long, apkSha: String, expectedRepo: String? = null): List<UpdatePayload> {
         if (raw.isNullOrBlank() || raw.length > 8192) return emptyList()
-        return try { fromAssets(JSONArray(raw), apkUrl, apkBytes, apkSha) }
+        return try { fromAssets(JSONArray(raw), apkUrl, apkBytes, apkSha, expectedRepo = expectedRepo) }
         catch (_: org.json.JSONException) { emptyList() }
     }
 
-    fun usable(release: UpdateChecker.Release): List<UpdatePayload> =
-        restore(encode(release.transports), release.apkUrl, release.apkBytes, release.apkSha256)
+    fun usable(release: UpdateChecker.Release, expectedRepo: String? = null): List<UpdatePayload> =
+        restore(encode(release.transports), release.apkUrl, release.apkBytes, release.apkSha256, expectedRepo = expectedRepo)
 }

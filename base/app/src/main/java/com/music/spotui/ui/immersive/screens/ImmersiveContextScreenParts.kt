@@ -438,8 +438,10 @@ internal val EditorialTrackGap = 12.dp
 private val AppleRowCoverShape = RoundedCornerShape(5.dp)
 
 /** A row's title and artist, as the Apple Music app sets them: quieter than the page's titles. */
-private val AppleRowTitle = Immersive.Body.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-private val AppleRowSubtitle = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Immersive.Text.copy(alpha = 0.55f))
+private val AppleRowTitle: androidx.compose.ui.text.TextStyle
+    @Composable get() = Immersive.Body.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+private val AppleRowSubtitle: androidx.compose.ui.text.TextStyle
+    @Composable get() = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Immersive.Text.copy(alpha = 0.55f))
 
 /**
  * The ground of an Apple Music page: the sleeve's own colours blurred into a wash that runs the

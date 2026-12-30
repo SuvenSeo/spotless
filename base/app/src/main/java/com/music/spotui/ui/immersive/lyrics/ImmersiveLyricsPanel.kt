@@ -84,7 +84,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -583,7 +588,11 @@ private fun BoxScope.LyricsList(
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         // Keep the same source line anchored if synced lyrics insert an intro gap.
-        itemsIndexed(rows, key = { _, row -> row.sourceIndex }) { index, row ->
+        itemsIndexed(
+            rows,
+            key = { _, row -> row.sourceIndex },
+            contentType = { _, row -> if (row.isGap) "lyric:gap" else "lyric:line" },
+        ) { index, row ->
             PanelRow(
                 index = index,
                 row = row,
@@ -834,8 +843,21 @@ private fun PanelRow(
                 }
             },
         )
-        // Read in place of the words: a line is a button with a name and a place, not a nameless one.
-        .semantics { contentDescription = lineLabel }
+        // Read in place of the words: a line is a button with a name and a place, not announced twice.
+        .clearAndSetSemantics {
+            contentDescription = lineLabel
+            role = Role.Button
+            if (synced || onPick != null) {
+                onClick {
+                    if (onPick != null) onPick()
+                    else onSeek(row.timeMs)
+                    true
+                }
+            }
+            if (onHold != null) {
+                onLongClick { onHold(); true }
+            }
+        }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(shape) {
@@ -915,13 +937,16 @@ private fun ShareBar(canShare: Boolean, onCancel: () -> Unit, onShare: () -> Uni
 }
 
 /** A translated line: well below the lyric's 30 sp, so the sung words stay the focus. */
-private val TRANSLATION_STYLE = Immersive.Lyric.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+private val TRANSLATION_STYLE: TextStyle
+    @Composable get() = Immersive.Lyric.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
 
 /** A romanized line: a translation's size, in italics as a transliteration is set, so the two never read alike. */
-private val ROMANIZATION_STYLE = TRANSLATION_STYLE.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+private val ROMANIZATION_STYLE: TextStyle
+    @Composable get() = TRANSLATION_STYLE.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
 
 /** The backing vocals: a little smaller than a translation, and drawn dimmer still (see [PanelBackground]). */
-private val BACKGROUND_STYLE = Immersive.Lyric.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+private val BACKGROUND_STYLE: TextStyle
+    @Composable get() = Immersive.Lyric.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
 private const val BACKGROUND_ALPHA = 0.7f
 
 /** [base] set at the end of the row for the second singer of a duet, at its start otherwise. */
@@ -938,7 +963,7 @@ private val NOTE_PILL_RADIUS = 12.dp
 private val NOTE_MARK_SIZE = 22.dp
 private val NOTE_MARK_GAP = 6.dp
 /** What the finger has to hit to open the note: larger than the mark it shows. */
-private val NOTE_MARK_TOUCH = 40.dp
+private val NOTE_MARK_TOUCH = 48.dp
 
 /**
  * The line's words laid out as the row lays them out: the row's width less the glow room on
@@ -1207,7 +1232,11 @@ private fun GapRow(
                     renderEffect = if (radius > 0f) BlurEffect(radius, radius, TileMode.Decal) else null
                 }
                 .clip(RoundedCornerShape(10.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                ) {
                     onSeek(row.timeMs)
                 }
                 // Matches the inset every sung line carries, so the rhythm of the list doesn't
@@ -1292,7 +1321,7 @@ private fun LyricsSkeleton(modifier: Modifier = Modifier) {
                                         colors = listOf(
                                             Immersive.Text.copy(alpha = 0.10f),
                                             Immersive.Text.copy(alpha = 0.26f),
-                                            Color.White.copy(alpha = 0.10f),
+                                            Immersive.Text.copy(alpha = 0.10f),
                                         ),
                                         startX = startX,
                                         endX = startX + band,

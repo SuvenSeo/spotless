@@ -26,7 +26,7 @@ internal class UpdateTransfer(private val downloads: UpdateDownload) {
         check: () -> Unit = {}): Plan {
         val apk = downloads.fileFor(dir, release)
         val resumed = !forceFull && downloads.usablePartial(apk)
-        val eligible = if (forceFull || resumed) emptyList() else UpdatePayloads.usable(release)
+        val eligible = if (forceFull || resumed) emptyList() else UpdatePayloads.usable(release, expectedRepo = app.myspoti.engine.BuildConfig.UPDATE_REPO)
         val baseSha = if (installedBase != null && installedBase.length() in 1..UpdatePayloads.MAX_BYTES &&
             eligible.any { it.baseSha256 != null }) try {
             UpdateReconstruction.sha256(installedBase, check)

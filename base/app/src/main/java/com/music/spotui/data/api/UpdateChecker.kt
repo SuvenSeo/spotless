@@ -150,20 +150,27 @@ object UpdateChecker {
         val bytes = prefs.getLong("apk_bytes", 0L)
         return Release(version, url, prefs.getString("notes", null).orEmpty(), apkUrl, sha, bytes,
             prefs.getString("notes_history", null).orEmpty(),
-            UpdatePayloads.restore(prefs.getString("apk_transports", null), apkUrl, bytes, sha),
+            UpdatePayloads.restore(prefs.getString("apk_transports", null), apkUrl, bytes, sha, expectedRepo = BuildConfig.UPDATE_REPO),
         )
             .takeIf { isNewer(version, BuildConfig.VERSION_NAME) }
     }
 
     /** The size must belong to this device’s selected APK, not the first asset or the universal build. */
     internal fun releaseOf(json: JSONObject, beta: Boolean, abis: List<String>): Release {
-        val url = apkAsset(json, beta, abis)
+        val rawUrl = apkAsset(json, beta, abis)
+        val url = rawUrl.takeIf { candidate ->
+            if (candidate.isEmpty()) return@takeIf true
+            val parsed = okhttp3.HttpUrl.Companion.run { candidate.toHttpUrlOrNull() }
+                ?: return@takeIf false
+            parsed.isHttps && parsed.host == "github.com" && parsed.pathSegments.size >= 5 &&
+                "${parsed.pathSegments[0]}/${parsed.pathSegments[1]}".equals(BuildConfig.UPDATE_REPO, ignoreCase = true)
+        }.orEmpty()
         val bytes = assetAt(json, url)?.optLong("size", 0L) ?: 0L
         val sha = assetSha256(json, url)
         return Release(json.getString("tag_name").removePrefix("v"), json.getString("html_url"),
             cleanNotes(json.optString("body")), url, sha, bytes.coerceAtLeast(0L),
             if (beta) "" else ReleaseHistory.payload(json.optString("body")),
-            UpdatePayloads.fromAssets(json.optJSONArray("assets"), url, bytes, sha),
+            UpdatePayloads.fromAssets(json.optJSONArray("assets"), url, bytes, sha, expectedRepo = BuildConfig.UPDATE_REPO),
         )
     }
 

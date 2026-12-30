@@ -176,11 +176,47 @@ class ExtensionRuntime(
                     key == "url" || key == "image" -> if (e.content.startsWith("http", ignoreCase = true)) verify(e.content)
                     key == "manifest" && sources -> runCatching { String(java.util.Base64.getMimeDecoder().decode(e.content)) }.getOrNull()
                         ?.takeIf { it.contains("<MPD") }
-                        ?.let { mpd -> Regex("(?:initialization|media)=\"([^\"]+)\"").findAll(mpd).forEach { verify(it.groupValues[1].replace("&amp;", "&")) } }
+                        ?.let { mpd -> checkMpdHosts(mpd, ::verify) }
                 }
             }
         }
         walk(tree, null)
+    }
+
+    /** Verifies every URL referenced via `<BaseURL>`, `initialization`, or `media` inside an MPD XML document. */
+    private fun checkMpdHosts(mpd: String, verify: (String) -> Unit) {
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = false
+            isXIncludeAware = false
+            isExpandEntityReferences = false
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+        }
+        val doc = runCatching {
+            factory.newDocumentBuilder().parse(org.xml.sax.InputSource(java.io.StringReader(mpd)))
+        }.getOrElse {
+            fail("invalid MPD manifest", null)
+        }
+        val nodes = doc.getElementsByTagName("*")
+        for (i in 0 until nodes.length) {
+            val el = nodes.item(i) as? org.w3c.dom.Element ?: continue
+            val tag = el.tagName.substringAfter(':')
+            if (tag == "BaseURL") {
+                val text = el.textContent?.trim().orEmpty()
+                if (text.startsWith("http", ignoreCase = true)) verify(text)
+            }
+            val attrs = el.attributes
+            for (j in 0 until attrs.length) {
+                val attr = attrs.item(j) ?: continue
+                val name = attr.nodeName.substringAfter(':')
+                if (name == "initialization" || name == "media") {
+                    val value = attr.nodeValue?.trim().orEmpty()
+                    if (value.startsWith("http", ignoreCase = true)) verify(value)
+                }
+            }
+        }
     }
 
     private val listening: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -685,6 +721,11 @@ class ExtensionRuntime(
             val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key.toByteArray(), "HmacSHA256")) }
             hex(mac.doFinal(text.toByteArray()))
         }
+        "randomHex" -> {
+            val count = input.toIntOrNull()?.takeIf { it in 1..256 }
+                ?: throw error("util.randomHex: an integer from 1 to 256")
+            hex(ByteArray(count).also(RANDOM::nextBytes))
+        }
         else -> throw error("unknown util $op")
     }
 
@@ -750,6 +791,7 @@ class ExtensionRuntime(
 
         /** The runtime whose script runs on this thread, for the instruction observer. */
         private val RUNNING = ThreadLocal<ExtensionRuntime>()
+        private val RANDOM = java.security.SecureRandom()
 
         private fun error(message: String): RuntimeException = ScriptRuntime.constructError("Error", message)
 

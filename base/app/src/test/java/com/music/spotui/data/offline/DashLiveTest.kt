@@ -67,15 +67,17 @@ class DashLiveTest {
     }
 
     @Test fun aSegmentBeingFetchedHoldsNoOtherReadAndIsFetchedOnce() {
+        val started = java.util.concurrent.CountDownLatch(1)
         val gate = java.util.concurrent.CountDownLatch(1)
         val fetched = java.util.concurrent.ConcurrentLinkedQueue<String>()
         val live = DashLive(byteArrayOf(1, 2), listOf("s1", "s2"), longArrayOf(2, 2)) { url ->
             fetched += url
+            started.countDown()
             if (url == "s1") gate.await()
             if (url == "s1") byteArrayOf(10, 11) else byteArrayOf(20, 21)
         }
         val warm = Thread { live.warm() }.apply { start() }
-        while (fetched.isEmpty()) Thread.sleep(1)
+        org.junit.Assert.assertTrue("warm fetch did not start in time", started.await(5, java.util.concurrent.TimeUnit.SECONDS))
         val waiting = arrayOfNulls<Int>(1)
         val reader = Thread { waiting[0] = live.read(2, ByteArray(2), 0, 2) }.apply { start() }
         // The second segment is read while the first one is still on its way.
@@ -99,5 +101,21 @@ class DashLiveTest {
         assertEquals(5, live.read(2, buf, 0, 5))
         assertArrayEquals(segs.getValue("s1"), buf)
         assertEquals(listOf("s1"), fetched)
+    }
+
+    @Test fun rejectsInsecureAndExcessiveSegmentManifestsAndUnescapesSingleQuotes() {
+        assertNull(DashLive.parse(mpd.replace("https://", "http://")))
+        val singleQuoted = """
+            <MPD><Period><AdaptationSet><Representation codecs='flac'>
+            <SegmentTemplate timescale='48000' initialization='https://cdn.example.com/a&apos;b/0.mp4'
+              media='https://cdn.example.com/a&apos;b/${'$'}Number${'$'}.mp4' startNumber='1'>
+              <SegmentTimeline><S d='1024' r='1'/></SegmentTimeline></SegmentTemplate>
+            </Representation></AdaptationSet></Period></MPD>
+        """.trimIndent()
+        val parsed = DashLive.parse(singleQuoted)!!
+        assertEquals("https://cdn.example.com/a'b/0.mp4", parsed.initUrl)
+        assertEquals(listOf("https://cdn.example.com/a'b/1.mp4", "https://cdn.example.com/a'b/2.mp4"), parsed.segmentUrls)
+        val tooMany = mpd.replace("r=\"2\"", "r=\"1500\"")
+        assertNull(DashLive.parse(tooMany))
     }
 }

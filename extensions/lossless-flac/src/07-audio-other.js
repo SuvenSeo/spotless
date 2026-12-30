@@ -407,6 +407,17 @@
         // Skip CENC-encrypted streams (`decryption_key` non-empty) since Myspoti plays plain audio
         if (d.decryption_key || d.decryptionKey) continue;
         if (track.requestedIsrc && normalizedIsrc(d.isrc) && !matchesRequestedIsrc(track, d.isrc)) continue;
+        if (!matchesRequestedIsrc(track, d.isrc) && (d.title || d.name)) {
+          var metaOk = pickBestCandidate(track, [d], function (it) {
+            return {
+              title: it.title || it.name || '',
+              artist: it.artist || it.artist_name || '',
+              durationMs: (Number(it.duration_ms) || (Number(it.duration) ? Number(it.duration) * 1000 : 0)),
+              isrc: it.isrc || ''
+            };
+          });
+          if (!metaOk) continue;
+        }
         var sUrl = d.stream_url || d.streamUrl || d.url || '';
         if (!sUrl || !/^https?:\/\//i.test(sUrl)) continue;
         var probed = probeAudioStream(sUrl);

@@ -20,8 +20,6 @@ import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
 import app.myspoti.extensions.PlayAttempt
 import com.music.spotui.extensions.Extensions
-import com.music.spotui.ui.theme.AppMuted
-import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.tone
 
 /**
@@ -33,11 +31,14 @@ import com.music.spotui.ui.theme.tone
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WhySourceSheet(trackId: String, detected: String?, onDismiss: () -> Unit) {
-    val a = remember(trackId) {
+    androidx.compose.runtime.LaunchedEffect(trackId, detected) {
         if (detected != null) Extensions.noteAttempt(trackId) { it.copy(detected = detected) }
-        Extensions.attempts.latest(trackId)
     }
-    LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
+    val a = remember(trackId, detected) { Extensions.attempts.latest(trackId) }
+    val sheetBg = if (com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
+        com.music.spotui.ui.immersive.Immersive.Raised
+    } else tone(0xFF282828)
+    LookSheet(onDismissRequest = onDismiss, containerColor = sheetBg) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(stringResource(R.string.why_source_title), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

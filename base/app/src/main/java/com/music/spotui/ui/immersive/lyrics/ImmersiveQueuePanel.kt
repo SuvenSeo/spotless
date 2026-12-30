@@ -67,6 +67,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -259,10 +260,12 @@ fun ImmersiveQueuePanel(
             p.expired(SystemClock.elapsedRealtime())?.let { endPending(p, it) }
         }
     }
-    val rows = remember(live, pending, removed.toList()) {
-        val hidden = removed.toHashSet()
-        val shown = pending?.let { it.queued + it.next } ?: live
-        if (hidden.isEmpty()) shown else shown.filterNot { it.key in hidden }
+    val rows by remember(live, pending, removed) {
+        derivedStateOf {
+            val hidden = if (removed.isEmpty()) emptySet() else removed.toHashSet()
+            val shown = pending?.let { it.queued + it.next } ?: live
+            if (hidden.isEmpty()) shown else shown.filterNot { it.key in hidden }
+        }
     }
 
     // While a row is dragged, the order on screen: each row or heading it passes swaps with it
@@ -385,7 +388,7 @@ fun ImmersiveQueuePanel(
             true
         }
     }
-    if (confirmClear) AlertDialog(
+    if (confirmClear) com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text(stringResource(R.string.clear_queue)) },
         text = { Text(stringResource(R.string.immersive_queue_clear_confirm)) },

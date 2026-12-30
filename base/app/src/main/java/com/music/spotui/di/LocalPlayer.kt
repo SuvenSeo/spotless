@@ -194,6 +194,7 @@ object LocalPlayer {
         // the main player has them and the fade follows its play state.
         .setAudioAttributes(audioAttributes, main && !mirrorActive)
         .setHandleAudioBecomingNoisy(main)
+        .setWakeMode(androidx.media3.common.C.WAKE_MODE_LOCAL)
         // Downloaded songs are encrypted files: the player reads them through the decrypting source.
         // An extension's songs go through the media cache (see ExtStreamCache).
         .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
@@ -223,6 +224,16 @@ object LocalPlayer {
             // not the sink's Sonic, which drains and starts over at each change (a click, heard on
             // some phones), is heard only after the whole buffer, and doesn't run on float audio.
             setEnableAudioTrackPlaybackParams(true)
+            // Skip Samsung's c2.sec.flac.decoder for FLAC so float PCM timestamps don't drift
+            // (workaround inspired by TeamBitChord/BitChord, GPL-3.0).
+            setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                val list = androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT
+                    .getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+                if (mimeType.equals(androidx.media3.common.MimeTypes.AUDIO_FLAC, ignoreCase = true)) {
+                    list.filterNot { it.name.equals("c2.sec.flac.decoder", ignoreCase = true) }
+                        .ifEmpty { list }
+                } else list
+            }
         }
 
         override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink {
@@ -2258,6 +2269,10 @@ object LocalPlayer {
                 tick.run()
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // Stale error from a cancelled copy must not disturb a newer fade or double-skip.
+                if (fadeCopy !== out) { out.removeListener(this); return }
+                out.removeListener(this)
+                fadeTimeout?.let(handler::removeCallbacks); fadeTimeout = null
                 // Could not start the copy: the song ends as usual, or a skip skips plainly.
                 preparingFade = false; fadeCopy = null; noFadeFor = index; out.release()
                 val main = exo
@@ -2275,15 +2290,20 @@ object LocalPlayer {
             com.music.spotui.data.DataSaver.metered -> FADE_READY_METERED_MS
             else -> FADE_READY_MS
         }
-        handler.postDelayed({
+        fadeTimeout?.let(handler::removeCallbacks)
+        val timeout = Runnable {
             if (preparingFade && outgoing == null && fadeCopy === out) {
                 log("${if (skip) "skip" else "crossfade"}: the copy not ready in $ready ms, no fade")
-                preparingFade = false; fadeCopy = null; noFadeFor = index; out.release()
+                preparingFade = false; fadeCopy = null; noFadeFor = index; fadeTimeout = null; out.release()
                 val main = exo
                 if (skip && main != null && active.value && main.currentMediaItemIndex == index) move(main)
             }
-        }, ready)
+        }
+        fadeTimeout = timeout
+        handler.postDelayed(timeout, ready)
     }
+
+    private var fadeTimeout: Runnable? = null
 
     /**
      * A user skip with a crossfade set: the song going out is copied onto the second player and
@@ -2306,6 +2326,7 @@ object LocalPlayer {
     /** Ends a fade (done, or interrupted by a skip/seek/stop): the copy goes, the main player is at full volume. */
     private fun endFade() {
         handler.removeCallbacks(tick)
+        fadeTimeout?.let(handler::removeCallbacks); fadeTimeout = null
         outgoing?.let { it.stop(); it.release() }
         if (outgoing != null) SongPlayer.onLocalFade(false)
         outgoing = null

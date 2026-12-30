@@ -129,7 +129,7 @@ object AutoMix {
      * when no longer one fits the songs), the upper one a limit. A plain fade lasts 4, 8 or 14 s.
      */
     fun settings() = MixPlanner.Settings(
-        maxStretch = doubleArrayOf(0.04, 0.12, 0.16)[tempoRange],
+        maxStretch = doubleArrayOf(0.04, 0.08, 0.12)[tempoRange],
         maxSec = if (mixLength == 2) 90.0 else 48.0,
         lengthBias = mixLength - 1,
         style = arrayOf(MixPlan.Style.BLEND, MixPlan.Style.CUT, MixPlan.Style.FADE)[style],
@@ -378,7 +378,7 @@ object AutoMix {
             val f = File(dir(), key)
             val tmp = File(dir(), "$key.tmp")
             tmp.outputStream().buffered().use { a.write(it) }
-            tmp.renameTo(f)
+            if (!tmp.renameTo(f)) tmp.delete()
         }
     }
 

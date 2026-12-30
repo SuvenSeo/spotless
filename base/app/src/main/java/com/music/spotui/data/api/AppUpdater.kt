@@ -206,7 +206,7 @@ object AppUpdater {
                     )
                 }
                 verifiedTransfer = true
-                verify(app, apk, release.version.takeIf { UpdatePayloads.usable(release).isNotEmpty() })
+                verify(app, apk, release.version)
                 if (beginInstall()) install(app, apk)
                 else outcome = State.Ready
             } catch (e: kotlinx.coroutines.CancellationException) {

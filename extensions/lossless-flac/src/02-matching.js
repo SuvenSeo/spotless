@@ -106,7 +106,7 @@
       .replace(/\bpt\.?(?=\s*[0-9ivx])/g, 'part ')
       .replace(/[\u0964\u0965]/g, ' ')
       .replace(/[\u200c\u200d]/g, '')
-      .replace(/[^\w\u0300-\u036f\u0400-\u04ff\u0900-\u0dff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+/g, ' ')
+      .replace(/[^\w\u00c0-\u024f\u0300-\u036f\u0370-\u03ff\u0400-\u04ff\u0590-\u05ff\u0600-\u06ff\u0900-\u0dff\u0e00-\u0e7f\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
   }

@@ -64,9 +64,18 @@ object MediaCachePrune {
     /** The cache keys of the song playing and the one queued next, when the player knows them. */
     private fun playingKeys(): Set<String> = runCatching {
         val np = SongPlayer.nowPlaying.value
-        listOfNotNull(np.uri.takeIf { it.isNotBlank() }, np.next?.let { "spotify:track:${it.spotifyTrackId}" })
-            .mapNotNull { uri -> runCatching { Uri.parse(uri) }.getOrNull() }
-            .filter { it.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME }
-            .mapTo(HashSet()) { ExtStreamCache.key(it) }
+        val keys = HashSet<String>()
+        val rawUris = listOfNotNull(np.uri.takeIf { it.isNotBlank() }, np.next?.let { "spotify:track:${it.spotifyTrackId}" })
+        for (raw in rawUris) {
+            val parsed = runCatching { Uri.parse(raw) }.getOrNull() ?: continue
+            if (parsed.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME) {
+                keys += ExtStreamCache.key(parsed)
+            }
+            val trackId = raw.substringAfterLast(':').takeIf { it.isNotBlank() } ?: continue
+            val rep = com.music.spotui.extensions.ExtensionAudio.cacheRepresentation(trackId) ?: continue
+            keys += ExtStreamCache.key(Uri.parse("${com.music.spotui.extensions.ExtensionAudio.SCHEME}://track/$trackId"))
+            keys += "${ExtStreamCache.key(Uri.parse("${com.music.spotui.extensions.ExtensionAudio.SCHEME}://track/$trackId"))}@${rep.token}"
+        }
+        keys
     }.getOrDefault(emptySet())
 }

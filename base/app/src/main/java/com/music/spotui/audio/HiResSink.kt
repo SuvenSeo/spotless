@@ -95,12 +95,16 @@ class HiResSink(
         val enc = if (MimeTypes.AUDIO_RAW == inputFormat.sampleMimeType) inputFormat.pcmEncoding else C.ENCODING_INVALID
         val handled = enc == C.ENCODING_PCM_FLOAT || enc == C.ENCODING_PCM_24BIT || enc == C.ENCODING_PCM_32BIT
         val armed = policy.armed
+        val knownBits = runCatching {
+            OriginalAudio.encodedBits(inputFormat.sampleMimeType, inputFormat.sampleRate, inputFormat.channelCount, inputFormat.initializationData)
+        }.getOrDefault(0)
         mode = when {
             !handled -> Mode.PASS
             // The compatibility and silence-skipping paths must not reopen as float, even if
             // the user left the USB bit-perfect request on.
             !allowFloat() -> Mode.TO_16
-            armed && enc == C.ENCODING_PCM_FLOAT -> Mode.PROBE_16
+            // Skip 16-bit probing when the format itself is already known to exceed 16 bits.
+            armed && enc == C.ENCODING_PCM_FLOAT && knownBits <= 16 -> Mode.PROBE_16
             else -> Mode.FLOAT_EFFECTS
         }
         sourceEncoding = enc
@@ -123,7 +127,10 @@ class HiResSink(
                 exact = policy.prepare(C.ENCODING_PCM_16BIT, inputFormat.sampleRate, inputFormat.channelCount)
                 super.configure(inputFormat.buildUpon().setPcmEncoding(C.ENCODING_PCM_16BIT).build(), specifiedBufferSize, outputChannels)
             }
-            Mode.FLOAT_EFFECTS -> toFloatOut(inputFormat, specifiedBufferSize, outputChannels)
+            Mode.FLOAT_EFFECTS -> {
+                if (armed) exact = policy.prepare(enc, inputFormat.sampleRate, inputFormat.channelCount)
+                toFloatOut(inputFormat, specifiedBufferSize, outputChannels)
+            }
         }
         path = if (enc == C.ENCODING_INVALID) null
             else Path(enc, inputFormat.sampleRate, inputFormat.channelCount, mode == Mode.FLOAT_EFFECTS, exact)
@@ -148,7 +155,7 @@ class HiResSink(
     private fun probeFailed() {
         val format = lastFormat ?: return
         mode = Mode.FLOAT_EFFECTS
-        val exact = policy.prepare(C.ENCODING_PCM_FLOAT, format.sampleRate, format.channelCount)
+        val exact = policy.prepare(sourceEncoding.takeIf { it != C.ENCODING_INVALID } ?: C.ENCODING_PCM_FLOAT, format.sampleRate, format.channelCount)
         toFloatOut(format, lastBufferSize, lastChannels)
         path = Path(sourceEncoding, format.sampleRate, format.channelCount, floatOut = true, bitPerfect = exact)
     }

@@ -133,12 +133,24 @@ class HandoffSession(
         return token.isNotBlank() && pairTokens.containsKey(token)
     }
 
+    private var failedPairAttempts = 0
+
     /** A device pairs with the six-digit code shown here; its token buys one take-over. */
     @Synchronized
     fun pair(codeText: String, clientId: String, clientName: String): HandoffAnswer<HandoffPairResponse> {
         if (!enabled) return HandoffAnswer.Refused(HandoffError.Disabled)
         prune()
-        if (!HandoffProtocol.isCode(codeText) || codeText != codeValue) return HandoffAnswer.Refused(HandoffError.WrongCode)
+        val matches = HandoffProtocol.isCode(codeText) &&
+            java.security.MessageDigest.isEqual(codeText.toByteArray(Charsets.UTF_8), codeValue.toByteArray(Charsets.UTF_8))
+        if (!matches) {
+            failedPairAttempts++
+            if (failedPairAttempts >= 5) {
+                failedPairAttempts = 0
+                codeValue = codeSource()
+            }
+            return HandoffAnswer.Refused(HandoffError.WrongCode)
+        }
+        failedPairAttempts = 0
         val now = clock()
         val token = tokenSource()
         val device = clientId.trim().take(64).ifEmpty { "unknown" }

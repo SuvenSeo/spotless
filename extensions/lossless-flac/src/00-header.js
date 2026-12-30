@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var EXT_VERSION = '1.2.7';
+  var EXT_VERSION = '1.2.8';
   var DEFAULT_UA = 'LosslessFLAC-Myspoti/' + EXT_VERSION + ' (Android; Myspoti Extension API/1)';
   var STREAM_CACHE_MS = 180000;
 
@@ -278,6 +278,7 @@
       status: r.status || 0,
       ok: !!r.ok,
       text: r.body || '',
+      bodyBase64: r.bodyBase64 || '',
       json: parsed,
       headers: r.headers || {},
       error: null,

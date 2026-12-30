@@ -1165,7 +1165,7 @@ private fun ImmersiveContextContent(
                             icon = Icons.Rounded.SwapVert,
                             contentDescription = stringResource(R.string.filter_and_sort_sort_section_title),
                             onClick = { sortMenu = true },
-                            tint = if (sort.isCustom) Immersive.Text else Immersive.Accent,
+                            tint = if (sort.isCustom) Immersive.Text else Immersive.AccentInk,
                         )
                         SortMenu(
                             open = sortMenu,
@@ -1247,7 +1247,7 @@ private fun ContextHeader(
         if (p.description.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = com.music.spotui.ui.components.rememberLinkedText(p.description, Immersive.Accent),
+                text = com.music.spotui.ui.components.rememberLinkedText(p.description, Immersive.AccentInk),
                 style = Immersive.Subhead,
                 textAlign = TextAlign.Center,
                 maxLines = 3,

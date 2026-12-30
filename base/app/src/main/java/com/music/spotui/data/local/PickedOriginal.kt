@@ -43,10 +43,12 @@ internal object PickedOriginal {
                     if (fd.declaredLength >= 0) extractor.setDataSource(fd.fileDescriptor, fd.startOffset, fd.declaredLength)
                     else if (fd.startOffset == 0L) extractor.setDataSource(fd.fileDescriptor)
                     else return@use null
-                    if (extractor.trackCount != 1) return@use null
-                    extractor.selectTrack(0)
+                    val audioIndex = (0 until extractor.trackCount).firstOrNull { idx ->
+                        extractor.getTrackFormat(idx).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+                    } ?: return@use null
+                    extractor.selectTrack(audioIndex)
                     if (extractor.sampleSize <= 0 || (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) return@use null
-                    val f = extractor.getTrackFormat(0)
+                    val f = extractor.getTrackFormat(audioIndex)
                     f to if (f.getString(MediaFormat.KEY_MIME) == "audio/raw") prefix(fd) else null
                 } finally { extractor.release() }
             } ?: return@withContext null
@@ -67,7 +69,9 @@ internal object PickedOriginal {
             }
             val name = cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
-            }?.takeIf { it.isNotBlank() } ?: return@withContext null
+            }?.takeIf { it.isNotBlank() }
+                ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                ?: return@withContext null
             val duration = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION)/1000 else 0
             val id = (UUID.nameUUIDFromBytes(uri.toString().toByteArray(Charsets.UTF_8)).leastSignificantBits and
                 0x1fff_ffff_ffff_ffffL) or (1L shl 62) // separate from realistic MediaStore IDs and negative download/radio IDs

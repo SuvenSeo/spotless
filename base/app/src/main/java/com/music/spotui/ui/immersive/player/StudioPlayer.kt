@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -527,7 +528,10 @@ internal fun StudioButton(
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
-        modifier.size(size).semantics { contentDescription = label }.immersiveClickable(onClick = onClick, pressedScale = .9f),
+        modifier.size(size).semantics {
+            contentDescription = label
+            role = androidx.compose.ui.semantics.Role.Button
+        }.immersiveClickable(onClick = onClick, pressedScale = .9f),
         contentAlignment = Alignment.Center, content = content,
     )
 }

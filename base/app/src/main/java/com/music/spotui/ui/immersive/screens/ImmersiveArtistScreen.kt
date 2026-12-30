@@ -479,12 +479,12 @@ private fun ArtistOverviewContent(
             releaseShelf(R.string.artist_releases_singles, singles, "singles", ::openAlbum, openReleases)
             releaseShelf(R.string.popular_releases_section_title, untyped, "untyped", ::openAlbum, openReleases)
 
-            if (overview.appearsOn.isNotEmpty()) item(key = "appears-on") {
+            if (overview.appearsOn.isNotEmpty()) item(key = "appears-on", contentType = "shelf") {
                 ImmersiveShelf(
                     title = stringResource(R.string.appears_on_section_title),
                     onSeeAll = if (overview.appearsOn.size > ARTIST_ROW_MAX_ITEMS) openReleases else null,
                 ) {
-                    items(overview.appearsOn.take(ARTIST_ROW_MAX_ITEMS), key = { "appears:" + it.spotifyId }) { album ->
+                    items(overview.appearsOn.take(ARTIST_ROW_MAX_ITEMS), key = { "appears:" + it.spotifyId }, contentType = { "album" }) { album ->
                         ImmersiveShelfCard(
                             title = album.name,
                             subtitle = album.artists,
@@ -495,9 +495,9 @@ private fun ArtistOverviewContent(
                 }
             }
 
-            if (overview.relatedArtists.isNotEmpty()) item(key = "related") {
+            if (overview.relatedArtists.isNotEmpty()) item(key = "related", contentType = "shelf") {
                 ImmersiveShelf(title = stringResource(R.string.fans_also_like_section_title)) {
-                    items(overview.relatedArtists, key = { "related:" + it.id }) { artist ->
+                    items(overview.relatedArtists, key = { "related:" + it.id }, contentType = { "artist" }) { artist ->
                         ImmersiveShelfCard(
                             title = artist.name,
                             subtitle = stringResource(R.string.artist_subtitle),
@@ -560,12 +560,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.releaseShelf(
     onSeeAll: () -> Unit,
 ) {
     if (releases.isEmpty()) return
-    item(key = "releases:$key") {
+    item(key = "releases:$key", contentType = "shelf") {
         ImmersiveShelf(
             title = stringResource(titleRes),
             onSeeAll = if (releases.size > ARTIST_ROW_MAX_ITEMS) onSeeAll else null,
         ) {
-            items(releases.take(ARTIST_ROW_MAX_ITEMS), key = { "release:" + it.spotifyId }) { album ->
+            items(releases.take(ARTIST_ROW_MAX_ITEMS), key = { "release:" + it.spotifyId }, contentType = { "album" }) { album ->
                 ImmersiveShelfCard(
                     title = album.name,
                     subtitle = releaseDetail(album),

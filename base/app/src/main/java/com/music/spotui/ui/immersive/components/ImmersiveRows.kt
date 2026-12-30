@@ -5,9 +5,13 @@
 package com.music.spotui.ui.immersive.components
 
 import com.music.spotui.ui.components.secondaryClick
+import com.music.spotui.ui.components.wideClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,7 +64,8 @@ private val RowMoreOutset = 14.dp
 /** Where a divider under a track row starts: clear of the cover. */
 val ImmersiveRowDividerInset = Immersive.Gutter + RowCover + 14.dp
 
-private val RowTitle = Immersive.Body.copy(fontWeight = FontWeight.Medium)
+private val RowTitle: androidx.compose.ui.text.TextStyle
+    @Composable get() = Immersive.Body.copy(fontWeight = FontWeight.Medium)
 
 /**
  * One track row for search results, album and playlist pages, the library: a 52 dp cover (or
@@ -133,7 +138,7 @@ fun ImmersiveSongRow(
                         Icon(
                             imageVector = if (playing) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(R.string.immersive_shell_now_playing),
-                            tint = Immersive.Accent,
+                            tint = Immersive.AccentInk,
                             modifier = Modifier.size(22.dp),
                         )
                     } else {
@@ -161,7 +166,7 @@ fun ImmersiveSongRow(
             Icon(
                 Icons.Rounded.Star,
                 contentDescription = stringResource(R.string.liked_song),
-                tint = Immersive.Accent,
+                tint = Immersive.AccentInk,
                 modifier = Modifier.size(18.dp),
             )
         }) else trailing,
@@ -288,12 +293,20 @@ fun ImmersiveMoreButton(
     tint: Color = Immersive.TextSecondary,
     iconSize: Dp = 20.dp,
 ) {
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .hangIntoGutter(RowMoreOutset)
+            .wideClickable(
+                horizontal = 6.dp,
+                vertical = 6.dp,
+                interactionSource = source,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .size(36.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .indication(source, ripple()),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

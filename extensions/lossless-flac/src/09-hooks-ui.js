@@ -297,7 +297,7 @@
           asked = asked.concat(group);
           var hit = myspoti.sources.race('audio-source', input, group);
           if (hit && group.indexOf(hit._raceProvider) >= 0 &&
-              (hit.codec === 'flac' || (!hit.codec && hit.mimeType === 'audio/flac'))) {
+              (hit.codec === 'flac' || (!hit.codec && (hit.mimeType === 'audio/flac' || hit.mimeType === 'audio/x-flac')))) {
             recentStreamPick[trackKey] = { code: hit._raceProvider, at: Date.now() };
             appendDiag('audio', 'Parallel FLAC: ' + hit._raceProvider + ' (' + (Date.now() - t0) + 'ms)');
             recordResolvedTrackInfo(track, hit._raceInfo || { provider: hit._raceProvider, format: 'flac' });

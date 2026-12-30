@@ -24,7 +24,6 @@
 -keepattributes *Annotation*,JavascriptInterface,SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
--keep class com.google.firebase.** { *; }
 -keep class com.google.android.gms.** { *; }
 -keep class com.google.protobuf.** { *; }
 -keep class com.google.protos.** { *; }
@@ -37,30 +36,13 @@
     <fields>;
 }
 
-# NewPipe / Rhino - java.beans.* not available on Android on device
--dontwarn java.beans.BeanDescriptor
--dontwarn java.beans.BeanInfo
--dontwarn java.beans.IntrospectionException
--dontwarn java.beans.Introspector
--dontwarn java.beans.PropertyDescriptor
--dontwarn javax.script.**
-# do not add -keep class org.mozilla.javascript.** - it pulls in classes
-# referencing java.beans.* which breaks ART install-time verification
-
 -dontwarn java.lang.instrument.**
 
--keep class * extends androidx.room.RoomDatabase {
-    <init>();
-}
--keep class androidx.work.** {
-    <init>(...);
-}
 -keep class * extends androidx.glance.appwidget.action.ActionCallback {
     <init>();
 }
 
 # Native UI (Spotui port) + Spotify data layer
--keep class com.metrolist.spotify.models.** { *; }
 -keep class com.music.spotui.data.entity.** { *; }
 -keepclassmembers @kotlinx.serialization.Serializable class ** { *; }
 -dontwarn org.slf4j.**
@@ -69,6 +51,7 @@
 -dontwarn org.openjsse.**
 
 # NewPipeExtractor (YouTube music videos): reflection / Rhino JS engine, as in NewPipe.
+# Note: Rhino is kept below for JS execution; missing desktop java.beans/javax.script APIs are silenced.
 -keep class org.schabi.newpipe.extractor.** { *; }
 -keep class org.mozilla.javascript.** { *; }
 -keep class org.mozilla.classfile.ClassFileWriter

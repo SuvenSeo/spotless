@@ -93,9 +93,25 @@ object PlayerSheet {
  * Keeps [PlayerSheet.miniTop] on the mini player's own top edge while it is composed, and clears
  * it when the bar leaves the screen: a close must never sink into a bar that is no longer there.
  */
-fun Modifier.miniPlayerAnchor(): Modifier = composed {
-    DisposableEffect(Unit) { onDispose { PlayerSheet.miniTop = 0f } }
-    onGloballyPositioned { PlayerSheet.miniTop = it.boundsInWindow().top }
+fun Modifier.miniPlayerAnchor(): Modifier = this then MiniPlayerAnchorElement
+
+private object MiniPlayerAnchorElement : androidx.compose.ui.node.ModifierNodeElement<MiniPlayerAnchorNode>() {
+    override fun create() = MiniPlayerAnchorNode()
+    override fun update(node: MiniPlayerAnchorNode) {}
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = System.identityHashCode(this)
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "miniPlayerAnchor"
+    }
+}
+
+private class MiniPlayerAnchorNode : Modifier.Node(), androidx.compose.ui.node.GlobalPositionAwareModifierNode {
+    override fun onGloballyPositioned(coordinates: androidx.compose.ui.layout.LayoutCoordinates) {
+        if (coordinates.isAttached) PlayerSheet.miniTop = coordinates.boundsInWindow().top
+    }
+    override fun onDetach() {
+        PlayerSheet.miniTop = 0f
+    }
 }
 
 /**

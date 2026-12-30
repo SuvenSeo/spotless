@@ -125,6 +125,7 @@ object OfflineStore {
 
     /** Downloaded songs by Spotify track id; every screen reads this. */
     val tracks: SnapshotStateMap<String, OfflineTrack> = mutableStateMapOf()
+    @Volatile private var tracksSnapshot: Map<String, OfflineTrack> = emptyMap()
     /** Songs in the download queue, or whose last attempt did not succeed. */
     val status: SnapshotStateMap<String, OfflineStatus> = mutableStateMapOf()
     /** The download sources a [OfflineStatus.Failed] song waits for (not answering, inactive, still starting), by track id. */
@@ -228,6 +229,7 @@ object OfflineStore {
         loaded = true
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
             tracks.clear()
+            tracksSnapshot = emptyMap()
             status.clear()
             needsSpace.clear()
             notAnswering.clear()
@@ -271,6 +273,7 @@ object OfflineStore {
         loadedFolderGeneration = moves
         if (!sameFolder) {
             tracks.clear()
+            tracksSnapshot = emptyMap()
             reverseIndex.clear()
             indexed.clear()
             indexWritable = false
@@ -323,9 +326,11 @@ object OfflineStore {
             recoverVerifiedAudio(inventory) else inventory.audio
         val result = OfflineRestore.reconcile(indexed.values.toList(), observed)
         val completeIndex = (read?.complete == true || virgin)
+        val trackMap = result.tracks.associateBy { it.trackId }
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
             tracks.clear()
-            tracks.putAll(result.tracks.associateBy { it.trackId })
+            tracks.putAll(trackMap)
+            tracksSnapshot = trackMap
             scanStatusState.value = if (completeIndex) ScanStatus.Ready else ScanStatus.IndexIncomplete
         }
         loaded = true
@@ -504,6 +509,7 @@ object OfflineStore {
         if (!writeIndex(next)) throw IOException("could not save the download index")
         indexed[t.trackId] = t
         tracks[t.trackId] = t
+        tracksSnapshot = LinkedHashMap(tracks)
         status.remove(t.trackId)
         needsSpace.remove(t.trackId)
     }
@@ -528,6 +534,7 @@ object OfflineStore {
             if (t.cover.isNotBlank() && t.cover !in protectedCovers) File(coverDir, t.cover).delete()
             lyricsFile(t.trackId)?.delete()
         }
+        tracksSnapshot = LinkedHashMap(tracks)
         deleted(gone)
         true
     }
@@ -600,6 +607,7 @@ object OfflineStore {
             val unreadable = broken.filter { file -> !quarantineDamaged(file) }
             if (unreadable.isNotEmpty()) return RepairReport(0, 0, 0, 0, 0, needsRetry = true)
             broken.forEach { tracks.remove(it.trackId) }
+            tracksSnapshot = LinkedHashMap(tracks)
             Triple(RepairReport(snapshot.size, intact, missing, damaged, if (redownload) broken.size else 0), broken, moves)
         }
         val (report, broken, owner) = result
@@ -762,7 +770,7 @@ object OfflineStore {
     fun byLocalId(id: Long): OfflineTrack? {
         awaitIndexOffMain()
         if (id >= 0) return null
-        return reverseIndex.find(tracks.toMap(), id)
+        return reverseIndex.find(tracksSnapshot, id)
     }
 
     /** An index read from [file]; [complete] is false when some entries could not be read. */

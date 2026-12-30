@@ -54,9 +54,9 @@ class KnownSourceUpdateTest {
         val zip = generateSequence(File(".").canonicalFile) { it.parentFile }
             .map { File(it, "extensions/lossless-flac/lossless-flac.zip") }.first { it.isFile }.readBytes()
         val pkg = ExtensionPackage.read(zip)
-        assertEquals("https://raw.githubusercontent.com/SuvenSeo/spotless/v14.1.6/extensions/lossless-flac/lossless-flac.zip", source.url)
-        assertEquals("1.2.7", pkg.manifest.version)
-        assertEquals(10, pkg.manifest.versionCode)
+        assertEquals("https://raw.githubusercontent.com/SuvenSeo/spotless/v17.0.0/extensions/lossless-flac/lossless-flac.zip", source.url)
+        assertEquals("1.2.8", pkg.manifest.version)
+        assertEquals(11, pkg.manifest.versionCode)
         assertTrue(source.verifies(pkg))
         val differentZip = zip + 0.toByte()
         assertFalse(source.verifies(ExtensionPackage.read(differentZip)))

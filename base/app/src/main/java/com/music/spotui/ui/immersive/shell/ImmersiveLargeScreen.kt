@@ -78,7 +78,7 @@ fun ImmersiveNavRail(navController: NavController, modifier: Modifier = Modifier
 
 @Composable
 private fun RailTab(item: Routes, selected: Boolean, onClick: () -> Unit) {
-    val tint = if (selected) Immersive.Accent else Immersive.Text.copy(alpha = 0.65f)
+    val tint = if (selected) Immersive.AccentInk else Immersive.Text.copy(alpha = 0.65f)
     Column(
         Modifier
             .width(64.dp)

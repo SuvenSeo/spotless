@@ -226,7 +226,34 @@ object ExtensionAudio {
                 playable?.takeIf(::admits)?.let { return LosslessLookupRecovery.Result.Offered(it) }
         }
         val mine = java.util.concurrent.CompletableFuture<AudioStream?>()
-        asking[request] = mine
+        val existing = if (!again) asking.putIfAbsent(request, mine) else { asking[request] = mine; null }
+        if (existing != null) {
+            val playable = try {
+                existing.get(Extensions.AUDIO_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            } catch (_: java.util.concurrent.TimeoutException) {
+                null
+            } catch (_: java.util.concurrent.ExecutionException) {
+                null
+            }
+            if (known.current(request)) {
+                playable?.takeIf(::admits)?.let { return LosslessLookupRecovery.Result.Offered(it) }
+            }
+            // Existing lookup finished without an admissible stream; claim a fresh slot once.
+            asking[request] = mine
+        }
+        return executeLookup(u, request, retryLookup, ahead, again, excludedProviders, refreshRefusedUrl, mine)
+    }
+
+    private fun executeLookup(
+        u: Uri,
+        request: AudioAnswerMemory.Request,
+        retryLookup: Boolean,
+        ahead: Boolean,
+        again: Boolean,
+        excludedProviders: Set<String>,
+        refreshRefusedUrl: Boolean,
+        mine: java.util.concurrent.CompletableFuture<AudioStream?>,
+    ): LosslessLookupRecovery.Result<AudioStream> {
         return try {
             val answer = runBlocking(Dispatchers.IO) {
                 askForAudio(track(u), retryLookup && !ahead && !again && mayRetryLookup(), ahead, excludedProviders,

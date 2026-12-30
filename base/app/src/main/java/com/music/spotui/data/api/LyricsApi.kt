@@ -95,7 +95,7 @@ object LyricsApi {
     @Volatile var wordSync: Boolean = true
 
     /** How long a word-synced source is waited for before the line-synced ones answer instead. */
-    private const val WORD_WAIT_MS = 4_000L
+    private const val WORD_WAIT_MS = 7_500L
 
     /**
      * The last lyrics shown while better ones are looked for (track key → the app's own lines); read

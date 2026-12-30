@@ -37,7 +37,7 @@ See the [source and quality guide](docs/extensions/GUIDE.md#the-order-of-the-sou
 
 ### Updates
 
-On stable 14.x, open **Settings → App → Version**. Spotless selects a compatible APK. Android asks you to confirm installation. Keep the same app and signing key; do not uninstall to work around a verification failure.
+On Spotless, open **Settings → App → Version**. Spotless selects a compatible APK. Android asks you to confirm installation. Keep the same app and signing key; do not uninstall to work around a verification failure.
 
 When offered, **Hide and keep downloading** lets you return to the app while the transfer continues. Once checked, tap **Install update** to continue. **Pause download** and **Resume download** require a release checksum. Spotless can resume a matching partial for up to 48 hours if Android retains the cache and the server supports it. Otherwise it starts a fresh transfer. Closing a sheet is not the same as force-stopping the app.
 

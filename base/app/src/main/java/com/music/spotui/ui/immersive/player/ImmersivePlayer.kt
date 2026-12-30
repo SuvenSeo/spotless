@@ -197,6 +197,16 @@ private const val COVER_DECODE_PX = 640
  * again. Only the song on screen is decoded at this size.
  */
 private const val SLEEVE_DECODE_PX = 2048
+
+/** Choose a decode size suited to the screen instead of always decoding 2048px bitmaps on compact phones. */
+@Composable
+private fun rememberSleeveDecodePx(): Int {
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return remember(config.screenWidthDp, density.density) {
+        (config.screenWidthDp * density.density * 1.15f).toInt().coerceIn(512, SLEEVE_DECODE_PX)
+    }
+}
 private val ART_TITLE_GAP = 20.dp
 private val ART_BOX_TOP_PAD = 8.dp
 private val DISMISS_STRIP_HEIGHT = 32.dp
@@ -533,7 +543,7 @@ private fun AppleMusicPlayer(
                                 loading = if (continuity) null else placeholder(R.drawable.placeholder),
                                 failure = if (continuity) null else placeholder(R.drawable.placeholder),
                                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (1f - canvasOpen.value) * heroAlpha() },
-                                requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
+                                requestBuilderTransform = rememberPlayerCoverRequest(state, rememberSleeveDecodePx()),
                             )
                             PlayerCanvasFrame(
                                 canvas = canvas,
@@ -885,7 +895,7 @@ private fun CinematicLandscapePlayer(
                                 loading = placeholder(R.drawable.placeholder),
                                 failure = placeholder(R.drawable.placeholder),
                                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvas.open.value },
-                                requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
+                                requestBuilderTransform = rememberPlayerCoverRequest(state, rememberSleeveDecodePx()),
                             )
                             PlayerCanvasFrame(canvas, PlayerSheet.open.value && state.playing && !state.buffering && !panelOpen,
                                 Modifier.fillMaxSize().graphicsLayer { alpha = canvas.open.value })
@@ -1023,7 +1033,7 @@ private fun LandscapePlayer(
                                     transition = CrossFade, loading = placeholder(R.drawable.placeholder),
                                     failure = placeholder(R.drawable.placeholder),
                                     modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvas.open.value },
-                                    requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
+                                    requestBuilderTransform = rememberPlayerCoverRequest(state, rememberSleeveDecodePx()),
                                 )
                                 PlayerCanvasFrame(canvas, PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
                                     Modifier.fillMaxSize().graphicsLayer { alpha = canvas.open.value })
@@ -1395,7 +1405,7 @@ fun OriginalImmersivePlayer(
                     ) {
                         GlideImage(
                             model = state.coverUrl.takeIf { it.isNotBlank() },
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.fullbleed_artwork_description),
                             contentScale = ContentScale.Crop,
                             transition = CrossFade,
                             loading = placeholder(R.drawable.placeholder),
@@ -1491,6 +1501,7 @@ fun OriginalImmersivePlayer(
             onDismiss = { showMenu = false },
             nowPlaying = true,
             onOpenQueue = { panel = OriginalPanel.QUEUE },
+            onOpenLyrics = { panel = OriginalPanel.LYRICS },
             lyricsOpen = lyricsOpen,
         )
     }
@@ -1865,7 +1876,7 @@ private fun OriginalLandscapePlayer(
                                 ) {
                                     GlideImage(
                                         model = state.coverUrl.takeIf { it.isNotBlank() },
-                                        contentDescription = null,
+                                        contentDescription = stringResource(R.string.fullbleed_artwork_description),
                                         contentScale = ContentScale.Crop,
                                         transition = CrossFade,
                                         loading = placeholder(R.drawable.placeholder),

@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 17.0.0
+
+- **Lossless and audio accuracy:** Lossless FLAC 1.2.8 parses raw audio header bytes instead of UTF-8 text, accepts `audio/x-flac`, matches Greek, Hebrew, Arabic, Thai and accented Latin titles, and verifies Amazon candidate metadata before selection. Bit-perfect USB playback skips unnecessary 16-bit probes on high-resolution tracks, synchronizes DAC selection safely, and skips broken Samsung FLAC hardware decoders.
+- **Audio smoothness:** Equalizer, loudness, spatial, crossfeed and vocal fade filters use sample-rate-correct smoothing and guard against invalid samples. AutoMix aligns stretch limits to documented ranges and supports 24-bit and 32-bit PCM decoding.
+- **Security and reliability:** Download storage encryption fails closed on transient keystore errors, DASH remuxing and live playback enforce strict HTTPS, XML, segment and size limits, updates pin assets strictly to the configured repository, extension MPD host checks use a hardened XML parser, extension HTTP/random helpers are safer, handoff pairing throttles repeated wrong codes, and the local pass server limits unauthenticated headers and timeouts.
+- **Offline, caching and scrobbling:** Active and upcoming extension streams are protected from cache pruning, downloads yield while local playback buffers, embedded cover art in local files is supported, downloads enforce a size cap, Last.fm stops permanently ignored items from blocking the queue, and longer lyric lookups get extra time to respond.
+- **Immersive UI and accessibility:** Light Mode contrast and theme polarity are fixed across tabs, rows, dialogs, lyric skeletons and links. TalkBack roles and double-announcement fixes, 48 dp touch targets, dynamic cover decode sizes, neutral-artwork palette protection, and a steered lyric clock (ready for rollout) improve comfort and clarity.
+
 ## 16.2.3
 
 - **Your originals:** Open a local lossless file directly from Immersive Local Files without scanning your library. FLAC-only remains strict. The quality sheet and diagnostics use the current decoder input and report encoded FLAC/ALAC depth when available; provider claims do not activate the lossless indicator.

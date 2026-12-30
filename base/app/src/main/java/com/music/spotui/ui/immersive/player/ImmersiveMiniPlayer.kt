@@ -198,8 +198,11 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             modifier = mini.heightIn(min = MINI_HEIGHT)
                 .then(positionAnchor)
                 .immersiveBrowsingChromeSurface(shape, interactionSource = capsuleSource)
-                .clip(shape)
-                .clickable(interactionSource = capsuleSource, indication = null) { PlayerSheet.showFromGesture() }
+                .clickable(
+                    interactionSource = capsuleSource,
+                    indication = null,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                ) { PlayerSheet.showFromGesture() }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -214,7 +217,6 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                     model = cover.takeIf { it.isNotBlank() },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    transition = CrossFade,
                     loading = placeholder(R.drawable.placeholder),
                     failure = placeholder(R.drawable.placeholder),
                     modifier = Modifier.size(40.dp),
@@ -258,10 +260,15 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 )
             } else {
                 Box(
-                    transportSlot.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    transportSlot.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                    ) {
+                        val active = playing || playbackRequested
                         // The same optimistic update as the Classic mini player: the glyph flips at once.
-                        if (playing) SongPlayer.pause() else SongPlayer.play()
-                        vm.updateSongState(cover, vm.currentSongTitle.value, vm.currentSongSinger.value, !playing, vm.currentSongId.value, vm.currentSongIndex.value, vm.currentSongAlbum.value)
+                        if (active) SongPlayer.pause() else SongPlayer.play()
+                        vm.updateSongState(cover, vm.currentSongTitle.value, vm.currentSongSinger.value, !active, vm.currentSongId.value, vm.currentSongIndex.value, vm.currentSongAlbum.value)
                     },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -278,7 +285,11 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             }
             }
             Box(
-                transportSlot.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                transportSlot.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                ) {
                     SongPlayer.swipeNext()
                 },
                 contentAlignment = Alignment.Center,

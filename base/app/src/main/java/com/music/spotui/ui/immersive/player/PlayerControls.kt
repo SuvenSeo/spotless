@@ -13,9 +13,11 @@
  */
 package com.music.spotui.ui.immersive.player
 
+import com.music.spotui.ui.components.wideClickable
 import com.music.spotui.ui.components.zoneOn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberCoroutineScope
@@ -233,7 +235,7 @@ internal fun PlayerScrubber(
 private fun TintedSpeedNote(modifier: Modifier = Modifier) {
     com.music.spotui.ui.components.PlaybackSpeedNote(
         LocalPlayerTint.current.value.copy(alpha = 0.8f),
-        com.music.spotui.ui.immersive.Immersive.Accent,
+        com.music.spotui.ui.immersive.Immersive.AccentInk,
         modifier,
     )
 }
@@ -255,7 +257,7 @@ internal fun PlayerSeekBar(
     modifier: Modifier = Modifier,
     mixZone: () -> ClosedFloatingPointRange<Float>? = { null },
     mixColor: Color = Immersive.OnArtwork,
-    trackInk: Color = Color.White,
+    trackInk: Color = Immersive.OnArtwork,
 ) {
     val seekDescription = stringResource(R.string.playback_seek_description)
     // TalkBack reads a rounded value, not the frame's: one update a percent, not sixty a second.
@@ -512,7 +514,7 @@ internal fun OriginalScrubber(
             // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
             mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
             mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
-            trackInk = if (cinematic) Immersive.OnArtwork else Color.White,
+            trackInk = Immersive.OnArtwork,
         )
         OriginalScrubTimes(frame, scrub, state, centerLabel, cinematic)
         TintedSpeedNote(Modifier.align(Alignment.CenterHorizontally).offset(y = (-4).dp))
@@ -579,20 +581,22 @@ internal fun CircleGlyph(
         targetValue = if (active) 0.34f else 0.18f,
         label = "glyphDisc",
     )
+    val glyphInteraction = remember { MutableInteractionSource() }
     val tint = LocalPlayerTint.current
     Box(
         modifier = Modifier
             .size(34.dp)
+            .wideClickable(horizontal = 7.dp, vertical = 7.dp, interactionSource = glyphInteraction, onClick = {
+                if (feedback) Haptics.click()
+                onClick()
+            })
             .clip(CircleShape)
             // Rounded by the existing clip; the fade only repaints the disc.
             .drawBehind { drawRect(tint.value.copy(alpha = discAlpha.value)) }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+            .indication(
+                interactionSource = glyphInteraction,
                 indication = if (fluid) PlayerControlPress else null,
-            ) {
-                if (feedback) Haptics.click()
-                onClick()
-            },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Crossfade(

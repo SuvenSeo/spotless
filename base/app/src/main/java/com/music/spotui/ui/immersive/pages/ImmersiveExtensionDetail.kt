@@ -94,7 +94,7 @@ private fun ExtHeader(id: String, name: String, author: String, repo: String?, v
             Text(authorLine(author, repo), style = Immersive.Subhead, maxLines = 2)
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 VersionPill(version)
-                ExtPill(stringResource(categoryLabel(category)), Immersive.Accent, Immersive.Accent.copy(alpha = 0.15f))
+                ExtPill(stringResource(categoryLabel(category)), Immersive.AccentInk, Immersive.Accent.copy(alpha = 0.15f))
             }
         }
     }

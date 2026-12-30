@@ -124,7 +124,7 @@ val LocalImmersiveChrome = staticCompositionLocalOf<ImmersiveChromeState?> { nul
 @Composable
 fun rememberImmersiveChromeState(): ImmersiveChromeState {
     val px = with(LocalDensity.current) { FOLD_DISTANCE.toPx() }
-    return remember { ImmersiveChromeState(px) }
+    return remember(px) { ImmersiveChromeState(px) }
 }
 
 /**
@@ -331,7 +331,6 @@ private fun MinimizedTabPill(selectedTab: String, onClick: () -> Unit) {
                 interactionSource = source,
                 indication = null,
                 role = Role.Button,
-                onClickLabel = stringResource(R.string.immersive_expand_tab_bar),
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
@@ -339,7 +338,7 @@ private fun MinimizedTabPill(selectedTab: String, onClick: () -> Unit) {
         Icon(
             painter = painterResource(item.icon),
             contentDescription = stringResource(R.string.immersive_expand_tab_bar),
-            tint = Immersive.Accent,
+            tint = Immersive.AccentInk,
             modifier = Modifier.size(25.dp),
         )
     }

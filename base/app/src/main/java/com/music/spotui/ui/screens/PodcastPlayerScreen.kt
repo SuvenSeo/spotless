@@ -178,7 +178,7 @@ fun PodcastPlayerScreen(navController: NavController) {
 
         // ---- Top: the chevron back to the page, on the sleeve ----
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 2.dp)) {
-            PlayerCloseChevron { com.music.spotui.ui.navigation.PlayerSheet.close() }
+            PlayerCloseChevron { com.music.spotui.ui.navigation.PlayerSheet.closeFromGesture() }
         }
 
         // ---- The foot: the words, the bar, the transport, the volume and the row ----
@@ -342,7 +342,6 @@ private fun PodcastProgress(playing: Boolean, uri: String, duration: Long, modif
 @Composable
 private fun SkipIcon(back: Boolean) {
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp).pressable(0.9f) {
-        Haptics.click()
         SongPlayer.skipBy(if (back) -SKIP_MS else SKIP_MS)
     }) {
         Icon(
@@ -375,7 +374,6 @@ private fun LoadedPodcastPlay(playing: Boolean) {
                     .size(76.dp)
                     .clip(CircleShape)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        Haptics.click()
                         if (playing) SongPlayer.pause() else SongPlayer.play()
                     },
             ) {

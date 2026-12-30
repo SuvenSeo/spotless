@@ -213,12 +213,23 @@ class CliReceiver : BroadcastReceiver() {
             if (c.context == null) JsonNull else buildJsonObject { put("songs", songs?.takeIf { l -> l.any { it.spotifyTrackId == id } }?.size ?: 0) }
         }
         is CliCommand.AutoMixSet -> onMain {
-            c.on?.let { com.music.spotui.automix.AutoMix.set(it); com.music.spotui.di.LocalPlayer.autoMixChanged(it) }
+            c.on?.let {
+                if (com.music.spotui.data.preferences.TransitionPref.singleSwitch)
+                    com.music.spotui.data.preferences.TransitionPref.setSmooth(ctx, it)
+                else {
+                    com.music.spotui.automix.AutoMix.set(it)
+                    com.music.spotui.di.LocalPlayer.autoMixChanged(it)
+                }
+            }
             JsonPrimitive(com.music.spotui.di.LocalPlayer.autoMixState())
         }
         is CliCommand.AutoMixSegue -> onMain {
-            c.on?.let { com.music.spotui.automix.AutoMix.changeSegue(it) }
-            JsonPrimitive(com.music.spotui.automix.AutoMix.segue)
+            // Legacy test command: never arm pitch/seek automation under the simple switch.
+            if (com.music.spotui.data.preferences.TransitionPref.singleSwitch) JsonPrimitive(false)
+            else {
+                c.on?.let { com.music.spotui.automix.AutoMix.changeSegue(it) }
+                JsonPrimitive(com.music.spotui.automix.AutoMix.segue)
+            }
         }
         is CliCommand.JamJoin -> jamJson(MyspotiRuntime.api.jam.join(c.token))
         CliCommand.JamStatus -> { MyspotiRuntime.api.jam.refresh(); jamJson(MyspotiRuntime.api.jam.session.value) }

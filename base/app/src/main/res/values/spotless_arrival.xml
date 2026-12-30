@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="fluid_no_network">Offline</string>
+    <string name="fluid_offline_saved">Offline · Saved music is still here</string>
+    <string name="fluid_network_returned">Network available</string>
+</resources>

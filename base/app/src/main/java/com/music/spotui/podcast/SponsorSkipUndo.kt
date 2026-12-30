@@ -25,19 +25,27 @@ import com.music.spotui.ui.theme.tone
 @Composable
 fun SponsorSkipUndo() {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val host = remember { SnackbarHostState() }
     val skipped = SponsorSkip.justSkipped
     LaunchedEffect(skipped) {
         val s = skipped ?: return@LaunchedEffect
-        val what = context.getString(when (s.segment.category) {
+        val what = resources.getString(when (s.segment.category) {
             SponsorSegments.SELF_PROMO -> R.string.sponsorblock_cat_selfpromo
             SponsorSegments.INTRO, SponsorSegments.OUTRO -> R.string.sponsorblock_cat_intro_outro
             SponsorSegments.INTERACTION -> R.string.sponsorblock_cat_interaction
             else -> R.string.sponsorblock_cat_sponsor
         })
+        // The Immersive look says it on its own card, with the same Undo.
+        if (com.music.spotui.ui.feedback.Feedback.cardsOn) {
+            com.music.spotui.ui.feedback.Feedback.show(context, resources.getString(R.string.sponsorblock_skipped, what),
+                action = com.music.spotui.ui.feedback.Feedback.Action(resources.getString(R.string.undo)) { SponsorSkip.undo(s) })
+            if (SponsorSkip.justSkipped === s) SponsorSkip.justSkipped = null
+            return@LaunchedEffect
+        }
         val chosen = host.showSnackbar(
-            message = context.getString(R.string.sponsorblock_skipped, what),
-            actionLabel = context.getString(R.string.undo),
+            message = resources.getString(R.string.sponsorblock_skipped, what),
+            actionLabel = resources.getString(R.string.undo),
             duration = SnackbarDuration.Short,
         )
         if (chosen == SnackbarResult.ActionPerformed) SponsorSkip.undo(s)

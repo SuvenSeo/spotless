@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">ሁሉም</string>
+    <string name="liked_filter_recent_short">በቅርቡ የወደዷቸው</string>
+    <string name="liked_filter_recent">ባለፉት 30 ቀናት የወደዷቸው</string>
+    <string name="liked_filter_downloaded">የወረዱ</string>
+    <string name="liked_filter_explicit">የአዋቂዎች ይዘት እንዳላቸው የተመለከተባቸው</string>
+    <string name="liked_filter_played">በዚህ መሣሪያ ላይ የተጫወቱ</string>
+    <string name="liked_filter_recent_plays">ባለፉት 30 ቀናት እዚህ የተጫወቱ</string>
+    <string name="liked_filter_short">ከ3 ደቂቃ በታች</string>
+    <string name="liked_filter_medium">ከ3 ደቂቃ ጀምሮ ከ5 ደቂቃ በታች</string>
+    <string name="liked_filter_long">5 ደቂቃ ወይም ከዚያ በላይ</string>
+    <string name="liked_filter_group_saved">የወደዱበት ቀን</string>
+    <string name="liked_filter_group_download">ውርዶች</string>
+    <string name="liked_filter_group_tag">የእርስዎ መለያዎች</string>
+    <string name="liked_filter_group_artist">የተጠቀሱ አርቲስቶች</string>
+    <string name="liked_filter_group_album">አልበሞች</string>
+    <string name="liked_filter_group_year">የተለቀቁባቸው ዓመታት</string>
+    <string name="liked_filter_group_length">የዘፈን ርዝመት</string>
+    <string name="liked_filter_group_content">ይዘት</string>
+    <string name="liked_filter_group_history">የማዳመጥ ታሪክ</string>
+    <string name="liked_filter_choose">የወደዷቸውን ዘፈኖች ያጣሩ</string>
+    <string name="liked_filter_search">ማጣሪያ ይፈልጉ</string>
+    <string name="liked_filter_explanation">ዘፈኑ ከመረጧቸው ቡድኖች በእያንዳንዱ ውስጥ ካለ ቢያንስ አንድ ምርጫ ጋር መዛመድ አለበት።</string>
+    <string name="liked_filter_no_choices">ከፍለጋዎ ጋር የሚዛመዱ ማጣሪያዎች የሉም።</string>
+    <string name="liked_filter_no_songs">ከወደዷቸው ዘፈኖች መካከል ከእነዚህ ማጣሪያዎች ጋር የሚዛመድ የለም።</string>
+    <string name="liked_filter_clear">ማጣሪያዎችን ያጽዱ</string>
+    <string name="liked_filter_apply">ይተግብሩ</string>
+    <string name="liked_recent_covers_a11y">በቅርቡ የወደዷቸው ዘፈኖች የአልበም ሽፋኖች</string>
+    <string name="liked_recent_covers_pause">የሽፋኖቹን እንቅስቃሴ ለአፍታ ያቁሙ</string>
+    <string name="liked_recent_covers_resume">የሽፋኖቹን እንቅስቃሴ ይቀጥሉ</string>
+</resources>

@@ -81,7 +81,8 @@ If you find a problem in an extension, in the extension sandbox, or in this trus
   extension's repository; the owner can also remove it from the index and publish it under
   `blocked` (the app turns a blocked package off, whatever tier it has).
 - **In the sandbox, the host, or the app** — report it privately to the project
-  (github.com/kota-zo/myspoti → *Security* → *Report a vulnerability*). Do not open a public issue
+  (github.com/SuvenSeo/spotless → *Security* → *Report a vulnerability*; upstream origin:
+  github.com/kota-zo/myspoti). Do not open a public issue
   for anything that lets an extension reach the filesystem, another app's data, the Spotify tokens,
   or draw over a protected surface.
 - **In an index** — a listed `sha256` that does not match the package is a defect the store blocks;

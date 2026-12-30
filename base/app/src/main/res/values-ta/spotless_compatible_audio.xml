@@ -1,0 +1,4 @@
+<resources>
+    <string name="equalizer_compatible_output">இணக்கமான ஒலி வெளியீடு</string>
+    <string name="equalizer_compatible_output_detail">சாதனத்தில் இசைக்க 16-பிட் வெளியீட்டைப் பயன்படுத்தவும். FLAC மூலமாகவே இருக்கும். மாற்றிய பின் Spotless-ஐ மீண்டும் திறக்கவும்.</string>
+</resources>

@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -88,7 +88,7 @@ fun PartyHostScreen(navController: NavController) {
         onDispose { PartyHost.stop() }
     }
 
-    Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(AppBackground).safeTopPadding()) {
         PartyHeader(onBack = { navController.popBackStack() }, onEnd = { PartyPref.set(context, false) }, on = on)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
             if (!on) {
@@ -313,17 +313,17 @@ private fun JoinByScan() {
                 task.addOnSuccessListener { code ->
                     val page = PartyJoin.page(code.rawValue)
                     if (page == null) {
-                        android.widget.Toast.makeText(context, context.getString(R.string.party_scan_failed), android.widget.Toast.LENGTH_SHORT).show()
+                        com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_failed))
                     } else {
                         val open = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(page))
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         runCatching { context.startActivity(open) }
                     }
                 }.addOnFailureListener {
-                    android.widget.Toast.makeText(context, context.getString(R.string.party_scan_unavailable), android.widget.Toast.LENGTH_LONG).show()
+                    com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_unavailable), long = true)
                 }
             }.onFailure {
-                android.widget.Toast.makeText(context, context.getString(R.string.party_scan_unavailable), android.widget.Toast.LENGTH_LONG).show()
+                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_unavailable), long = true)
             }
         }
     }

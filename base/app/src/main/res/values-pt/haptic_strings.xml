@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">Resposta tátil</string>
+    <string name="settings_haptics_detail">Sente os toques e gestos no Spotless. Usa as definições de vibração do telemóvel.</string>
+    <string name="settings_haptics_subtle">Suave</string>
+    <string name="settings_haptics_crisp">Nítida</string>
+</resources>

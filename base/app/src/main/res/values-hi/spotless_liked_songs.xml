@@ -1,0 +1,5 @@
+<resources>
+    <string name="liked_sleeve_label">पसंद किए गए गानों के एल्बम कवर</string>
+    <string name="liked_sleeve_position">%2$d में से कवर %1$d</string>
+    <string name="liked_sleeve_next_cover">अगला कवर सामने लाएँ</string>
+</resources>

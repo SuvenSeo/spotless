@@ -80,21 +80,26 @@ class VocalFaderProcessor(private val source: () -> Float? = { VocalFader.curren
             right = FloatArray(GLIDE_FRAMES)
         }
         var done = 0
+        val glideRate = (1f - kotlin.math.exp(-GLIDE_FRAMES / (0.018f * inputAudioFormat.sampleRate.coerceAtLeast(8_000)))).coerceIn(0.01f, 0.5f)
         while (done < frames) {
             val block = min(frames - done, GLIDE_FRAMES)
-            amount += (wanted - amount) * GLIDE_RATE
+            amount += (wanted - amount) * glideRate
             if (abs(wanted - amount) < SETTLED) amount = wanted
             for (i in 0 until block) {
-                left[i] = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
-                right[i] = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                val l = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                val r = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                left[i] = if (l.isFinite()) l else 0f
+                right[i] = if (r.isFinite()) r else 0f
             }
             stage.process(left, right, block, amount)
             for (i in 0 until block) {
+                val lOut = if (left[i].isFinite()) left[i] else 0f
+                val rOut = if (right[i].isFinite()) right[i] else 0f
                 if (float) {
-                    out.putFloat(left[i]); out.putFloat(right[i])
+                    out.putFloat(lOut); out.putFloat(rOut)
                 } else {
-                    out.putShort((left[i] * 32768f).roundToInt().coerceIn(-32768, 32767).toShort())
-                    out.putShort((right[i] * 32768f).roundToInt().coerceIn(-32768, 32767).toShort())
+                    out.putShort((lOut * 32768f).roundToInt().coerceIn(-32768, 32767).toShort())
+                    out.putShort((rOut * 32768f).roundToInt().coerceIn(-32768, 32767).toShort())
                 }
             }
             done += block

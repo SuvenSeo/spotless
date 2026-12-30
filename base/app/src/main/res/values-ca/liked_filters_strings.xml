@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Totes</string>
+    <string name="liked_filter_recent_short">T’han agradat fa poc</string>
+    <string name="liked_filter_recent">T’han agradat els darrers 30 dies</string>
+    <string name="liked_filter_downloaded">Baixades</string>
+    <string name="liked_filter_explicit">Marcades com a explícites</string>
+    <string name="liked_filter_played">Reproduïdes en aquest dispositiu</string>
+    <string name="liked_filter_recent_plays">Reproduïdes aquí els darrers 30 dies</string>
+    <string name="liked_filter_short">Menys de 3 minuts</string>
+    <string name="liked_filter_medium">De 3 a menys de 5 minuts</string>
+    <string name="liked_filter_long">5 minuts o més</string>
+    <string name="liked_filter_group_saved">Data en què t’han agradat</string>
+    <string name="liked_filter_group_download">Baixades</string>
+    <string name="liked_filter_group_tag">Les teves etiquetes</string>
+    <string name="liked_filter_group_artist">Artistes acreditats</string>
+    <string name="liked_filter_group_album">Àlbums</string>
+    <string name="liked_filter_group_year">Anys de publicació</string>
+    <string name="liked_filter_group_length">Durada de la cançó</string>
+    <string name="liked_filter_group_content">Contingut</string>
+    <string name="liked_filter_group_history">Historial d’escolta</string>
+    <string name="liked_filter_choose">Filtra les cançons que t’agraden</string>
+    <string name="liked_filter_search">Cerca un filtre</string>
+    <string name="liked_filter_explanation">Les cançons han de complir almenys una opció de cada grup que seleccionis.</string>
+    <string name="liked_filter_no_choices">Cap filtre coincideix amb la cerca.</string>
+    <string name="liked_filter_no_songs">Cap de les cançons que t’agraden coincideix amb aquests filtres.</string>
+    <string name="liked_filter_clear">Esborra els filtres</string>
+    <string name="liked_filter_apply">Aplica</string>
+    <string name="liked_recent_covers_a11y">Portades dels àlbums de les cançons que t’han agradat fa poc</string>
+    <string name="liked_recent_covers_pause">Posa en pausa el moviment de les portades</string>
+    <string name="liked_recent_covers_resume">Reprèn el moviment de les portades</string>
+</resources>

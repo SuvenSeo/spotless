@@ -41,10 +41,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +64,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -99,6 +99,19 @@ object Setup {
     fun setExtensionsSeen(context: Context) = prefs(context).edit().putBoolean(EXTENSIONS_KEY, true).apply()
     private fun prefs(context: Context) = context.getSharedPreferences("myspoti_prefs", Context.MODE_PRIVATE)
 
+    /** The Ready step: every remaining step counts as seen, and permissions are asked on first use. */
+    fun finishReady(context: Context) {
+        com.music.spotui.data.preferences.setQualityChosen(context)
+        setExtensionsSeen(context)
+        prefs(context).edit().putBoolean(KEY, true).putBoolean(ASK_ON_FIRST_USE_KEY, true).apply()
+    }
+    private const val ASK_ON_FIRST_USE_KEY = "SetupAskOnFirstUse"
+    /** Set up through the Ready step: notifications and Bluetooth are asked when first needed. */
+    fun asksOnFirstUse(context: Context) = prefs(context).getBoolean(ASK_ON_FIRST_USE_KEY, false)
+    /** Whether [permission] was already asked on first use (asked once, never again). */
+    fun askedOnFirstUse(context: Context, permission: String) = prefs(context).getBoolean("asked:$permission", false)
+    fun setAskedOnFirstUse(context: Context, permission: String) = prefs(context).edit().putBoolean("asked:$permission", true).apply()
+
     /** A page to open once the app shows (the extensions step's "See the extensions"); taken by [App]. */
     var openAfter: String? = null
 }
@@ -116,11 +129,18 @@ fun SetupScreen(onDone: () -> Unit) {
     val needQuality = remember { !com.music.spotui.data.preferences.isQualityChosen(context) }
     val needLook = remember { !com.music.spotui.data.preferences.LookPref.isChosen(context) }
     val needExtensions = remember { !Setup.extensionsSeen(context) }
-    val order = remember {
-        listOfNotNull(
-            STEP_INTRO.takeIf { needPerms }, STEP_LOOK.takeIf { needLook }, STEP_QUALITY.takeIf { needQuality },
-            STEP_PERMISSIONS.takeIf { needPerms }, STEP_EXTENSIONS.takeIf { needExtensions },
-        ).ifEmpty { listOf(STEP_PERMISSIONS) }
+    // A first install starts on the look. Immersive then needs only one more step, Ready: the sound
+    // quality keeps its default and each permission is asked when it is first needed
+    // (FirstUsePermissions). Choosing Classic there goes on with the steps it has always had.
+    val fresh = needPerms && needLook
+    var order by remember {
+        mutableStateOf(
+            if (fresh) listOf(STEP_LOOK, STEP_READY)
+            else listOfNotNull(
+                STEP_INTRO.takeIf { needPerms }, STEP_LOOK.takeIf { needLook }, STEP_QUALITY.takeIf { needQuality },
+                STEP_PERMISSIONS.takeIf { needPerms }, STEP_EXTENSIONS.takeIf { needExtensions },
+            ).ifEmpty { listOf(STEP_PERMISSIONS) },
+        )
     }
     var index by remember { mutableIntStateOf(0) }
     val steps = order.size
@@ -137,7 +157,7 @@ fun SetupScreen(onDone: () -> Unit) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
             } else Glow(Modifier.fillMaxSize(), alpha = 0.16f)
         }
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             // Several steps to go through: dots say where the user is.
             if (steps > 1) StepDots(count = steps, current = index, Modifier.padding(start = 20.dp, top = 16.dp))
             // One step slides away to the left as the next comes in from the right.
@@ -159,8 +179,20 @@ fun SetupScreen(onDone: () -> Unit) {
                     })
                     STEP_LOOK -> com.music.spotui.ui.look.LookStep(onNext = {
                         com.music.spotui.data.preferences.LookPref.setChosen(context)
+                        if (fresh) order = if (com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE) listOf(STEP_LOOK, STEP_READY) else listOfNotNull(
+                            STEP_LOOK, STEP_INTRO, STEP_QUALITY.takeIf { needQuality }, STEP_PERMISSIONS,
+                            STEP_EXTENSIONS.takeIf { needExtensions },
+                        )
                         next()
                     })
+                    STEP_READY -> ReadyStep(
+                        onStart = { Setup.finishReady(context); next() },
+                        onBrowse = {
+                            Setup.finishReady(context)
+                            Setup.openAfter = com.music.spotui.ui.navigation.Routes.Extensions.route
+                            next()
+                        },
+                    )
                     STEP_EXTENSIONS -> ExtensionsStep(
                         onBrowse = {
                             Setup.setExtensionsSeen(context)
@@ -181,6 +213,32 @@ private const val STEP_LOOK = 1
 private const val STEP_QUALITY = 2
 private const val STEP_EXTENSIONS = 3
 private const val STEP_PERMISSIONS = 4
+private const val STEP_READY = 5
+
+/**
+ * The second and last step of a first Immersive setup: what Spotless is, in three lines, and a way
+ * in. Nothing is asked here; permissions come up when a feature first needs them.
+ */
+@Composable
+private fun ReadyStep(onStart: () -> Unit, onBrowse: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        var row = 0
+        SetupTitle(stringResource(R.string.setup_ready_title), Modifier.riseIn(row++))
+        SetupSubtitle(stringResource(R.string.setup_ready_subtitle), Modifier.riseIn(row++))
+        Spacer(Modifier.height(8.dp))
+        InfoRow(Icons.Rounded.GraphicEq, stringResource(R.string.setup_intro_spotify_title), stringResource(R.string.setup_intro_spotify_detail), Modifier.riseIn(row++))
+        InfoRow(Icons.Rounded.AutoAwesome, stringResource(R.string.setup_intro_more_title), stringResource(R.string.setup_intro_more_detail), Modifier.riseIn(row++))
+        InfoRow(Icons.Rounded.Extension, stringResource(R.string.setup_intro_ext_title), stringResource(R.string.setup_intro_ext_detail), Modifier.riseIn(row++))
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.riseIn(row), horizontalAlignment = Alignment.CenterHorizontally) {
+            SetupButton(stringResource(R.string.setup_ready_start), onStart, Modifier.fillMaxWidth().height(50.dp))
+            SetupLinkButton(stringResource(R.string.setup_ext_browse), onBrowse, Modifier.fillMaxWidth().height(48.dp))
+        }
+    }
+}
 
 /** Where the user is in the steps: the current one a longer green dash. */
 @Composable

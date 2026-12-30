@@ -11,6 +11,7 @@ internal object EmeraldLaunchPolicy {
         hasData: Boolean,
         savedWindow: Boolean,
         taskRoot: Boolean,
-    ): Boolean = !savedWindow && taskRoot && !hasData && action == MAIN &&
+        logoEnabled: Boolean = true,
+    ): Boolean = logoEnabled && !savedWindow && taskRoot && !hasData && action == MAIN &&
         (categories.isNullOrEmpty() || categories == setOf(LAUNCHER))
 }

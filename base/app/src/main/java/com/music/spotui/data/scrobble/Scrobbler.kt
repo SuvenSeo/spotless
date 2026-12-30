@@ -104,15 +104,16 @@ object Scrobbler {
         while (true) {
             val pending = q.pending(ScrobbleService.LASTFM).take(LastFm.BATCH)
             if (pending.isEmpty()) return
-            val answer = LastFm.scrobble(key, secret, session, pending)
+            val answer = LastFm.scrobbleBatch(key, secret, session, pending)
             if (answer.isFailure) {
                 app.myspoti.host.android.Logbook.log("scrobbling: Last.fm did not take ${pending.size} listens: ${answer.exceptionOrNull()?.message}")
                 later()
                 return
             }
-            val accepted = answer.getOrDefault(0)
-            q.markSent(pending.take(accepted).map { it.id }, ScrobbleService.LASTFM, enabled())
-            if (accepted < pending.size) { later(); return }
+            val outcome = answer.getOrThrow()
+            val settledIds = outcome.settledIndices.mapNotNull { pending.getOrNull(it)?.id }
+            if (settledIds.isNotEmpty()) q.markSent(settledIds, ScrobbleService.LASTFM, enabled())
+            if (settledIds.size < pending.size) { later(); return }
             nextAttemptAt = 0L; backoffMs = 0L
         }
     }

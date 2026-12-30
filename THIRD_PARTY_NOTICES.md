@@ -13,6 +13,11 @@ beat-this-small0-int8.onnx`); upstream publishes the code and the weights under 
 The log-mel front end in `base/automix/.../BeatThis.kt` follows its input contract. The training
 recordings are not bundled.
 
+## XZ for Java — BSD Zero Clause (0BSD)
+https://tukaani.org/xz/java.html
+
+The updater uses the pure Java XZ 1.12 decoder to restore the same signed APK from a smaller download.
+
 ## ONNX Runtime — MIT
 https://github.com/microsoft/onnxruntime
 
@@ -55,6 +60,11 @@ adapted from BitChord's `app/src/main/java/com/music/bitchord/playback/Equalizer
 stays under the GPL-3.0-or-later and says so in its header.
 
 No BitChord fonts, icons, images or brand are included.
+
+Spotless 17.0.0 additionally adapts ideas and patterns from **TeamBitChord/BitChord**
+(https://github.com/TeamBitChord/BitChord, commit `7709344`, v1.12, GPL-3.0):
+- `base/app/src/main/java/com/music/spotui/di/LocalPlayer.kt` (skipping Samsung `c2.sec.flac.decoder` in codec selection)
+- `base/app/src/main/java/com/music/spotui/ui/look/MeshGradient.kt` (neutral-artwork saturation guard keeping monochrome sleeves neutral)
 
 Code that BitChord itself carries from other projects, kept with its own header:
 - `shell/FloatingTabBar.kt`: compose-floating-tab-bar by Elyes Mansour
@@ -159,3 +169,22 @@ Copyright The Chromium Authors. Casting to Google Cast devices
 (`base/app/src/main/java/com/music/spotui/cast/`) is Myspoti's own CastV2 sender, without the
 Google Cast SDK. `CastMessage.kt` codes by hand the `CastMessage` message that this file defines
 (its field numbers and types); no Chromium code is included.
+
+## Curated Marketplace palette data — MIT
+
+- Nord by Sven Greb; selected color constants adapted from
+  https://github.com/nordtheme/nord/tree/1cef71605416a222e57225b544540ce0fcec18d4 .
+  Original MIT text is bundled at `base/app/src/main/assets/licenses/marketplace-nord-MIT.txt`.
+- Catppuccin by its contributors; selected color constants adapted from
+  https://github.com/catppuccin/palette/tree/07d02aa110ef9eb7e7427afca5c73ba9cf7f8ebd .
+  Original MIT text is bundled at `base/app/src/main/assets/licenses/marketplace-catppuccin-MIT.txt`.
+
+- Rosé Pine by mvllow; selected color constants adapted from
+  https://github.com/rose-pine/rose-pine-palette/tree/92af52b465ab6e47437aca223c9b8d3009a2023b .
+  Original MIT text is bundled at `base/app/src/main/assets/licenses/marketplace-rose-pine-MIT.txt`.
+
+These are independently maintained Spotless palette adaptations, not upstream builds or endorsements.
+Neither upstream logo, screenshot, artwork, executable code, font, nor CSS is bundled.
+The optional read-only Queue Time tool credits the feature in
+https://github.com/Theblockbuster1/spicetify-extensions/tree/9454b55e454fb354ecedcf3f72c5a4f0a9671651/QueueTime .
+The Spotless version reads already available local host state and does not copy the upstream implementation.

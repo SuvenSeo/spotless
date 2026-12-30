@@ -1,5 +1,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Spotless</string>
+    <string name="about_notices" tools:ignore="MissingTranslation">Open-source notices</string>
+    <string name="about_rights" tools:ignore="MissingTranslation">© Myspoti contributors. Modifications © 2026 Spotless contributors. You may copy, modify and redistribute Spotless under the GNU GPL v3.</string>
+    <string name="about_licence" tools:ignore="MissingTranslation">GNU GPL v3 licence</string>
+    <string name="about_credits" tools:ignore="MissingTranslation">Third-party notices</string>
+    <string name="about_notice_failed" tools:ignore="MissingTranslation">Couldn’t open the local copy. You can also read it in the source code.</string>
     <string name="aa_playlists">Playlists</string>
     <string name="aa_albums">Albums</string>
     <string name="aa_artists">Artists</string>
@@ -42,8 +47,70 @@
     <string name="extension_change_write">Now also allowed to send to Spotify: %1$s</string>
     <string name="parallel_flac_title">Parallel FLAC lookup (experimental)</string>
     <string name="parallel_flac_detail">Try several enabled FLAC providers together. Works with Prefer playable FLAC and when you pick Lossless FLAC manually. Requires Lossless FLAC 1.2.3.</string>
+    <string name="source_pick_unverified" tools:ignore="MissingTranslation">%1$s did not verify a playable stream. Try again or choose a different source.</string>
+    <string name="flac_only_title" tools:ignore="MissingTranslation">FLAC only</string>
+    <string name="flac_only_detail" tools:ignore="MissingTranslation">Play music only when FLAC is available. Never fall back to Spotify.</string>
+    <string name="flac_skip_unavailable_title" tools:ignore="MissingTranslation">Skip unavailable tracks</string>
+    <string name="flac_skip_unavailable_detail" tools:ignore="MissingTranslation">Skip up to two songs in a row when sources confirm FLAC is unavailable.</string>
+    <string name="flac_only_offline" tools:ignore="MissingTranslation">You’re offline. Try a FLAC file saved on this phone.</string>
+    <string name="flac_only_failed" tools:ignore="MissingTranslation">FLAC could not start: %1$s. Spotify was not used.</string>
+    <string name="flac_only_spotify_blocked" tools:ignore="MissingTranslation">Spotify is disabled for music in FLAC-only mode.</string>
     <string name="strict_lossless_title">Prefer playable FLAC</string>
     <string name="strict_lossless_detail">Wait for enabled FLAC sources. Use Spotify only when the sources confirm FLAC is unavailable. A temporary error leaves the song ready to retry. Local files and podcasts are unchanged.</string>
     <string name="strict_lossless_unavailable">FLAC could not start. Retry or pick another source.</string>
     <string name="strict_lossless_check_failed">Could not confirm FLAC: %1$s. Retry or pick another source.</string>
+    <string name="spotless_home_shortcuts" tools:ignore="MissingTranslation">Your shortcuts</string>
+    <string name="spotless_home_front_row" tools:ignore="MissingTranslation">Front Row</string>
+    <string name="spotless_home_albums" tools:ignore="MissingTranslation">Albums for you</string>
+    <string name="bit_perfect_title" tools:ignore="MissingTranslation">Bit-perfect USB</string>
+    <string name="bit_perfect_detail" tools:ignore="MissingTranslation">Requests bit-perfect playback for local audio on compatible USB DACs. Turn the volume down first. Some DACs start at full volume.</string>
+    <string name="bit_perfect_no_dac" tools:ignore="MissingTranslation">On. Plug in a USB DAC and it starts with the next song.</string>
+    <string name="settings_smooth_transitions_title" tools:ignore="MissingTranslation">Smooth transitions</string>
+    <string name="settings_smooth_transitions_detail" tools:ignore="MissingTranslation">Blend songs without skipping intros or changing tempo (excludes Spotify streams).</string>
+    <string name="settings_smooth_transitions_blocked" tools:ignore="MissingTranslation">To blend songs, set Speed to 1× and turn off Skip silences in Equalizer.</string>
+    <string name="bit_perfect_effects" tools:ignore="MissingTranslation">Set speed to 1× and turn off Smooth transitions, Skip silences and all audio effects.</string>
+    <string name="bit_perfect_ready" tools:ignore="MissingTranslation">On. Spotless will request bit-perfect USB for the next compatible song.</string>
+    <string name="bit_perfect_playing" tools:ignore="MissingTranslation">Bit-perfect USB requested: %1$d-bit, %2$s kHz. Actual output is not verified.</string>
+    <string name="bit_perfect_not_this" tools:ignore="MissingTranslation">Android could not select bit-perfect USB for this song (%1$d-bit, %2$s kHz).</string>
+    <string name="lossless_badge" tools:ignore="MissingTranslation">Lossless</string>
+    <string name="lossless_badge_hires" tools:ignore="MissingTranslation">Hi-Res</string>
+    <string name="lossless_badge_bitperfect" tools:ignore="MissingTranslation">USB requested</string>
+    <string name="lossless_badge_explain" tools:ignore="MissingTranslation">Opens the audio format and playback path. Actual device output is not verified.</string>
+    <string name="lossless_sheet_none" tools:ignore="MissingTranslation">No current lossless reading.</string>
+    <string name="lossless_sheet_file_title" tools:ignore="MissingTranslation">File</string>
+    <string name="lossless_sheet_file_bits" tools:ignore="MissingTranslation">%1$s, %2$d-bit, %3$s kHz</string>
+    <string name="lossless_sheet_file" tools:ignore="MissingTranslation">%1$s, %2$s kHz</string>
+    <string name="lossless_sheet_player_title" tools:ignore="MissingTranslation">Player</string>
+    <string name="lossless_sheet_player_float" tools:ignore="MissingTranslation">32-bit float playback path.</string>
+    <string name="lossless_sheet_player_16" tools:ignore="MissingTranslation">16-bit playback path.</string>
+    <string name="lossless_sheet_output_title" tools:ignore="MissingTranslation">Output</string>
+    <string name="lossless_sheet_output_bitperfect" tools:ignore="MissingTranslation">Spotless requested bit-perfect USB. The active hardware route is not verified.</string>
+    <string name="lossless_sheet_output_mixer" tools:ignore="MissingTranslation">Android’s mixer can change the sample rate for your speaker or headphones.</string>
+    <string name="lossless_sheet_effects" tools:ignore="MissingTranslation">An effect you turned on, like the equalizer, changes the sound on purpose.</string>
+    <string name="feedback_dismiss" tools:ignore="MissingTranslation">Dismiss</string>
+    <string name="spotless_update_title" tools:ignore="MissingTranslation">What’s new</string>
+    <string name="spotless_update_installed" tools:ignore="MissingTranslation">Installed</string>
+    <string name="spotless_update_now" tools:ignore="MissingTranslation">Update now</string>
+    <string name="spotless_update_failed" tools:ignore="MissingTranslation">Spotless couldn’t finish the update.</string>
+    <string name="equalizer_compatible_output" tools:ignore="MissingTranslation">Compatible audio output</string>
+    <string name="equalizer_compatible_output_detail" tools:ignore="MissingTranslation">Use 16-bit output for local playback. Keeps FLAC as the source. Restart Spotless after changing this.</string>
+    <!-- Local fallback while these new restore results are translated. -->
+    <plurals name="settings_backup_restored" tools:ignore="MissingTranslation">
+        <item quantity="one">%d setting restored. Reopen Spotless to refresh all settings.</item>
+        <item quantity="other">%d settings restored. Reopen Spotless to refresh all settings.</item>
+    </plurals>
+    <string name="settings_backup_export_failed" tools:ignore="MissingTranslation">Couldn’t share the settings backup.</string>
+    <string name="settings_backup_partial" tools:ignore="MissingTranslation">Couldn’t finish restoring settings. Some changes may have been saved.</string>
+    <string name="local_playlist_not_saved" tools:ignore="MissingTranslation">Couldn’t save this playlist change. Your saved playlists were kept.</string>
+    <string name="history_clear_confirm" tools:ignore="MissingTranslation">This clears Spotless’s listening history on this phone. It can’t be undone, and won’t change Spotify’s history.</string>
+    <string name="history_clear_unconfirmed" tools:ignore="MissingTranslation">Couldn’t confirm that listening history cleared.</string>
+    <string name="liked_partial_refresh" tools:ignore="MissingTranslation">Liked Songs didn’t finish refreshing. Tap to retry.</string>
+    <string name="playlist_membership_checking" tools:ignore="MissingTranslation">Checking playlist…</string>
+    <string name="playlist_membership_saving" tools:ignore="MissingTranslation">Saving change…</string>
+    <string name="diagnostic_privacy_detail" tools:ignore="MissingTranslation">The summary includes your device model, app version and audio settings. Spotless clears pending exports after 24 hours when you reopen it. Copies you save elsewhere aren’t removed.</string>
+    <string name="diagnostic_include_log" tools:ignore="MissingTranslation">Include the full log, which may identify songs you played</string>
+    <string name="diagnostic_preparing" tools:ignore="MissingTranslation">Preparing preview…</string>
+    <string name="diagnostic_share" tools:ignore="MissingTranslation">Share report</string>
+    <string name="settings_backup_save_failed" tools:ignore="MissingTranslation">Couldn’t save the restored settings. Your previous settings were kept.</string>
+    <string name="settings_backup_none" tools:ignore="MissingTranslation">No settings could be restored.</string>
 </resources>

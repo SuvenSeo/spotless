@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">सबै</string>
+    <string name="liked_filter_recent_short">हालै मन पराइएका</string>
+    <string name="liked_filter_recent">पछिल्ला 30 दिनमा मन पराइएका</string>
+    <string name="liked_filter_downloaded">डाउनलोड गरिएका</string>
+    <string name="liked_filter_explicit">अश्लील सामग्री भनेर चिन्ह लगाइएका</string>
+    <string name="liked_filter_played">यो डिभाइसमा बजाइएका</string>
+    <string name="liked_filter_recent_plays">पछिल्ला 30 दिनमा यहाँ बजाइएका</string>
+    <string name="liked_filter_short">3 मिनेटभन्दा कम</string>
+    <string name="liked_filter_medium">कम्तीमा 3 तर 5 मिनेटभन्दा कम</string>
+    <string name="liked_filter_long">5 मिनेट वा बढी</string>
+    <string name="liked_filter_group_saved">मन पराएको मिति</string>
+    <string name="liked_filter_group_download">डाउनलोडहरू</string>
+    <string name="liked_filter_group_tag">तपाईंका ट्यागहरू</string>
+    <string name="liked_filter_group_artist">गीतमा संलग्न कलाकारहरू</string>
+    <string name="liked_filter_group_album">एल्बमहरू</string>
+    <string name="liked_filter_group_year">रिलिज भएका वर्षहरू</string>
+    <string name="liked_filter_group_length">गीतको अवधि</string>
+    <string name="liked_filter_group_content">सामग्री</string>
+    <string name="liked_filter_group_history">सुनेका गीतहरूको इतिहास</string>
+    <string name="liked_filter_choose">मन पराएका गीतहरू फिल्टर गर्नुहोस्</string>
+    <string name="liked_filter_search">फिल्टर खोज्नुहोस्</string>
+    <string name="liked_filter_explanation">गीत तपाईंले छान्नुभएको हरेक समूहको कम्तीमा एउटा विकल्पसँग मिल्नुपर्छ।</string>
+    <string name="liked_filter_no_choices">तपाईंको खोजसँग मिल्ने कुनै फिल्टर छैन।</string>
+    <string name="liked_filter_no_songs">मन पराएका कुनै पनि गीत यी फिल्टरसँग मिल्दैनन्।</string>
+    <string name="liked_filter_clear">फिल्टरहरू हटाउनुहोस्</string>
+    <string name="liked_filter_apply">लागू गर्नुहोस्</string>
+    <string name="liked_recent_covers_a11y">हालै मन पराएका गीतका एल्बम कभरहरू</string>
+    <string name="liked_recent_covers_pause">कभरको चाल रोक्नुहोस्</string>
+    <string name="liked_recent_covers_resume">कभरको चाल फेरि सुरु गर्नुहोस्</string>
+</resources>

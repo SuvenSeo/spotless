@@ -35,8 +35,28 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch and verify the Android unit test runtime
+        run: |
+          set -euo pipefail
+          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
+          dest="$HOME/.m2/repository/$coord"
+          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          mkdir -p "$dest"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
+               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
+              mv "$dest/$jar.part" "$dest/$jar"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified Android unit test runtime"
+          exit 1
+
       # Every module's unit tests (the unitTests task in base/build.gradle.kts).
       - name: Unit tests
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
         run: ./gradlew unitTests --continue
 
       # The modules a build without a Spotify login keeps (H20): they build with no Spotify engine.
@@ -47,7 +67,7 @@ jobs:
         working-directory: .
         run: |
           python3 -m py_compile tools/*.py
-          python3 -m unittest discover -s tools -p 'sonnet*_test.py'
+          python3 -m unittest discover -s tools -t tools -p '*_test.py'
 
       # The Lossless FLAC extension's own tests.
       - name: Lossless FLAC extension
@@ -68,8 +88,8 @@ jobs:
       - name: Debug APK
         run: ./gradlew assembleDebug
 
-      # The optimised build (R8, resource shrinking, lintVital), signed with the debug key, so a
-      # keep-rule or shrinker problem shows up on the pull request and not on release day.
+      # The optimised build (R8, resource shrinking; lint runs in the lint job below), signed with
+      # the debug key, so a keep-rule or shrinker problem shows up on the pull request and not on release day.
       - name: Optimised APK
         run: ./gradlew assembleRelease
 
@@ -119,7 +139,7 @@ jobs:
           if-no-files-found: ignore
 
   # The wrapper's checksum: the published SHA-256 of the distribution in gradle-wrapper.properties,
-  # next to the one of the zip the wrapper downloaded. With distributionSha256Sum set, the wrapper
+  # verified against the zip the wrapper downloaded. With distributionSha256Sum set, the wrapper
   # itself refuses a different zip.
   wrapper-checksum:
     runs-on: ubuntu-latest
@@ -131,11 +151,20 @@ jobs:
           java-version: "21"
       - name: Wrapper checksum
         run: |
+          set -euo pipefail
           ./gradlew --version >/dev/null
           url=$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | sed 's/\\:/:/')
-          zip=$(find ~/.gradle/wrapper/dists -name "$(basename "$url")" | head -1)
-          echo "WRAPPER_PUBLISHED=$(curl -fsSL "$url.sha256")"
-          if [ -n "$zip" ]; then echo "WRAPPER_LOCAL=$(sha256sum "$zip" | cut -d' ' -f1)"; fi
+          pinned=$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)
+          published=$(curl -fsSL "$url.sha256" | awk '{print $1}')
+          echo "WRAPPER_PUBLISHED=$published"
+          echo "WRAPPER_PINNED=$pinned"
+          test -n "$published" && test "$published" = "$pinned"
+          zip=$(find ~/.gradle/wrapper/dists -name "$(basename "$url")" | head -1 || true)
+          if [ -n "$zip" ]; then
+            local_sum=$(sha256sum "$zip" | awk '{print $1}')
+            echo "WRAPPER_LOCAL=$local_sum"
+            test "$published" = "$local_sum"
+          fi
 
   # References that are recorded, not written by hand: the screenshot goldens
   # (base/app/src/test/screenshots) and the lint baseline (base/app/lint-baseline.xml). Whichever is missing

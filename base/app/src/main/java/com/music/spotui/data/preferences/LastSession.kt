@@ -72,14 +72,14 @@ object LastSession {
     }
 
     /**
-     * The saved queue of the song [trackId]: [songs] from that song on, once each. The page's queue
+     * The saved queue of the song [trackId]: [songs] from that song on, repeats included. The page's queue
      * can still list the song before it, and a queue read just after a skip belongs to the song
      * left: that one holds no [trackId] and is not saved with it. Empty when it does not hold it.
      */
     fun queueFor(trackId: String, songs: List<SongsModel>): List<SongsModel> {
         val at = songs.indexOfFirst { it.spotifyTrackId == trackId }
         if (trackId.isBlank() || at < 0) return emptyList()
-        return songs.drop(at).distinctBy { it.spotifyTrackId.ifBlank { it.url } }
+        return songs.drop(at)
     }
 
     /**

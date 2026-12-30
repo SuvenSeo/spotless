@@ -39,7 +39,6 @@
     <string name="doctor_checking_start">Reading your playlists…</string>
     <string name="doctor_checking">Your playlists: %1$d of %2$d</string>
     <string name="doctor_failed">That did not work.</string>
-    <string name="doctor_failed_detail">Your playlists could not be read: %1$s</string>
     <string name="doctor_all_clean">Nothing to fix.</string>
     <string name="doctor_summary">%1$d playlists checked · %2$d findings</string>
 

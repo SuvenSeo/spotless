@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotless_home_shortcuts">Twoje skróty</string>
+    <string name="spotless_home_front_row">Pierwszy rząd</string>
+    <string name="spotless_home_albums">Albumy dla Ciebie</string>
+</resources>

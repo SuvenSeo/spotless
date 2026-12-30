@@ -66,6 +66,7 @@ object DataSaver {
         val now = active
         if (now == wasActive) return
         wasActive = now
+        com.music.spotui.data.offline.OfflineStore.networkChanged()
         main.post {
             if (now) app.myspoti.host.android.MyspotiRuntime.suspendPlayer()
             else app.myspoti.host.android.MyspotiRuntime.resume()

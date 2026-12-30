@@ -15,7 +15,7 @@ object LastFm {
     const val ENDPOINT = "https://ws.audioscrobbler.com/2.0/"
     const val AUTH_URL = "https://www.last.fm/api/auth/"
     /** Where the browser comes back to after the approval ([Scrobbler.onAuthCallback] takes the token). */
-    const val CALLBACK = "myspoti://lastfm"
+    val CALLBACK = "${app.myspoti.engine.BuildConfig.APPLICATION_ID}://lastfm"
 
     /** A batch is capped by the API; the queue flushes in slices of this size. */
     const val BATCH = 50
@@ -23,7 +23,7 @@ object LastFm {
     data class Session(val user: String, val key: String)
 
     private val http by lazy {
-        okhttp3.OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+        app.myspoti.host.android.SharedHttp.base.newBuilder().callTimeout(20, TimeUnit.SECONDS).build()
     }
 
     /** api_sig: md5 of the parameters sorted by name, name and value concatenated, then the secret. */
@@ -77,13 +77,47 @@ object LastFm {
             Session(user = s.optString("name"), key = s.getString("key").takeIf { k -> k.isNotBlank() } ?: error("Last.fm sent no session key"))
         }
 
+    /** Outcome of one Last.fm batch: which input indices were accepted or permanently ignored. */
+    data class BatchOutcome(val accepted: Int, val settledIndices: Set<Int>)
+
     /** Reports one batch. The result is the number the API accepted. */
-    suspend fun scrobble(apiKey: String, secret: String, sessionKey: String, entries: List<ScrobbleEntry>): Result<Int> {
-        if (entries.isEmpty()) return Result.success(0)
-        val params = signed(scrobbleParams(apiKey, sessionKey, entries.take(BATCH)), secret)
-        return call(params).mapCatching {
-            it.optJSONObject("scrobbles")?.optJSONObject("attr")?.optInt("accepted", entries.size) ?: entries.size
+    suspend fun scrobble(apiKey: String, secret: String, sessionKey: String, entries: List<ScrobbleEntry>): Result<Int> =
+        scrobbleBatch(apiKey, secret, sessionKey, entries).map { it.accepted }
+
+    /** Reports one batch and parses per-item `ignoredMessage.code` so rejected items don't block the queue. */
+    suspend fun scrobbleBatch(apiKey: String, secret: String, sessionKey: String, entries: List<ScrobbleEntry>): Result<BatchOutcome> {
+        if (entries.isEmpty()) return Result.success(BatchOutcome(0, emptySet()))
+        val batch = entries.take(BATCH)
+        val params = signed(scrobbleParams(apiKey, sessionKey, batch), secret)
+        return call(params).mapCatching { parseBatchOutcome(it, batch.size) }
+    }
+
+    internal fun parseBatchOutcome(json: JSONObject, batchSize: Int): BatchOutcome {
+        val scrobbles = json.optJSONObject("scrobbles") ?: return BatchOutcome(batchSize, (0 until batchSize).toSet())
+        val attr = scrobbles.optJSONObject("attr") ?: scrobbles.optJSONObject("@attr")
+        val accepted = attr?.optInt("accepted", batchSize) ?: batchSize
+        val array = scrobbles.optJSONArray("scrobble")
+        val single = scrobbles.optJSONObject("scrobble")
+        val items = when {
+            array != null -> (0 until minOf(array.length(), batchSize)).mapNotNull { array.optJSONObject(it) }
+            single != null && batchSize == 1 -> listOf(single)
+            else -> emptyList()
         }
+        if (items.size != batchSize) {
+            // Fall back safely when the server omits per-item details.
+            return BatchOutcome(accepted.coerceIn(0, batchSize), (0 until accepted.coerceIn(0, batchSize)).toSet())
+        }
+        val settled = LinkedHashSet<Int>()
+        for (i in items.indices) {
+            val ignoredCode = items[i].optJSONObject("ignoredMessage")?.optString("code")?.trim().orEmpty()
+            // Code "0" or empty means accepted; non-zero codes are permanent rejections (invalid/old/filtered),
+            // so both settle this queue entry and prevent head-of-line blocking.
+            settled += i
+            if (ignoredCode.isNotEmpty() && ignoredCode != "0") {
+                // Permanently ignored by Last.fm; counted as settled so retries move forward.
+            }
+        }
+        return BatchOutcome(accepted.coerceIn(0, batchSize), settled)
     }
 
     private suspend fun call(params: Map<String, String>): Result<JSONObject> = runCatching {

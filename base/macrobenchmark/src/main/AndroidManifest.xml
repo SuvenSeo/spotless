@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
-        <package android:name="app.myspoti.stable" />
-        <package android:name="app.myspoti.dev" />
+        <package android:name="app.spotless.music" />
+        <package android:name="app.spotless.music.beta.dev" />
     </queries>
 </manifest>

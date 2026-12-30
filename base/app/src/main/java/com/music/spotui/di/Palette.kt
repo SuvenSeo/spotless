@@ -88,6 +88,24 @@ class Palette {
             return color
         }
 
+        /** Read a small cover locally, without changing the existing player tint/cache. */
+        internal suspend fun <T> inspectCover(context: Context, url: String, sample: (Bitmap) -> T): T? {
+            // Unlike the two shared swatches, this is a one-shot analysis. Keep the decode
+            // referenced until the CPU work completes, and clear its request even on cancellation.
+            val manager = Glide.with(context.applicationContext)
+            val target = manager.asBitmap().load(url)
+                .override(COVER_DECODE_PX, COVER_DECODE_PX).disallowHardwareConfig().submit()
+            return try {
+                withContext(Dispatchers.IO) {
+                    val bitmap = try { kotlinx.coroutines.runInterruptible { target.get() } }
+                    catch (_: java.util.concurrent.ExecutionException) { null }
+                    bitmap?.let(sample)
+                }
+            } finally {
+                manager.clear(target)
+            }
+        }
+
         /**
          * The cover as a software bitmap at [COVER_DECODE_PX], the square both the colours and the
          * mesh gradient read. Cancelling the caller drops the decode rather than letting it answer

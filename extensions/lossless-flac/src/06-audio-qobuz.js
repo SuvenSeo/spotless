@@ -43,7 +43,7 @@
     }, forDownload);
 
     if (!picked) return null;
-    var isrcMatched = !!(track.isrc && picked.isrc === track.isrc);
+    var isrcMatched = matchesRequestedIsrc(track, picked.isrc);
     var formats = qobuzFormatOrder(wantTier);
 
     for (var i = 0; i < formats.length; i++) {
@@ -62,17 +62,17 @@
       if (!fr.ok || !fr.json || !fr.json.url) continue;
       if (fr.json.sample === true) continue;
 
-      var mime = String(fr.json.mime_type || '').toLowerCase();
-      var isMp3 = fmt === 5 || mime.indexOf('mpeg') >= 0;
-      var bitDepth = Number(fr.json.bit_depth || (fmt >= 7 ? 24 : 16));
-      var sampleRate = fr.json.sampling_rate ? Math.round(Number(fr.json.sampling_rate) * 1000) : 44100;
-      if (sampleRate > 768000) sampleRate = Math.round(sampleRate / 1000);
+      var mime = String(fr.json.mime_type || '').toLowerCase().split(';')[0].trim();
+      var isMp3 = mime === 'audio/mpeg' || mime === 'audio/mp3';
+      if (!isMp3 && mime !== 'audio/flac' && mime !== 'audio/x-flac') continue;
+      var bitDepth = Number(fr.json.bit_depth) || undefined;
+      var sampleRate = Number(fr.json.sampling_rate) || undefined;
+      if (sampleRate && sampleRate < 1000) sampleRate = Math.round(sampleRate * 1000);
       return {
         format: isMp3 ? 'mp3' : 'flac',
         url: String(fr.json.url),
         bitDepth: isMp3 ? undefined : bitDepth,
         sampleRate: sampleRate,
-        kbps: isMp3 ? 320 : undefined,
         provider: label,
         isrcMatched: isrcMatched
       };
@@ -121,16 +121,17 @@
         var streamObj = dr.json.data || dr.json;
         var sUrl = streamObj && (streamObj.url || streamObj.stream_url);
         if (!sUrl || streamObj.sample === true) continue;
-        var isMp3 = qual === 5 || /\.mp3(?:\?|$)/i.test(sUrl);
+        // A requested tier or a URL suffix is not evidence of the actual codec.
+        var probed = probeAudioStream(String(sUrl));
+        if (!probed) continue;
         clearCooldown('qobuz_inst:' + base.toLowerCase());
         return {
-          format: isMp3 ? 'mp3' : 'flac',
+          format: probed.format,
           url: String(sUrl),
-          bitDepth: isMp3 ? undefined : (qual >= 7 ? 24 : 16),
-          sampleRate: qual === 27 ? 96000 : 44100,
-          kbps: isMp3 ? 320 : undefined,
+          bitDepth: probed.bitDepth,
+          sampleRate: probed.sampleRate,
           provider: 'Qobuz Proxy',
-          isrcMatched: !!(track.isrc && picked.isrc === track.isrc)
+          isrcMatched: matchesRequestedIsrc(track, picked.isrc)
         };
       }
     }
@@ -224,10 +225,9 @@
     return {
       format: probed.format,
       url: String(streamUrl),
-      bitDepth: probed.format === 'flac' ? 16 : undefined,
-      sampleRate: 44100,
-      kbps: probed.format === 'flac' ? undefined : 256,
+      bitDepth: probed.bitDepth,
+      sampleRate: probed.sampleRate,
       provider: 'Qobuz Backup',
-      isrcMatched: !!(track.isrc && picked.isrc === track.isrc)
+      isrcMatched: matchesRequestedIsrc(track, picked.isrc)
     };
   }

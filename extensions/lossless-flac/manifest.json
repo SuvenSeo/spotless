@@ -1,11 +1,11 @@
 {
   "id": "audio.lossless.flac",
   "name": "Lossless FLAC",
-  "version": "1.2.3",
-  "versionCode": 6,
+  "version": "1.2.8",
+  "versionCode": 11,
   "apiVersion": 1,
   "author": "Lossless Audio",
-  "description": "Lossless audio streaming and downloads for Sonnet: instant Hi-Res 24-bit and CD 16-bit FLAC with no keys (NetEase Lossless + Monochrome), JioSaavn 320 kbps AAC, QQ Music, YouTube Music InnerTube, your own Tidal account (OAuth2 PKCE, bring your own client credentials), Qobuz Direct, Deezer, Amazon Music and an optional Cloud Pool.",
+  "description": "Audio streaming and downloads for Spotless. FLAC availability depends on your configured sources, region and access. Other formats are labeled separately. A successful lookup is not proof of playback.",
   "main": "main.js",
   "icon": "icon.png",
   "category": "tools",
@@ -23,12 +23,12 @@
   "replaces": [
     "codeberg.kotazi_dev.lossless"
   ],
-  "changelog": "1.2.3 - Optional parallel foreground FLAC lookups with provider diagnostics; ordinary playback is unchanged.",
+  "changelog": "1.2.7 - Report separate catalog, access, transport and media outcomes per playback attempt.",
   "welcome": {
-    "message": "Lossless FLAC streams and downloads Hi-Res 24-bit FLAC, CD 16-bit FLAC, AAC 320k and MP3 with no key required.",
+    "message": "Spotless can request FLAC when a source has the recording. Availability and quality vary by track.",
     "steps": [
-      "IMPORTANT: in Settings -> Audio sources put Lossless FLAC first, ABOVE Spotify (use the up arrow).",
-      "Press Play or Download on any song: Hi-Res/CD FLAC, AAC 320k, QQ Music and YouTube Music start at once.",
+      "Review the playback order in Settings → Playback → Audio sources.",
+      "Choose FLAC only if you want playback to stop rather than switch to another format.",
       "Optional: open the extension's page to configure sources, quality and instances, and to see the log."
     ]
   },
@@ -104,7 +104,7 @@
       "type": "toggle",
       "default": true,
       "label": "Replace live streaming too (audio-source)",
-      "description": "When on, Sonnet plays songs directly in Lossless FLAC / AAC 320k, not only offline downloads."
+      "description": "Let Spotless use this source for streaming as well as downloads."
     },
     {
       "key": "preferred_quality",
@@ -116,7 +116,7 @@
         "HIGH"
       ],
       "label": "Preferred audio quality",
-      "description": "HI_RES_LOSSLESS (24-bit/192kHz), LOSSLESS (16-bit/44.1kHz CD FLAC) or HIGH (320 kbps AAC/MP3)."
+      "description": "The preferred format is a request, not a guarantee. The recording and source determine the actual quality."
     },
     {
       "key": "audio_priority",
@@ -144,7 +144,7 @@
       "type": "toggle",
       "default": true,
       "label": "Source: NetEase Hi-Res / Lossless FLAC (no account)",
-      "description": "Instant FLAC 24-bit/16-bit and MP3 320k streaming and downloads with no account (on by default)."
+      "description": "Request FLAC or MP3 where available."
     },
     {
       "key": "tidal_enabled",
@@ -362,13 +362,13 @@
   ],
   "translations": {
     "it": {
-      "description": "Streaming e download audio lossless per Sonnet: riproduzione immediata FLAC Hi-Res 24-bit e CD 16-bit senza chiavi (NetEase Lossless + Monochrome v2.10), JioSaavn 320 kbps AAC, QQ Music, YouTube Music InnerTube, login personale Tidal OAuth2 PKCE, Qobuz Direct, Deezer, Amazon Music e Cloud Pool opzionale.",
-      "changelog": "1.2.1 - Distingue timeout e risultati incerti dalle mancate corrispondenze e non etichetta formati sconosciuti come FLAC.",
+      "description": "Streaming e download audio per Spotless. La disponibilità del formato FLAC dipende dal brano, dalla regione e dalle fonti configurate.",
+      "changelog": "1.2.7 - Distingue gli esiti di ricerca, accesso, rete e verifica audio per ogni tentativo di riproduzione.",
       "welcome": {
-        "message": "Lossless FLAC riproduce e scarica brani in FLAC Hi-Res 24-bit, CD 16-bit, AAC 320k e MP3 senza chiavi obbligatorie.",
+        "message": "Spotless può richiedere FLAC dove disponibile. La qualità dipende dal brano e dalla fonte.",
         "steps": [
-          "IMPORTANTE: vai in Impostazioni -> Sorgenti audio e metti Lossless FLAC al 1 posto SOPRA Spotify (usa la freccia su).",
-          "Premi Play o Scarica su qualsiasi brano: FLAC Hi-Res/CD, AAC 320k, QQ Music e YouTube Music partono subito.",
+          "Controlla la priorità in Impostazioni → Riproduzione → Sorgenti audio.",
+          "Seleziona Solo FLAC per evitare il passaggio ad altri formati.",
           "Opzionale: apri la pagina dell'estensione per configurare fonti, qualita e istanze, e vedere il registro."
         ]
       },
@@ -386,11 +386,11 @@
       "settings": {
         "enable_audio_stream": {
           "label": "Sostituisci anche lo streaming live (audio-source)",
-          "description": "Se attivo, Sonnet riproduce i brani direttamente in Lossless FLAC / AAC 320k oltre ai download offline."
+          "description": "Consenti a Spotless di usare la fonte per lo streaming oltre che per i download."
         },
         "preferred_quality": {
           "label": "Qualita audio preferita",
-          "description": "HI_RES_LOSSLESS (24-bit/192kHz), LOSSLESS (16-bit/44.1kHz CD FLAC) o HIGH (320 kbps AAC/MP3)."
+          "description": "La qualità preferita è una richiesta. La qualità effettiva dipende dal brano e dalla fonte."
         },
         "audio_priority": {
           "label": "Ordine priorita fonti audio e download",
@@ -406,7 +406,7 @@
         },
         "netease_enabled": {
           "label": "Fonte: NetEase Hi-Res / Lossless FLAC (Zero-Config)",
-          "description": "Streaming e download immediati FLAC 24-bit/16-bit e MP3 320k senza account (attiva di default)."
+          "description": "Richiedi FLAC o MP3 dove disponibile."
         },
         "tidal_enabled": {
           "label": "Fonte: Tidal (account personale + istanze HiFi)",

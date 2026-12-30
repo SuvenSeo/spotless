@@ -81,6 +81,7 @@ fun SourcePicker(modifier: Modifier = Modifier) {
     }
     var asking by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val pick = { id: String ->
         // One ask at a time: a second tap waits for the first source's answer.
         if (asking == null) {
@@ -89,18 +90,20 @@ fun SourcePicker(modifier: Modifier = Modifier) {
                 asking = null
                 val name = names[id] ?: id
                 when (r) {
-                    SongPlayer.SourceSwitch.MISSING -> ctx.getString(R.string.source_pick_missing, name)
-                    SongPlayer.SourceSwitch.STARTING -> ctx.getString(R.string.source_pick_starting, name)
-                    SongPlayer.SourceSwitch.INACTIVE -> ctx.getString(R.string.source_pick_inactive, name)
-                    SongPlayer.SourceSwitch.COOLDOWN -> ctx.getString(R.string.source_pick_cooldown, name)
-                    SongPlayer.SourceSwitch.TIMEOUT -> ctx.getString(R.string.source_pick_timeout, name)
-                    SongPlayer.SourceSwitch.TEMPORARY -> ctx.getString(R.string.source_pick_temporary_failure, name)
-                    SongPlayer.SourceSwitch.SIGN_IN -> ctx.getString(R.string.source_pick_sign_in, name)
-                    SongPlayer.SourceSwitch.NO_FLAC -> ctx.getString(R.string.source_pick_no_flac, name)
-                    SongPlayer.SourceSwitch.INVALID_RESPONSE -> ctx.getString(R.string.source_pick_invalid, name)
-                    SongPlayer.SourceSwitch.NEXT_SONG -> ctx.getString(R.string.source_pick_next, name)
+                    SongPlayer.SourceSwitch.MISSING -> resources.getString(R.string.source_pick_missing, name)
+                    SongPlayer.SourceSwitch.STARTING -> resources.getString(R.string.source_pick_starting, name)
+                    SongPlayer.SourceSwitch.INACTIVE -> resources.getString(R.string.source_pick_inactive, name)
+                    SongPlayer.SourceSwitch.COOLDOWN -> resources.getString(R.string.source_pick_cooldown, name)
+                    SongPlayer.SourceSwitch.TIMEOUT -> resources.getString(R.string.source_pick_timeout, name)
+                    SongPlayer.SourceSwitch.UNVERIFIED -> resources.getString(R.string.source_pick_unverified, name)
+                    SongPlayer.SourceSwitch.TEMPORARY -> resources.getString(R.string.source_pick_temporary_failure, name)
+                    SongPlayer.SourceSwitch.SIGN_IN -> resources.getString(R.string.source_pick_sign_in, name)
+                    SongPlayer.SourceSwitch.BLOCKED_BY_FLAC_ONLY -> resources.getString(R.string.flac_only_spotify_blocked)
+                    SongPlayer.SourceSwitch.NO_FLAC -> resources.getString(R.string.source_pick_no_flac, name)
+                    SongPlayer.SourceSwitch.INVALID_RESPONSE -> resources.getString(R.string.source_pick_invalid, name)
+                    SongPlayer.SourceSwitch.NEXT_SONG -> resources.getString(R.string.source_pick_next, name)
                     SongPlayer.SourceSwitch.PLAYING, SongPlayer.SourceSwitch.PREPARING, SongPlayer.SourceSwitch.SUPERSEDED -> null
-                }?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
+                }?.let { com.music.spotui.ui.feedback.Feedback.show(ctx, it, long = true) }
             }
         }
     }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="spotless_notes_since">What’s new since %1$s</string>
+    <string name="spotless_notes_recent">Recent updates</string>
+    <string name="spotless_notes_version">Version %1$s</string>
+    <string name="spotless_notes_hide_earlier">Hide earlier changes</string>
+    <string name="spotless_notes_show_earlier">Show earlier changes</string>
+</resources>

@@ -37,7 +37,7 @@ class LastFmTest {
     @Test fun theAuthUrlCarriesTheKeyAndTheCallback() {
         val url = LastFm.authUrl("key with space")
         assertTrue(url.startsWith(LastFm.AUTH_URL + "?api_key=key+with+space&cb="))
-        assertTrue(url.contains("myspoti%3A%2F%2Flastfm"))
+        assertTrue(url.contains("cb=" + java.net.URLEncoder.encode(app.myspoti.engine.BuildConfig.APPLICATION_ID + "://lastfm", "UTF-8")))
     }
 
     @Test fun aScrobbleBatchIsIndexedFromZero() {

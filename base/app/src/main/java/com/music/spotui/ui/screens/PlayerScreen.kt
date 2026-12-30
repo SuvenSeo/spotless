@@ -530,7 +530,7 @@ private fun FullBleedPlayerScreen(navController: NavController) {
                 .statusBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
-            PlayerCloseChevron { com.music.spotui.ui.navigation.PlayerSheet.close() }
+            PlayerCloseChevron { com.music.spotui.ui.navigation.PlayerSheet.closeFromGesture() }
         }
         // ---- The foot: the words, the bar, the transport, the volume and the row ----
         Box(
@@ -1180,15 +1180,18 @@ internal fun CanvasVideo(url: String, playing: Boolean, onFirstFrame: () -> Unit
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     val requested by androidx.compose.runtime.rememberUpdatedState(playing)
     val shown by androidx.compose.runtime.rememberUpdatedState(onFirstFrame)
-    LaunchedEffect(exo, playing, lifecycle) {
+    LaunchedEffect(exo, url, playing, lifecycle) {
         exo.playWhenReady = playing && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
     }
-    androidx.compose.runtime.DisposableEffect(exo, lifecycle) {
+    androidx.compose.runtime.DisposableEffect(exo, url, lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
             exo.playWhenReady = requested && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         }
         lifecycle.addObserver(observer)
-        val removeFrame = com.music.spotui.ui.components.CanvasPlayer.onFirstFrame { shown() }
+        val removeFrame = com.music.spotui.ui.components.CanvasPlayer.onFirstFrame {
+            if (generation == com.music.spotui.ui.components.CanvasPlayer.generation &&
+                exo.currentMediaItem?.localConfiguration?.uri?.toString() == url) shown()
+        }
         onDispose {
             lifecycle.removeObserver(observer)
             removeFrame()
@@ -1197,7 +1200,9 @@ internal fun CanvasVideo(url: String, playing: Boolean, onFirstFrame: () -> Unit
     }
     androidx.compose.ui.viewinterop.AndroidView(
         modifier = modifier,
-        // factory runs once; a new track's clip gets a new player, so rebind it here.
+        // A disposed TextureView must not stay registered as the shared player's output.
+        onReset = null,
+        onRelease = { it.player = null },
         update = { it.player = exo },
         factory = { ctx ->
             // Inflated: the surface type (texture view) can only be set from XML.
@@ -1498,7 +1503,7 @@ private fun OriginalPlayerScreen(navController: NavController) {
     // Buffer the clip as soon as it is known for the track on screen.
     LaunchedEffect(mv.state.value, remote, audioBuffering, displayedTrackId) { if (videoReady && !audioBuffering) mv.warm() }
     // Pulled down from the top, the player closes, like the back button (issue #4).
-    val pullToClose = com.music.spotui.ui.components.rememberPullToDismiss { com.music.spotui.ui.navigation.PlayerSheet.close() }
+    val pullToClose = com.music.spotui.ui.components.rememberPullToDismiss { com.music.spotui.ui.navigation.PlayerSheet.closeFromGesture() }
     pullToClose.enabled = !showLyrics && !mv.fullscreen.value
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier
@@ -2013,7 +2018,7 @@ fun PlayerTopBar(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
-                       com.music.spotui.ui.navigation.PlayerSheet.close()
+                       com.music.spotui.ui.navigation.PlayerSheet.closeFromGesture()
             },
             // Official chevron: wide and thin (the old drawable was a short, heavy one).
             imageVector = PlayerIcons.chevronDown,

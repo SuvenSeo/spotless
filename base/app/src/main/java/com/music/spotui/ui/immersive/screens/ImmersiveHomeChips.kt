@@ -5,7 +5,12 @@
  */
 package com.music.spotui.ui.immersive.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.look.rememberFluidMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -75,18 +80,26 @@ internal fun ImmersiveChip(
     homeGlass: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberSpotlessHapticFeedback()
     val chipShape = if (homeGlass) CircleShape else shape
+    val fluid = rememberFluidMotion()
+    // Keep the old single click/haptic contract. A selected chip lifts very slightly;
+    // no crossfade through unreadable mid-grey between inverted text and fill.
+    val click = {
+        if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        onClick()
+    }
+    val lift = if (fluid) {
+        val value = animateFloatAsState(if (selected) 1f else 0f, tween(185), label = "filterLift")
+        Modifier.graphicsLayer { translationY = -1.5.dp.toPx() * value.value }
+    } else Modifier
     Box(
-        modifier = (if (homeGlass) {
+        modifier = lift.then(if (homeGlass) {
             Modifier.clip(chipShape).then(if (selected) Modifier.background(Immersive.PressedFill) else Modifier)
         } else Modifier.clip(chipShape).background(if (selected) Immersive.Text else Immersive.Raised))
-            // Only a pill that is not already selected has anything to report: re-tapping the
-            // current one changes nothing, so buzzing for it would be feedback for a no-op.
-            .clickable(role = Role.Button) {
-                if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            }
+            .then(if (fluid) Modifier.immersiveClickable(onClick = click)
+                else Modifier.clickable(role = Role.Button, onClick = click))
+            .then(if (fluid && !homeGlass) Modifier.semantics { this.selected = selected } else Modifier)
             .then(if (homeGlass) Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).semantics { this.selected = selected } else Modifier)
             .padding(horizontal = if (homeGlass) 6.dp else 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
@@ -168,7 +181,7 @@ internal fun ImmersiveHomeFacets(
             val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
             subs.forEachIndexed { i, (id, label) ->
                 // Slides out of the picked chip the first time it shows.
-                val shown = androidx.compose.runtime.remember(id, reduceMotion, homeGlass) { androidx.compose.animation.core.MutableTransitionState(homeGlass && reduceMotion).apply { targetState = true } }
+                val shown = androidx.compose.runtime.remember(id, reduceMotion, homeGlass) { androidx.compose.animation.core.MutableTransitionState(reduceMotion).apply { targetState = true } }
                 androidx.compose.animation.AnimatedVisibility(
                     visibleState = shown,
                     enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start) + androidx.compose.animation.fadeIn(),

@@ -12,15 +12,16 @@ package com.music.spotui.ui.immersive.player
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -31,7 +32,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -39,7 +40,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import app.myspoti.FrameSurface
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.immersive.studioMusicPlayerActive
 import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
 import com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LocalBackdropSourceAlpha
@@ -47,9 +50,14 @@ import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.rememberLayerBackdrop
 import com.music.spotui.ui.navigation.LocalPageSettled
 import com.music.spotui.ui.navigation.PlayerSheet
+import com.music.spotui.ui.navigation.LocalInsidePlayerOverlay
+import com.music.spotui.ui.navigation.RecordPlayerOverlayFrames
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.filterNotNull
+
+/** How far toward the bar a full back swipe pulls the player before it is let go. */
+private const val PREDICTIVE_BACK_SHARE = 0.33f
 
 /** A release faster than this (px/s) decides the sheet on its own, either way. */
 private const val FLING_VELOCITY = 1_000f
@@ -60,10 +68,11 @@ private fun slideSpec(reduce: Boolean) = com.music.spotui.ui.immersive.motion.Im
 
 /**
  * The Immersive look's player over the pages, a drop-in for [com.music.spotui.ui.navigation.PlayerOverlay]:
- * driven by [PlayerSheet] (`open`, `show()`, `close()`), it rises on a spring when opened, follows
+ * driven by [PlayerSheet] (`open`, `show()`, `close()`), it rises from the mini when opened, follows
  * a pull down and closes with the finger's speed, closes on the back button and on any navigation.
  * A podcast episode gets [ImmersivePodcastPlayer].
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun ImmersivePlayerOverlay(navController: NavController) {
     // Any navigation from the player (album, artist, playlist…) lands on that page.
@@ -71,53 +80,164 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         navController.currentBackStackEntryFlow.drop(1).collect { PlayerSheet.close() }
     }
     val open = PlayerSheet.open.value
-    val scope = rememberCoroutineScope()
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
+    val fluid = com.music.spotui.ui.look.rememberFluidMotion()
+    val reduceNow by rememberUpdatedState(reduce)
+    val studioActive = studioMusicPlayerActive()
+    val continuity = fluid && !reduce && !SongPlayer.isEpisode &&
+        (studioActive || immersiveFullBleedPlayer) &&
+        !com.music.spotui.ui.components.windowSize().twoPane
     var heightPx by remember { mutableIntStateOf(0) }
+    var widthPx by remember { mutableIntStateOf(0) }
     // How far down the sheet is (px): 0 open, the rest place away when it is down.
     val offset = remember { Animatable(0f) }
-    // Where the sheet comes to rest: the mini player's top edge, recorded once as the player
-    // opens (PlayerSheet.restPx), so it grows out of the bar it replaces and returns to that same
-    // place — even if the bar moves or goes away while the player is up.
+    // Fix the destination for the duration of each gesture. At full expansion the dock
+    // can safely remeasure the return seat, e.g. if the bar folded during entry.
     fun restPx(): Float = PlayerSheet.restPx.takeIf { it > 0f } ?: heightPx.toFloat()
     var shown by remember { mutableStateOf(false) }
     // Invisible until it has been put under the capsule: no frame of it at rest before the rise.
     var primed by remember { mutableStateOf(false) }
     // The finger's hold on the sheet, or NaN when it has none.
     var held by remember { mutableFloatStateOf(Float.NaN) }
-    var closeVelocity by remember { mutableFloatStateOf(0f) }
+    var backOwner by remember { mutableStateOf<Any?>(null) }
+    var releaseVelocity by remember { mutableFloatStateOf(0f) }
+    var releaseId by remember { mutableIntStateOf(0) }
     val settled = remember { mutableStateOf(false) }
+    var entering by remember { mutableStateOf<FluidMiniAnchor.MiniPull?>(null) }
+    fun sheetY(): Float {
+        if (!held.isNaN()) return held
+        val pull = entering ?: return offset.value
+        return (restPx() - pull.distance).coerceIn(0f, restPx())
+    }
+    val dock = if (fluid) remember(continuity, studioActive, widthPx > heightPx) {
+        FluidPlayerDock(continuity && widthPx <= heightPx, widthLeads = !studioActive) { 1f - sheetY() / restPx().coerceAtLeast(1f) }
+    } else null
+    androidx.compose.runtime.DisposableEffect(dock) { onDispose { dock?.endHandoff() } }
 
-    LaunchedEffect(open) {
+    // While the player was open, the chrome may have finished folding, the phone may
+    // have rotated, or the old capsule may have disappeared. Reacquire only at the fully
+    // open endpoint: never retarget an in-flight sheet or one under a finger.
+    fun refreshReturnSeat() {
+        if (dock == null || !primed || !settled.value || heightPx <= 0 ||
+            !held.isNaN() || entering != null || offset.value != 0f) return
+        PlayerSheet.restPx = PlayerSheet.miniTop.takeIf { it > 0f && it < heightPx } ?: heightPx.toFloat()
+        dock.capture(restPx(), heightPx, widthPx)
+        dock.beginHandoff()
+    }
+
+    suspend fun land(target: Float, velocity: Float) {
+        if (!fluid || reduce) {
+            offset.animateTo(target, slideSpec(reduce), initialVelocity = velocity)
+            return
+        }
+        val landing = FluidPlayerLanding(offset.value, target, restPx(), velocity)
+        if (landing.millis == 0) offset.snapTo(target)
+        else offset.animateTo(target, tween(landing.millis, easing = Easing(landing::at)))
+    }
+
+    // One owner for every landing, including a cancelled back or a drag during entry. A
+    // second animateTo could cancel opening before it hid the underlying tabs from TalkBack.
+    fun releaseSheet(velocity: Float, close: Boolean) {
+        if (!PlayerSheet.open.value) return
+        releaseVelocity = velocity
+        releaseId++
+        if (close) PlayerSheet.closeFromGesture()
+    }
+    LaunchedEffect(open, releaseId, reduce, fluid) {
+        if (!open) {
+            if (shown) refreshReturnSeat()
+            backOwner = null
+        }
+        var velocity = releaseVelocity
+        releaseVelocity = 0f
+        if (!held.isNaN() || entering != null) {
+            offset.snapTo(sheetY())
+            entering = null
+            held = Float.NaN
+        }
         if (open) {
-            val wasShown = shown
             shown = true
-            if (!wasShown) {
+            if (!primed) {
+                val pull = if (fluid) FluidMiniAnchor.current?.opening else null
                 settled.value = false
                 snapshotFlow { heightPx }.first { it > 0 }
                 PlayerSheet.restPx = PlayerSheet.miniTop.takeIf { it > 0f && it < heightPx } ?: heightPx.toFloat()
+                dock?.capture(restPx(), heightPx, widthPx)
                 offset.snapTo(restPx())
+                dock?.beginHandoff()
+                entering = pull
                 primed = true
+                if (pull != null) {
+                    // The mini still owns this exact pointer. Follow it at draw time; do not start
+                    // an opening animation behind the user's finger. Closing cancels this wait.
+                    val speed = snapshotFlow { pull.velocity }.filterNotNull().first()
+                    offset.snapTo(sheetY())
+                    entering = null
+                    velocity = speed.coerceIn(-12f * offset.value, 0f)
+                }
             }
-            offset.animateTo(0f, slideSpec(reduce))
-            settled.value = true
-            PlayerSheet.covering.value = true
+            land(0f, velocity)
+            if (PlayerSheet.open.value && held.isNaN()) {
+                settled.value = true
+                PlayerSheet.covering.value = true
+                PlayerSheet.landed(open = true)
+            }
         } else if (shown) {
             settled.value = false
-            PlayerSheet.covering.value = false
-            val velocity = closeVelocity.coerceAtLeast(0f)
-            closeVelocity = 0f
-            offset.animateTo(restPx(), slideSpec(reduce), initialVelocity = velocity)
+            if (dock?.usingContinuity() != true) PlayerSheet.covering.value = false
+            land(restPx(), velocity.coerceAtLeast(0f))
             // A closed sheet is exactly closed, whatever a finger or a cancelled animation left.
             offset.snapTo(restPx())
+            dock?.endHandoff()
+            PlayerSheet.covering.value = false
             shown = false
             primed = false
             held = Float.NaN
+            PlayerSheet.landed(open = false)
         }
     }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { PlayerSheet.covering.value = false } }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            PlayerSheet.covering.value = false
+            PlayerSheet.clearLandingCue()
+        }
+    }
+    RecordPlayerOverlayFrames(when {
+        !open && !shown -> null
+        !open -> FrameSurface.PLAYER_CLOSE
+        backOwner != null -> FrameSurface.PLAYER_BACK
+        !settled.value -> FrameSurface.PLAYER_OPEN
+        else -> FrameSurface.PLAYER
+    })
+    // The visible overlay owns Back even on its last frame and even without enhanced
+    // motion. A second Back must not leak to the route that is still underneath it.
+    androidx.activity.compose.PredictiveBackHandler(enabled = open || shown) { progress ->
+        if (!PlayerSheet.open.value) {
+            progress.collect { }
+            return@PredictiveBackHandler
+        }
+        val owner = Any()
+        backOwner = owner
+        var moved = false
+        try {
+            refreshReturnSeat()
+            val start = sheetY().coerceIn(0f, restPx())
+            progress.collect { event ->
+                if (!reduceNow && backOwner === owner && PlayerSheet.open.value) {
+                    val share = if (dock?.usingContinuity() == true) 0.62f else PREDICTIVE_BACK_SHARE
+                    held = start + (restPx() - start) * share * event.progress.coerceIn(0f, 1f)
+                    moved = true
+                }
+            }
+            if (backOwner === owner) releaseSheet(0f, close = true)
+        } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
+            if (backOwner === owner && moved && !held.isNaN()) releaseSheet(0f, close = false)
+            throw cancelled
+        } finally {
+            if (backOwner === owner) backOwner = null
+        }
+    }
     if (!shown) return
-    BackHandler(enabled = open) { PlayerSheet.close() }
     // Compose's clickable asks the view for the system "click" sound on every tap; the Classic player
     // is silent, so the window's sound effects are off while this player is up (haptics are separate).
     val view = androidx.compose.ui.platform.LocalView.current
@@ -127,34 +247,36 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         onDispose { view.isSoundEffectsEnabled = was }
     }
 
-    val sheetDrag = remember {
+    val sheetDrag = remember(fluid, dock) {
         object : PlayerSheetDrag {
             override fun drag(delta: Float) {
                 if (!PlayerSheet.open.value) return
-                if (held.isNaN()) held = offset.value
+                // A new real touch takes over from exactly the current predictive pose.
+                backOwner = null
+                if (held.isNaN()) {
+                    refreshReturnSeat()
+                    held = sheetY()
+                }
                 // Down to the capsule and no further: past it the player would leave the bar behind.
                 held = (held + delta).coerceIn(0f, restPx())
+            }
+
+            override fun cancel() {
+                if (!held.isNaN()) releaseSheet(0f, close = false)
             }
 
             override fun release(velocity: Float) {
                 if (held.isNaN()) return
                 val from = held
                 val close = when {
+                    fluid -> playerPullCloses(from, velocity, restPx())
                     velocity >= FLING_VELOCITY -> true
                     velocity <= -FLING_VELOCITY -> false
                     else -> from > restPx() / 2f
                 }
-                scope.launch {
-                    offset.snapTo(from)
-                    held = Float.NaN
-                    if (close) {
-                        // The finger's own speed goes into the spring: the sheet carries on as it was moving.
-                        closeVelocity = velocity
-                        PlayerSheet.close()
-                    } else {
-                        offset.animateTo(0f, slideSpec(reduce), initialVelocity = velocity)
-                    }
-                }
+                // Avoid a large fling overshooting the sheet and rebounding at the endpoint.
+                val speed = if (fluid) velocity.coerceIn(-12f * from, 12f * (restPx() - from).coerceAtLeast(0f)) else velocity
+                releaseSheet(speed, close)
             }
         }
     }
@@ -163,10 +285,14 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     Box(
         Modifier
             .fillMaxSize()
-            .onSizeChanged { heightPx = it.height }
+            .onSizeChanged {
+                widthPx = it.width
+                heightPx = it.height
+            }
             .graphicsLayer {
-                val y = if (held.isNaN()) offset.value else held
-                translationY = y
+                val y = sheetY()
+                translationY = if (fluid) y.coerceIn(0f, restPx()) else y
+                if (dock != null && primed && dock.clipSheet(this)) return@graphicsLayer
                 // The player rises as a card with rounded top corners, square once it is home.
                 if (y > 0.5f) {
                     clip = true
@@ -177,22 +303,24 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                 val rest = restPx().coerceAtLeast(1f)
                 alpha = if (!primed) 0f else (1f - (y / rest - 0.75f) / 0.25f).coerceIn(0f, 1f)
             }
-            // Nothing under the player may take a touch the player leaves alone. A bare pointer
-            // handler, not clickable: clickable is a focusable node TalkBack reads the whole player
-            // through, with a "double-tap to activate" that does nothing.
-            .pointerInput(Unit) {
+            // This detector lives *inside* the translated and clipped layer. A new press on
+            // moving pixels claims the reverse immediately; a press outside hits the real page.
+            .then(if (continuity && !open) Modifier.pointerInput(dock) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (dock?.usingContinuity() == true && !PlayerSheet.open.value) {
+                        down.consume()
+                        PlayerSheet.showFromGesture()
+                    }
                 }
-            }
+            } else Modifier)
+            .playerTouchShield()
             .semantics {
+                testTagsAsResourceId = true
                 paneTitle = nowPlaying
                 isTraversalGroup = true
-            },
+            }
+            .testTag("spotless_player"),
     ) {
         // The glass sheets opened from the player (sound quality, devices…) sample the player, not
         // the page under it: the player records itself and stands in for the page recording.
@@ -202,7 +330,9 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         val playerPage = if (outerGlass != null || outerFrost != null) rememberLayerBackdrop() else null
         CompositionLocalProvider(
             LocalPageSettled provides settled,
+            LocalInsidePlayerOverlay provides true,
             LocalPlayerSheetDrag provides sheetDrag,
+            LocalFluidPlayerDock provides dock,
             LocalImmersiveBackdrop provides outerGlass?.let { playerPage },
             LocalImmersiveFrostPage provides outerFrost?.let { playerPage },
             // Hidden until primed, like the player itself: no frame of it at rest in the glass.
@@ -214,9 +344,20 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                     ImmersivePodcastPlayer(navController)
                 } else {
                     val bridge = rememberImmersivePlayer(navController)
-                    ImmersivePlayer(bridge.state, bridge.actions, navController = navController)
+                    ImmersivePlayer(bridge.state, bridge.actions, navController = navController, studioActive = studioActive)
                 }
             }
         }
+    }
+}
+
+/**
+ * A hit-test target keeps touch on this player instead of the sibling page below it.
+ * Do not consume its events: the queue, lyrics and drag handles need the pointer
+ * sequence intact while they wait for touch slop. This adds no accessibility action.
+ */
+internal fun Modifier.playerTouchShield() = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent()
     }
 }

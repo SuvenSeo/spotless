@@ -8,6 +8,8 @@ import sys
 import time
 from pathlib import Path
 
+from sonnet_perf import DEFAULT_PACKAGE, PKGS
+
 
 def session_state(dump, package):
     """Pick one active playing/buffering/paused session owned by this package."""
@@ -82,8 +84,8 @@ def summary(samples, expected, require_screen_off):
 def run(args):
     if args.seconds < args.period * 2 or args.period < 1 or args.seconds > 1800:
         raise ValueError("use a period >=1 and duration >=2 periods, capped at 1800 seconds")
-    if args.package not in {"app.myspoti.stable", "app.myspoti.stable.dev", "app.myspoti.dev"}:
-        raise ValueError("pass an actual Sonnet package ID")
+    if args.package not in PKGS:
+        raise ValueError("pass a supported package ID")
     cmd = [args.adb, "-s", args.serial]
 
     def adb(*parts):
@@ -126,7 +128,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True, help="ADB serial for the selected device")
     parser.add_argument("--adb", default="adb", help="path to platform-tools adb")
-    parser.add_argument("--package", default="app.myspoti.stable")
+    parser.add_argument("--package", default=DEFAULT_PACKAGE)
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--period", type=int, default=5)
     parser.add_argument("--label", required=True, help="fixture name only; never put credentials here")

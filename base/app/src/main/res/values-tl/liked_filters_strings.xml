@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Lahat</string>
+    <string name="liked_filter_recent_short">Kamakailang nagustuhan</string>
+    <string name="liked_filter_recent">Nagustuhan sa nakaraang 30 araw</string>
+    <string name="liked_filter_downloaded">Na-download</string>
+    <string name="liked_filter_explicit">Minarkahang may tahasang nilalaman</string>
+    <string name="liked_filter_played">Na-play sa device na ito</string>
+    <string name="liked_filter_recent_plays">Na-play rito sa nakaraang 30 araw</string>
+    <string name="liked_filter_short">Wala pang 3 minuto</string>
+    <string name="liked_filter_medium">3 hanggang wala pang 5 minuto</string>
+    <string name="liked_filter_long">5 minuto o mas mahaba</string>
+    <string name="liked_filter_group_saved">Petsa ng pagkagusto</string>
+    <string name="liked_filter_group_download">Mga download</string>
+    <string name="liked_filter_group_tag">Mga tag mo</string>
+    <string name="liked_filter_group_artist">Mga nakalistang artist</string>
+    <string name="liked_filter_group_album">Mga album</string>
+    <string name="liked_filter_group_year">Mga taon ng paglabas</string>
+    <string name="liked_filter_group_length">Haba ng kanta</string>
+    <string name="liked_filter_group_content">Nilalaman</string>
+    <string name="liked_filter_group_history">History ng pakikinig</string>
+    <string name="liked_filter_choose">I-filter ang mga nagustuhang kanta</string>
+    <string name="liked_filter_search">Maghanap ng filter</string>
+    <string name="liked_filter_explanation">Tumutugma ang mga kanta sa kahit isang pagpipilian sa bawat grupong pinili mo.</string>
+    <string name="liked_filter_no_choices">Walang filter na tumutugma sa hinanap mo.</string>
+    <string name="liked_filter_no_songs">Walang nagustuhang kanta na tumutugma sa mga filter na ito.</string>
+    <string name="liked_filter_clear">Alisin ang mga filter</string>
+    <string name="liked_filter_apply">Ilapat</string>
+    <string name="liked_recent_covers_a11y">Mga cover ng album ng mga kamakailang nagustuhang kanta</string>
+    <string name="liked_recent_covers_pause">I-pause ang paggalaw ng mga cover</string>
+    <string name="liked_recent_covers_resume">Ipagpatuloy ang paggalaw ng mga cover</string>
+</resources>

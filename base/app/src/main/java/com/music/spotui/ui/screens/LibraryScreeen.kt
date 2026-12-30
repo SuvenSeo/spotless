@@ -59,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.music.spotui.ui.navigation.ObserveTabReselect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -578,14 +579,8 @@ fun SumUpLibraryScreen(
     val artistKeys = remember(followedArtists) { com.music.spotui.ui.components.uniqueKeys(followedArtists.map { "artist:${it.id.ifBlank { it.name }}" }) }
     // Re-tap on the Library tab (or on the "Bibliothèque" title): animated scroll back to
     // the top of the rows already loaded, exactly like the official app.
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        com.music.spotui.ui.navigation.TabReselect.library.collect {
-            if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
-                listState.animateScrollToItem(0)
-            }
-        }
-    }
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    ObserveTabReselect(com.music.spotui.ui.navigation.TabReselect.library, listState)
+    val haptic = com.music.spotui.di.rememberSpotlessHapticFeedback()
     val density = androidx.compose.ui.platform.LocalDensity.current
     // The rows as shown, moved live under the finger; saved when the finger lifts.
     // One state for the screen's life: the drag gestures hold on to it.
@@ -851,14 +846,8 @@ fun LibraryGridScreen(
     // One key per followed artist, made once per load (see the tiles' items).
     val artistKeys = remember(followedArtists) { com.music.spotui.ui.components.uniqueKeys(followedArtists.map { "artist:${it.id.ifBlank { it.name }}" }) }
     // Same re-tap shortcut as the list view: the grid animates back to its first tile.
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        com.music.spotui.ui.navigation.TabReselect.library.collect {
-            if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) {
-                gridState.animateScrollToItem(0)
-            }
-        }
-    }
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    ObserveTabReselect(com.music.spotui.ui.navigation.TabReselect.library, gridState)
+    val haptic = com.music.spotui.di.rememberSpotlessHapticFeedback()
     val density = androidx.compose.ui.platform.LocalDensity.current
     // Same as the list view, in two dimensions: the tile follows the finger and takes
     // the place of the tile its centre is over.

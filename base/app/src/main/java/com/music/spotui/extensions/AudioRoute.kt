@@ -33,14 +33,26 @@ object AudioRoute {
     }
 
     /**
-     * The local player's queue: the playable songs with a Spotify id, once each, in order, and
-     * where the picked one is in it (it is kept even when marked unplayable: it was picked).
+     * A playlist can deliberately repeat a song. Match its row before filtering so that a
+     * second occurrence still starts at the right place, even if another row was unavailable.
+     * A detached pick from an older cache may only have the song id.
      */
     fun queue(songs: List<SongsModel>, picked: SongsModel): Pair<List<SongsModel>, Int> {
-        val list = songs.filter { it.spotifyTrackId.isNotBlank() && (it.playable || it.spotifyTrackId == picked.spotifyTrackId) }
-            .distinctBy { it.spotifyTrackId }
-            .ifEmpty { listOf(picked) }
-        return list to list.indexOfFirst { it.spotifyTrackId == picked.spotifyTrackId }.coerceAtLeast(0)
+        val selected = songs.indexOfFirst { it === picked }.takeIf { it >= 0 }
+            ?: picked.rowUid.takeIf { it.isNotBlank() }?.let { uid ->
+                songs.indexOfFirst { it.rowUid == uid && it.spotifyTrackId == picked.spotifyTrackId }.takeIf { it >= 0 }
+            }
+            ?: songs.indexOf(picked).takeIf { it >= 0 }
+            ?: songs.indexOfFirst { it.spotifyTrackId == picked.spotifyTrackId }.takeIf { it >= 0 }
+            ?: return listOf(picked) to 0
+        var at = 0
+        val list = buildList {
+            songs.forEachIndexed { index, song ->
+                if (index == selected) at = size
+                if (index == selected || (song.spotifyTrackId.isNotBlank() && song.playable)) add(song)
+            }
+        }
+        return list to at
     }
 
     /**
@@ -77,12 +89,12 @@ object AudioRoute {
             open(first)
         } catch (e: IOException) {
             val code = refusal(e, status) ?: throw e
-            val again = ask(true) ?: throw NoAudioException("the extension's address was refused (HTTP $code), and it gave no other", e)
+            val again = ask(true) ?: throw NoAudioException("the extension's address was refused (HTTP $code), and it gave no other", e, SourceFailure.STREAM_FAILED)
             try {
                 open(again)
             } catch (e2: IOException) {
                 val code2 = refusal(e2, status) ?: throw e2
-                throw NoAudioException("the extension's address was refused again (HTTP $code2)", e2)
+                throw NoAudioException("the extension's address was refused again (HTTP $code2)", e2, SourceFailure.STREAM_FAILED)
             }
         }
     }
@@ -98,12 +110,19 @@ object AudioRoute {
     fun shufflePick(songs: List<SongsModel>, random: kotlin.random.Random = kotlin.random.Random.Default): SongsModel? =
         songs.filter { it.spotifyTrackId.isNotBlank() && it.playable }.randomOrNull(random)
 
-    /** True when [e] or one of its causes says no extension gave usable audio ([NoAudioException]). */
-    fun isNoAudio(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(8).any { it is NoAudioException }
+    /** Evidence from this exact media open, not a shared flag keyed by song id. */
+    fun failureOf(e: Throwable?): SourceFailure? =
+        generateSequence(e) { it.cause }.take(8).filterIsInstance<NoAudioException>().firstOrNull()?.reason
+
+    fun isNoAudio(e: Throwable?): Boolean = failureOf(e) != null
 }
 
-/** No extension gave audio for the song, or the address it gave was refused twice: Spotify plays it. */
-class NoAudioException(message: String, cause: Throwable? = null) : IOException(message, cause)
+/** The lookup or initial open did not produce usable audio; only an explicit miss proves absence. */
+class NoAudioException(
+    message: String,
+    cause: Throwable? = null,
+    val reason: SourceFailure = SourceFailure.UNVERIFIED,
+) : IOException(message, cause)
 
 /**
  * The songs no extension had audio for, so they are not asked again for [keepMs] (a queue that

@@ -91,6 +91,10 @@ data class ImmersivePlayerState(
     val mixPulse: com.music.spotui.ui.components.MixPulse? = null,
     /** Unlike [playing], this stays true while an accepted play request is loading. */
     val playbackRequested: Boolean = playing,
+    /** The original sleeve remains available if a catalogue image fails to load. */
+    val fallbackCoverUrl: String = "",
+    /** The queue entry a touch belongs to, not its possibly repeated display title. */
+    val occurrenceKey: String = trackId.ifBlank { song?.url.orEmpty() }.ifBlank { "$title|$artist" },
 )
 
 /** What the player does; nothing here touches the UI, the screen owns its sheets and panels. */
@@ -126,6 +130,9 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
     val vm: PlayerViewModel = viewModel()
     val context = LocalContext.current
     val np by SongPlayer.nowPlaying
+    val playingUid by remember {
+        androidx.compose.runtime.derivedStateOf { SongPlayer.engineQueue.value.currentUid }
+    }
     val title = vm.currentSongTitle.value
     val singer = vm.currentSongSinger.value
     val cover = vm.currentSongCoverUri.value
@@ -145,7 +152,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
     // The length is plain data in the engine, not Compose state: asked again until it changes
     // (a track still loading reports 0), then left alone.
     var duration by remember { mutableLongStateOf(SongPlayer.getDuration()) }
-    LaunchedEffect(songId, np.uri) {
+    LaunchedEffect(songId, np.uri, playingUid) {
         while (true) {
             val d = SongPlayer.getDuration()
             if (d != duration) duration = d
@@ -176,8 +183,10 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
         title = outgoing?.song?.title ?: title,
         artist = outgoing?.song?.artist ?: singer,
         trackId = confirmedTrackId,
+        occurrenceKey = "$playingUid|$songId|${np.uri}|${outgoing != null}|$adPlaying",
         album = album,
         coverUrl = sleeve,
+        fallbackCoverUrl = Artwork.cover(null, cover),
         playing = playing,
         buffering = buffering,
         positionMs = remember(outgoing) { outgoing?.let { o -> { o.positionMs() } } ?: { SongPlayer.getCurrentPosition() } },
@@ -226,11 +235,11 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
                     SmartShuffle.on.value != null && SmartShuffle.on.value == ctx -> { SmartShuffle.on.value = null; vm.updateShuffleState(false) }
                     vm.shuffleState.value && SmartShuffle.canPlay(ctx) -> {
                         SmartShuffle.on.value = ctx
-                        Toast.makeText(context, context.getString(R.string.smart_shuffle_on), Toast.LENGTH_SHORT).show()
+                        com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.smart_shuffle_on))
                         smartScope.launch {
                             if (!SmartShuffle.startFor(ctx, SongPlayer.currentTrackId)) {
                                 SmartShuffle.on.value = null
-                                Toast.makeText(context, context.getString(R.string.page_load_failed), Toast.LENGTH_SHORT).show()
+                                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.page_load_failed))
                             }
                         }
                     }
@@ -241,7 +250,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
             toggleLike = {
                 val on = !vm.likeState.value
                 vm.updateLikeState(on)
-                if (on) Toast.makeText(context, context.getString(R.string.immersive_player_added_to_liked), Toast.LENGTH_SHORT).show()
+                if (on) com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.immersive_player_added_to_liked))
             },
             openAlbum = {
                 com.music.spotui.ui.screens.openNowPlayingAlbum(vm, vm.currentSongSinger.value, smartScope) { navController.navigate(it) }
@@ -250,7 +259,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
                 vm.goToArtist(SongPlayer.currentTrackId, vm.currentSongSinger.value) { route -> navController.navigate(route) }
             },
             openArtistRef = { a -> navController.navigate(com.music.spotui.ui.components.ArtistChooser.routeOf(a)) },
-            close = { PlayerSheet.close() },
+            close = PlayerSheet::closeFromGesture,
         )
     }
     return ImmersivePlayerBridge(state, actions)

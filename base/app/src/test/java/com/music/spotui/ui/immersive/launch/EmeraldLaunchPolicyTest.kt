@@ -21,4 +21,10 @@ class EmeraldLaunchPolicyTest {
         assertFalse(EmeraldLaunchPolicy.isFreshEntry(main, launcher, false, false, false))
         assertFalse(EmeraldLaunchPolicy.isFreshEntry(main, setOf("android.intent.category.LEANBACK_LAUNCHER"), false, false, true))
     }
+    @Test fun disablingLogoSkipsAnOtherwiseEligibleColdLaunch() {
+        assertFalse(EmeraldLaunchPolicy.isFreshEntry(main, launcher, false, false, true, logoEnabled = false))
+        assertTrue(EmeraldLaunchPolicy.isFreshEntry(main, launcher, false, false, true, logoEnabled = true))
+        assertFalse(EmeraldLaunchPolicy.isFreshEntry(main, launcher, true, false, true, logoEnabled = true))
+    }
+
 }

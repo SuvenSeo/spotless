@@ -1,0 +1,4 @@
+<resources>
+    <string name="local_original_open">Άνοιγμα αρχείου χωρίς απώλειες</string>
+    <string name="local_original_not_opened">Το αρχείο δεν άνοιξε. Επιλέξτε ένα υποστηριζόμενο αρχείο FLAC, ALAC ή PCM. Η λειτουργία μόνο FLAC δέχεται μόνο FLAC.</string>
+</resources>

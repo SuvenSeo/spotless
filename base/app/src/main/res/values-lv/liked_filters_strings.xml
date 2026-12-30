@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Visas</string>
+    <string name="liked_filter_recent_short">Nesen iepatikušās</string>
+    <string name="liked_filter_recent">Pēdējo 30 dienu laikā atzīmētas ar “Patīk”</string>
+    <string name="liked_filter_downloaded">Lejupielādētās</string>
+    <string name="liked_filter_explicit">Ar necenzēta satura atzīmi</string>
+    <string name="liked_filter_played">Atskaņotas šajā ierīcē</string>
+    <string name="liked_filter_recent_plays">Šeit atskaņotas pēdējo 30 dienu laikā</string>
+    <string name="liked_filter_short">Īsākas par 3 minūtēm</string>
+    <string name="liked_filter_medium">3:00–4:59 min</string>
+    <string name="liked_filter_long">5 minūtes vai ilgāk</string>
+    <string name="liked_filter_group_saved">Atzīmes “Patīk” datums</string>
+    <string name="liked_filter_group_download">Lejupielādes</string>
+    <string name="liked_filter_group_tag">Tavi tagi</string>
+    <string name="liked_filter_group_artist">Norādītie izpildītāji</string>
+    <string name="liked_filter_group_album">Albumi</string>
+    <string name="liked_filter_group_year">Izdošanas gadi</string>
+    <string name="liked_filter_group_length">Dziesmas ilgums</string>
+    <string name="liked_filter_group_content">Saturs</string>
+    <string name="liked_filter_group_history">Klausīšanās vēsture</string>
+    <string name="liked_filter_choose">Filtrēt dziesmas, kas tev patīk</string>
+    <string name="liked_filter_search">Meklēt filtru</string>
+    <string name="liked_filter_explanation">Dziesmai jāatbilst vismaz vienai izvēlei katrā atlasītajā grupā.</string>
+    <string name="liked_filter_no_choices">Meklētajam neatbilst neviens filtrs.</string>
+    <string name="liked_filter_no_songs">Neviena no dziesmām, kas tev patīk, neatbilst šiem filtriem.</string>
+    <string name="liked_filter_clear">Notīrīt filtrus</string>
+    <string name="liked_filter_apply">Lietot</string>
+    <string name="liked_recent_covers_a11y">Nesen iepatikušos dziesmu albumu vāki</string>
+    <string name="liked_recent_covers_pause">Apturēt vāku kustību</string>
+    <string name="liked_recent_covers_resume">Atsākt vāku kustību</string>
+</resources>

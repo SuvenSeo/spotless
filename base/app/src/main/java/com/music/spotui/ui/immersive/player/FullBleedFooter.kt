@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -73,10 +75,22 @@ private fun FooterButton(
     status: String? = null,
 ) {
     val tint = LocalPlayerTint.current.value
+    val fluid = com.music.spotui.ui.look.rememberFluidMotion()
+    val focus = if (fluid) androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (active == true) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 620f),
+        label = "playerFooterFocus",
+    ) else null
+    val action: () -> Unit = { Haptics.click(); onClick() }
+    val button = if (focus == null) Modifier
+        .background(if (active == true) tint.copy(alpha = 0.20f) else Color.Transparent)
+        .clickable(role = Role.Button, onClick = action)
+    else Modifier
+        .drawBehind { drawCircle(tint.copy(alpha = 0.20f * focus.value.coerceIn(0f, 1f))) }
+        .clickable(interactionSource = null, indication = PlayerControlPress, role = Role.Button, onClick = action)
     Box(
         Modifier.size(48.dp).clip(CircleShape)
-            .background(if (active == true) tint.copy(alpha = 0.20f) else Color.Transparent)
-            .clickable(role = Role.Button) { Haptics.click(); onClick() }
+            .then(button)
             .semantics {
                 contentDescription = label
                 if (active != null) selected = active
@@ -85,6 +99,9 @@ private fun FooterButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = tint.copy(alpha = if (active == true) 1f else 0.82f),
-            modifier = Modifier.size(25.dp))
+            modifier = Modifier.size(25.dp).then(if (focus == null) Modifier else Modifier.graphicsLayer {
+                scaleX = 1f + 0.06f * focus.value
+                scaleY = scaleX
+            }))
     }
 }

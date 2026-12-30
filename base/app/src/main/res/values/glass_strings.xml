@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The "Glass" setting of the Immersive look's Display page (see GlassIntensityPref). -->
-<resources>
-    <string name="settings_glass_title">Glass</string>
-    <string name="settings_glass_detail">How much of what is behind a bar, sheet or plate shows through it</string>
-    <string name="settings_glass_clear">Clear</string>
-    <string name="settings_glass_balanced">Balanced</string>
-    <string name="settings_glass_strong">Strong</string>
-</resources>

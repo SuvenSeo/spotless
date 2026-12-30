@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_intro_headline">A tua música.\nSob uma nova luz.</string>
+    <string name="welcome_intro_description">Redescobre a tua biblioteca do Spotify com capas imersivas, letras sincronizadas e um leitor que põe a música em primeiro lugar.</string>
+    <string name="welcome_intro_continue">Continuar com o Spotify</string>
+    <string name="welcome_intro_about">O que é o Spotless?</string>
+    <string name="welcome_intro_about_body">O Spotless é um leitor de música independente para Android. Explora a tua biblioteca, acompanha as letras sincronizadas quando disponíveis e personaliza o leitor. Liga a biblioteca na página de início de sessão do Spotify.</string>
+</resources>

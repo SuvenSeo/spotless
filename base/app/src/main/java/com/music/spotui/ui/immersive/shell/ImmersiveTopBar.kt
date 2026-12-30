@@ -20,9 +20,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,9 +33,12 @@ import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
@@ -60,6 +62,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
@@ -90,28 +93,26 @@ private val BarControlSizeMinimized = 38.dp
 
 /**
  * The size of a top bar control right now: 44 dp, shrinking to small pills on a spring while the
- * chrome is minimized. Read by [ImmersiveBarAction]; a custom action in the bar can read it too.
+ * chrome is minimized. Pass its State to layout/draw, never read the value in composition.
  */
-val LocalBarControlSize = compositionLocalOf { BarControlSize }
+val LocalBarControlSize = compositionLocalOf<State<Dp>> { mutableStateOf(BarControlSize) }
 
 @Composable
-private fun rememberBarControlSize(): Dp {
+private fun rememberBarControlSize(): State<Dp> {
     val minimized = LocalImmersiveChrome.current?.minimized == true
-    val size by animateDpAsState(
+    return animateDpAsState(
         targetValue = if (minimized) BarControlSizeMinimized else BarControlSize,
         animationSpec = ImmersiveMotion.chromeSpring(rememberReduceMotion()),
         label = "immersiveBarControlSize",
     )
-    return size
 }
 
 /**
- * How far down the window the bar actually ends: the status bar inset it is pinned under, plus
- * its own height. Read at composition because the inset is a property of the device, not the app.
+ * Keep the header and the content below it in step, even with a camera cutout and no clock.
  */
 @Composable
 fun immersiveTopBarHeight(): Dp =
-    WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + ImmersiveTopBarContentHeight
+    WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + ImmersiveTopBarContentHeight
 
 /**
  * Where page content should start: clear of the bar, plus [ImmersiveTopBarContentGap]. Use it as
@@ -158,7 +159,6 @@ fun ImmersiveTopBar(
     hazeState: HazeState? = LocalImmersiveHaze.current,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val page = LocalImmersiveBackdrop.current
     val controlSize = rememberBarControlSize()
     val titleShown by remember(collapse) { derivedStateOf { collapse() >= 0.99f } }
     Box(modifier = modifier.fillMaxWidth().holdsTouches()) {
@@ -184,7 +184,7 @@ fun ImmersiveTopBar(
                                 .padding(start = Immersive.Gutter)
                                 // Taps around the disc count too, out to the screen edge and the bar's height.
                                 .wideClickable(horizontal = Immersive.Gutter, vertical = 12.dp, interactionSource = backSource, onClick = onBack)
-                                .size(controlSize)
+                                .barControlSquare(controlSize)
                                 .immersiveGlassSurface(CircleShape, hazeState, interactionSource = backSource),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -192,7 +192,7 @@ fun ImmersiveTopBar(
                                 Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                                 contentDescription = stringResource(R.string.immersive_shell_back),
                                 tint = Immersive.Text,
-                                modifier = Modifier.size(controlSize * 0.64f),
+                                modifier = Modifier.barControlSquare(controlSize, .64f),
                             )
                         }
                     }
@@ -216,7 +216,7 @@ fun ImmersiveTopBar(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .safeTopPadding()
                 .height(ImmersiveTopBarContentHeight),
         ) { (titles, backs, pills), constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
@@ -280,16 +280,26 @@ fun ImmersiveTopBar(
     actions = actions,
 )
 
+/**
+ * Observe the value a layer actually renders. Once a bar is folded or artwork is parked,
+ * changing rows must not schedule the same layer/placement again. The calculation stays
+ * live, including the very first pixel back into the fade; there is no time or velocity gate.
+ * Call from remember, keyed by the state and any dimensions captured by [calculate].
+ */
+internal fun scrollProjection(calculate: () -> Float): () -> Float {
+    val rendered = derivedStateOf(structuralEqualityPolicy(), calculate)
+    return { rendered.value }
+}
+
 /** The collapse fraction (0..1) of a [LazyListState] page: 1 once past the first item. */
 @Composable
 fun rememberTopBarCollapse(state: LazyListState, distance: Dp = 40.dp): () -> Float {
     val distancePx = with(LocalDensity.current) { distance.toPx() }
     return remember(state, distancePx) {
-        val fraction: () -> Float = {
+        scrollProjection {
             if (state.firstVisibleItemIndex > 0) 1f
             else (state.firstVisibleItemScrollOffset / distancePx).coerceIn(0f, 1f)
         }
-        fraction
     }
 }
 
@@ -298,8 +308,7 @@ fun rememberTopBarCollapse(state: LazyListState, distance: Dp = 40.dp): () -> Fl
 fun rememberTopBarCollapse(state: ScrollState, distance: Dp = 40.dp): () -> Float {
     val distancePx = with(LocalDensity.current) { distance.toPx() }
     return remember(state, distancePx) {
-        val fraction: () -> Float = { (state.value / distancePx).coerceIn(0f, 1f) }
-        fraction
+        scrollProjection { (state.value / distancePx).coerceIn(0f, 1f) }
     }
 }
 
@@ -319,12 +328,12 @@ fun ImmersiveBarAction(
     val size = LocalBarControlSize.current
     Box(
         modifier = modifier
-            .size(size)
+            .barControlSquare(size)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size * 0.5f))
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.barControlSquare(size, .5f))
     }
 }
 
@@ -337,12 +346,12 @@ fun ImmersiveBarAction(
 @Composable
 fun ImmersiveBell(unread: Int, contentDescription: String?, modifier: Modifier = Modifier) {
     val size = LocalBarControlSize.current
-    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.barControlSquare(size), contentAlignment = Alignment.Center) {
         Icon(
             Icons.Rounded.NotificationsNone,
             contentDescription = contentDescription,
             tint = Immersive.Text,
-            modifier = Modifier.size(size * 0.5f),
+            modifier = Modifier.barControlSquare(size, .5f),
         )
         if (unread > 0) {
             // Pinned to the bell glyph's top-right corner, not the tap box's, and at least as wide as
@@ -350,7 +359,10 @@ fun ImmersiveBell(unread: Int, contentDescription: String?, modifier: Modifier =
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .offset(x = size * 0.18f, y = -size * 0.18f)
+                    .offset {
+                        val d = size.value * .18f
+                        IntOffset(d.roundToPx(), (-d).roundToPx())
+                    }
                     .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Immersive.Accent)
@@ -475,7 +487,7 @@ internal fun ImmersiveTopGlass(visible: () -> Float, modifier: Modifier, hazeSta
  */
 @Composable
 fun immersiveHeaderContentPadding(): Dp =
-    WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + ImmersiveHeaderContentHeight + 10.dp
+    WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + ImmersiveHeaderContentHeight + 10.dp
 
 /**
  * A tab's heading on floating glass, as Home in Apple Music: the title at the start and the
@@ -499,6 +511,7 @@ fun ImmersiveFloatingHeader(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = LocalImmersiveHaze.current,
     collapse: () -> Float = { 1f },
+    titleContent: (@Composable RowScope.() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val controlSize = rememberBarControlSize()
@@ -507,12 +520,12 @@ fun ImmersiveFloatingHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .safeTopPadding()
                 .height(ImmersiveHeaderContentHeight)
                 .padding(start = Immersive.Gutter, end = Immersive.Gutter - 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
+            if (titleContent != null) titleContent() else Text(
                 text = title,
                 style = Immersive.Title,
                 maxLines = 1,

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Transparência</string>
+    <string name="settings_transparency_glass">Vidro</string>
+    <string name="settings_transparency_frosted">Fosco</string>
+    <string name="settings_transparency_solid">Sólido</string>
+    <string name="settings_transparency_detail">Quanto da página aparece por trás das barras, painéis e do miniplayer.</string>
+    <string name="settings_transparency_no_glass">O Vidro precisa do Android 12 ou mais recente, por isso verás Fosco.</string>
+    <string name="immersive_queue_select">Selecionar músicas</string>
+    <string name="immersive_queue_select_done">Terminar seleção</string>
+    <string name="immersive_queue_reshuffle">Baralhar de novo</string>
+    <string name="immersive_queue_remove_selected">Remover</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">%d música selecionada</item>
+        <item quantity="many">%d músicas selecionadas</item>
+        <item quantity="other">%d músicas selecionadas</item>
+    </plurals>
+    <string name="immersive_offline_pill">Offline · as transferências tocam</string>
+    <string name="immersive_offline_needs_connection">Precisa de ligação</string>
+    <string name="immersive_offline_home">Está offline. O resto do Início volta quando houver ligação.</string>
+    <string name="immersive_offline_home_empty">Está offline. As músicas que transferir tocam aqui sem ligação.</string>
+    <string name="immersive_offline_shelf">As suas transferências</string>
+    <string name="immersive_offline_all_downloads">Músicas transferidas</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d música</item>
+        <item quantity="other">%d músicas</item>
+    </plurals>
+    <string name="immersive_backup_not_imported">Não importado: este texto não é uma exportação de definições do Spotless.</string>
+    <string name="immersive_install_by">Por %1$s</string>
+    <string name="immersive_install_critical">Ações críticas</string>
+    <string name="immersive_install_critical_note">Permita-as só se confiar no autor.</string>
+    <string name="setup_ready_title">Está tudo pronto</string>
+    <string name="setup_ready_subtitle">Três coisas a saber. A qualidade de som e o resto estão nas Definições quando quiser.</string>
+    <string name="setup_ready_start">Começar a ouvir</string>
+    <string name="immersive_setting_spoken_intros">Apresentações faladas</string>
+    <string name="immersive_setting_mix_early">Começar misturas numa mudança de secção</string>
+    <string name="immersive_setting_mix_eq">Troca de graves e filtros</string>
+    <string name="immersive_continue_title">Continuar a partir de outro dispositivo</string>
+</resources>

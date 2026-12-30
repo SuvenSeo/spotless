@@ -7,6 +7,9 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.myspoti.engine.R
 import com.music.spotui.ui.navigation.Routes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -56,21 +59,26 @@ object HomeShortcuts {
     }
 
     /**
-     * Publishes the shortcuts that match what the phone has now. Cheap to call often: an unchanged
-     * set (the usual case, called with every now-playing push) does nothing, so the launcher's
-     * rate limits are never reached.
+     * Ask one worker to read current state and update the system launcher. Android's shortcut
+     * service can take seconds, and rapid playback changes need only the latest refresh.
      */
-    fun refresh(context: Context) {
-        val application = context.applicationContext
-        val resume = lastPlaylist(application)
-        val liked = application.getSharedPreferences("myspoti_prefs", Context.MODE_PRIVATE).getBoolean("LoggedIn", false)
-        val downloads = runCatching { com.music.spotui.data.offline.OfflineStore.tracks.size }.getOrDefault(0)
-        val specs = build(resume, liked, downloads)
-        val signature = specs.joinToString("|") { "${it.id}:${it.route}:${it.longLabel}" }
-        if (signature == published) return
-        published = signature
-        runCatching { publish(application, specs) }
-            .onFailure { app.myspoti.host.android.Logbook.logEvery("shortcuts", 60_000, "shortcuts not published: ${it.javaClass.simpleName}") }
+    fun refresh(context: Context) = refreshWorker.request(context.applicationContext)
+
+    private val refreshWorker by lazy {
+        ShortcutRefreshWorker(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            snapshot = { application: Context ->
+                val resume = lastPlaylist(application)
+                val liked = application.getSharedPreferences("myspoti_prefs", Context.MODE_PRIVATE)
+                    .getBoolean("LoggedIn", false)
+                val downloads = runCatching { com.music.spotui.data.offline.OfflineStore.tracks.size }.getOrDefault(0)
+                build(resume, liked, downloads)
+            },
+            publish = ::publish,
+            onFailure = {
+                app.myspoti.host.android.Logbook.logEvery("shortcuts", 60_000, "shortcuts not published: ${it.javaClass.simpleName}")
+            },
+        )
     }
 
     /** The playlist page's route, built here so the shortcuts need no Android API to be tested. */
@@ -84,9 +92,7 @@ object HomeShortcuts {
     fun intentRoute(intent: Intent?): String? =
         intent?.takeIf { it.action == ACTION }?.getStringExtra(EXTRA_ROUTE)?.takeIf { it.isNotBlank() }
 
-    private var published: String? = null
-
-    private fun publish(context: Context, specs: List<Spec>) {
+    private fun publish(context: Context, specs: List<Spec>): Boolean {
         val icons = mapOf(
             "resume" to R.drawable.aa_ic_library,
             "liked" to R.drawable.aa_ic_liked,
@@ -100,6 +106,6 @@ object HomeShortcuts {
                 .setIntent(Intent(context, app.myspoti.MainActivity::class.java).setAction(ACTION).putExtra(EXTRA_ROUTE, spec.route))
                 .build()
         }
-        ShortcutManagerCompat.setDynamicShortcuts(context, infos)
+        return ShortcutManagerCompat.setDynamicShortcuts(context, infos)
     }
 }

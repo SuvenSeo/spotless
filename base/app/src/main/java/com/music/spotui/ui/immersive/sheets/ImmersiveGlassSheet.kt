@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,11 +22,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
@@ -99,21 +98,17 @@ internal fun ImmersiveSheetOnGlass(
         GlassHold.enter()
         onDispose { GlassHold.exit() }
     }
-    // A sheet that arrives without a sound reads as a glitch next to every other surface here:
-    // every press, threshold and drop in the app ticks.
-    LaunchedEffect(sheetState.currentValue) {
-        if (sheetState.currentValue == SheetValue.Expanded) com.music.spotui.di.Haptics.click()
-    }
     ModalBottomSheet(
-        onDismissRequest = { com.music.spotui.di.Haptics.confirm(); onDismiss() },
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
         // The material paints the sheet, its corners, rim and shadow: a transparent container has
         // nothing to clip or to hang a handle on, which is why they are drawn below.
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
         dragHandle = null,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        contentWindowInsets = { WindowInsets.displayCutout },
     ) {
+        com.music.spotui.ui.components.FullScreenDialogEffect()
         // A sheet whose content grows or shrinks while it is open (a section opened, a row added,
         // an option turning into a second line) travels to its new height on the look's spring:
         // the glass edge moves with it, and nothing below it snaps to its new place.

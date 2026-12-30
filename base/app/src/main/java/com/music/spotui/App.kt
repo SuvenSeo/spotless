@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import com.music.spotui.ui.components.pressable
+import com.music.spotui.data.api.AppUpdater
+import com.music.spotui.data.api.UpdateChecker
+import com.music.spotui.ui.components.UpdateTransferDetails
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
@@ -27,7 +30,6 @@ import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +37,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import com.music.spotui.ui.immersive.launch.dismissLaunchOnTouch
+import com.music.spotui.ui.immersive.studioHomeActive
+import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.MainBottomNavigation
+import app.myspoti.AppFrames
+import app.myspoti.FrameMaterial
+import app.myspoti.FrameSurface
 import com.music.spotui.ui.navigation.MyNavHost
 import com.music.spotui.ui.navigation.navigateSingleTop
 
@@ -60,7 +67,6 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     // "See the extensions" in the dialog a download shows when no download extension is installed.
     LaunchedEffect(Unit) { com.music.spotui.ui.components.DownloadAsk.openRoute.collect { r -> runCatching { navController.navigateSingleTop(r) } } }
 
-    UpdatePrompt()
     SupportPrompt()
     // The playlists at the top of the library, fetched ahead on Wi-Fi (see PagePrefetch).
     LaunchedEffect(Unit) { com.music.spotui.data.api.PagePrefetch.start() }
@@ -132,7 +138,17 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     val liquidGlass = immersive && com.music.spotui.ui.immersive.shell.rememberLiquidGlassActive()
     // Without it (Android 12+), the frost blurs the same recording, which follows page and tab
     // transitions frame by frame where Haze lagged behind.
-    val frostPage = immersive && !liquidGlass && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    val solid = immersive && com.music.spotui.data.preferences.SolidSurfacesPref.on
+    val frostPage = immersive && !solid && !liquidGlass && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    val introPressed = androidx.compose.runtime.remember(drawIntro) { androidx.compose.runtime.mutableStateOf(false) }
+    val introVisible = drawIntro && !introPressed.value
+    ObserveFrameSurface(navController, introVisible, when {
+        !immersive -> FrameMaterial.DEFAULT
+        solid -> FrameMaterial.SOLID
+        !liquidGlass -> FrameMaterial.FROST
+        android.os.Build.VERSION.SDK_INT >= 33 -> FrameMaterial.LENS
+        else -> FrameMaterial.BLUR
+    })
     // The floating chrome's fold (iOS 26): pages scroll it through immersiveChromeScroll().
     val chrome = com.music.spotui.ui.immersive.shell.rememberImmersiveChromeState()
     androidx.compose.runtime.CompositionLocalProvider(
@@ -142,10 +158,15 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
         com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage provides if (frostPage) glassPage else null,
         com.music.spotui.ui.immersive.shell.LocalImmersiveChrome provides if (immersive) chrome else null,
     ) {
-    // Large windows (tablets, foldables, DeX): Classic's tabs in a rail at the side, the
-    // Immersive tab bar on the left edge (ImmersiveBottomChrome); phones keep the bottom bars.
+    // The Immersive update sheet samples the same page as the other glass surfaces.
+    UpdatePrompt()
+    // Large windows (tablets, foldables, DeX): each look's tabs in a rail at the side (Classic's
+    // MainNavigationRail, Immersive's ImmersiveNavRail); phones keep the bottom bars.
     val large = com.music.spotui.ui.components.windowSize().large
-    val introInput = if (drawIntro) Modifier.dismissLaunchOnTouch { introFinished.value() } else Modifier
+    val introInput = if (drawIntro) Modifier.dismissLaunchOnTouch(
+        onPress = { introPressed.value = true },
+        onDismiss = { introFinished.value() },
+    ) else Modifier
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(introInput)) {
       // While the Immersive player is up and at rest, TalkBack reads only the player: the pages and
       // the tabs under it are hidden from accessibility until the close starts.
@@ -155,6 +176,8 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
         // Before the Scaffold, in a group of its own: the nav host keeps its place when the
         // window grows or shrinks past the threshold (back stack and pages kept).
         if (large && !immersive) com.music.spotui.ui.navigation.MainNavigationRail(navController)
+        // Immersive on a large window: the tabs in a rail of their own on the left edge.
+        if (large && immersive) com.music.spotui.ui.immersive.shell.ImmersiveNavRail(navController)
         Scaffold(
             modifier = Modifier.weight(1f),
             bottomBar = {
@@ -168,6 +191,10 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
                 modifier = if (immersive) Modifier.background(com.music.spotui.ui.immersive.Immersive.Page) else Modifier,
             )
         }
+        // Immersive, 840 dp and wider, with a song loaded: the queue and the mini player beside the page.
+        if (immersive && com.music.spotui.ui.immersive.shell.immersiveSidePaneShown(navController)) {
+            com.music.spotui.ui.immersive.shell.ImmersiveNowPlayingPane()
+        }
       }
         if (immersive) ImmersiveShell(navController, behindPlayer)
         // Over the pages and the bottom bar: pulling it down shows them, already in place.
@@ -178,7 +205,13 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
         com.music.spotui.ui.components.QueueUndoBar()
         // A sponsor read skipped in a podcast (SponsorBlock), and its Undo.
         com.music.spotui.podcast.SponsorSkipUndo()
-        if (drawIntro) com.music.spotui.ui.immersive.launch.EmeraldLaunch(onFinished = { introFinished.value() })
+        // The app's messages ("Added to queue", "Couldn't load" and their Undo or Retry) as one
+        // glass card in the Immersive look; elsewhere they stay the system's toasts (see Feedback).
+        if (immersive) com.music.spotui.ui.feedback.ImmersiveFeedbackHost()
+        if (!introVisible) com.music.spotui.ui.feedback.PlaybackRecoveryHost(
+            Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+        )
+        if (introVisible) com.music.spotui.ui.immersive.launch.EmeraldLaunch(onFinished = { introFinished.value() })
     }
     }
 }
@@ -198,6 +231,14 @@ private fun ImmersiveShell(navController: androidx.navigation.NavHostController,
             miniPlayer = { m -> com.music.spotui.ui.immersive.player.ImmersiveMiniPlayer(m) },
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).then(behindPlayer),
         )
+        // Permissions skipped by the two-step setup, asked once when first needed.
+        com.music.spotui.ui.immersive.components.FirstUsePermissions()
+        // Studio Home carries its own offline state and Downloads action inside the feed.
+        val studioHome = studioHomeActive() &&
+            navController.currentBackStackEntryAsState().value?.destination?.route == Routes.Home.route
+        if (!studioHome) {
+            com.music.spotui.ui.immersive.components.OfflinePill(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
+        }
         com.music.spotui.ui.immersive.player.ImmersivePlayerOverlay(navController)
         // Spotify changed its web player under the app: said at once, over everything.
         com.music.spotui.ui.immersive.components.PlayerHealthNotice(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
@@ -319,9 +360,11 @@ private fun SupportDialog(supporter: Boolean, onSupport: () -> Unit, onSponsor: 
  * known. "Later" hides it; Settings > About offers the update again.
  */
 @Composable
-private fun UpdatePrompt() {
+internal fun UpdatePrompt() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var release by updateRelease
+    val updater = com.music.spotui.data.api.AppUpdater
+    val state by updater.state.collectAsStateWithLifecycle()
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.LaunchedEffect(owner) {
         // Each time the app comes to the foreground (the check itself skips when the last one is
@@ -331,22 +374,34 @@ private fun UpdatePrompt() {
             while (true) {
                 if (com.music.spotui.data.preferences.AutoUpdateCheckPref.on) {
                     // The request runs on the IO dispatcher, nothing waits for it.
-                    com.music.spotui.data.api.UpdateChecker.check(context)?.let { release = it }
+                    com.music.spotui.data.api.UpdateChecker.check(context)?.let {
+                        if (!updater.state.value.busy && updater.state.value != com.music.spotui.data.api.AppUpdater.State.Paused)
+                            release = it
+                    }
                 }
                 kotlinx.coroutines.delay(com.music.spotui.data.api.UpdateChecker.PERIODIC_MS)
             }
         }
     }
-    updateCardOpen.value = release != null
-    val r = release ?: return
+    // A live job owns its metadata even if a second release appears. A hidden
+    // transfer does not hold the protected surface or auto-start an installation.
+    val showResult = updater.hidden && (state == com.music.spotui.data.api.AppUpdater.State.Ready ||
+        state is com.music.spotui.data.api.AppUpdater.State.Failed)
+    val pending = if (release != null || showResult) {
+        updater.currentRelease?.takeUnless { state == com.music.spotui.data.api.AppUpdater.State.Idle } ?: release
+    } else null
+    updateCardOpen.value = pending != null
+    val r = pending ?: return
     com.music.spotui.extensions.ProtectedSurfaceEffect(app.myspoti.extensions.ProtectedSurface.UPDATE)
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val updater = com.music.spotui.data.api.AppUpdater
-    val state by updater.state.collectAsStateWithLifecycle()
-    val start = { scope.launch { updater.update(context, r) }; Unit }
+    val start = {
+        // The result of a hidden transfer has no visible release yet. Keep the
+        // sheet visible while we recheck the cached APK and ask Android to install.
+        release = r
+        updater.update(context, r)
+    }
     // Back from the "Install unknown apps" page with the switch on: carry on by itself.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    androidx.compose.runtime.DisposableEffect(lifecycle) {
+    androidx.compose.runtime.DisposableEffect(lifecycle, r) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME &&
                 updater.state.value == com.music.spotui.data.api.AppUpdater.State.NeedsPermission &&
@@ -356,54 +411,42 @@ private fun UpdatePrompt() {
         onDispose { lifecycle.removeObserver(observer) }
     }
     val dismiss = { updater.reset(); com.music.spotui.data.api.UpdateChecker.dismiss(context, r); release = null }
-    val res = context.resources
-    val status = when (val s = state) {
-        is com.music.spotui.data.api.AppUpdater.State.Downloading ->
-            res.getString(app.myspoti.engine.R.string.update_downloading, (s.progress.coerceAtLeast(0f) * 100).toInt())
-        com.music.spotui.data.api.AppUpdater.State.Installing -> res.getString(app.myspoti.engine.R.string.update_installing)
-        com.music.spotui.data.api.AppUpdater.State.NeedsPermission -> res.getString(app.myspoti.engine.R.string.update_needs_permission)
-        is com.music.spotui.data.api.AppUpdater.State.Failed -> res.getString(app.myspoti.engine.R.string.update_failed, s.message)
-        com.music.spotui.data.api.AppUpdater.State.Idle -> null
-    }
-    val busy = state is com.music.spotui.data.api.AppUpdater.State.Downloading || state == com.music.spotui.data.api.AppUpdater.State.Installing
-    UpdateDialog(
-        version = r.version,
-        notes = r.notes,
-        status = status,
-        progress = (state as? com.music.spotui.data.api.AppUpdater.State.Downloading)?.progress,
-        button = res.getString(when (state) {
-            com.music.spotui.data.api.AppUpdater.State.NeedsPermission -> app.myspoti.engine.R.string.update_allow
-            is com.music.spotui.data.api.AppUpdater.State.Failed -> app.myspoti.engine.R.string.update_retry
-            else -> app.myspoti.engine.R.string.version_sunsetting_dialog_cta_update
-        }),
-        onUpdate = {
-            when {
-                busy -> Unit
-                // A release without an APK: its page, as before.
-                r.apkUrl.isBlank() -> {
-                    release = null
-                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(r.pageUrl))
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-                state == com.music.spotui.data.api.AppUpdater.State.NeedsPermission && !updater.canInstall(context) ->
-                    updater.openInstallSettings(context)
-                else -> start()
+    val onUpdate: () -> Unit = {
+        when {
+            updater.state.value.busy -> Unit
+            // A release without an APK: its page, as before.
+            r.apkUrl.isBlank() -> {
+                release = null
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(r.pageUrl))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-        },
-        onLater = { if (!busy) dismiss() },
-    )
+            state == com.music.spotui.data.api.AppUpdater.State.NeedsPermission && !updater.canInstall(context) ->
+                updater.openInstallSettings(context)
+            else -> start()
+        }
+    }
+    val onLater: () -> Unit = { if (!updater.state.value.busy) dismiss() }
+    val onLeave: () -> Unit = { if (updater.hide()) release = null else if (!state.busy) onLater() }
+    if (com.music.spotui.ui.navigation.isImmersive()) {
+        com.music.spotui.ui.immersive.sheets.SpotlessUpdateSheet(r, state, onUpdate, onLater = onLeave)
+    } else {
+        UpdateDialog(r, state, onUpdate, onLeave)
+    }
 }
 
-/** The update card, in the app's own style (dark sheet, green pill), not a system dialog. */
+/** Keep the Classic styling but use the same transport facts and stage-specific consent. */
 @Composable
 private fun UpdateDialog(
-    version: String, notes: String, status: String?, progress: Float?, button: String,
-    onUpdate: () -> Unit, onLater: () -> Unit,
+    release: UpdateChecker.Release, state: AppUpdater.State, onUpdate: () -> Unit, onLater: () -> Unit,
 ) {
-    // Only the buttons close it: a touch outside must not (the back gesture still means "Later").
+    val status = AppUpdater.statusText(androidx.compose.ui.platform.LocalContext.current, state)
+    val progress = state.indicator
+    val canLeave = !state.busy || state.canHide
     androidx.compose.ui.window.Dialog(
-        onDismissRequest = onLater,
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
+        onDismissRequest = { if (canLeave) onLater() },
+        properties = androidx.compose.ui.window.DialogProperties(
+            dismissOnBackPress = canLeave, dismissOnClickOutside = false,
+        ),
     ) {
         androidx.compose.foundation.layout.Column(
             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
@@ -411,6 +454,7 @@ private fun UpdateDialog(
                 .fillMaxWidth()
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 .background(tone(0xFF242424))
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 28.dp),
         ) {
             androidx.compose.foundation.Image(
@@ -427,16 +471,15 @@ private fun UpdateDialog(
                 modifier = Modifier.padding(top = 18.dp),
             )
             androidx.compose.material3.Text(
-                "${androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.app_name)} $version", color = AppText.copy(alpha = 0.7f),
+                "${androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.app_name)} ${release.version}", color = AppText.copy(alpha = 0.7f),
                 fontFamily = com.music.spotui.ui.theme.AppSans, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp),
             )
-            // What's new (the release's CHANGELOG section), scrollable if long.
-            if (notes.isNotBlank()) androidx.compose.material3.Text(
-                notes, color = AppText.copy(alpha = 0.8f),
+            if (release.notes.isNotBlank()) androidx.compose.material3.Text(
+                release.notes, color = AppText.copy(alpha = 0.8f),
                 fontFamily = com.music.spotui.ui.theme.AppSans, fontSize = 14.sp, lineHeight = 20.sp,
-                modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(max = 240.dp)
-                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
             )
+            UpdateTransferDetails(release, state, AppText.copy(alpha = 0.8f), centered = true)
             // The download and install, under the notes.
             if (status != null) androidx.compose.material3.Text(
                 status, color = AppText.copy(alpha = 0.8f),
@@ -452,28 +495,62 @@ private fun UpdateDialog(
                     progress = { progress }, modifier = bar, color = com.music.spotui.ui.theme.AppAccent,
                     trackColor = AppText.copy(alpha = 0.15f), drawStopIndicator = {})
             }
-            androidx.compose.foundation.layout.Box(
-                contentAlignment = androidx.compose.ui.Alignment.Center,
-                modifier = Modifier
-                    .padding(top = 24.dp)
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .pressable(0.96f, onClick = onUpdate)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                    .background(com.music.spotui.ui.theme.AppAccent),
-            ) {
-                androidx.compose.material3.Text(
-                    button,
-                    color = androidx.compose.ui.graphics.Color.Black, fontFamily = com.music.spotui.ui.theme.AppSans,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp,
-                )
+            if (canLeave) {
+                val button = androidx.compose.ui.res.stringResource(when (state) {
+                    AppUpdater.State.Paused -> app.myspoti.engine.R.string.updater_resume
+                    AppUpdater.State.Ready -> app.myspoti.engine.R.string.updater_install
+                    AppUpdater.State.NeedsPermission -> app.myspoti.engine.R.string.update_allow
+                    is AppUpdater.State.ConfirmFull -> app.myspoti.engine.R.string.update_use_full
+                    is AppUpdater.State.Failed -> app.myspoti.engine.R.string.update_retry
+                    else -> when {
+                        state.transferring -> app.myspoti.engine.R.string.updater_hide
+                        state.canHide -> app.myspoti.engine.R.string.updater_hide_verify
+                        else -> app.myspoti.engine.R.string.version_sunsetting_dialog_cta_update
+                    }
+                })
+                androidx.compose.foundation.layout.Box(
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                    modifier = Modifier
+                        .padding(top = 24.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .pressable(0.96f, onClick = if (state.busy) onLater else onUpdate)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(com.music.spotui.ui.theme.AppAccent)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                ) {
+                    androidx.compose.material3.Text(
+                        button,
+                        color = androidx.compose.ui.graphics.Color.Black, fontFamily = com.music.spotui.ui.theme.AppSans,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp,
+                    )
+                }
             }
-            androidx.compose.material3.Text(
+            if (!state.busy) androidx.compose.material3.Text(
                 androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.age_assurance_intro_cta_not_now),
                 color = AppText, fontFamily = com.music.spotui.ui.theme.AppSans,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 15.sp,
                 modifier = Modifier.padding(top = 8.dp).pressable(0.96f, onClick = onLater).padding(horizontal = 24.dp, vertical = 12.dp),
             )
         }
+    }
+}
+
+// Read Compose and Navigation only in this small composition scope, never in the metrics callback.
+@Composable
+private fun ObserveFrameSurface(
+    navController: androidx.navigation.NavHostController, intro: Boolean, material: FrameMaterial,
+) {
+    val route = navController.currentBackStackEntryAsState().value?.destination?.route
+    val frameState = com.music.spotui.ui.navigation.PlayerFrameAttribution
+    val surface = FrameSurface.from(
+        route, com.music.spotui.ui.navigation.PlayerSheet.open.value ||
+            com.music.spotui.ui.navigation.PlayerSheet.covering.value,
+        intro, frameState.overlay.value, frameState.inlinePanel.value,
+    )
+    androidx.compose.runtime.SideEffect {
+        AppFrames.surface = surface
+        AppFrames.material = material
     }
 }

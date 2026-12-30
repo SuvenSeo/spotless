@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -31,22 +31,41 @@ import androidx.compose.ui.window.Popup
 import app.myspoti.engine.R
 import app.myspoti.host.android.Logbook
 import app.myspoti.host.android.MyspotiRuntime
-import com.music.spotui.ui.screens.shareDiagnosticReport
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import com.music.spotui.ui.theme.AppAccent
 import com.music.spotui.ui.theme.AppSans
 import com.music.spotui.ui.theme.AppText
 
 /**
- * A failed sign-in had no way to a diagnostic report: the export lives in the settings, which
- * only a signed-in app reaches (the reported "Oops! Something went wrong" and e-mail loops came
- * with no log at all). What the page shows is noted first, then the usual share sheet.
+ * The caller owns cancellation. Querying the device, masking logs, writing
+ * the file and resolving its canonical provider path all happen off main.
+ * Only a still-visible screen may launch Android's share UI.
  */
-fun sendLoginReport(context: android.content.Context) {
-    MyspotiRuntime.host.noteLoginPage {
-        val file = runCatching { Logbook.export(context) }.getOrNull()
-        if (file != null) shareDiagnosticReport(context, file)
-        else android.widget.Toast.makeText(context, context.getString(R.string.diagnostic_export_failed), android.widget.Toast.LENGTH_SHORT).show()
+internal suspend fun exportAndShareReport(context: android.content.Context, owner: LifecycleOwner, previewed: String? = null) {
+    if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+    val app = context.applicationContext
+    val uri = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = Logbook.export(app, previewed)
+            androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+        }.getOrNull()
     }
+    if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+    val title = context.getString(R.string.diagnostic_export_title)
+    val shared = uri != null && runCatching {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            putExtra(android.content.Intent.EXTRA_SUBJECT, title)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+    if (!shared) com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.diagnostic_export_failed))
 }
 
 /**
@@ -57,7 +76,7 @@ fun sendLoginReport(context: android.content.Context) {
 @Composable
 fun LoginHelpButton() {
     var open by remember { mutableStateOf(false) }
-    val top = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val top = WindowInsets.safeDrawing.getTop(LocalDensity.current)
     val gap = with(LocalDensity.current) { 12.dp.roundToPx() }
     Popup(alignment = Alignment.TopEnd, offset = IntOffset(-gap, top + gap)) {
         Text(
@@ -73,6 +92,11 @@ fun LoginHelpButton() {
 @Composable
 fun LoginHelpDialog(onClose: () -> Unit) {
     val ctx = LocalContext.current
+    var preview by remember { mutableStateOf(false) }
+    if (preview) {
+        DiagnosticPreviewDialog(onDismiss = onClose)
+        return
+    }
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = Color(0xFF242424),
@@ -105,7 +129,7 @@ fun LoginHelpDialog(onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { onClose(); sendLoginReport(ctx) }) {
+            TextButton(onClick = { MyspotiRuntime.host.noteLoginPage {}; preview = true }) {
                 Text(stringResource(R.string.login_help_send), color = AppAccent)
             }
         },
@@ -121,10 +145,11 @@ fun LoginHelpDialog(onClose: () -> Unit) {
 /** Under a wait that lasts (the loading screen after the sign-in), the same way to a report. */
 @Composable
 fun LoginReportLink(modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
+    var preview by remember { mutableStateOf(false) }
+    if (preview) DiagnosticPreviewDialog { preview = false }
     Text(
         stringResource(R.string.login_help_slow),
         color = AppText.copy(alpha = 0.6f), fontFamily = AppSans, fontSize = 14.sp,
-        modifier = modifier.clip(RoundedCornerShape(50)).clickable { sendLoginReport(ctx) }.padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = modifier.clip(RoundedCornerShape(50)).clickable { MyspotiRuntime.host.noteLoginPage {}; preview = true }.padding(horizontal = 14.dp, vertical = 10.dp),
     )
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_intro_headline">Tu música.\nCon otra luz.</string>
+    <string name="welcome_intro_description">Redescubre tu biblioteca de Spotify con portadas envolventes, letras sincronizadas y un reproductor que pone la música primero.</string>
+    <string name="welcome_intro_continue">Continuar con Spotify</string>
+    <string name="welcome_intro_about">¿Qué es Spotless?</string>
+    <string name="welcome_intro_about_body">Spotless es un reproductor de música independiente para Android. Explora tu biblioteca, sigue las letras sincronizadas cuando estén disponibles y personaliza el reproductor. Conecta tu biblioteca en la página de inicio de sesión de Spotify.</string>
+</resources>

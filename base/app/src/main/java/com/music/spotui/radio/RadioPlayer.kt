@@ -21,21 +21,21 @@ import kotlinx.coroutines.withContext
  * session or notification exists here, so removing this file removes the feature cleanly.
  */
 object RadioPlayer {
-    /** Set on Main by playback, and read/updated on IO during stream relocation. */
-    @Volatile private var started: RadioStation? = null
+    /** Only the immutable request travels to IO. All selection changes stay on Main. */
+    private val selection = RadioSelection()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** The station's own metadata being followed (see [follow]); cancelled when it stops or another station starts. */
     private var metadata: Job? = null
 
-    /** The stations whose address was looked up again this session: one lookup each, ever (see [relocate]). */
+    /** The stations whose address was looked up again this session: one lookup each, ever (see [claimRelocation]). */
     private val relocated: MutableSet<Long> =
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Long, Boolean>())
 
     /** The station [LocalPlayer] is on (playing or paused) — null once anything else plays, or nothing does. */
     fun current(): RadioStation? {
-        val station = started ?: return null
+        val station = selection.current?.station ?: return null
         return station.takeIf { LocalPlayer.current()?.let { it.isRadio && it.id == stableId(station) } == true }
     }
 
@@ -46,33 +46,45 @@ object RadioPlayer {
      * than taking the process down from a callback no caller could have caught: a station is an
      * outside address, and the one thing a play path must never do with one is crash.
      */
-    fun play(station: RadioStation) {
+    fun play(station: RadioStation): Boolean {
         // A favorite saved before a stream was checked, say: never handed to a player that would fail on it.
         if (!RadioBrowserApi.playable(station.streamUrl)) {
             app.myspoti.host.android.Logbook.log("radio: ${station.name} refused: not a playable stream")
-            return
+            unavailable(station)
+            return false
         }
         runCatching {
-            started = station
+            selection.select(station)
             LocalPlayer.play(
                 listOf(track(station)), 0,
                 context = Graph.app.getString(app.myspoti.engine.R.string.live_radio_title), contextUri = "",
             )
             follow()
         }.onFailure {
-            started = null
+            selection.select(null)
             metadata?.cancel(); metadata = null
             app.myspoti.host.android.Logbook.log("radio: ${station.name} did not start: ${it::class.simpleName}: ${it.message}")
             app.myspoti.host.android.Logbook.log(it.stackTraceToString().lineSequence().take(6).joinToString(" | "))
+            unavailable(station)
+            return false
         }
         scope.launch(Dispatchers.IO) { runCatching { RadioBrowserApi.reportClick(station.stationUuid) } }
+        return true
+    }
+
+    private fun unavailable(station: RadioStation) {
+        com.music.spotui.ui.feedback.Feedback.show(
+            Graph.app,
+            Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, station.name),
+            kind = com.music.spotui.ui.feedback.Feedback.Kind.ERROR,
+        )
     }
 
     /** Leaves radio: only actually stops LocalPlayer if it is still on the station (not, say, a song since played). */
     fun stop() {
         metadata?.cancel(); metadata = null
         if (LocalPlayer.current()?.isRadio == true) LocalPlayer.stop()
-        started = null
+        selection.select(null)
     }
 
     /**
@@ -107,19 +119,13 @@ object RadioPlayer {
      */
     fun claimRelocation(stationId: Long): Boolean = relocated.add(stationId)
 
-    /**
-     * The station's current stream address from the directory, for a station whose old one stopped
-     * answering (404, 410: the stream is gone, the station usually is not). Null when the directory
-     * no longer lists it, or lists the very address that just failed. The session follows it from
-     * then on: the station's metadata is read from the new address too.
-     */
-    suspend fun relocate(stationId: Long): RadioStation? {
-        val station = started?.takeIf { stableId(it) == stationId } ?: return null
-        val moved = RadioBrowserApi.byUuid(station.stationUuid) ?: return null
-        if (moved.streamUrl == station.streamUrl) return null
-        started = moved
-        return moved
-    }
+    /** Capture on Main before a delayed reconnect or a directory lookup. */
+    internal fun requestFor(stationId: Long): RadioSelection.Request? =
+        selection.current?.takeIf { stableId(it.station) == stationId }
+
+    /** The metadata loop follows the new address only once the player accepts this response. */
+    internal fun acceptMove(request: RadioSelection.Request, station: RadioStation): Boolean =
+        selection.move(request, station)
 
     /**
      * Shares the station playing as plain text, its name and homepage: not as a Spotify Code (its

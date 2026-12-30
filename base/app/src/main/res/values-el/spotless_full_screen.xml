@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_full_screen_title">Πλήρης οθόνη</string>
+    <string name="settings_full_screen_detail">Σύρε από το πάνω άκρο προς τα κάτω για να δεις τη γραμμή κατάστασης.</string>
+</resources>

@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_labs_title">实验室</string>
-    <string name="settings_labs_row_detail">正在试用的外观和功能</string>
-    <string name="settings_labs_detail">它们可能会在以后的版本中改变或移除。</string>
     <string name="settings_show_all_title">显示所有设置</string>
     <string name="settings_show_all_detail">关闭时，设置只显示大多数人会更改的项。搜索仍能找到每一项设置。</string>
     <string name="language_partial_header">部分翻译</string>
     <string name="language_partial_percent">已翻译 %1$d%%</string>
     <string name="language_partial_footer">Spotless 尚未翻译的部分以英文显示。</string>
+    <string name="about_notices">开源声明</string>
+    <string name="about_rights">© Myspoti 贡献者。修改部分 © 2026 Spotless 贡献者。你可以根据 GNU GPL v3 复制、修改和再分发 Spotless。</string>
+    <string name="about_licence">GNU GPL v3 许可证</string>
+    <string name="about_credits">第三方声明</string>
+    <string name="about_notice_failed">无法打开本地副本。你也可以在源代码中查看。</string>
     <string name="about_provenance">Spotless 基于 Myspoti（github.com/kota-zo/myspoti）。它是依据 GNU GPL-3.0 许可证发布的自由软件，不提供任何担保。</string>
     <string name="about_source">源代码</string>
     <string name="library_empty_find_music">发现音乐</string>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">Liquid Glass</string>
+    <string name="settings_adaptive_liquid_glass_detail">Tinta e bordi adattivi per i controlli fluttuanti. Disattivandolo, resta il vetro originale.</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">Per usare questo effetto, seleziona Vetro qui sopra.</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">Lo stile Spotless 13 mantiene il vetro originale.</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">Il nuovo vetro richiede Android 13 o versioni successive.</string>
+</resources>

@@ -117,7 +117,7 @@ fun VideoSwitchPill(on: Boolean, modifier: Modifier = Modifier) {
                     .clickable {
                         MusicVideoController.setClipSound(!clip)
                         // What changed, said once per tap: the label alone did not tell (reported).
-                        android.widget.Toast.makeText(context, if (clip) R.string.clip_sound_off_hint else R.string.clip_sound_on_hint, android.widget.Toast.LENGTH_LONG).show()
+                        com.music.spotui.ui.feedback.Feedback.show(context, if (clip) R.string.clip_sound_off_hint else R.string.clip_sound_on_hint, long = true)
                     }
                     .padding(start = 10.dp, end = 12.dp),
             ) {

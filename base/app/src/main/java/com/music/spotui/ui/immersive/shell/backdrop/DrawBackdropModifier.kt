@@ -259,6 +259,8 @@ private class DrawBackdropNode(
         }
 
     private var graphicsLayer: GraphicsLayer? = null
+    private var exportClip: androidx.compose.ui.graphics.Path? = null
+    private var lastExportOutline: androidx.compose.ui.graphics.Outline? = null
 
     private val layoutLayerBlock: GraphicsLayerScope.() -> Unit = {
         clip = true
@@ -320,7 +322,12 @@ private class DrawBackdropNode(
                 ((size.width * scale).toInt() + padding.toInt() * 2).coerceAtLeast(1),
                 ((size.height * scale).toInt() + padding.toInt() * 2).coerceAtLeast(1)
             )
-            if (shouldRecord(layerSize)) {
+            // Obtain this draw's window position only once, even if the surface
+            // moved far enough to need recording. Never reuse a moving page's
+            // previous version; the blur and refraction still update live.
+            val location = if (redrawAfterPx > 0f) positionInWindowOrNull() else null
+            val version = (backdrop as? PageBackdrop)?.version() ?: Int.MIN_VALUE
+            if (shouldRecord(layerSize, location, version)) {
                 recordLayer(
                     this@DrawBackdropNode,
                     layer,
@@ -329,8 +336,8 @@ private class DrawBackdropNode(
                 )
                 recordPending = false
                 recordedSize = layerSize
-                recordedAt = positionInWindowOrNull()
-                recordedVersion = (backdrop as? PageBackdrop)?.version() ?: Int.MIN_VALUE
+                recordedAt = location
+                recordedVersion = version
             }
 
             layer.topLeft =
@@ -385,8 +392,12 @@ private class DrawBackdropNode(
             recordLayer(this@DrawBackdropNode, layer) {
                 // Inside the surface's own shape, as on screen: a lens lifted past the bar's edge
                 // would otherwise show the blur's padding as a square of glass around it.
-                val clip = androidx.compose.ui.graphics.Path().apply {
-                    addOutline(shapeProvider.shape.createOutline(size, layoutDirection, this@recordLayer))
+                val outline = shapeProvider.shape.createOutline(size, layoutDirection, this@recordLayer)
+                val clip = exportClip ?: androidx.compose.ui.graphics.Path().also { exportClip = it }
+                if (lastExportOutline !== outline) {
+                    clip.reset()
+                    clip.addOutline(outline)
+                    lastExportOutline = outline
                 }
                 clipPath(clip) {
                     onDrawBehind?.invoke(this)
@@ -396,7 +407,7 @@ private class DrawBackdropNode(
                 }
             }
             // Signal readers (e.g. the lifted selection pill) to redraw over the newly recorded bar glass (#172).
-            exportedBackdrop?.moves = (exportedBackdrop?.moves ?: 0) + 1
+            exportedBackdrop?.signalChange()
         }
     }
 
@@ -411,7 +422,7 @@ private class DrawBackdropNode(
             }
             exportedBackdrop?.layerCoordinates = coordinates
             // Invalidate readers when the exported surface moves or repositions (#172).
-            exportedBackdrop?.moves = (exportedBackdrop?.moves ?: 0) + 1
+            exportedBackdrop?.signalChange()
         }
     }
 
@@ -433,14 +444,11 @@ private class DrawBackdropNode(
      * recording while it moves less than [redrawAfterPx]. Everything that does change it — a new
      * chain, a new backdrop, a size change — still records at once. 0 records on every draw.
      */
-    private fun shouldRecord(layerSize: IntSize): Boolean {
-        if (redrawAfterPx <= 0f) return true
-        if (recordPending || recordedSize != layerSize) return true
-        val version = (backdrop as? PageBackdrop)?.version() ?: Int.MIN_VALUE
-        if (recordedVersion != version) return true
+    private fun shouldRecord(layerSize: IntSize, location: Offset?, version: Int): Boolean {
+        if (redrawAfterPx <= 0f || location == null) return true
+        if (recordPending || recordedSize != layerSize || recordedVersion != version) return true
         val last = recordedAt ?: return true
-        val now = positionInWindowOrNull() ?: return true
-        return (now - last).getDistance() >= redrawAfterPx
+        return (location - last).getDistance() >= redrawAfterPx
     }
 
     private fun positionInWindowOrNull(): androidx.compose.ui.geometry.Offset? =

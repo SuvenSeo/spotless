@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">透明度</string>
+    <string name="settings_transparency_glass">玻璃</string>
+    <string name="settings_transparency_frosted">磨砂</string>
+    <string name="settings_transparency_solid">实色</string>
+    <string name="settings_transparency_detail">页面透过栏、面板和迷你播放器显示的程度。</string>
+    <string name="settings_transparency_no_glass">玻璃效果需要 Android 12 或更高版本，因此会使用磨砂。</string>
+    <string name="immersive_queue_select">选择歌曲</string>
+    <string name="immersive_queue_select_done">完成选择</string>
+    <string name="immersive_queue_reshuffle">重新随机</string>
+    <string name="immersive_queue_remove_selected">移除</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="other">已选择 %d 首歌曲</item>
+    </plurals>
+    <string name="immersive_offline_pill">离线 · 已下载的仍可播放</string>
+    <string name="immersive_offline_needs_connection">需要联网</string>
+    <string name="immersive_offline_home">你已离线。联网后首页的其余内容会回来。</string>
+    <string name="immersive_offline_home_empty">你已离线。下载的歌曲可在此离线播放。</string>
+    <string name="immersive_offline_shelf">你的下载</string>
+    <string name="immersive_offline_all_downloads">已下载的歌曲</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="other">%d 首歌曲</item>
+    </plurals>
+    <string name="immersive_backup_not_imported">未导入：此文本不是 Spotless 的设置导出。</string>
+    <string name="immersive_install_by">作者：%1$s</string>
+    <string name="immersive_install_critical">关键操作</string>
+    <string name="immersive_install_critical_note">仅在信任作者时允许。</string>
+    <string name="setup_ready_title">准备就绪</string>
+    <string name="setup_ready_subtitle">需要了解的三件事。音质等设置随时可在“设置”中调整。</string>
+    <string name="setup_ready_start">开始收听</string>
+    <string name="immersive_setting_spoken_intros">语音介绍</string>
+    <string name="immersive_setting_mix_early">在段落变化处开始混音</string>
+    <string name="immersive_setting_mix_eq">低音交换与滤波</string>
+    <string name="immersive_continue_title">从其他设备继续播放</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_intro_headline">Η μουσική σου.\nΜε νέο φως.</string>
+    <string name="welcome_intro_description">Ανακάλυψε ξανά τη βιβλιοθήκη σου στο Spotify, με εντυπωσιακά εξώφυλλα, συγχρονισμένους στίχους και ένα πρόγραμμα αναπαραγωγής που βάζει τη μουσική πρώτη.</string>
+    <string name="welcome_intro_continue">Συνέχεια με Spotify</string>
+    <string name="welcome_intro_about">Τι είναι το Spotless;</string>
+    <string name="welcome_intro_about_body">Το Spotless είναι ένα ανεξάρτητο πρόγραμμα αναπαραγωγής μουσικής για Android. Εξερεύνησε τη βιβλιοθήκη σου, ακολούθησε συγχρονισμένους στίχους όπου υπάρχουν και προσάρμοσε την εμφάνιση. Συνδέεις τη βιβλιοθήκη σου από τη σελίδα σύνδεσης του Spotify.</string>
+</resources>

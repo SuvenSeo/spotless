@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">Liquid Glass</string>
+    <string name="settings_adaptive_liquid_glass_detail">Dynamiczny odcień i krawędzie pływających elementów sterujących. Wyłączenie zachowuje oryginalne szkło.</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">Wybierz powyżej Szkło, aby użyć tego efektu.</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">Wygląd Spotless 13 zachowuje oryginalne szkło.</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">Nowe szkło wymaga Androida 13 lub nowszego.</string>
+</resources>

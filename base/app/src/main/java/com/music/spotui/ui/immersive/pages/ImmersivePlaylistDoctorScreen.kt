@@ -77,7 +77,7 @@ fun ImmersivePlaylistDoctorScreen(navController: NavController) {
     var busy by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
-    fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    fun say(text: String) = com.music.spotui.ui.feedback.Feedback.show(context, text)
 
     LaunchedEffect(generation) {
         loading = true
@@ -166,7 +166,7 @@ fun ImmersivePlaylistDoctorScreen(navController: NavController) {
                 }
                 failure != null -> item(key = "doctor:failed") {
                     ImmersiveMessageState(
-                        message = stringResource(R.string.doctor_failed_detail, failure.orEmpty()),
+                        message = com.music.spotui.ui.immersive.components.ErrorCopy.of(failure.orEmpty()),
                         actionLabel = stringResource(R.string.home_retry),
                         onAction = { generation++ },
                     )

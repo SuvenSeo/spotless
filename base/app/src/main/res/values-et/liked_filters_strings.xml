@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Kõik</string>
+    <string name="liked_filter_recent_short">Hiljuti meeldivaks märgitud</string>
+    <string name="liked_filter_recent">Viimase 30 päeva jooksul meeldivaks märgitud</string>
+    <string name="liked_filter_downloaded">Alla laaditud</string>
+    <string name="liked_filter_explicit">Sündsusetu sisu märkega</string>
+    <string name="liked_filter_played">Selles seadmes esitatud</string>
+    <string name="liked_filter_recent_plays">Viimase 30 päeva jooksul siin esitatud</string>
+    <string name="liked_filter_short">Alla 3 minuti</string>
+    <string name="liked_filter_medium">3:00–4:59 min</string>
+    <string name="liked_filter_long">Vähemalt 5 minutit</string>
+    <string name="liked_filter_group_saved">Meeldinuks märkimise kuupäev</string>
+    <string name="liked_filter_group_download">Allalaadimised</string>
+    <string name="liked_filter_group_tag">Sinu sildid</string>
+    <string name="liked_filter_group_artist">Märgitud esitajad</string>
+    <string name="liked_filter_group_album">Albumid</string>
+    <string name="liked_filter_group_year">Ilmumisaastad</string>
+    <string name="liked_filter_group_length">Loo pikkus</string>
+    <string name="liked_filter_group_content">Sisu</string>
+    <string name="liked_filter_group_history">Kuulamisajalugu</string>
+    <string name="liked_filter_choose">Filtreeri meeldivaks märgitud lugusid</string>
+    <string name="liked_filter_search">Otsi filtrit</string>
+    <string name="liked_filter_explanation">Lugu peab vastama vähemalt ühele valikule igas valitud rühmas.</string>
+    <string name="liked_filter_no_choices">Ükski filter ei vasta otsingule.</string>
+    <string name="liked_filter_no_songs">Ükski meeldivaks märgitud lugu ei vasta nendele filtritele.</string>
+    <string name="liked_filter_clear">Tühjenda filtrid</string>
+    <string name="liked_filter_apply">Rakenda</string>
+    <string name="liked_recent_covers_a11y">Hiljuti meeldivaks märgitud lugude albumikaaned</string>
+    <string name="liked_recent_covers_pause">Peata albumikaante liikumine</string>
+    <string name="liked_recent_covers_resume">Jätka albumikaante liikumist</string>
+</resources>

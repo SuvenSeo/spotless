@@ -26,14 +26,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import app.myspoti.engine.R
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.music.spotui.data.preferences.ImmersiveGlassRefreshPref
 import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.ui.look.LocalReduceMotion
 import com.music.spotui.ui.navigation.Routes
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,12 +47,10 @@ class ImmersiveGlassRefreshTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
     @After fun reset() {
-        ImmersiveGlassRefreshPref.set(app, false)
         SolidSurfacesPref.set(app, false)
     }
 
-    @Test fun browsingChromeIsOptInAndKeepsGeometryAndSearchNavigation() {
-        assertFalse(ImmersiveGlassRefreshPref.on)
+    @Test fun browsingChromeKeepsItsGeometryAndSearchNavigation() {
         SolidSurfacesPref.set(app, false)
         rule.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
@@ -83,11 +78,11 @@ class ImmersiveGlassRefreshTest {
             }
         }
         val capsule = rule.onNodeWithTag("miniFixture")
-        val offBounds = capsule.fetchSemanticsNode().boundsInRoot
-        rule.onRoot().captureRoboImage("src/test/screenshots/glass-refresh-chrome-off.png")
-        rule.runOnIdle { ImmersiveGlassRefreshPref.set(app, true) }
-        assertTrue(app.getSharedPreferences("settings_prefs", 0).getBoolean("immersive_glass_refresh", false))
-        assertEquals(offBounds, capsule.fetchSemanticsNode().boundsInRoot)
+        val bounds = capsule.fetchSemanticsNode().boundsInRoot
+        // Solid surfaces gives the plain material; it keeps the capsule exactly where it was.
+        rule.runOnIdle { SolidSurfacesPref.set(app, true) }
+        assertEquals(bounds, capsule.fetchSemanticsNode().boundsInRoot)
+        rule.runOnIdle { SolidSurfacesPref.set(app, false) }
         rule.onRoot().captureRoboImage("src/test/screenshots/glass-refresh-chrome-on.png")
         rule.onNodeWithContentDescription(app.getString(R.string.navigationbar_musicappitems_search_title)).performClick()
         rule.onNodeWithText("Search fixture").assertIsDisplayed()

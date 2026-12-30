@@ -5,6 +5,8 @@ import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
 import com.music.spotui.ui.theme.nameRes
+import com.music.spotui.ui.theme.previewTitleFamily
+import com.music.spotui.ui.theme.sampleRes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,6 +74,10 @@ import com.music.spotui.ui.theme.AppBackground
 fun SettingsScreen(navController: NavController) {
     val energy by app.myspoti.power.EnergySettings.state.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    var diagnosticPreview by remember { mutableStateOf(false) }
+    if (diagnosticPreview) com.music.spotui.ui.components.DiagnosticPreviewDialog { diagnosticPreview = false }
+    val backup = com.music.spotui.ui.components.rememberSettingsBackupUi()
+    com.music.spotui.ui.components.SettingsBackupDialog(backup)
     // A page inside Settings (Transitions and AutoMix's options): its own screen, back returns to the tab.
     var sub by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     androidx.activity.compose.BackHandler(enabled = sub != null) { sub = null }
@@ -116,7 +122,15 @@ fun SettingsScreen(navController: NavController) {
                         Column(
                             Modifier.fillMaxWidth().clickable {
                                 query = null
-                                if (h.place == SUB_TRANSITIONS) sub = SUB_TRANSITIONS else tab = h.place.toInt()
+                                when (h.place) {
+                                    SUB_TRANSITIONS -> sub = SUB_TRANSITIONS
+                                    "Equalizer" -> {
+                                        navController.currentBackStackEntry?.savedStateHandle?.set(SettingsSearchGroupKey, h.group)
+                                        navController.navigate(com.music.spotui.ui.navigation.Routes.Equalizer.route)
+                                    }
+                                    "History" -> navController.navigate(com.music.spotui.ui.navigation.Routes.History.route)
+                                    else -> tab = h.place.toInt()
+                                }
                             }.padding(horizontal = 20.dp, vertical = 10.dp),
                         ) {
                             Text(stringResource(h.title), color = AppText, fontSize = 16.sp)
@@ -432,6 +446,15 @@ fun SettingsScreen(navController: NavController) {
             if (tab == TAB_LOOK) {
 
             Section(R.string.settings_section_display)
+            if (app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_ENABLED) MarketplaceSettingsEntry(navController)
+            com.music.spotui.ui.components.HapticSettingsRow(immersive = false)
+            val launch = com.music.spotui.data.preferences.LaunchAnimationPref
+            OptionRow(
+                label = stringResource(R.string.settings_launch_animation_title),
+                detail = stringResource(R.string.settings_launch_animation_detail),
+                checked = launch.on,
+                onChecked = { launch.set(ctx, it) },
+            )
             ThemeModeRow()
             OptionRow(
                 label = stringResource(R.string.settings_amoled_theme),
@@ -484,13 +507,6 @@ fun SettingsScreen(navController: NavController) {
                 onChecked = { com.music.spotui.data.preferences.BubblyMotionPref.set(ctx, it) },
             )
             PlayerStyleRow()
-            // The pages it draws are the Immersive look's, so it is offered there and nowhere else.
-            if (com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE) OptionRow(
-                label = stringResource(R.string.settings_apple_pages_title),
-                detail = stringResource(R.string.settings_apple_pages_detail),
-                checked = com.music.spotui.data.preferences.ApplePagesPref.on,
-                onChecked = { com.music.spotui.data.preferences.ApplePagesPref.set(ctx, it) },
-            )
             OptionRow(
                 label = stringResource(R.string.settings_solid_nav_title),
                 detail = stringResource(R.string.settings_solid_nav_detail),
@@ -517,6 +533,17 @@ fun SettingsScreen(navController: NavController) {
                 checked = com.music.spotui.data.preferences.HideDjPref.on,
                 onChecked = { com.music.spotui.data.preferences.HideDjPref.set(ctx, it) },
             )
+            Section(R.string.settings_backup_title)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                Text(stringResource(R.string.settings_backup_detail), color = AppMuted, fontSize = 12.sp)
+                androidx.compose.material3.TextButton(onClick = backup::export, enabled = !backup.busy) {
+                    Text(stringResource(R.string.settings_backup_export), color = com.music.spotui.ui.theme.AppAccent)
+                }
+                androidx.compose.material3.TextButton(onClick = { backup.importing = true }, enabled = !backup.busy) {
+                    Text(stringResource(R.string.settings_backup_import), color = com.music.spotui.ui.theme.AppAccent)
+                }
+                backup.status?.let { Text(it, color = AppMuted, fontSize = 12.sp) }
+            }
             // What the lists leave out, and forgetting the plays counted on this phone.
             com.music.spotui.ui.components.ContentFilterRows()
             // Material You: the wallpaper's accent (Android 12+), in place of the one picked below.
@@ -577,9 +604,7 @@ fun SettingsScreen(navController: NavController) {
             // adb logcat, which the person reporting the bug cannot run.
             Column(
                 Modifier.fillMaxWidth().clickable {
-                    val file = runCatching { app.myspoti.host.android.Logbook.export(ctx) }.getOrNull()
-                    if (file != null) shareDiagnosticReport(ctx, file)
-                    else android.widget.Toast.makeText(ctx, ctx.getString(R.string.diagnostic_export_failed), android.widget.Toast.LENGTH_SHORT).show()
+                    diagnosticPreview = true
                 }.padding(horizontal = 20.dp, vertical = 10.dp),
             ) {
                 Text(stringResource(R.string.diagnostic_export_title), color = AppText, fontSize = 16.sp)
@@ -754,8 +779,8 @@ private fun FontRow() {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(font.nameRes), color = if (selected) com.music.spotui.ui.theme.AppAccent else AppText,
-                            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = family)
-                        Text(stringResource(R.string.settings_font_sample), color = AppMuted, fontSize = 13.sp,
+                            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = font.previewTitleFamily)
+                        Text(stringResource(font.sampleRes), color = AppMuted, fontSize = 13.sp,
                             fontFamily = family, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (selected) Icon(Icons.Default.Check, null, tint = com.music.spotui.ui.theme.AppAccent)
@@ -1323,27 +1348,4 @@ private fun AboutRow() {
             }
         }
     }
-}
-
-/**
- * Hands the exported report to the share sheet. The file goes through the app's FileProvider;
- * if the provider refuses the path (external storage absent), the report's own path is shared
- * instead, so the tester still has something to send.
- */
-internal fun shareDiagnosticReport(context: android.content.Context, file: java.io.File) {
-    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(android.content.Intent.EXTRA_SUBJECT, "Spotless diagnostic report")
-    }
-    val uri = runCatching {
-        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    }.getOrNull()
-    if (uri != null) {
-        send.type = "application/octet-stream"
-        send.putExtra(android.content.Intent.EXTRA_STREAM, uri)
-        send.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    } else {
-        send.putExtra(android.content.Intent.EXTRA_TEXT, "Spotless diagnostic report: ${file.absolutePath}")
-    }
-    context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
 }

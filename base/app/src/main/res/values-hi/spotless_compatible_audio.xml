@@ -1,0 +1,4 @@
+<resources>
+    <string name="equalizer_compatible_output">संगत ऑडियो आउटपुट</string>
+    <string name="equalizer_compatible_output_detail">स्थानीय प्लेबैक के लिए 16-बिट आउटपुट का उपयोग करें। स्रोत FLAC ही रहेगा। बदलाव के बाद Spotless फिर से खोलें।</string>
+</resources>

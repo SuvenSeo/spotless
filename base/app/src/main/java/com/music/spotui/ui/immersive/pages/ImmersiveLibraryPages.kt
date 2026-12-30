@@ -183,7 +183,6 @@ fun ImmersiveLocalPlaylistScreen(navController: NavController, id: String) {
         ImmersiveSheetRow(Icons.Rounded.Edit, stringResource(R.string.local_rename), onClick = { menu = false; renaming = true })
         ImmersiveSheetRow(Icons.Rounded.DeleteOutline, stringResource(R.string.local_delete_playlist), destructive = true, onClick = {
             menu = false
-            navController.navigateUp()
             LocalPlaylists.delete(id)
         })
     }

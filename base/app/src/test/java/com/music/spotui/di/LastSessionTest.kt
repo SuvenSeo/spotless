@@ -23,8 +23,10 @@ class LastSessionTest {
 
     @Test fun theSavedQueueStartsAtItsSongAndHoldsOnlyItsOwn() {
         val page = listOf(song(1), song(2), song(3), song(2))
-        // The page's queue still lists the song before; once each, from the song on.
-        assertEquals(listOf(song(2), song(3)), LastSession.queueFor("id2", page))
+        // Drop the stale prefix, not a deliberate repeat of the current song later in the queue.
+        val saved = LastSession.queueFor("id2", page)
+        assertEquals(listOf(song(2), song(3), song(2)), saved)
+        assertEquals(saved, LastSession.decodeQueue(LastSession.encodeQueue(saved)))
         // A queue read just after a skip belongs to the song left: not saved with the new one.
         assertTrue(LastSession.queueFor("id9", page).isEmpty())
         assertTrue(LastSession.queueFor("", page).isEmpty())

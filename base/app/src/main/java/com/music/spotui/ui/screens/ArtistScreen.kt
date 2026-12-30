@@ -351,7 +351,6 @@ private fun ArtistOverviewContent(
                     Box(modifier = Modifier.pressable(0.96f) {
                             val on = !(SongPlayer.library["spotify:artist:${overview.id}"] ?: following)
                             following = on
-                            com.music.spotui.di.Haptics.toggle(on)
                             SongPlayer.setSaved("spotify:artist:${overview.id}", on)
                         }
                         .clip(RoundedCornerShape(20.dp))

@@ -61,7 +61,7 @@ object DynamicColorPref {
  * The typeface both looks draw in: one of the app's own (see `ui/theme/Fonts.kt`) or the phone's.
  * The order is the order of the picker in Settings > Display.
  */
-enum class AppFont { MANROPE, INTER, CAL_SANS, GOOGLE_SANS_FLEX, SYSTEM }
+enum class AppFont { MANROPE, INTER, CAL_SANS, GOOGLE_SANS_FLEX, SYSTEM, SPOTLESS }
 
 /**
  * "App font": the typeface of the whole app, both looks. Until one is picked each look keeps its
@@ -73,6 +73,8 @@ object AppFontPref {
     private const val LEGACY_KEY = "app_font"
     private const val KEY = "app_font_name"
     private const val UNSET = -1
+    // Historical order only: newer named presets are never valid legacy ordinals.
+    private val legacyOrder = listOf(AppFont.MANROPE, AppFont.INTER, AppFont.CAL_SANS, AppFont.GOOGLE_SANS_FLEX, AppFont.SYSTEM)
 
     /**
      * The font picked in the settings, or null while each look keeps its own. Kept by name, so a
@@ -80,9 +82,9 @@ object AppFontPref {
      */
     private var picked by mutableStateOf(read(prefs(com.music.spotui.di.Graph.app)))
 
-    private fun read(p: android.content.SharedPreferences): AppFont? {
+    internal fun read(p: android.content.SharedPreferences): AppFont? {
         p.getString(KEY, null)?.let { name -> return AppFont.entries.firstOrNull { it.name == name } }
-        val legacy = AppFont.entries.getOrNull(p.getInt(LEGACY_KEY, UNSET)) ?: return null
+        val legacy = legacyOrder.getOrNull(p.getInt(LEGACY_KEY, UNSET)) ?: return null
         p.edit().putString(KEY, legacy.name).remove(LEGACY_KEY).apply()
         return legacy
     }
@@ -138,6 +140,36 @@ object SolidSurfacesPref {
     fun set(c: Context, value: Boolean) {
         on = value
         prefs(c).edit().putBoolean(KEY, value).apply()
+    }
+}
+
+/**
+ * "Transparency" (Settings > Display, Immersive look): one choice for how see-through the look's
+ * bars, sheets and plates are, in place of the five glass switches it had before 13.6.0.
+ * [GLASS] bends and blurs the page behind (Liquid Glass where the phone can, frost elsewhere) and
+ * lets Home's artwork run under its controls; [FROSTED] is the plain frost; [SOLID] is the opaque
+ * raised material (iOS calls it Reduce Transparency).
+ */
+enum class Transparency { GLASS, FROSTED, SOLID }
+
+/**
+ * The [Transparency] in use. Read from the switches it replaced ([SolidSurfacesPref],
+ * [LiquidGlassPref]), so everyone keeps the look they had: nothing is moved on update, and a
+ * choice here writes those switches. Compose state through them, so the app redraws at once.
+ */
+object TransparencyPref {
+    val current: Transparency
+        get() = when {
+            SolidSurfacesPref.on -> Transparency.SOLID
+            LiquidGlassPref.on -> Transparency.GLASS
+            else -> Transparency.FROSTED
+        }
+
+    fun set(c: Context, value: Transparency) {
+        SolidSurfacesPref.set(c, value == Transparency.SOLID)
+        LiquidGlassPref.set(c, value == Transparency.GLASS)
+        // The strength steps are gone with their row: a choice here is the material as tuned.
+        GlassIntensityPref.set(c, GlassIntensity.BALANCED)
     }
 }
 

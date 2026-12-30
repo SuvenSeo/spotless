@@ -566,6 +566,7 @@ myspoti.provide('audio-source', function (track) {
 | `sign-in` | `detail?` | A notice "sign in to keep using its source" with a **Sign in** button that opens your extension's page (offer the sign-in there: a setting button, your page). Gone at your next answer with audio, or after a sign-in page reached its callback. |
 | `rate-limited` | `retryAfterMs?` | Your source is set aside (not asked) for `retryAfterMs`, bounded to 30 s – 15 min (60 s without it). |
 | `server-down` | `untilMs?` (wall-clock ms) or `retryAfterMs?` | Set aside until then, bounded to 30 s – 15 min (5 min without either). |
+| `unverified` | `detail?` | No verified candidate for this recording. Does not establish a catalog miss or trigger a network cooldown. |
 | `quality-unavailable` | `available?: ["cd", …]` | Logged and shown in "Why this source?"; the next source is asked. |
 | `network` | `detail?` | A network error you caught: logged, not counted. |
 | `error` | `detail?` | A failure you caught: logged, not counted (an uncaught throw is). |

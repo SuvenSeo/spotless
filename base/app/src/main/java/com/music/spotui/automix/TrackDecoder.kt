@@ -62,17 +62,62 @@ object TrackDecoder {
         var convertNs = 0L
         // Copied out in one go per buffer (a value at a time through the ByteBuffer is slow).
         fun takeTimed(buffer: ByteBuffer) {
-            val float = encoding == AudioFormat.ENCODING_PCM_FLOAT
-            if (!float && encoding != AudioFormat.ENCODING_PCM_16BIT) throw IOException("unsupported decoded PCM")
-            val values = buffer.remaining() / (if (float) 4 else 2)
+            val isFloat = encoding == AudioFormat.ENCODING_PCM_FLOAT
+            val is24 = android.os.Build.VERSION.SDK_INT >= 31 && encoding == AudioFormat.ENCODING_PCM_24BIT_PACKED
+            val is32 = android.os.Build.VERSION.SDK_INT >= 31 && encoding == AudioFormat.ENCODING_PCM_32BIT
+            if (!isFloat && encoding != AudioFormat.ENCODING_PCM_16BIT && !is24 && !is32) {
+                throw IOException("unsupported decoded PCM")
+            }
+            val bytesPerSample = when {
+                isFloat || is32 -> 4
+                is24 -> 3
+                else -> 2
+            }
+            val values = buffer.remaining() / bytesPerSample
             val frames = values / channels
-            if (float) { if (floats.size < values) floats = FloatArray(values); buffer.asFloatBuffer().get(floats, 0, values) }
-            else { if (shorts.size < values) shorts = ShortArray(values); buffer.asShortBuffer().get(shorts, 0, values) }
-            for (i in 0 until frames) {
-                val at = i * channels
-                val l = if (float) floats[at] else shorts[at] / 32768f
-                val r = if (channels == 1) l else if (float) floats[at + 1] else shorts[at + 1] / 32768f
-                out.push(if (l.isFinite()) l else 0f, if (r.isFinite()) r else 0f)
+            when {
+                isFloat -> {
+                    if (floats.size < values) floats = FloatArray(values)
+                    buffer.asFloatBuffer().get(floats, 0, values)
+                    for (i in 0 until frames) {
+                        val at = i * channels
+                        val l = floats[at]
+                        val r = if (channels == 1) l else floats[at + 1]
+                        out.push(if (l.isFinite()) l else 0f, if (r.isFinite()) r else 0f)
+                    }
+                }
+                is24 -> {
+                    val base = buffer.position()
+                    for (i in 0 until frames) {
+                        val at = base + i * channels * 3
+                        val l = ((buffer.get(at).toInt() and 0xFF) or
+                            ((buffer.get(at + 1).toInt() and 0xFF) shl 8) or
+                            (buffer.get(at + 2).toInt() shl 16)) * (1f / 8_388_608f)
+                        val r = if (channels == 1) l else ((buffer.get(at + 3).toInt() and 0xFF) or
+                            ((buffer.get(at + 4).toInt() and 0xFF) shl 8) or
+                            (buffer.get(at + 5).toInt() shl 16)) * (1f / 8_388_608f)
+                        out.push(l, r)
+                    }
+                }
+                is32 -> {
+                    val base = buffer.position()
+                    for (i in 0 until frames) {
+                        val at = base + i * channels * 4
+                        val l = buffer.getInt(at) * (1f / 2_147_483_648f)
+                        val r = if (channels == 1) l else buffer.getInt(at + 4) * (1f / 2_147_483_648f)
+                        out.push(l, r)
+                    }
+                }
+                else -> {
+                    if (shorts.size < values) shorts = ShortArray(values)
+                    buffer.asShortBuffer().get(shorts, 0, values)
+                    for (i in 0 until frames) {
+                        val at = i * channels
+                        val l = shorts[at] / 32768f
+                        val r = if (channels == 1) l else shorts[at + 1] / 32768f
+                        out.push(l, r)
+                    }
+                }
             }
         }
         fun take(buffer: ByteBuffer) {

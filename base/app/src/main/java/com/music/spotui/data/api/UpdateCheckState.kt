@@ -16,7 +16,7 @@ import app.myspoti.engine.R
  * settings and by the About sheet.
  *
  * [openCard]: a check that finds a release opens the app's update card by itself (Settings).
- * Off, the caller shows the [release] in place (the About sheet's own card).
+ * Off, the caller can offer the [release] without opening the shared prompt yet.
  */
 class UpdateCheckState(private val context: Context, private val openCard: Boolean = true) {
     var checking by mutableStateOf(false)

@@ -18,7 +18,13 @@ import java.util.concurrent.TimeUnit
 object UpdateChecker {
     /** [apkUrl]: the release's signed APK; blank when the release has none (then its page opens). */
     /** [apkSha256]: the APK's SHA-256 as GitHub reports it for the release asset, empty when it reports none. */
-    data class Release(val version: String, val pageUrl: String, val notes: String = "", val apkUrl: String = "", val apkSha256: String = "")
+    data class Release(
+        val version: String, val pageUrl: String, val notes: String = "", val apkUrl: String = "", val apkSha256: String = "",
+        // Display hint only: the download still verifies the actual bytes, digest and package signature.
+        val apkBytes: Long = 0L,
+        val history: String = "",
+        val transports: List<UpdatePayload> = emptyList(),
+    )
 
     /** Launch / resume check: not more often than this (releases can come several a day). */
     const val INTERVAL_MS = 3_600_000L
@@ -26,7 +32,7 @@ object UpdateChecker {
     const val PERIODIC_MS = 6 * 3_600_000L
     /** After a failed automatic check (offline, rate limit), wait this long before trying again. */
     private const val RETRY_MS = 10 * 60_000L
-    private val http by lazy { OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).addInterceptor(com.music.spotui.data.DataSaver.interceptor).build() }
+    private val http by lazy { app.myspoti.host.android.SharedHttp.cached.newBuilder().callTimeout(10, TimeUnit.SECONDS).addInterceptor(com.music.spotui.data.DataSaver.interceptor).build() }
 
     /** Answer of [refresh]: the check always asks GitHub, whatever was cached. */
     sealed interface Outcome {
@@ -46,13 +52,13 @@ object UpdateChecker {
     }
 
     /**
-     * Only a release build of this app's own channel can be replaced by a release APK: the betas
-     * are `app.myspoti`, the stable releases `app.myspoti.stable` (see app/build.gradle.kts), and
+     * Only a release build of this app's own channel can be replaced by a release APK: beta
+     * and stable releases carry different package IDs (see app/build.gradle.kts), and
      * one cannot update the other. Every other id (the debug and `.dev` builds, AutoMix Lab) has
      * no APK of its own to download, so it never checks.
      */
     private fun updatable(context: Context): Boolean =
-        context.applicationContext.packageName == (if (isBeta) "app.myspoti" else "app.myspoti.stable")
+        context.applicationContext.packageName == BuildConfig.UPDATE_PACKAGE
 
     /** When the last successful check ran (epoch ms), 0 if never. */
     fun lastChecked(context: Context): Long =
@@ -99,6 +105,9 @@ object UpdateChecker {
                 .putString("version", result.release?.version).putString("url", result.release?.pageUrl)
                 .putString("notes", result.release?.notes).putString("apk", result.release?.apkUrl)
                 .putString("apk_sha256", result.release?.apkSha256)
+                .putLong("apk_bytes", result.release?.apkBytes ?: 0L)
+                .putString("notes_history", result.release?.history)
+                .putString("apk_transports", result.release?.let { UpdatePayloads.encode(it.transports) })
         }
         e.apply()
     }
@@ -122,7 +131,7 @@ object UpdateChecker {
             // Betas and releases are two apps (different package names, one cannot update the
             // other): each one is offered its own channel only.
             Fetch.Ok(list.filter { !it.optBoolean("draft") && (!isBeta || it.optBoolean("prerelease")) }
-                .map { val apk = apkAsset(it); Release(it.getString("tag_name").removePrefix("v"), it.getString("html_url"), cleanNotes(it.optString("body")), apk, assetSha256(it, apk)) }
+                .map { releaseOf(it, isBeta, deviceAbis) }
                 .reduceOrNull { best, next -> if (isNewer(next.version, best.version)) next else best })
         }
     } catch (e: Exception) { Fetch.Err(false) }
@@ -136,8 +145,33 @@ object UpdateChecker {
         val version = prefs.getString("version", null) ?: return null
         val url = prefs.getString("url", null) ?: return null
         if (!manual && prefs.getString("dismissed", null) == version) return null
-        return Release(version, url, prefs.getString("notes", null).orEmpty(), prefs.getString("apk", null).orEmpty(), prefs.getString("apk_sha256", null).orEmpty())
+        val apkUrl = prefs.getString("apk", null).orEmpty()
+        val sha = prefs.getString("apk_sha256", null).orEmpty()
+        val bytes = prefs.getLong("apk_bytes", 0L)
+        return Release(version, url, prefs.getString("notes", null).orEmpty(), apkUrl, sha, bytes,
+            prefs.getString("notes_history", null).orEmpty(),
+            UpdatePayloads.restore(prefs.getString("apk_transports", null), apkUrl, bytes, sha, expectedRepo = BuildConfig.UPDATE_REPO),
+        )
             .takeIf { isNewer(version, BuildConfig.VERSION_NAME) }
+    }
+
+    /** The size must belong to this device’s selected APK, not the first asset or the universal build. */
+    internal fun releaseOf(json: JSONObject, beta: Boolean, abis: List<String>): Release {
+        val rawUrl = apkAsset(json, beta, abis)
+        val url = rawUrl.takeIf { candidate ->
+            if (candidate.isEmpty()) return@takeIf true
+            val parsed = okhttp3.HttpUrl.Companion.run { candidate.toHttpUrlOrNull() }
+                ?: return@takeIf false
+            parsed.isHttps && parsed.host == "github.com" && parsed.pathSegments.size >= 5 &&
+                "${parsed.pathSegments[0]}/${parsed.pathSegments[1]}".equals(BuildConfig.UPDATE_REPO, ignoreCase = true)
+        }.orEmpty()
+        val bytes = assetAt(json, url)?.optLong("size", 0L) ?: 0L
+        val sha = assetSha256(json, url)
+        return Release(json.getString("tag_name").removePrefix("v"), json.getString("html_url"),
+            cleanNotes(json.optString("body")), url, sha, bytes.coerceAtLeast(0L),
+            if (beta) "" else ReleaseHistory.payload(json.optString("body")),
+            UpdatePayloads.fromAssets(json.optJSONArray("assets"), url, bytes, sha, expectedRepo = BuildConfig.UPDATE_REPO),
+        )
     }
 
     /** The APK names of each channel: the 3.x app, and the 2.x betas it still reads. */
@@ -208,11 +242,15 @@ object UpdateChecker {
      * release predates asset digests. The download is checked against it before it is installed.
      */
     internal fun assetSha256(release: JSONObject, url: String): String {
-        if (url.isEmpty()) return ""
-        val assets = release.optJSONArray("assets") ?: return ""
-        val digest = (0 until assets.length()).map { assets.getJSONObject(it) }
-            .firstOrNull { it.optString("browser_download_url") == url }?.optString("digest").orEmpty()
+        val digest = assetAt(release, url)?.optString("digest").orEmpty()
         return digest.removePrefix("sha256:").lowercase().takeIf { digest.startsWith("sha256:") && it.length == 64 }.orEmpty()
+    }
+
+    private fun assetAt(release: JSONObject, url: String): JSONObject? {
+        if (url.isEmpty()) return null
+        val assets = release.optJSONArray("assets") ?: return null
+        return (0 until assets.length()).asSequence().map { assets.getJSONObject(it) }
+            .firstOrNull { it.optString("browser_download_url") == url }
     }
 
     /**

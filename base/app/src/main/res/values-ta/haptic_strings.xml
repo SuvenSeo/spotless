@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">தொடு உணர்வுப் பின்னூட்டம்</string>
+    <string name="settings_haptics_detail">Spotless இல் தட்டல்களையும் சைகைகளையும் உணரலாம். உங்கள் தொலைபேசியின் அதிர்வு அமைப்புகள் பயன்படுத்தப்படும்.</string>
+    <string name="settings_haptics_subtle">மென்மையான</string>
+    <string name="settings_haptics_crisp">தெளிவான</string>
+</resources>

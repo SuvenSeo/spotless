@@ -1,6 +1,6 @@
 # The one way a Spotless release is made: run it by hand from the Actions tab on main.
 # It tests every module, builds the signed APKs, checks the signing certificate and the package,
-# installs the new ARMv8 APK over the previous release on an emulator, and creates a DRAFT GitHub release.
+# tests a same-package upgrade or a fresh install alongside the previous release on an emulator, and creates a DRAFT GitHub release.
 # Nothing is public until a person presses Publish on the draft. No Discord post is made from here.
 name: Release
 
@@ -8,10 +8,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release, like 13.5.0"
+        description: "Version to release, like 14.0.0"
         required: true
       previous:
-        description: "Release tag to test the upgrade from, like v13.0.1"
+        description: "Previous release tag for the install test, like v13.0.1"
         required: true
 
 concurrency:
@@ -29,7 +29,7 @@ env:
   # The stable signing certificate every Spotless release carries. A different one means a different key,
   # and installed apps could never update again.
   STABLE_CERT_SHA256: b934b20ce8147214e0652117414b18d4dbfb3c55d54490459071502adba0511d
-  PACKAGE: app.myspoti.stable
+  PACKAGE: app.spotless.music
 
 jobs:
   release:
@@ -106,7 +106,7 @@ jobs:
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
           for variant in ARMv8 ARMv7 universal TV; do
-            apk="app/build/release-apks/V5-Sonnet-$VERSION-$variant.apk"
+            apk="app/build/release-apks/Spotless-$VERSION-$variant.apk"
             test -s "$apk"
             signature="$("$tools/apksigner" verify --print-certs "$apk")"
             test "$(echo "$signature" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')" = "$STABLE_CERT_SHA256"
@@ -123,7 +123,7 @@ jobs:
           done
           (cd app/build/release-apks && sha256sum *.apk | tee SHA256SUMS.txt)
 
-      - name: Upgrade from the previous release on Android
+      - name: Verify fresh install or upgrade on Android
         env:
           VERSION: ${{ inputs.version }}
           PREVIOUS: ${{ inputs.previous }}
@@ -139,23 +139,38 @@ jobs:
           before_apk="$(ls "$RUNNER_TEMP"/before/*.apk)"
           # The previous release must carry the same certificate, or this upgrade test proves nothing.
           test "$("$tools/apksigner" verify --print-certs "$before_apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')" = "$STABLE_CERT_SHA256"
+          previous_package="$("$tools/aapt2" dump badging "$before_apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          test -n "$previous_package"
           adb install "$before_apk"
-          first="$(adb shell dumpsys package "$PACKAGE" | awk '/firstInstallTime/ {print; exit}' | tr -d '\r')"
-          adb install -r "app/build/release-apks/V5-Sonnet-$VERSION-ARMv8.apk"
-          test "$first" = "$(adb shell dumpsys package "$PACKAGE" | awk '/firstInstallTime/ {print; exit}' | tr -d '\r')"
+          install_time() { adb shell dumpsys package "$1" | awk '/firstInstallTime/ && !seen++ {print}' | tr -d '\r'; }
+          previous_first="$(install_time "$previous_package")"
+          test -n "$previous_first"
+          apk="app/build/release-apks/Spotless-$VERSION-ARMv8.apk"
+          if [[ "$previous_package" == "$PACKAGE" ]]; then
+            adb install -r "$apk"
+          else
+            if adb shell pm list packages | tr -d '\r' | grep -Fxq "package:$PACKAGE"; then
+              echo "::error::The new package must start uninstalled"
+              exit 1
+            fi
+            adb install "$apk"
+            adb shell pm list packages | tr -d '\r' | grep -Fx "package:$PACKAGE"
+            adb shell pm list packages | tr -d '\r' | grep -Fx "package:$previous_package"
+          fi
+          test "$previous_first" = "$(install_time "$previous_package")"
           adb shell dumpsys package "$PACKAGE" | grep "versionCode=$CODE "
           component="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PACKAGE" | tr -d '\r' | tail -1)"
           adb shell am start -W -n "$component" | grep -F 'Status: ok'
           sleep 6
           adb shell pidof "$PACKAGE"
-          adb exec-out screencap -p > "$RUNNER_TEMP/after-upgrade.png"
+          adb exec-out screencap -p > "$RUNNER_TEMP/after-install.png"
 
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
           name: release-evidence
           path: |
-            ${{ runner.temp }}/after-upgrade.png
+            ${{ runner.temp }}/after-install.png
             ${{ runner.temp }}/emulator.log
             base/app/build/release-apks/SHA256SUMS.txt
           retention-days: 30
@@ -167,7 +182,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          awk -v v="$VERSION" '$0 == "## " v {f=1; next} /^## / && f {exit} f' ../CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          python3 ../tools/release_history.py ../CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/notes.md"
           test -s "$RUNNER_TEMP/notes.md"
           # A draft: nothing is public, and the tag is made only when someone publishes it.
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \

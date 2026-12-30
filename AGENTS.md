@@ -32,6 +32,7 @@ You need JDK 21 and the Android SDK (compileSdk 37); put `sdk.dir=...` in `base/
 - **Immersive only.** New design work goes into the Immersive look. Leave the Classic screens as they are.
 - **Colours and type come from the theme.** In Immersive, read colours from the theme so light and dark both work;
   never hard-code white text on glass.
+- **Words:** use the ten words in `docs/WORDS.md`, keep a setting's detail to one short sentence, and never show raw error text.
 - **Every user-visible string** goes in `values/strings.xml` in English, with translations in `values-xx/`. Use
   plurals for counts.
 - **Press effects** use `immersiveClickable` or `pressable` (Modifier.Node based). Don't add new `composed` modifiers.

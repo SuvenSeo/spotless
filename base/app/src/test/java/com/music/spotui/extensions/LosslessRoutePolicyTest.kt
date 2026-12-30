@@ -11,6 +11,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LosslessRoutePolicyTest {
+    @Test fun noSpotifyMusicInFlacOnlyMode() {
+        assertFalse(LosslessRoutePolicy.allowsSpotifyMusic(true))
+        assertTrue(LosslessRoutePolicy.allowsSpotifyMusic(false))
+    }
+
+    @Test fun explicitFallbackIsSingleUseAndNeverStartsInFlacOnly() {
+        val choice = LosslessRoutePolicy.ExplicitFallback()
+        assertFalse(choice.claim(flacOnly = true, sameIntent = true, canPlayHere = true))
+        assertFalse(choice.claim(flacOnly = false, sameIntent = false, canPlayHere = true))
+        assertFalse(choice.claim(flacOnly = false, sameIntent = true, canPlayHere = false))
+        assertTrue(choice.claim(flacOnly = false, sameIntent = true, canPlayHere = true))
+        assertFalse(choice.claim(flacOnly = false, sameIntent = true, canPlayHere = true))
+    }
+
+    @Test fun catalogOptionalOnlyForWellDescribedRecordings() {
+        assertTrue(LosslessRoutePolicy.hasRecordingMetadata("Track", "Artist", 205_000))
+        assertFalse(LosslessRoutePolicy.hasRecordingMetadata("Track", "", 205_000))
+        assertFalse(LosslessRoutePolicy.hasRecordingMetadata("Track", "Artist", 0))
+    }
+
+    @Test fun repeatedTapsDoNotRestartLookupButDifferentSongAndDeliberatePauseStillWork() {
+        assertTrue(LosslessRoutePolicy.ignoresRapidLookupToggle(true, true, 226))
+        assertFalse(LosslessRoutePolicy.ignoresRapidLookupToggle(true, true, 800))
+        assertFalse(LosslessRoutePolicy.ignoresRapidLookupToggle(true, false, 226))
+        assertFalse(LosslessRoutePolicy.ignoresRapidLookupToggle(false, true, 226))
+        assertTrue(LosslessRoutePolicy.samePendingLookup(true, "a", "list", "a", "list"))
+        assertFalse(LosslessRoutePolicy.samePendingLookup(true, "a", "list", "b", "list"))
+        assertFalse(LosslessRoutePolicy.samePendingLookup(false, "a", "list", "a", "list"))
+    }
     private fun stream(codec: String? = null, mime: String? = null, label: String? = null) =
         AudioStream("https://example.invalid/audio", emptyMap(), mime, null, codec = codec, source = label)
 

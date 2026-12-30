@@ -53,11 +53,16 @@ object OfflineCrypto {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val master = (ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey)
         if (wrapped != null && master != null) {
-            runCatching {
+            try {
                 val raw = android.util.Base64.decode(wrapped, android.util.Base64.NO_WRAP)
                 val c = Cipher.getInstance("AES/GCM/NoPadding")
                 c.init(Cipher.DECRYPT_MODE, master, GCMParameterSpec(128, raw.copyOfRange(0, 12)))
                 return SecretKeySpec(c.doFinal(raw, 12, raw.size - 12), "AES")
+            } catch (e: android.security.keystore.KeyPermanentlyInvalidatedException) {
+                // Permanently invalidated by device security change; fall through to recreate.
+            } catch (e: Exception) {
+                // Fail closed on transient Keystore errors so we never overwrite a recoverable key.
+                throw IOException("offline key unavailable", e)
             }
         }
         // No key yet (or the Keystore's is gone: older files can no longer be read).
@@ -70,7 +75,9 @@ object OfflineCrypto {
         val fileKey = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, newMaster) }
         val sealed = c.iv + c.doFinal(fileKey)
-        prefs.edit().putString("key", android.util.Base64.encodeToString(sealed, android.util.Base64.NO_WRAP)).commit()
+        if (!prefs.edit().putString("key", android.util.Base64.encodeToString(sealed, android.util.Base64.NO_WRAP)).commit()) {
+            throw IOException("could not persist offline key")
+        }
         return SecretKeySpec(fileKey, "AES")
     }
 
@@ -82,17 +89,21 @@ object OfflineCrypto {
     fun encrypt(context: Context, plain: File, out: File) {
         val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
         val c = cipher(key(context), iv, 0)
-        out.outputStream().buffered(256 * 1024).use { o ->
-            o.write(MAGIC); o.write(iv)
-            plain.inputStream().use { i ->
-                val buf = ByteArray(256 * 1024)
-                while (true) {
-                    val n = i.read(buf)
-                    if (n < 0) break
-                    o.write(c.update(buf, 0, n))
+        java.io.FileOutputStream(out).use { fos ->
+            fos.buffered(256 * 1024).let { o ->
+                o.write(MAGIC); o.write(iv)
+                plain.inputStream().use { i ->
+                    val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        val n = i.read(buf)
+                        if (n < 0) break
+                        o.write(c.update(buf, 0, n))
+                    }
                 }
+                c.doFinal().takeIf { it.isNotEmpty() }?.let(o::write)
+                o.flush()
             }
-            c.doFinal().takeIf { it.isNotEmpty() }?.let(o::write)
+            fos.fd.sync()
         }
     }
 
@@ -210,7 +221,7 @@ object OfflineCrypto {
             val iv = ByteArray(IV_BYTES)
             r.seek(4); r.readFully(iv)
             val total = file.length() - HEADER
-            if (dataSpec.position > total) { r.close(); throw IOException("position past the end") }
+            if (dataSpec.position < 0 || dataSpec.position > total) { r.close(); throw IOException("position out of range") }
             r.seek(HEADER + dataSpec.position)
             cipher = cipher(key(context), iv, dataSpec.position)
             raf = r

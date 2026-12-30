@@ -39,6 +39,9 @@ sealed class Outcome {
     /** A timeout or a network error of its requests: not counted against it. */
     data class Network(override val detail: String? = null) : Outcome() { override val key = "network" }
 
+    /** No verified candidate for this lookup; not a catalog miss or a transport outage. */
+    data class Unverified(override val detail: String? = null) : Outcome() { override val key = "unverified" }
+
     /** Not asked ([detail]: why: busy, cooling down, inactive). */
     data class Skipped(override val detail: String? = null) : Outcome() { override val key = "skipped" }
 
@@ -52,7 +55,7 @@ sealed class Outcome {
      * It could not answer now (busy, a network error, a rate limit, its server down, signed out):
      * not the same as having nothing for the song, so a download is not "no matching recording".
      */
-    val silent: Boolean get() = this is Skipped || this is Network || this is RateLimited || this is ServerDown || this is SignIn
+    val silent: Boolean get() = this is Skipped || this is Unverified || this is Network || this is RateLimited || this is ServerDown || this is SignIn
 
     /** `key` and its detail, for one log line. */
     fun describe(): String = key + (detail?.let { ": $it" } ?: "") + when (this) {
@@ -89,7 +92,9 @@ sealed class Outcome {
                     detail,
                 )
                 "server-down" -> ServerDown(long("untilMs") ?: long("retryAfterMs")?.let { now + it }, detail)
-                "network" -> Network(detail)
+                "unverified" -> Unverified(detail)
+                "network" -> if (hook == Hook.AUDIO_SOURCE && detail?.startsWith("Unverified:", ignoreCase = true) == true)
+                    Unverified(detail) else Network(detail)
                 "error", "bug" -> Bug(detail ?: "the extension said it failed")
                 else -> Bug("${hook.key}: unknown outcome \"${name.take(40)}\"")
             }

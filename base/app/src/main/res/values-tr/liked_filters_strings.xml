@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Tümü</string>
+    <string name="liked_filter_recent_short">Son beğenilenler</string>
+    <string name="liked_filter_recent">Son 30 günde beğenilenler</string>
+    <string name="liked_filter_downloaded">İndirilenler</string>
+    <string name="liked_filter_explicit">Uygunsuz içerik olarak işaretlenenler</string>
+    <string name="liked_filter_played">Bu cihazda çalınanlar</string>
+    <string name="liked_filter_recent_plays">Son 30 günde bu cihazda çalınanlar</string>
+    <string name="liked_filter_short">3 dakikadan kısa</string>
+    <string name="liked_filter_medium">3 dakika ile 5 dakika arası (5 dakika hariç)</string>
+    <string name="liked_filter_long">5 dakika veya daha uzun</string>
+    <string name="liked_filter_group_saved">Beğenilme tarihi</string>
+    <string name="liked_filter_group_download">İndirilenler</string>
+    <string name="liked_filter_group_tag">Etiketlerin</string>
+    <string name="liked_filter_group_artist">Belirtilen sanatçılar</string>
+    <string name="liked_filter_group_album">Albümler</string>
+    <string name="liked_filter_group_year">Yayın yılları</string>
+    <string name="liked_filter_group_length">Şarkı süresi</string>
+    <string name="liked_filter_group_content">İçerik</string>
+    <string name="liked_filter_group_history">Dinleme geçmişi</string>
+    <string name="liked_filter_choose">Beğenilen şarkıları filtrele</string>
+    <string name="liked_filter_search">Filtre ara</string>
+    <string name="liked_filter_explanation">Şarkılar, seçtiğin her gruptaki seçeneklerden en az biriyle eşleşir.</string>
+    <string name="liked_filter_no_choices">Aramana uyan filtre yok.</string>
+    <string name="liked_filter_no_songs">Bu filtrelere uyan beğenilmiş şarkı yok.</string>
+    <string name="liked_filter_clear">Filtreleri temizle</string>
+    <string name="liked_filter_apply">Uygula</string>
+    <string name="liked_recent_covers_a11y">Son beğenilen şarkıların albüm kapakları</string>
+    <string name="liked_recent_covers_pause">Kapak hareketini duraklat</string>
+    <string name="liked_recent_covers_resume">Kapak hareketini sürdür</string>
+</resources>

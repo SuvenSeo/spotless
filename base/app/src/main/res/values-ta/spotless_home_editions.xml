@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_edition_repeat">மீண்டும் மீண்டும்</string>
+    <string name="home_edition_shelf">உங்கள் ஆல்பங்கள்</string>
+    <string name="home_edition_album_pick">தேர்ந்தெடுத்த ஆல்பம்</string>
+    <string name="home_edition_quick">உடனடித் தேர்வுகள்</string>
+    <string name="home_edition_replay">மீண்டும் இயக்கவும்</string>
+    <string name="home_edition_now">பாடல்</string>
+    <string name="home_edition_swap">இடங்களை மாற்ற இரண்டு குறுக்குவழிகளைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="home_edition_swap_next">இரண்டாவது குறுக்குவழியைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="home_edition_cancel">இயக்கக் கோரிக்கையை ரத்துசெய்</string>
+    <string name="home_edition_offline">இங்கே இயக்கக்கூடிய பதிவிறக்கம் இல்லை.</string>
+    <string name="home_edition_unavailable">இந்தத் தொகுப்பை இயக்க முடியவில்லை. பாடலைத் தேர்ந்தெடுக்க இதைத் திறக்கவும்.</string>
+</resources>

@@ -27,6 +27,15 @@ class QueueWidgetContentTest {
         assertFalse(card.showsUpNext)
     }
 
+    @Test fun aLongQueueStopsAtTwoEligibleRows() {
+        val rows = sequence {
+            for (title in listOf("Now", "", "One", "One", "Two")) yield(song(title))
+            error("The widget traversed the unused tail of the queue")
+        }
+        val card = QueueWidgetContent.of("Now", "Artist", null, true, rows.asIterable())
+        assertEquals(listOf("One", "Two"), card.rows.map { it.title })
+    }
+
     @Test fun thePeekIsTheNextTwoSongs() {
         val queue = listOf(song("One"), song("Two"), song("Three"), song("Four"))
         assertEquals(listOf("Two", "Three"), QueueWidgetContent.peek(song("One"), queue).map { it.title })

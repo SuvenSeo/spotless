@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_full_screen_title">Во весь экран</string>
+    <string name="settings_full_screen_detail">Проведите вниз от верхнего края экрана, чтобы увидеть строку состояния.</string>
+</resources>

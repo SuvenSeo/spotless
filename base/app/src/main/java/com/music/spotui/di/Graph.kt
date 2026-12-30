@@ -2,6 +2,9 @@ package com.music.spotui.di
 
 import android.app.Application
 import app.myspoti.host.android.MyspotiRuntime
+import app.myspoti.host.android.Logbook
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.music.spotui.data.api.Api
 import com.music.spotui.ui.repository.AppRepository
 
@@ -12,6 +15,13 @@ object Graph {
 
     fun init(application: Application) {
         app = application
+        com.music.spotui.data.api.InstalledReleaseHistory.observe(application)
+        com.music.spotui.data.preferences.FluidMotionPref.init(application)
+        com.music.spotui.data.preferences.LaunchAnimationPref.init(application)
+        com.music.spotui.data.preferences.AdaptiveLiquidGlassPref.init(application)
+        com.music.spotui.data.preferences.HapticModePref.init(application)
+        com.music.spotui.data.preferences.Spotless13LookPref.init(application)
+        com.music.spotui.data.preferences.StudioLayoutPref.init(application)
         com.music.spotui.data.preferences.StrictLosslessPref.init(application)
         // The data saver first: on a metered network with it on, nothing may go out, not even the page.
         com.music.spotui.data.DataSaver.init(application)
@@ -19,6 +29,7 @@ object Graph {
         com.music.spotui.data.preferences.ThemeModePref.init(application)
         // The Spotify session: hidden Web Player + API (operation hashes refresh themselves).
         MyspotiRuntime.start(application, loadPage = !com.music.spotui.data.DataSaver.active)
+        MyspotiRuntime.scope.launch(Dispatchers.IO) { Logbook.purgeExports(application) }
         // The streaming quality the user chose, set on the player at every page load.
         com.music.spotui.data.preferences.applyStreamingQuality(application)
         // The crossfade length (0 = off), in the player from the first song on.
@@ -29,6 +40,8 @@ object Graph {
         // Downloaded songs (private storage), and the downloads left unfinished last time.
         // Supporter thank-yous (accent colour) before any screen draws.
         com.music.spotui.data.api.SupportReminder.init(application)
+        // Online or not, as one flag the screens read (the Offline pill, Home's downloads).
+        com.music.spotui.data.Connection.init(application)
         com.music.spotui.data.offline.OfflineStore.init(application)
         com.music.spotui.data.offline.OfflineCollections.init(application)
         // What the lists leave out (podcasts, explicit, the AI guess), then the library index they read.

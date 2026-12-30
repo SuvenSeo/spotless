@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">लिक्विड ग्लास</string>
+    <string name="settings_adaptive_liquid_glass_detail">तैरते कंट्रोल के रंग और किनारे बैकग्राउंड के हिसाब से बदलते हैं। बंद करने पर मूल ग्लास बना रहता है।</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">इस इफ़ेक्ट के लिए ऊपर ग्लास चुनें।</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">Spotless 13 लुक में मूल ग्लास बना रहता है।</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">नए ग्लास के लिए Android 13 या उसके बाद का वर्शन चाहिए।</string>
+</resources>

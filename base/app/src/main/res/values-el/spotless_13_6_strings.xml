@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Διαφάνεια</string>
+    <string name="settings_transparency_glass">Γυαλί</string>
+    <string name="settings_transparency_frosted">Θαμπό</string>
+    <string name="settings_transparency_solid">Συμπαγές</string>
+    <string name="settings_transparency_detail">Πόσο φαίνεται η σελίδα πίσω από μπάρες, φύλλα και το μίνι πρόγραμμα αναπαραγωγής.</string>
+    <string name="settings_transparency_no_glass">Το Γυαλί θέλει Android 12 ή νεότερο, οπότε βλέπεις Θαμπό.</string>
+    <string name="immersive_queue_select">Επιλογή τραγουδιών</string>
+    <string name="immersive_queue_select_done">Τέλος επιλογής</string>
+    <string name="immersive_queue_reshuffle">Νέο ανακάτεμα</string>
+    <string name="immersive_queue_remove_selected">Αφαίρεση</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">%d τραγούδι επιλέχθηκε</item>
+        <item quantity="other">%d τραγούδια επιλέχθηκαν</item>
+    </plurals>
+    <string name="immersive_offline_pill">Εκτός σύνδεσης · οι λήψεις παίζουν</string>
+    <string name="immersive_offline_needs_connection">Χρειάζεται σύνδεση</string>
+    <string name="immersive_offline_home">Είστε εκτός σύνδεσης. Η υπόλοιπη Αρχική επιστρέφει με τη σύνδεση.</string>
+    <string name="immersive_offline_home_empty">Είστε εκτός σύνδεσης. Τα τραγούδια που κατεβάζετε παίζουν εδώ χωρίς σύνδεση.</string>
+    <string name="immersive_offline_shelf">Οι λήψεις σας</string>
+    <string name="immersive_offline_all_downloads">Τραγούδια σε λήψη</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d τραγούδι</item>
+        <item quantity="other">%d τραγούδια</item>
+    </plurals>
+    <string name="immersive_backup_not_imported">Δεν εισήχθη: αυτό το κείμενο δεν είναι εξαγωγή ρυθμίσεων του Spotless.</string>
+    <string name="immersive_install_by">Από %1$s</string>
+    <string name="immersive_install_critical">Κρίσιμες ενέργειες</string>
+    <string name="immersive_install_critical_note">Επιτρέψτε τες μόνο αν εμπιστεύεστε τον δημιουργό.</string>
+    <string name="setup_ready_title">Είστε έτοιμοι</string>
+    <string name="setup_ready_subtitle">Τρία πράγματα να ξέρετε. Η ποιότητα ήχου και τα υπόλοιπα είναι στις Ρυθμίσεις.</string>
+    <string name="setup_ready_start">Ξεκινήστε την ακρόαση</string>
+    <string name="immersive_setting_spoken_intros">Εκφωνούμενες εισαγωγές</string>
+    <string name="immersive_setting_mix_early">Έναρξη μίξης σε αλλαγή ενότητας</string>
+    <string name="immersive_setting_mix_eq">Εναλλαγή μπάσων και φίλτρα</string>
+    <string name="immersive_continue_title">Συνέχεια από άλλη συσκευή</string>
+</resources>

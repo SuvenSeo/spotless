@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">Liquid Glass</string>
+    <string name="settings_adaptive_liquid_glass_detail">Tinte y bordes adaptables en los controles flotantes. Si lo desactivas, se conserva el cristal original.</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">Selecciona Cristal arriba para usar este efecto.</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">El estilo de Spotless 13 conserva el cristal original.</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">El nuevo cristal requiere Android 13 o una versión posterior.</string>
+</resources>

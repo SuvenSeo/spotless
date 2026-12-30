@@ -55,6 +55,41 @@ private fun spotifyColorScheme(accent: Color) = darkColorScheme(
     scrim = Color.Black,
 )
 
+private fun spotifyLightColorScheme(accent: Color, page: Color, text: Color) = androidx.compose.material3.lightColorScheme(
+    primary = accent,
+    onPrimary = Color.White,
+    primaryContainer = accent,
+    onPrimaryContainer = Color.White,
+    secondary = text,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFEBEBF0),
+    onSecondaryContainer = text,
+    tertiary = accent,
+    onTertiary = Color.White,
+    background = page,
+    onBackground = text,
+    surface = page,
+    onSurface = text,
+    surfaceVariant = Color(0xFFEBEBF0),
+    onSurfaceVariant = Color(0xFF55555C),
+    surfaceTint = Color.Transparent,
+    surfaceDim = Color(0xFFE5E5EA),
+    surfaceBright = page,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF7F7FA),
+    surfaceContainer = Color(0xFFF2F2F7),
+    surfaceContainerHigh = Color(0xFFEBEBF0),
+    surfaceContainerHighest = Color(0xFFE0E0E6),
+    inverseSurface = Color(0xFF1C1C1E),
+    inverseOnSurface = Color.White,
+    inversePrimary = accent,
+    outline = Color(0xFF8E8E93),
+    outlineVariant = Color(0xFFD1D1D6),
+    error = Color(0xFFC62828),
+    onError = Color.White,
+    scrim = Color.Black,
+)
+
 @Composable
 fun SpotuiTheme(
     content: @Composable () -> Unit
@@ -66,34 +101,41 @@ fun SpotuiTheme(
     }
     // A new wallpaper recreates the activity: its accent is read again (Material You, see DynamicColorPref).
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    androidx.compose.runtime.remember(configuration) {
+    SideEffect {
+        // Keep side effects out of remember(): re-read dynamic accent and system dark mode safely.
         com.music.spotui.data.preferences.DynamicColorPref.refresh()
-        // The appearance's SYSTEM choice asks the phone's dark setting: a new configuration asks again.
         com.music.spotui.data.preferences.ThemeModePref.refresh()
     }
-    // Dark only, like Spotify: a saved choice from the withdrawn light palette is ignored.
-    val visualScheme: ColorScheme = spotifyColorScheme(AppAccent)
+    val immersiveLight = com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE &&
+        com.music.spotui.ui.immersive.Immersive.light
+    val visualScheme: ColorScheme = if (immersiveLight) {
+        spotifyLightColorScheme(
+            accent = com.music.spotui.ui.immersive.Immersive.AccentInk,
+            page = com.music.spotui.ui.immersive.Immersive.Page,
+            text = com.music.spotui.ui.immersive.Immersive.Text,
+        )
+    } else spotifyColorScheme(AppAccent)
+    val pageBackground = if (immersiveLight) com.music.spotui.ui.immersive.Immersive.Page else AppBackground
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.attributes = window.attributes.apply { preferredRefreshRate = policy.displayRefreshCap }
             window.statusBarColor = Color.Transparent.toArgb()
             // White icons on the dark palette; dark ones on the Immersive look's light page.
-            val lightBars = com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE &&
-                com.music.spotui.ui.immersive.Immersive.light
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = lightBars
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = immersiveLight
             // B19: the navigation bar was left to the system — a white band under the always-dark
             // UI (reported in the modal sheets, where the bar was opaque) with dark icons on it.
             window.navigationBarColor = Color.Transparent.toArgb()
             // Without this Android lays its own translucent scrim on a transparent bar (API 29+),
             // which showed as a differently coloured strip under the full-screen Canvas.
             window.isNavigationBarContrastEnforced = false
-            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = lightBars
-            // Behind the first frame and under overscroll: the palette's page colour.
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(AppBackground.toArgb()))
+            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = immersiveLight
+            // Behind the first frame and under overscroll: the active look's page colour.
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pageBackground.toArgb()))
         }
     }
+    // Keep configuration referenced so rotation/wallpaper updates re-trigger SideEffect cleanly.
+    configuration.hashCode()
 
     MaterialTheme(
         colorScheme = visualScheme,

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Alle</string>
+    <string name="liked_filter_recent_short">Kürzlich gelikt</string>
+    <string name="liked_filter_recent">In den letzten 30 Tagen gelikt</string>
+    <string name="liked_filter_downloaded">Heruntergeladen</string>
+    <string name="liked_filter_explicit">Als explizit gekennzeichnet</string>
+    <string name="liked_filter_played">Auf diesem Gerät gespielt</string>
+    <string name="liked_filter_recent_plays">Hier in den letzten 30 Tagen gespielt</string>
+    <string name="liked_filter_short">Unter 3 Minuten</string>
+    <string name="liked_filter_medium">3 bis unter 5 Minuten</string>
+    <string name="liked_filter_long">5 Minuten oder länger</string>
+    <string name="liked_filter_group_saved">Like-Datum</string>
+    <string name="liked_filter_group_download">Downloads</string>
+    <string name="liked_filter_group_tag">Deine Tags</string>
+    <string name="liked_filter_group_artist">Künstlerangaben</string>
+    <string name="liked_filter_group_album">Alben</string>
+    <string name="liked_filter_group_year">Erscheinungsjahre</string>
+    <string name="liked_filter_group_length">Titellänge</string>
+    <string name="liked_filter_group_content">Inhalt</string>
+    <string name="liked_filter_group_history">Wiedergabeverlauf</string>
+    <string name="liked_filter_choose">Gelikte Titel filtern</string>
+    <string name="liked_filter_search">Filter suchen</string>
+    <string name="liked_filter_explanation">Titel entsprechen mindestens einer Auswahl pro Gruppe und allen ausgewählten Gruppen.</string>
+    <string name="liked_filter_no_choices">Keine Filter für diese Suche gefunden.</string>
+    <string name="liked_filter_no_songs">Keine gelikten Titel entsprechen diesen Filtern.</string>
+    <string name="liked_filter_clear">Filter zurücksetzen</string>
+    <string name="liked_filter_apply">Anwenden</string>
+    <string name="liked_recent_covers_a11y">Cover kürzlich gelikter Titel</string>
+    <string name="liked_recent_covers_pause">Coverbewegung anhalten</string>
+    <string name="liked_recent_covers_resume">Coverbewegung fortsetzen</string>
+</resources>

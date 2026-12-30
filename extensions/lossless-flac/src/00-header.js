@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var EXT_VERSION = '1.2.3';
+  var EXT_VERSION = '1.2.8';
   var DEFAULT_UA = 'LosslessFLAC-Myspoti/' + EXT_VERSION + ' (Android; Myspoti Extension API/1)';
   var STREAM_CACHE_MS = 180000;
 
@@ -192,7 +192,9 @@
   function isCooledDown(key) {
     var m = getCooldownMap();
     var entry = m[key];
-    return !!(entry && entry.until > Date.now());
+    var active = !!(entry && entry.until > Date.now());
+    if (active) noteLookupSignal('cooldown');
+    return active;
   }
 
   function markCooldown(key, durationMs, reason) {
@@ -276,6 +278,7 @@
       status: r.status || 0,
       ok: !!r.ok,
       text: r.body || '',
+      bodyBase64: r.bodyBase64 || '',
       json: parsed,
       headers: r.headers || {},
       error: null,
@@ -306,9 +309,10 @@
     return h;
   }
 
-  function httpCall(method, url, body, headers, timeoutMs) {
+  function httpCall(method, url, body, headers, timeoutMs, prefixBytes) {
     var wait = clampTimeout(timeoutMs || 5000);
     if (!wait) {
+      noteLookupSignal('budget-exhausted');
       return { status: 0, ok: false, text: '', json: null, headers: {}, error: 'budget exhausted', retryAfter: 0 };
     }
     try {
@@ -317,10 +321,27 @@
         method: method || 'GET',
         headers: buildHeaders(headers),
         body: body === undefined || body === null ? undefined : body,
-        timeout: wait
+        timeout: wait,
+        responsePrefixBytes: prefixBytes
       });
-      return shapeHttpReply(resp);
+      var reply = shapeHttpReply(resp);
+      if (lookupSignals) {
+        var status = Number(reply.status);
+        if (status === 401 || status === 403) noteLookupSignal('http-' + status);
+        else if (status === 429) noteLookupSignal('rate-limited');
+        else if (status === 408 || status === 504) noteLookupSignal('http-timeout');
+        else if (status >= 500 && status <= 599) noteLookupSignal('upstream-' + status);
+        else if (status === 404 || status === 410) noteLookupSignal('endpoint-' + status);
+        else if (!status) noteLookupSignal('transport-error');
+        else if (status >= 200 && status < 300) noteLookupSignal('http-response');
+        else noteLookupSignal('other-http-response');
+      }
+      return reply;
     } catch (e) {
+      var message = String(e && e.message ? e.message : e);
+      noteLookupSignal(/the data saver is on/i.test(message) ? 'app-data-saver' :
+        /not in this extension.s network hosts/i.test(message) ? 'host-policy-refusal' :
+        /timeout|timed out/i.test(message) ? 'transport-timeout' : 'transport-error');
       return {
         status: 0,
         ok: false,
@@ -333,8 +354,8 @@
     }
   }
 
-  function httpGet(url, headers, timeoutMs) {
-    return httpCall('GET', url, undefined, headers, timeoutMs);
+  function httpGet(url, headers, timeoutMs, prefixBytes) {
+    return httpCall('GET', url, undefined, headers, timeoutMs, prefixBytes);
   }
 
   function httpPost(url, body, headers, timeoutMs) {

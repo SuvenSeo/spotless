@@ -22,7 +22,7 @@ function run({requested=true,ahead=false,custom,redirect=newBase+'/track/123',de
     }
     if(denied) return {status:403,ok:false,headers:{location:redirect},body:''};
     if(url.origin===oldBase) return {status:308,ok:false,headers:{location:redirect},body:''};
-    return {status:206,ok:true,headers:{'content-type':'application/octet-stream','content-range':'bytes 0-41/1200000'},body:'fLaC'};
+    return {status:206,ok:true,headers:{'content-type':'application/octet-stream','content-range':'bytes 0-41/1200000'},body:require('./fixture-prefix.js')};
   };
   vm.runInNewContext(source,{myspoti:{
     features:['results','audio.quality'],provide:(name,fn)=>hooks[name]=fn,on(){},log(){},notify(){},

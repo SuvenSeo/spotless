@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Visos</string>
+    <string name="liked_filter_recent_short">Neseniai patikusios</string>
+    <string name="liked_filter_recent">Patikusios per pastarąsias 30 dienų</string>
+    <string name="liked_filter_downloaded">Atsisiųstos</string>
+    <string name="liked_filter_explicit">Pažymėtos kaip necenzūrinės</string>
+    <string name="liked_filter_played">Grotos šiame įrenginyje</string>
+    <string name="liked_filter_recent_plays">Čia grotos per pastarąsias 30 dienų</string>
+    <string name="liked_filter_short">Trumpesnės nei 3 min.</string>
+    <string name="liked_filter_medium">3:00–4:59 min.</string>
+    <string name="liked_filter_long">5 min. ar ilgesnės</string>
+    <string name="liked_filter_group_saved">Kada patiko</string>
+    <string name="liked_filter_group_download">Atsisiuntimai</string>
+    <string name="liked_filter_group_tag">Tavo žymos</string>
+    <string name="liked_filter_group_artist">Nurodyti atlikėjai</string>
+    <string name="liked_filter_group_album">Albumai</string>
+    <string name="liked_filter_group_year">Išleidimo metai</string>
+    <string name="liked_filter_group_length">Dainos trukmė</string>
+    <string name="liked_filter_group_content">Turinys</string>
+    <string name="liked_filter_group_history">Klausymosi istorija</string>
+    <string name="liked_filter_choose">Filtruoti patikusias dainas</string>
+    <string name="liked_filter_search">Ieškoti filtro</string>
+    <string name="liked_filter_explanation">Daina turi atitikti bent vieną parinktį kiekvienoje pasirinktoje grupėje.</string>
+    <string name="liked_filter_no_choices">Pagal tavo užklausą filtrų nerasta.</string>
+    <string name="liked_filter_no_songs">Šių filtrų neatitinka nė viena patikusi daina.</string>
+    <string name="liked_filter_clear">Išvalyti filtrus</string>
+    <string name="liked_filter_apply">Taikyti</string>
+    <string name="liked_recent_covers_a11y">Neseniai patikusių dainų albumų viršeliai</string>
+    <string name="liked_recent_covers_pause">Pristabdyti viršelių judėjimą</string>
+    <string name="liked_recent_covers_resume">Tęsti viršelių judėjimą</string>
+</resources>

@@ -105,17 +105,17 @@ internal class DashLive(
         private const val KEPT_SEGMENTS = 4
         // Segment sizes are asked all at once (same CDN host, kept-alive connections): ~4 rounds for a song.
         private const val PARALLEL = 16
-        private val cache = object : LinkedHashMap<String, Pair<Long, DashLive>>(8, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, DashLive>>?) = size > 4
-        }
         private const val KEEP_MS = 10 * 60_000L
+        private val opens = DashOpenCache<DashLive>(limit = 4, ttlMs = KEEP_MS) { System.nanoTime() / 1_000_000 }
         private const val LOG = app.myspoti.host.android.WebPlayerHost.LOG
 
         /** The live file of [manifestB64] (kept a few minutes: the player opens it again on every seek). */
-        fun open(manifestB64: String, headers: Map<String, String>, userAgent: String): DashLive {
-            synchronized(cache) {
-                cache[manifestB64]?.takeIf { System.currentTimeMillis() - it.first < KEEP_MS }?.let { return it.second }
+        fun open(manifestB64: String, headers: Map<String, String>, userAgent: String): DashLive =
+            opens.open(manifestB64, headers, userAgent) { stableHeaders ->
+                build(manifestB64, stableHeaders, userAgent)
             }
+
+        private fun build(manifestB64: String, headers: Map<String, String>, userAgent: String): DashLive {
             val mpd = String(java.util.Base64.getMimeDecoder().decode(manifestB64))
             val plan = parse(mpd) ?: throw IOException("not a segmented DASH manifest")
             val get = { url: String -> httpBytes(url, headers, userAgent) }
@@ -133,23 +133,33 @@ internal class DashLive(
             } finally {
                 pool.shutdownNow()
             }
-            synchronized(cache) { cache[manifestB64] = System.currentTimeMillis() to live }
             android.util.Log.d(LOG, "dash: opened, ${live.length} bytes in ${plan.segmentUrls.size} segments")
             return live
         }
 
-        /** A SegmentTemplate with a SegmentTimeline (`<S d= r=/>`, r repeats), absolute addresses. */
+        private const val MAX_SEGMENTS = 1000
+        private const val MAX_SEGMENT_BYTES = 32 * 1024 * 1024
+
+        private fun xmlUnescape(s: String): String =
+            s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
+
+        /** A SegmentTemplate with a SegmentTimeline (`<S d= r=/>`, r repeats), absolute https addresses. */
         fun parse(mpd: String): Plan? {
-            fun attr(name: String) = Regex("\\b$name=\"([^\"]+)\"").find(mpd)?.groupValues?.get(1)?.replace("&amp;", "&")
+            fun attr(name: String): String? {
+                val m = Regex("\\b$name=([\"'])([^\"']+)\\1").find(mpd) ?: return null
+                return xmlUnescape(m.groupValues[2])
+            }
             val init = attr("initialization") ?: return null
             val media = attr("media") ?: return null
-            if (!init.startsWith("http") || !media.startsWith("http")) return null
-            val timescale = attr("timescale")?.toLongOrNull() ?: 1L
-            val start = attr("startNumber")?.toIntOrNull() ?: 1
+            if (!init.startsWith("https://", ignoreCase = true) || !media.startsWith("https://", ignoreCase = true)) return null
+            val timescale = attr("timescale")?.toLongOrNull()?.takeIf { it in 1L..0xFFFFFFFFL } ?: 1L
+            val start = attr("startNumber")?.toIntOrNull()?.takeIf { it >= 0 } ?: 1
             val durations = ArrayList<Long>()
             for (m in Regex("<S\\b[^>]*/?>").findAll(mpd)) {
-                val d = Regex("\\bd=\"(\\d+)\"").find(m.value)?.groupValues?.get(1)?.toLongOrNull() ?: return null
-                val r = Regex("\\br=\"(\\d+)\"").find(m.value)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                val d = Regex("\\bd=([\"'])(\\d+)\\1").find(m.value)?.groupValues?.get(2)?.toLongOrNull() ?: return null
+                val rAttr = Regex("\\br=([\"'])([^\"']+)\\1").find(m.value)?.groupValues?.get(2)
+                val r = if (rAttr != null) rAttr.toIntOrNull()?.takeIf { it in 0 until MAX_SEGMENTS } ?: return null else 0
+                if (durations.size + r + 1 > MAX_SEGMENTS) return null
                 repeat(r + 1) { durations += d }
             }
             if (durations.isEmpty()) return null
@@ -160,12 +170,16 @@ internal class DashLive(
         /** An ISO-BMFF `sidx` (version 0): one reference per segment, each starting with a sync sample. */
         fun sidx(timescale: Long, durations: LongArray, sizes: LongArray): ByteArray {
             val n = sizes.size
+            require(n in 1..0xFFFF) { "sidx segment count out of range: $n" }
+            require(timescale in 1L..0xFFFFFFFFL) { "sidx timescale out of range: $timescale" }
             val out = java.nio.ByteBuffer.allocate(32 + 12 * n)
             out.putInt(32 + 12 * n).put("sidx".toByteArray()).putInt(0) // size, type, version 0 + flags
             out.putInt(1).putInt(timescale.toInt()).putInt(0).putInt(0) // reference_ID, timescale, earliest time, first offset
             out.putShort(0).putShort(n.toShort())
             for (i in 0 until n) {
-                out.putInt((sizes[i] and 0x7FFFFFFF).toInt()) // reference_type 0 (media) + size
+                require(sizes[i] in 0L..0x7FFFFFFFL) { "sidx segment size out of range: ${sizes[i]}" }
+                require(durations[i] in 0L..0xFFFFFFFFL) { "sidx segment duration out of range: ${durations[i]}" }
+                out.putInt(sizes[i].toInt()) // reference_type 0 (media) + size
                 out.putInt(durations[i].toInt())
                 out.putInt(0x90000000.toInt()) // starts_with_SAP, SAP type 1
             }
@@ -179,7 +193,17 @@ internal class DashLive(
         private fun httpBytes(url: String, headers: Map<String, String>, userAgent: String): ByteArray =
             connect(url, "GET", headers, userAgent).use { c ->
                 if (c.response.code !in 200..299) throw IOException("segment HTTP ${c.response.code}")
-                c.response.body.bytes()
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                c.response.body.byteStream().use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if (out.size() + n > MAX_SEGMENT_BYTES) throw IOException("segment exceeds $MAX_SEGMENT_BYTES bytes")
+                        out.write(buf, 0, n)
+                    }
+                }
+                out.toByteArray()
             }
 
         /** A segment's length: HEAD, else the total of a one-byte range. */

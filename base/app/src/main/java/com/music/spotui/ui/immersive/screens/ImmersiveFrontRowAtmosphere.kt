@@ -65,15 +65,18 @@ private object FrontRowFrost : BitmapTransformation() {
 }
 
 @Composable
-internal fun rememberFrontRowFrost(cover: String?): Bitmap? {
+internal fun rememberFrontRowFrost(cover: String?): Bitmap? = rememberHomeFrost(cover, FrontRowFrost)
+
+@Composable
+private fun rememberHomeFrost(cover: String?, transform: BitmapTransformation): Bitmap? {
     val url = if (SolidSurfacesPref.on) null else spotifyImageUrl(cover)
     val context = LocalContext.current.applicationContext
-    var bitmap by remember(url, context) { mutableStateOf<Bitmap?>(null) }
-    DisposableEffect(url, context) {
+    var bitmap by remember(url, context, transform) { mutableStateOf<Bitmap?>(null) }
+    DisposableEffect(url, context, transform) {
         if (url == null) return@DisposableEffect onDispose {}
         val manager = Glide.with(context)
         val target = url.let {
-            manager.asBitmap().load(it).override(64, 64).onlyRetrieveFromCache(true).disallowHardwareConfig().transform(FrontRowFrost)
+            manager.asBitmap().load(it).override(64, 64).onlyRetrieveFromCache(true).disallowHardwareConfig().transform(transform)
                 .into(object : CustomTarget<Bitmap>() {
                     override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
                         bitmap = resource

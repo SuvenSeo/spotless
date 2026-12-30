@@ -29,7 +29,7 @@ data class QueueWidgetContent(
         /** The songs the widget peeks at: the next two. */
         const val PEEK = 2
 
-        fun of(title: String, artist: String, coverUrl: String?, playing: Boolean, queue: List<Song>): QueueWidgetContent {
+        fun of(title: String, artist: String, coverUrl: String?, playing: Boolean, queue: Iterable<Song>): QueueWidgetContent {
             val now = Song(title.trim(), artist.trim(), coverUrl?.takeIf { it.isNotBlank() })
             // Without a title the card is idle whatever the queue says: nothing plays, so nothing is next.
             return QueueWidgetContent(now.title, now.artist, now.coverUrl, playing && !now.blank,
@@ -42,7 +42,7 @@ data class QueueWidgetContent(
          * row is not a song; a song listed twice in a row (a loop, a page still catching up) is
          * shown once; and [count] at most, in the order they will play.
          */
-        fun peek(now: Song?, queue: List<Song>, count: Int = PEEK): List<Song> {
+        fun peek(now: Song?, queue: Iterable<Song>, count: Int = PEEK): List<Song> {
             if (count <= 0) return emptyList()
             val out = mutableListOf<Song>()
             var head = true

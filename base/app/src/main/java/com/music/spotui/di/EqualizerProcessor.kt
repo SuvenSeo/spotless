@@ -135,18 +135,44 @@ class EqualizerProcessor(private val source: () -> EqTuning? = { Equalizer.curre
         val gains = target?.gainsDb
         val preampTarget = target?.preampDb ?: 0f
         var left = frames
+        var glideRate = GLIDE_RATE
+        // Compute coefficient updates per block; skip trig recomputation once bands match target.
+        glideRate = (1f - kotlin.math.exp(-GLIDE_FRAMES / (0.018f * sampleRate))).coerceIn(0.01f, 0.5f)
         while (left > 0) {
             val block = min(left, GLIDE_FRAMES)
-            for (i in 0 until slots) currentGain[i] += ((gains?.get(i) ?: 0f) - currentGain[i]) * GLIDE_RATE
-            currentPreamp += (preampTarget - currentPreamp) * GLIDE_RATE
-            val n = prepare()
-            val preamp = 10f.pow(currentPreamp / 20f)
+            var changed = false
+            for (i in 0 until slots) {
+                val targetGain = gains?.get(i) ?: 0f
+                val delta = targetGain - currentGain[i]
+                if (abs(delta) >= EqTuning.SETTLED_DB * 0.25f) {
+                    currentGain[i] += delta * glideRate
+                    changed = true
+                } else if (currentGain[i] != targetGain) {
+                    currentGain[i] = targetGain
+                    changed = true
+                }
+            }
+            val preampDelta = preampTarget - currentPreamp
+            if (abs(preampDelta) >= EqTuning.SETTLED_DB * 0.25f) {
+                currentPreamp += preampDelta * glideRate
+                changed = true
+            } else if (currentPreamp != preampTarget) {
+                currentPreamp = preampTarget
+                changed = true
+            }
+            val n = if (changed || !coeffValid) {
+                coeffValid = true
+                prepare().also { lastActiveCount = it; lastPreampLinear = 10f.pow(currentPreamp / 20f) }
+            } else lastActiveCount
+            val preamp = lastPreampLinear
             repeat(block) {
                 var peak = 0f
                 for (c in 0 until channels) {
-                    var s = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                    val raw = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                    var s = if (raw.isFinite()) raw else 0f
                     for (k in 0 until n) s = section(active[k], c, s)
                     s *= preamp
+                    if (!s.isFinite()) s = 0f
                     frame[c] = s
                     if (abs(s) > peak) peak = abs(s)
                 }
@@ -168,6 +194,10 @@ class EqualizerProcessor(private val source: () -> EqTuning? = { Equalizer.curre
         }
         out.flip()
     }
+
+    private var coeffValid = false
+    private var lastActiveCount = 0
+    private var lastPreampLinear = 1f
 
     /** No band and no preamp left to glide down: the copy can take over. */
     private fun settledFlat(): Boolean =
@@ -220,23 +250,29 @@ class EqualizerProcessor(private val source: () -> EqTuning? = { Equalizer.curre
         val v3 = x - ic2
         val v1 = a1[i] * ic1 + a2[i] * v3
         val v2 = ic2 + a2[i] * ic1 + a3[i] * v3
-        state[j] = 2f * v1 - ic1
-        state[j + 1] = 2f * v2 - ic2
+        val s1 = 2f * v1 - ic1
+        val s2 = 2f * v2 - ic2
+        if (!s1.isFinite() || !s2.isFinite()) {
+            state[j] = 0f; state[j + 1] = 0f
+            return 0f
+        }
+        state[j] = s1
+        state[j + 1] = s2
         return m0[i] * x + m1[i] * v1 + m2[i] * v2
     }
 
     private fun flushDenormals(n: Int) {
         for (k in 0 until n) for (c in 0 until channels) {
             val j = (c * slots + active[k]) * 2
-            if (abs(state[j]) < 1e-12f) state[j] = 0f
-            if (abs(state[j + 1]) < 1e-12f) state[j + 1] = 0f
+            if (!state[j].isFinite() || abs(state[j]) < 1e-12f) state[j] = 0f
+            if (!state[j + 1].isFinite() || abs(state[j + 1]) < 1e-12f) state[j + 1] = 0f
         }
     }
 
     private companion object {
         /** Frames between two steps of a glide (about 1.5 ms at 44.1 kHz). */
         const val GLIDE_FRAMES = 64
-        /** The part of what is left of a change made at each step (about 18 ms to get there). */
+        /** Default step factor when sample rate is unavailable (about 18 ms at 44.1 kHz). */
         const val GLIDE_RATE = 0.08f
         /** About an octave wide. */
         const val BELL_Q = 1.41f

@@ -31,6 +31,13 @@ data class AskTrack(
     /** The index key: the Spotify id, or the folded title and artist for a file Spotify does not know. */
     val key: String get() = trackId.ifBlank { AskText.fold("$title|${artists.firstOrNull().orEmpty()}") }
 
+    /** Listening history is projected at search time, never trusted from a cached song. */
+    internal fun withCurrentPlays(row: IndexedItem?): AskTrack {
+        val count = row?.playCount ?: 0
+        val last = row?.lastPlayed ?: 0L
+        return if (playCount == count && lastPlayed == last) this else copy(playCount = count, lastPlayed = last)
+    }
+
     fun toSong(): SongsModel {
         val id = uri.hashCode() and 0x7fffffff
         return SongsModel(

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">触感反馈</string>
+    <string name="settings_haptics_detail">操作 Spotless 时感受点按和手势反馈。遵循手机的振动设置。</string>
+    <string name="settings_haptics_subtle">轻柔</string>
+    <string name="settings_haptics_crisp">清晰</string>
+</resources>

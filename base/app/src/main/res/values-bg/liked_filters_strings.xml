@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Всички</string>
+    <string name="liked_filter_recent_short">Наскоро харесани</string>
+    <string name="liked_filter_recent">Харесани през последните 30 дни</string>
+    <string name="liked_filter_downloaded">Изтеглени</string>
+    <string name="liked_filter_explicit">Отбелязани като нецензурни</string>
+    <string name="liked_filter_played">Възпроизвеждани на това устройство</string>
+    <string name="liked_filter_recent_plays">Възпроизвеждани тук през последните 30 дни</string>
+    <string name="liked_filter_short">Под 3 минути</string>
+    <string name="liked_filter_medium">От 3 до под 5 минути</string>
+    <string name="liked_filter_long">5 минути или повече</string>
+    <string name="liked_filter_group_saved">Дата на харесване</string>
+    <string name="liked_filter_group_download">Изтегляния</string>
+    <string name="liked_filter_group_tag">Твоите тагове</string>
+    <string name="liked_filter_group_artist">Участващи изпълнители</string>
+    <string name="liked_filter_group_album">Албуми</string>
+    <string name="liked_filter_group_year">Години на издаване</string>
+    <string name="liked_filter_group_length">Продължителност на песента</string>
+    <string name="liked_filter_group_content">Съдържание</string>
+    <string name="liked_filter_group_history">История на слушане</string>
+    <string name="liked_filter_choose">Филтриране на харесаните песни</string>
+    <string name="liked_filter_search">Търсене на филтър</string>
+    <string name="liked_filter_explanation">Песента трябва да отговаря на поне едно условие от всяка избрана група.</string>
+    <string name="liked_filter_no_choices">Няма филтри, които да отговарят на търсенето.</string>
+    <string name="liked_filter_no_songs">Няма харесани песни, които да отговарят на тези филтри.</string>
+    <string name="liked_filter_clear">Изчистване на филтрите</string>
+    <string name="liked_filter_apply">Прилагане</string>
+    <string name="liked_recent_covers_a11y">Обложки на албумите с наскоро харесани песни</string>
+    <string name="liked_recent_covers_pause">Пауза на анимацията на обложките</string>
+    <string name="liked_recent_covers_resume">Подновяване на анимацията на обложките</string>
+</resources>

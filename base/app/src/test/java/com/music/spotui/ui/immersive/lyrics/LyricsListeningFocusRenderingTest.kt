@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
@@ -19,14 +17,10 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.music.spotui.data.entity.LyricLine
 import com.music.spotui.data.entity.LyricWord
 import com.music.spotui.data.entity.Lyrics
-import com.music.spotui.data.preferences.ImmersiveEditionPref
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.look.LocalReduceMotion
 import com.music.spotui.ui.viewmodel.LyricsViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,10 +36,7 @@ class LyricsListeningFocusRenderingTest {
     @get:Rule val rule = createComposeRule()
     private val app get() = RuntimeEnvironment.getApplication()
 
-    @After fun reset() { ImmersiveEditionPref.set(app, false) }
-
     @Test fun sameLyricPanelAndTalkBackTargetWithFocusEnabled() {
-        ImmersiveEditionPref.set(app, false)
         val title = "Evening Signal"
         rule.setContent {
             val vm: LyricsViewModel = viewModel()
@@ -71,18 +62,7 @@ class LyricsListeningFocusRenderingTest {
 
         val line = rule.onNodeWithContentDescription(app.getString(R.string.immersive_lyrics_line_a11y, title, 1, 3))
         line.assertIsDisplayed()
-        val bounds = line.fetchSemanticsNode().boundsInRoot
-        val root = rule.onRoot()
-        root.captureRoboImage("src/test/screenshots/lyrics-focus-off.png")
-        val off = root.captureToImage().toPixelMap()
-        rule.runOnIdle { ImmersiveEditionPref.set(app, true) }
-        line.assertIsDisplayed()
-        assertEquals(bounds, line.fetchSemanticsNode().boundsInRoot)
-        root.captureRoboImage("src/test/screenshots/lyrics-focus-on.png")
-        val focused = root.captureToImage().toPixelMap()
-        val changedSamples = (0 until focused.height step 9).sumOf { y ->
-            (0 until focused.width step 9).count { x -> focused[x, y] != off[x, y] }
-        }
-        assertTrue("The optional treatment should change pixels without moving the lyric row", changedSamples > 50)
+        // Listening focus is always on since 13.6.0: the line stays one TalkBack target.
+        rule.onRoot().captureRoboImage("src/test/screenshots/lyrics-focus-on.png")
     }
 }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fluid_no_network">ऑफ़लाइन</string>
+    <string name="fluid_offline_saved">ऑफ़लाइन · सेव किए गए गाने यहीं हैं</string>
+    <string name="fluid_network_returned">नेटवर्क उपलब्ध है</string>
+</resources>

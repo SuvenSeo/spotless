@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Toate</string>
+    <string name="liked_filter_recent_short">Apreciate recent</string>
+    <string name="liked_filter_recent">Apreciate în ultimele 30 de zile</string>
+    <string name="liked_filter_downloaded">Descărcate</string>
+    <string name="liked_filter_explicit">Marcate drept explicite</string>
+    <string name="liked_filter_played">Redate pe acest dispozitiv</string>
+    <string name="liked_filter_recent_plays">Redate aici în ultimele 30 de zile</string>
+    <string name="liked_filter_short">Sub 3 minute</string>
+    <string name="liked_filter_medium">De la 3 până la mai puțin de 5 minute</string>
+    <string name="liked_filter_long">Cel puțin 5 minute</string>
+    <string name="liked_filter_group_saved">Data aprecierii</string>
+    <string name="liked_filter_group_download">Descărcări</string>
+    <string name="liked_filter_group_tag">Etichetele tale</string>
+    <string name="liked_filter_group_artist">Artiști menționați</string>
+    <string name="liked_filter_group_album">Albume</string>
+    <string name="liked_filter_group_year">Ani de lansare</string>
+    <string name="liked_filter_group_length">Durata piesei</string>
+    <string name="liked_filter_group_content">Conținut</string>
+    <string name="liked_filter_group_history">Istoricul de ascultare</string>
+    <string name="liked_filter_choose">Filtrează piesele apreciate</string>
+    <string name="liked_filter_search">Caută un filtru</string>
+    <string name="liked_filter_explanation">O piesă trebuie să corespundă cel puțin unei opțiuni din fiecare grup selectat.</string>
+    <string name="liked_filter_no_choices">Niciun filtru nu corespunde căutării tale.</string>
+    <string name="liked_filter_no_songs">Nicio piesă apreciată nu corespunde acestor filtre.</string>
+    <string name="liked_filter_clear">Șterge filtrele</string>
+    <string name="liked_filter_apply">Aplică</string>
+    <string name="liked_recent_covers_a11y">Coperțile albumelor cu piese apreciate recent</string>
+    <string name="liked_recent_covers_pause">Întrerupe mișcarea coperților</string>
+    <string name="liked_recent_covers_resume">Reia mișcarea coperților</string>
+</resources>

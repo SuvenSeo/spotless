@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_scan_action">Έλεγχος λήψεων εκτός σύνδεσης</string>
+    <string name="download_scan_checking">Έλεγχος λήψεων εκτός σύνδεσης…</string>
+    <string name="download_scan_detail">Ελέγξτε ξανά τα αποθηκευμένα τραγούδια σας. Τα αρχεία που δεν αναγνωρίζονται θα φυλαχθούν για ανάκτηση.</string>
+    <string name="download_scan_unavailable">Δεν είναι δυνατή η πρόσβαση στον χώρο αποθήκευσης αυτήν τη στιγμή ή βρίσκεται σε εξέλιξη μια λήψη. Τα αρχεία διατηρήθηκαν. Δοκιμάστε ξανά.</string>
+    <string name="download_scan_incomplete">Το ευρετήριο λήψεων δεν είναι πλήρες. Τα αρχεία που δεν αναγνωρίστηκαν διατηρήθηκαν.</string>
+    <string name="download_scan_done">Ο έλεγχος του χώρου αποθήκευσης λήψεων ολοκληρώθηκε.</string>
+    <string name="update_plan_patch">Ενημέρωση για την έκδοση που έχετε εγκαταστήσει: περίπου %1$s.</string>
+    <string name="update_plan_compressed">Συμπιεσμένη ενημέρωση: περίπου %1$s.</string>
+    <string name="update_plan_full">Πλήρες APK: περίπου %1$s.</string>
+    <string name="update_plan_unknown">Το μέγεθος της λήψης δεν είναι διαθέσιμο.</string>
+    <string name="update_plan_resume_hint">%1$s Αν το αρχείο παραμένει έγκυρο, μπορούν να χρησιμοποιηθούν ξανά τα δεδομένα που έχουν ήδη ληφθεί.</string>
+    <string name="update_plan_space">Απαιτούμενος προσωρινός χώρος: περίπου %1$s.</string>
+    <string name="update_plan_space_short">Αυτή η μέθοδος χρειάζεται περίπου %1$s ελεύθερου χώρου. Ελευθερώστε χώρο ή ελέγξτε την επιλογή πλήρους λήψης.</string>
+    <string name="update_plan_fallback_metered">Αν αποτύχει η μικρότερη λήψη, το Spotless θα ζητήσει την έγκρισή σας πριν κατεβάσει το πλήρες APK (%1$s) μέσω αυτής της σύνδεσης με ογκοχρέωση.</string>
+    <string name="update_plan_fallback">Αν αποτύχει η μικρότερη λήψη, το πλήρες APK έχει μέγεθος περίπου %1$s. Το Spotless θα ζητήσει την έγκρισή σας πριν το κατεβάσει μέσω σύνδεσης με ογκοχρέωση.</string>
+    <string name="update_plan_metered">Τα δεδομένα που χρησιμοποιούνται σε αυτήν τη σύνδεση ενδέχεται να υπολογίζονται στο όριο του προγράμματός σας.</string>
+    <string name="update_plan_checking">Έλεγχος μεγέθους λήψης και προσωρινού χώρου…</string>
+    <string name="update_connecting_full">Σύνδεση για λήψη του πλήρους APK…</string>
+    <string name="update_download_full_amount">Πλήρες APK · %1$s</string>
+    <string name="update_full_approval">Η μικρότερη λήψη δεν ολοκληρώθηκε. Θέλετε να κατεβάσετε το πλήρες APK (%1$s) μέσω αυτής της σύνδεσης με ογκοχρέωση;</string>
+    <string name="update_full_approval_space">Ο προσωρινός χώρος δεν επαρκεί για τη μικρότερη λήψη. Θέλετε να κατεβάσετε το πλήρες APK (%1$s) μέσω αυτής της σύνδεσης με ογκοχρέωση;</string>
+    <string name="update_use_full">Λήψη πλήρους APK</string>
+</resources>

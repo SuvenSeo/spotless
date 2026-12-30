@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Све</string>
+    <string name="liked_filter_recent_short">Недавно додате у омиљене</string>
+    <string name="liked_filter_recent">Додате у омиљене у последњих 30 дана</string>
+    <string name="liked_filter_downloaded">Преузете</string>
+    <string name="liked_filter_explicit">Означене као експлицитне</string>
+    <string name="liked_filter_played">Пуштане на овом уређају</string>
+    <string name="liked_filter_recent_plays">Пуштане овде у последњих 30 дана</string>
+    <string name="liked_filter_short">Краће од 3 минута</string>
+    <string name="liked_filter_medium">Од 3 до мање од 5 минута</string>
+    <string name="liked_filter_long">5 минута или дуже</string>
+    <string name="liked_filter_group_saved">Датум додавања у омиљене</string>
+    <string name="liked_filter_group_download">Преузимања</string>
+    <string name="liked_filter_group_tag">Твоје ознаке</string>
+    <string name="liked_filter_group_artist">Наведени извођачи</string>
+    <string name="liked_filter_group_album">Албуми</string>
+    <string name="liked_filter_group_year">Године издања</string>
+    <string name="liked_filter_group_length">Трајање песме</string>
+    <string name="liked_filter_group_content">Садржај</string>
+    <string name="liked_filter_group_history">Историја слушања</string>
+    <string name="liked_filter_choose">Филтрирај омиљене песме</string>
+    <string name="liked_filter_search">Пронађи филтер</string>
+    <string name="liked_filter_explanation">Песма мора да одговара бар једној опцији у свакој изабраној групи.</string>
+    <string name="liked_filter_no_choices">Ниједан филтер не одговара претрази.</string>
+    <string name="liked_filter_no_songs">Ниједна омиљена песма не одговара овим филтерима.</string>
+    <string name="liked_filter_clear">Обриши филтере</string>
+    <string name="liked_filter_apply">Примени</string>
+    <string name="liked_recent_covers_a11y">Омоти албума с песмама недавно додатим у омиљене</string>
+    <string name="liked_recent_covers_pause">Паузирај померање омота</string>
+    <string name="liked_recent_covers_resume">Настави померање омота</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_scan_action">Sprawdź pobrane utwory</string>
+    <string name="download_scan_checking">Sprawdzanie pobranych utworów…</string>
+    <string name="download_scan_detail">Sprawdź ponownie zapisane utwory. Nierozpoznane pliki zostaną zachowane i będzie można je odzyskać.</string>
+    <string name="download_scan_unavailable">Pamięć jest chwilowo niedostępna lub trwa pobieranie. Pliki zostały zachowane. Spróbuj sprawdzić ponownie.</string>
+    <string name="download_scan_incomplete">Indeks pobranych utworów jest niekompletny. Nierozpoznane pliki zostały zachowane.</string>
+    <string name="download_scan_done">Sprawdzanie miejsca na pobrane utwory zakończone.</string>
+    <string name="update_plan_patch">Poprawka dla zainstalowanej wersji: około %1$s.</string>
+    <string name="update_plan_compressed">Skompresowana aktualizacja: około %1$s.</string>
+    <string name="update_plan_full">Pełny plik APK: około %1$s.</string>
+    <string name="update_plan_unknown">Nie udało się ustalić rozmiaru pliku do pobrania.</string>
+    <string name="update_plan_resume_hint">%1$s Jeśli plik jest nadal prawidłowy, można wykorzystać już pobrane dane.</string>
+    <string name="update_plan_space">Potrzebne miejsce tymczasowe: około %1$s.</string>
+    <string name="update_plan_space_short">Ta metoda wymaga około %1$s wolnego miejsca. Zwolnij miejsce lub sprawdź opcję pobrania pełnego pliku.</string>
+    <string name="update_plan_fallback_metered">Jeśli pobranie mniejszego pliku się nie powiedzie, Spotless zapyta o zgodę przed pobraniem pełnego pliku APK (%1$s) przez to połączenie z limitem danych.</string>
+    <string name="update_plan_fallback">Jeśli pobranie mniejszego pliku się nie powiedzie, pełny plik APK ma rozmiar około %1$s. Spotless zapyta o zgodę, zanim pobierze go przez połączenie z limitem danych.</string>
+    <string name="update_plan_metered">Dane przesłane przez to połączenie mogą zostać odliczone od Twojego pakietu.</string>
+    <string name="update_plan_checking">Sprawdzanie rozmiaru pliku i dostępnego miejsca tymczasowego…</string>
+    <string name="update_connecting_full">Łączenie w celu pobrania pełnego pliku APK…</string>
+    <string name="update_download_full_amount">Pełny plik APK · %1$s</string>
+    <string name="update_full_approval">Nie udało się pobrać mniejszego pliku. Pobrać pełny plik APK (%1$s) przez to połączenie z limitem danych?</string>
+    <string name="update_full_approval_space">Za mało miejsca tymczasowego na mniejszy plik. Pobrać pełny plik APK (%1$s) przez to połączenie z limitem danych?</string>
+    <string name="update_use_full">Pobierz pełny plik APK</string>
+</resources>

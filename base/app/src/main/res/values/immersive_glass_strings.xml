@@ -1,21 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_liquid_glass_title">Liquid Glass</string>
-    <string name="settings_liquid_glass_detail">Bars bend and reflect the page behind them, like glass</string>
-    <string name="settings_liquid_glass_unsupported">Needs Android 12 or later</string>
     <string name="settings_liquid_glass_reduced">Frosted instead while the phone reduces blur or animations</string>
     <string name="immersive_expand_tab_bar">Show all tabs</string>
-    <string name="settings_immersive_glass_refresh_title">Immersive glass refresh</string>
-    <string name="settings_immersive_glass_refresh_detail">Match the floating navigation and mini-player, lighten Home album shelves, and fade Full Bleed artwork closer to the song title.</string>
-    <string name="settings_immersive_tab_spring_title">Spring tab transitions</string>
-    <string name="settings_immersive_tab_spring_detail">Slide pages with a soft bounce when switching tabs. Follows the system motion setting.</string>
-    <string name="settings_immersive_edition_title">Immersive Edition</string>
-    <string name="settings_immersive_edition_detail">Artwork-led Home, connected covers, focused lyrics, and a clearer queue.</string>
-    <string name="settings_immersive_home_glass_title">Home Glass</string>
-    <string name="settings_immersive_home_glass_detail">Let album artwork fill Home and lift its controls onto frosted glass.</string>
-    <string name="settings_labs_title">Labs</string>
-    <string name="settings_labs_row_detail">Looks and features still being tried out</string>
-    <string name="settings_labs_detail">These may change or go away in a later version.</string>
     <string name="settings_show_all_title">Show every setting</string>
     <string name="settings_show_all_detail">Off, Settings shows the ones most people change. Search finds every setting either way.</string>
 </resources>

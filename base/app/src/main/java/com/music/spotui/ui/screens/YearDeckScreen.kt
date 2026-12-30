@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -97,7 +97,7 @@ fun YearDeckScreen(navController: NavController) {
     val deck = loaded?.getOrNull()
     // Too little in the year to call it one: the deck still opens, on its own first line.
     val partial = deck != null && !deck.eligible
-    Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(AppBackground).safeTopPadding()) {
         TopBar(
             title = stringResource(if (partial) R.string.year_deck_partial_title else R.string.year_deck_title),
             detail = when {

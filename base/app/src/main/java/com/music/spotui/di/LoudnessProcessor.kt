@@ -60,6 +60,7 @@ class LoudnessProcessor : BaseAudioProcessor() {
     private var gain = 1f
     private var limiterGain = 1f
     private var release = 0f
+    private var glideRate = GLIDE_RATE
     private var frame = FloatArray(0)
 
     /** The song this player is to level: its measured loudness, or null for one not analysed yet. */
@@ -78,6 +79,7 @@ class LoudnessProcessor : BaseAudioProcessor() {
         float = enc == C.ENCODING_PCM_FLOAT
         // Back up in about 200 ms once a peak has passed.
         release = 1f - exp(-1f / (0.2f * inputAudioFormat.sampleRate))
+        glideRate = (1f - exp(-GLIDE_FRAMES / (0.018f * inputAudioFormat.sampleRate))).coerceIn(0.01f, 0.5f)
         frame = FloatArray(channels)
         return inputAudioFormat
     }
@@ -111,12 +113,13 @@ class LoudnessProcessor : BaseAudioProcessor() {
         while (left > 0) {
             val block = min(left, GLIDE_FRAMES)
             // Explicit level changes and gapless boundaries without a flush glide to their target.
-            gain += (target - gain) * GLIDE_RATE
+            gain += (target - gain) * glideRate
             if (abs(target - gain) < SETTLED) gain = target
             repeat(block) {
                 var peak = 0f
                 for (c in 0 until channels) {
-                    val s = (if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)) * gain
+                    val raw = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                    val s = if (raw.isFinite()) raw * gain else 0f
                     frame[c] = s
                     if (abs(s) > peak) peak = abs(s)
                 }

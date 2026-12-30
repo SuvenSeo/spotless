@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">すべて</string>
+    <string name="liked_filter_recent_short">最近のお気に入り</string>
+    <string name="liked_filter_recent">過去30日以内にお気に入りに追加</string>
+    <string name="liked_filter_downloaded">ダウンロード済み</string>
+    <string name="liked_filter_explicit">露骨な表現のマーク付き</string>
+    <string name="liked_filter_played">このデバイスで再生済み</string>
+    <string name="liked_filter_recent_plays">過去30日以内にこのデバイスで再生</string>
+    <string name="liked_filter_short">3分未満</string>
+    <string name="liked_filter_medium">3分以上5分未満</string>
+    <string name="liked_filter_long">5分以上</string>
+    <string name="liked_filter_group_saved">お気に入りに追加した日</string>
+    <string name="liked_filter_group_download">ダウンロード</string>
+    <string name="liked_filter_group_tag">自分のタグ</string>
+    <string name="liked_filter_group_artist">参加アーティスト</string>
+    <string name="liked_filter_group_album">アルバム</string>
+    <string name="liked_filter_group_year">リリース年</string>
+    <string name="liked_filter_group_length">曲の長さ</string>
+    <string name="liked_filter_group_content">コンテンツ</string>
+    <string name="liked_filter_group_history">再生履歴</string>
+    <string name="liked_filter_choose">お気に入りの曲を絞り込む</string>
+    <string name="liked_filter_search">フィルターを検索</string>
+    <string name="liked_filter_explanation">選択したすべてのグループで、それぞれの条件のうち少なくとも1つに当てはまる曲を表示します。</string>
+    <string name="liked_filter_no_choices">検索に一致するフィルターがありません。</string>
+    <string name="liked_filter_no_songs">この条件に当てはまるお気に入りの曲はありません。</string>
+    <string name="liked_filter_clear">フィルターをクリア</string>
+    <string name="liked_filter_apply">適用</string>
+    <string name="liked_recent_covers_a11y">最近お気に入りに追加した曲のアルバムジャケット</string>
+    <string name="liked_recent_covers_pause">ジャケットの動きを一時停止</string>
+    <string name="liked_recent_covers_resume">ジャケットの動きを再開</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Alles</string>
+    <string name="liked_filter_recent_short">Onlangs geliket</string>
+    <string name="liked_filter_recent">In de afgelopen 30 dagen geliket</string>
+    <string name="liked_filter_downloaded">Gedownload</string>
+    <string name="liked_filter_explicit">Gemarkeerd als expliciet</string>
+    <string name="liked_filter_played">Op dit apparaat afgespeeld</string>
+    <string name="liked_filter_recent_plays">Hier afgespeeld in de afgelopen 30 dagen</string>
+    <string name="liked_filter_short">Korter dan 3 minuten</string>
+    <string name="liked_filter_medium">3 tot minder dan 5 minuten</string>
+    <string name="liked_filter_long">5 minuten of langer</string>
+    <string name="liked_filter_group_saved">Geliket op</string>
+    <string name="liked_filter_group_download">Downloads</string>
+    <string name="liked_filter_group_tag">Je tags</string>
+    <string name="liked_filter_group_artist">Vermelde artiesten</string>
+    <string name="liked_filter_group_album">Albums</string>
+    <string name="liked_filter_group_year">Jaar van uitgave</string>
+    <string name="liked_filter_group_length">Duur van het nummer</string>
+    <string name="liked_filter_group_content">Inhoud</string>
+    <string name="liked_filter_group_history">Luistergeschiedenis</string>
+    <string name="liked_filter_choose">Gelikete nummers filteren</string>
+    <string name="liked_filter_search">Zoek een filter</string>
+    <string name="liked_filter_explanation">Een nummer moet in elke geselecteerde groep aan minstens één van je keuzes voldoen.</string>
+    <string name="liked_filter_no_choices">Geen filters gevonden voor je zoekopdracht.</string>
+    <string name="liked_filter_no_songs">Geen van je gelikete nummers voldoet aan deze filters.</string>
+    <string name="liked_filter_clear">Filters wissen</string>
+    <string name="liked_filter_apply">Toepassen</string>
+    <string name="liked_recent_covers_a11y">Albumhoezen van onlangs gelikete nummers</string>
+    <string name="liked_recent_covers_pause">Beweging van albumhoezen pauzeren</string>
+    <string name="liked_recent_covers_resume">Beweging van albumhoezen hervatten</string>
+</resources>

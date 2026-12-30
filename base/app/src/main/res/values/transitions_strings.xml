@@ -3,7 +3,7 @@
 <resources>
     <!-- Gapless: the pairs that run into each other keep their own join, with no crossfade over them. -->
     <string name="settings_gapless_title">Gapless playback</string>
-    <string name="settings_gapless_detail">Album tracks that run into each other join at their own gap, with no crossfade over them, and so do songs with no silence between them. Off, they take the crossfade. Spotify streams and AutoMix keep their own transitions.</string>
+    <string name="settings_gapless_detail">Album tracks that run into each other play without a gap or a crossfade.</string>
     <!-- A skip is not the length above: it is a short fixed fade of its own. -->
     <string name="settings_crossfade_skip_line">Skipping a song fades it over a short moment, whatever this length is.</string>
     <!-- What AutoMix cannot touch: Spotify\'s page, and album tracks left whole. -->

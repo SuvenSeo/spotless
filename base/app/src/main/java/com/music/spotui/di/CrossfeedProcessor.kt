@@ -115,6 +115,7 @@ class CrossfeedProcessor(private val source: () -> Float? = { Crossfeed.current 
     private var taps = 0
     /** The current blend, gliding toward [target]; 0 is the exact copy. */
     private var cross = 0f
+    private var glideRate = GLIDE_RATE
     private var biquad = CrossfeedMath.lowPass(44_100)
     private val lpL = FloatArray(2)
     private val lpR = FloatArray(2)
@@ -128,6 +129,7 @@ class CrossfeedProcessor(private val source: () -> Float? = { Crossfeed.current 
             return AudioProcessor.AudioFormat.NOT_SET
         float = enc == C.ENCODING_PCM_FLOAT
         val rate = inputAudioFormat.sampleRate
+        glideRate = (1f - kotlin.math.exp(-GLIDE_FRAMES / (0.018f * rate))).coerceIn(0.01f, 0.5f)
         biquad = CrossfeedMath.lowPass(rate)
         taps = CrossfeedMath.delaySamples(rate)
         // One slot more than the delay, so the write never lands on the slot being read.
@@ -176,12 +178,14 @@ class CrossfeedProcessor(private val source: () -> Float? = { Crossfeed.current 
         var left = frames
         while (left > 0) {
             val block = min(left, GLIDE_FRAMES)
-            cross += (target - cross) * GLIDE_RATE
+            cross += (target - cross) * glideRate
             if (abs(target - cross) < SETTLED) cross = target
             val direct = CrossfeedMath.directGain(cross)
             repeat(block) {
-                val l = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
-                val r = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                val rawL = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                val rawR = if (float) inputBuffer.float else inputBuffer.short * (1f / 32768f)
+                val l = if (rawL.isFinite()) rawL else 0f
+                val r = if (rawR.isFinite()) rawR else 0f
                 // Head's shadow on each channel, then the interaural delay.
                 delayedL[write] = filter(lpL, l)
                 delayedR[write] = filter(lpR, r)
@@ -204,10 +208,14 @@ class CrossfeedProcessor(private val source: () -> Float? = { Crossfeed.current 
     /** One two-pole section (transposed direct form II) over [x], its state in [s]. */
     private fun filter(s: FloatArray, x: Float): Float {
         val y = biquad.b0 * x + s[0]
+        if (!y.isFinite()) {
+            s[0] = 0f; s[1] = 0f
+            return 0f
+        }
         s[0] = biquad.b1 * x - biquad.a1 * y + s[1]
         s[1] = biquad.b2 * x - biquad.a2 * y
-        if (abs(s[0]) < 1e-12f) s[0] = 0f
-        if (abs(s[1]) < 1e-12f) s[1] = 0f
+        if (!s[0].isFinite() || abs(s[0]) < 1e-12f) s[0] = 0f
+        if (!s[1].isFinite() || abs(s[1]) < 1e-12f) s[1] = 0f
         return y
     }
 

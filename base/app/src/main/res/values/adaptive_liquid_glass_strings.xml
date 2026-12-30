@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="settings_adaptive_liquid_glass_title" tools:ignore="MissingTranslation">Liquid Glass</string>
+    <string name="settings_adaptive_liquid_glass_detail" tools:ignore="MissingTranslation">Adaptive tint and edges on floating controls. Off keeps the original glass.</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass" tools:ignore="MissingTranslation">Select Glass above to use this effect.</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look" tools:ignore="MissingTranslation">The Spotless 13 look keeps the original glass.</string>
+    <string name="settings_adaptive_liquid_glass_unsupported" tools:ignore="MissingTranslation">The new glass needs Android 13 or later.</string>
+</resources>

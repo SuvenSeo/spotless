@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_labs_title">Лаборатория</string>
-    <string name="settings_labs_row_detail">Оформление и функции на испытании</string>
-    <string name="settings_labs_detail">Они могут измениться или исчезнуть в следующей версии.</string>
     <string name="settings_show_all_title">Показать все настройки</string>
     <string name="settings_show_all_detail">Если выключено, в Настройках видны самые востребованные. Поиск находит любую настройку.</string>
     <string name="language_partial_header">Переведены частично</string>
     <string name="language_partial_percent">Переведено на %1$d%%</string>
     <string name="language_partial_footer">Непереведённые части Spotless показываются на английском.</string>
+    <string name="about_notices">Сведения об открытом коде</string>
+    <string name="about_rights">© Участники проекта Myspoti. Изменения © 2026 участники проекта Spotless. Вы можете копировать, изменять и распространять Spotless на условиях GNU GPL v3.</string>
+    <string name="about_licence">Лицензия GNU GPL v3</string>
+    <string name="about_credits">Сведения о сторонних компонентах</string>
+    <string name="about_notice_failed">Не удалось открыть локальную копию. Она также есть в исходном коде.</string>
     <string name="about_provenance">Spotless основан на Myspoti (github.com/kota-zo/myspoti). Это свободное ПО под лицензией GNU GPL-3.0, поставляется без каких-либо гарантий.</string>
     <string name="about_source">Исходный код</string>
     <string name="library_empty_find_music">Найти музыку</string>

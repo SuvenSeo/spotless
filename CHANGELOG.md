@@ -2,6 +2,272 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 17.0.0
+
+- **Lossless and audio accuracy:** Lossless FLAC 1.2.8 parses raw audio header bytes instead of UTF-8 text, accepts `audio/x-flac`, matches Greek, Hebrew, Arabic, Thai and accented Latin titles, verifies Amazon candidate metadata before selection, degrades `HI_RES_LOSSLESS` on Tidal `403`, and cools down failed Tidal token refreshes. Bit-perfect USB playback skips unnecessary 16-bit probes on high-resolution tracks, synchronizes DAC selection safely, and skips broken Samsung FLAC hardware decoders.
+- **Audio smoothness:** Equalizer, loudness, spatial, crossfeed and vocal fade filters use sample-rate-correct smoothing and guard against invalid samples. AutoMix aligns stretch limits to documented ranges and supports 24-bit and 32-bit PCM decoding.
+- **Security and reliability:** Download storage encryption fails closed on transient keystore errors, DASH remuxing and live playback enforce strict HTTPS, XML, segment and size limits, updates pin assets strictly to the configured repository, extension MPD host checks use a hardened XML parser, extension HTTP/random helpers are safer, handoff pairing throttles repeated wrong codes, and the local pass server limits unauthenticated headers and timeouts.
+- **Offline, caching and scrobbling:** Active and upcoming extension streams are protected from cache pruning, downloads yield while local playback buffers, embedded cover art in local files is supported, downloads enforce a size cap, Last.fm stops permanently ignored items from blocking the queue, and longer lyric lookups get extra time to respond.
+- **Immersive UI and accessibility:** Light Mode contrast and theme polarity are fixed across tabs, rows, dialogs, lyric skeletons and links. TalkBack roles and double-announcement fixes, 48 dp touch targets, dynamic cover decode sizes, and neutral-artwork palette protection improve comfort and clarity.
+
+## 16.2.3
+
+- **Your originals:** Open a local lossless file directly from Immersive Local Files without scanning your library. FLAC-only remains strict. The quality sheet and diagnostics use the current decoder input and report encoded FLAC/ALAC depth when available; provider claims do not activate the lossless indicator.
+
+## 16.2.2
+
+- **Cold startup:** Launcher housekeeping no longer holds up launch, and Welcome and TV avoid phone-only setup reads.
+- **Spotless 13 look:** Full Bleed now works with the 13.0.1 look. Choose it under Settings → Display → Player style. Original still keeps the 13.0.1 player's mesh.
+- **Startup:** Use Settings → Display → Startup logo animation to skip the Spotless animation on launch. It stays on unless you turn it off. Android’s own startup screen is unchanged.
+- **Legacy Home:** Fewer animations overlap while the 13.0.1 feed appears. The layout and scrolling controls stay the same.
+
+## 16.2.0
+
+- **Record Shop:** Open Marketplace directly from Settings. Browse layouts, tweaks, listening tools and the bundled Nord, Catppuccin and Rosé Pine themes. Preview, apply, undo or restore your look in the Fitting Room. Installed separates disabling a package from removing it. New labels may fall back to English.
+- **Queue customization:** Text-first Queue removes the artwork column to leave more room for titles. Manual Queue Count shows how many tracks you added. Queue Time and Queue Duplicates are read-only. These tools do not reorder the queue or change playback.
+- **Offline by design:** The reviewed packages ship with Spotless. No network catalog, creator uploads or third-party scripts are required.
+
+## 16.1.1
+
+- **Marketplace:** Find Discover under Settings → Extensions. Preview Nord, Catppuccin and Rosé Pine before applying; undo a change or restore your default look. These curated palettes are bundled and work offline. Marketplace copy is translated for 11 Android locale variants and falls back to English elsewhere.
+- **Queue Time:** Turn on this optional tool from Discover to see remaining durations for tracks with known lengths. It never edits your queue.
+
+## 16.0.1
+
+- **Landscape player:** Full Bleed Now Playing has a cinematic landscape layout with one centered square sleeve, an artwork-colored backdrop, and readable lyrics beside the transport. Play/Pause, Previous, Next and output controls remain available when Lyrics or Queue is open.
+- **Spotify backup:** If FLAC cannot start and Spotify is eligible, playback continues after a 10-second countdown. Choose Stay paused to cancel. Later tracks still try FLAC first, and FLAC-only never switches.
+- **Artist pages:** The artist photo reaches behind the name and playback buttons before blending into Latest release. Shuffle and Follow pick up the photo tint; Solid mode keeps an opaque surface.
+- **Scrolling and lyrics:** Interrupting a return-to-top animation no longer breaks later tab taps in Classic Home, Library or Search. Scrolling honors Reduce Motion, and Karaoke reuses highlight calculations while drawing synced lyrics.
+- **Network playback:** Overlapping DASH playback, warmup and seeking share the same segment index. Abandoned seeks stop reading sooner on servers that ignore byte ranges.
+
+## 16.0.0
+
+- **Offline downloads:** A temporary storage failure no longer empties the saved index. Settings → Storage can recheck access and leave unrecognized files recoverable.
+- **Playback:** Keep the Spotify backup choice available without changing FLAC-only. Downloaded queues preserve repeated songs and which copy you selected.
+- **Liked Songs:** Readable filters and Play controls in Light appearance, better fit for large text, and selections kept through screen recreation.
+- **Settings:** Safer portable backups, clearer settings search and listening history controls. The update screen explains the smaller transfer and any full-APK fallback.
+
+## 15.0.15
+
+- **Liked Songs:** Recently liked covers glide in two rows, with a tighter layout and Underline filters directly below Play. Cover motion pauses off-screen, with Reduce Motion or Battery Saver, or when you tap Pause.
+- **Real library filters:** Browse recently liked songs, downloads, your tags, artist credits, albums, known release years, song lengths, explicit tracks and listening on this device. Combine choices or tap All to reset. Play and Shuffle use the matching songs when filters are on. Options depend on available data; Spotify’s mood labels are not supplied.
+
+## 15.0.14
+
+- **Smaller update downloads:** After this update, Spotless can download a compressed copy or only what changed when an update supports it. This saves download data, not installed storage. The full APK is still available.
+
+## 15.0.13
+
+- **Lyrics and Queue glass:** The small buttons now use the same album tint as Favorite and More instead of turning black. Selected buttons still stand out.
+
+## 15.0.12
+
+- **Aperture Home:** The title, actions and Glass Rail filters can sit higher together in fullscreen on supported centered-camera layouts. The original spacing stays the same, and other layouts keep the existing safe position.
+- **Album and playlist glass:** The mini-player and bottom bar keep picking up the page colour near the end of a collection.
+- **Bottom navigation:** The Home and Library pill and the separate Search button line up with the mini-player’s outside edges. The original Home, Library and Search icons are larger.
+
+## 15.0.11
+
+- **Aperture Home:** The actual cover now extends behind the Home title and filters to the top edge, with a soft fade to keep controls readable.
+- **Fluid Motion and Back:** Artwork and controls arrive earlier when opening Now Playing. Repeated Back presses no longer leave the page underneath a closing player. Settings search clears the same way with toolbar Up or Android Back, and nested Settings follows predictive Back. Reduce Motion removes predictive sliding.
+- **Scrolling:** Lists, collection artwork and headers do less repeat work without changing how flings stop or reverse.
+- **Liquid Glass:** Settings → Display now has a default-on Liquid Glass switch. Off restores the previous Glass finish; Frosted and Solid remain separate choices.
+- **Diagnostics:** Frame reports distinguish player opens and closes from time spent in the Queue or Lyrics.
+
+## 15.0.10
+
+- **Lossless recovery:** Try one short retry after a quick temporary FLAC failure. A temporary outage no longer counts as an unavailable song when automatically skipping tracks.
+- **Fluid Motion:** Now Playing lands at the current mini-player after a drag or Back. Scrolling does less repeat work while preserving the live glass.
+- **Aperture Home:** The cover colors flow behind the Home title and filters without a hard edge, even on very bright sleeves.
+- **Haptics:** Choose Off, Subtle or Crisp under Settings → Display → Haptic feedback. Touch feedback follows actions such as player gestures, queue changes and likes, and respects Android’s vibration settings.
+
+## 15.0.9
+
+- **Keep the queue playing:** After you approve Spotify as a backup, each new track still tries lossless first and can fall back to Spotify without another prompt during the listening session. Your saved quality setting stays the same, and FLAC-only still never falls back to Spotify.
+
+## 15.0.8
+
+- **Studio layout:** Try the bright Home, charcoal mini-player and record-sleeve Now Playing as one experiment under Settings → Display. It's off by default.
+- **Your previous look stays saved:** Turn Studio off to return to your existing Home and player choices. Studio does not change your library, audio source, queue or downloads.
+
+## 15.0.7
+
+- **Spotless 13 look:** Bring back the original 13.0.1 Home, player, album and playlist layouts, plus the original large-screen navigation, with one switch under Display. The current look remains the default.
+- **Your settings stay put:** Turn the switch off to return to your saved layout and player. This update changes the appearance, not your library, downloads or playback.
+
+## 15.0.6
+
+- **Mini-player:** With Fluid Motion on, the artwork expands into Full Bleed Now Playing and folds back into the bar without a blank handoff. Pull slowly, reverse mid-gesture, or press Back.
+- **Navigation:** Fixed duplicate Settings pages, quick tab switches, and scroll position when returning to Home.
+- **Lyrics and Queue:** Fixed interrupted pane transitions and Back while selecting songs. Lyric emphasis respects Android’s Remove animations setting without changing lyric timing.
+- **Compact layouts:** Improved player controls and large text on narrow screens. Liked Songs now has a cover fallback when its image is unavailable offline.
+- **Feedback:** Fixed slow dismiss swipes, double-tapped Undo or Retry, and the Offline banner disappearing when the connection changes again.
+
+## 15.0.5
+
+- **Original Home:** The Previous Home switch now restores the original 13.0.1 greeting, full two-column shortcuts and large lead carousel. Turn it off to return to your selected layout.
+
+## 15.0.4
+
+- **What’s new:** See changes grouped by release, including versions you skipped. Install the latest update in one download, as before.
+
+## 15.0.3
+
+- **Fluid Motion:** An optional Display setting makes navigation, Home scrolling, the player and everyday interactions flow more smoothly. Off by default; respects Android’s Remove animations setting.
+
+## 15.0.2
+
+- **Home layout:** A switch in Settings → Display brings back the previous Home layout. Turn it off to return to the layout you were using.
+
+## 15.0.1
+
+- **Aperture:** Album colours now bleed softly behind the glass header and blend into the sharp cover, without the dark strip between them.
+- **Recommendations:** The “More like this” heading, titles, and artist names stay readable on light and dark album and playlist backgrounds.
+
+## 15.0.0
+
+- **Aperture:** Sharp cover art starts below the glass header, with a soft album-color wash behind it. The navbar and mini-player keep their existing look.
+- **Scrolling and gestures:** Reordering uses the same speed at different refresh rates. The fast scrollbar reaches both ends, and interrupted drags and tab reselects recover without jumping.
+- **Library and Search:** Liked Songs refresh no longer adds duplicate observers. Large playlist sorting and Find run off the main UI thread. Search suggestions no longer push the result rows down, and Liked Songs artwork responds to the next tap.
+- **Player and queue:** Scrubbing and queue selection follow the exact track occurrence, including repeated songs. Hidden Canvas clips stop requesting work, synced lyrics respect manual scrolling, and karaoke no longer fails on a vocal sample outside the scoring window.
+- **Startup and rendering:** Welcome and the Home intro prepare artwork without blocking composition. Energy Saver and refresh-rate preferences use one setting path, and glass avoids redundant work when a surface is hidden or solid.
+- **Downloads and artwork:** Durable download edits move off the UI thread, bulk removal updates the index once, and higher-quality artwork can return early when no other verified candidate can beat it. The audio extension stays at 1.2.7.
+
+## 14.1.9
+
+- **Home top bar:** Scroll down to tuck the top bar away, then pull down to bring it back. On by default for all top-bar styles. To pin it, turn off **Hide top bar on scroll** under Settings → Display and language → Home screen. Reduce Motion keeps it pinned.
+- **About:** Open **What’s new** to read release notes for your installed version, even offline. **Check for updates** stays separate.
+
+## 14.1.8
+
+- **Smooth transitions:** In Settings → Playback, one switch replaces the separate AutoMix and crossfade controls. Compatible songs blend without skipping the first note or changing tempo. Spotify streams stay unmixed.
+- **FLAC recovery:** If a FLAC stream can’t start and Spotify is available, tap **Play on Spotify** for just that song. Your source settings stay the same. In **FLAC only**, Spotless never switches to Spotify.
+
+## 14.1.7
+
+- **Five new Home layouts:** In Settings → Display → Home screen → Home layout, choose Aperture, Record Desk, Rewind, Prism or Listening Room. Current is still the default. If you used the pre-14 Home, it stays selected as Previous.
+- **Home top bar:** Choose Glass Rail, Underline or Single Row under Settings → Display → Home screen → Top bar. It works independently of your layout. Current is the default. The mini-player and bottom navigation keep their existing design.
+- **Full screen:** Immersive now hides the phone’s status bar by default. Swipe down from the top to reveal it temporarily, or turn off Full screen in Settings → Display to keep it visible.
+- **Playlist and album titles:** Long names wrap in the full header and scroll between the controls in the compact header. With Reduce Motion, titles stay still.
+- **About → Open-source notices:** Read credits and licences offline or open the source code for this version.
+- **In-app update:** Update from 14.1.6 without reinstalling. No changes to mixing, audio sources or FLAC playback. The optional Lossless FLAC extension stays at 1.2.7.
+
+## 14.1.6
+
+- **Extensions:** Update a recognized official Lossless FLAC file install from the app without downloading or selecting a ZIP. Unknown builds stay user-managed.
+
+- **Diagnostics:** Reports put playback first, distinguish lookup, stream opening and decoder output, and show per-provider results for Lossless FLAC 1.2.7.
+
+- **In-app update:** No reinstall needed. After updating Spotless, open Settings → Playback → Sources → Lossless FLAC to update the extension separately. These changes do not add new audio sources.
+
+## 14.1.5
+
+- **Updater:** In Immersive, the Version/About sheet opens the same Liquid Glass update popup as the main app. Review the full release notes before choosing to install; the old dark update card is gone from About.
+
+## 14.1.4
+
+- **Offline library:** A failed playlist refresh no longer deletes saved tracks. Library and Liked Songs keep loading beyond pages containing an unavailable item.
+- **Playback:** Pause, queue edits and new playback choices take priority over late replies. FLAC-only recovery and restored queues respect the selected source policy.
+- **Lossless FLAC 1.2.6:** More careful recording and edition matching, checks additional exact candidates when an earlier offer is lossy, and rejects expired stream links. Install the verified optional extension update in Settings → Playback → Sources. No service or catalogue was added.
+- **Full Bleed:** An unboxed ribbon or Spotify badge shows the current verified source between the player clocks. Tap it for quality and output details. The rest of the player and mini-player stay the same.
+- **Updater:** Hide the download and keep listening. Verified resumable downloads can pause and resume. Installation still needs confirmation.
+- **Network:** Offline rules apply before connection checks. A Spotify or network transition no longer makes every independent source look offline.
+- **Library UI:** Releasing a drag without moving anything keeps the current sort. Grid view restores the More menu and bases its columns on the space left in the window.
+- **Account data:** Library search indexes are separated by account. The first verified sync rebuilds older shared index data without removing downloaded audio.
+- **Radio:** A station that cannot start shows an error instead of ignoring the tap. If the directory cannot load, retry from Live Radio.
+- **In-app update:** Same app ID and signing key as 14.1.3. No reinstall needed.
+
+## 14.1.3
+
+- **Sharper player covers:** Apple, Deezer and MusicBrainz artwork lookups run together. Spotless chooses the largest matching cover it can check, with the original artwork as an immediate fallback.
+- **FLAC playback compatibility:** Use standard 16-bit output on Galaxy S24 FE (SM-S721B) on Android 17 to address fast or distorted audio. It keeps FLAC as the source and works with Skip silences off. Other phones can opt in under Playback → Equalizer.
+- **AutoMix:** Turning AutoMix off during a transition ends the mix and restores the selected speed and normal pitch.
+- **In-app update:** Same app ID and signing key as 14.1.2. No reinstall needed.
+
+## 14.1.2
+
+- **Glass update popup:** Future update prompts show release notes in a glass sheet with Cal Sans, the download size when known, and real download progress.
+- **FLAC-only queue:** Turn on Skip unavailable tracks in Settings → Playback → FLAC only to skip up to two queued songs in a row that fail to start. It’s off by default and never switches to Spotify.
+- **In-app update:** Same app ID and signing key as 14.1.1. No reinstall needed.
+
+## 14.1.1
+
+- **Lossless FLAC 1.2.5:** Playback → Sources offers the verified newer extension and leaves your source order alone. Track matching keeps Tamil and Hindi text intact, and the extension reports the FLAC format it can verify rather than guessing from bitrate. Update the extension separately in Sources (or install the 1.2.5 ZIP from file if it was sideloaded). This improves lookup; it does not add a catalog or guarantee a stream for every song.
+- **Playback:** A delayed Spotify retry no longer replays the old track after you pause, skip, or choose another song. Spotify fallback respects your current streaming quality. When online, FLAC only can look beyond a saved lossy copy rather than stopping on it; it never starts Spotify. Repeated tracks are kept in extension queues and saved queue previews. A late radio reconnect no longer replaces the station you just chose.
+- **Library and Home:** Library search comes into view when you tap Search, says when nothing matches, and keeps your library intact. Liked Songs stays in the music shortcuts. The logo, navbar, mini-player, and Liked Songs artwork layout are unchanged.
+- **Player:** Sound quality stays reachable while a source is loading in Full Bleed and Original. USB settings distinguish a requested mode from verified output. Lyrics keep their scroll position when the same song’s text is refreshed.
+- **In-app update:** Same app ID and signing key as 14.1.0. No reinstall needed.
+
+## 14.1.0
+
+- **Hi-Res stays Hi-Res:** 24-bit FLAC and WAV songs play with every bit kept, instead of being cut to 16 bits, and the equalizer, loudness, AutoMix, the vocal fader, crossfeed and spatial still work on them. While Skip silences is on, songs play as before.
+- **One kind of message:** In the Immersive look, messages like Added to queue or Couldn't play this song appear as one glass card above the player instead of system toasts. A message is not repeated, errors come first, TalkBack reads them, and Undo sits on the card. Swipe down to dismiss.
+- **Predictive back:** On Android 13 and later, the back swipe previews where it goes. The Immersive player sinks toward the mini player as you swipe and springs back if you change your mind, pages slide back as you swipe, and going home shows the home screen behind the app.
+- **Faster network:** The app's own requests (updates, lyrics notes, radio, scrobbling, music videos, covers in the notification) share one set of warm connections instead of each opening its own, and small answers like the release list and radio directory are kept on disk for a quick reload.
+- **Bit-perfect USB:** On Android 14 and later, a new switch in Settings > Playback sends songs from your files, downloads and extensions to a USB DAC exactly as the file holds them, past Android's mixer, whenever every effect is off and the DAC takes the song's format. The row says what it is doing, and warns that the DAC then sets the volume.
+- **Lossless badge:** The Immersive player shows Lossless, Hi-Res or Bit-perfect beside the title when every bit of the file reaches the output. A tap shows the file, how the player decodes it and where it goes.
+- **In-app update:** Same app ID and signing key as 14.0.7; no reinstall needed.
+
+## 14.0.7
+
+- **Artist pages:** The Liked Songs row is hidden by default. Restore it under Settings → Display → Artist pages. Your main Liked Songs library and player controls are unchanged.
+- **FLAC lookup:** Fixed a probe that could reject valid FLAC if a server sent more than the requested sample. The optional Lossless FLAC 1.2.4 extension allows more time for foreground catalog lookups, skips lossy-only sources in strict mode, and reports more specific lookup failures. Install its ZIP from this release in Settings → Extensions → Install from file. No new catalog is included; live FLAC for individual songs remains unverified.
+- **In-app update:** Same app ID and signing key as 14.0.6; no reinstall needed.
+
+## 14.0.6
+
+- **Lossless reliability:** Background lookups no longer put the FLAC source in cooldown after short timeouts. The player distinguishes an unverified result from a network failure or a confirmed miss, still honors a provider’s rate limits, and keeps quick repeat taps from restarting a lookup.
+- **FLAC only:** An optional switch in Settings → Playback. Never falls back to Spotify for music, retries one early connection failure, and rejects a selected audio format that isn’t FLAC. A recording still needs a source that can provide playable FLAC. No new streaming catalog is included.
+- **In-app update:** Installs over 14.0.5 with the same app ID and signing key. The Liked Songs design is unchanged.
+
+## 14.0.5
+
+- **Liked Songs:** The regular playlist layout on a near-black background. Up to three covers from your liked albums fan out on entry. Tap or swipe the stack to bring another cover forward without changing playback. Motion follows Android accessibility settings.
+- **In-app update:** Same app ID and signing key as 14.0.4. No reinstall needed.
+
+## 14.0.4
+
+- **Previous Home layout:** Opt in under Settings → Display → Home screen. It restores the original greeting, full-width Continue Listening hero, and shortcut grid. The current Home remains the default, and the navbar and mini-player are unchanged.
+- **In-app update:** Keeps the same app ID and signing key as Spotless 14.0.3.
+
+## 14.0.3
+
+- **In-app updater:** See when Spotless is connecting, how much has downloaded, and when the file is being verified. Interrupted downloads can resume when the server supports it. The APK's checksum and signing certificate are still checked before installation.
+- **Playlist and album menus:** The top-right More and Sort menus match the page's colors and Spotless controls. Download now has a labelled row.
+- **In-app update:** Installs over Spotless 14.0.2 without changing the app ID or signing key.
+
+## 14.0.2
+
+- **Automatic cover colors:** Immersive album and playlist pages derive a palette from their own cover. Color carries into the tracklist, text adapts on pale artwork, and monochrome covers stay neutral.
+- **Tracklists:** Larger song titles, more breathing room, bigger playlist thumbnails, and an easier-to-tap More button. The hero layout, navbar and mini player are unchanged.
+- **In-app update:** Installs over Spotless 14.0.1 without changing the app ID or signing key.
+
+## 14.0.1
+
+- **Albums and playlists:** Edge-to-edge artwork in the dark phone layout, a compact inset cover in light or wide layouts, and tracklists tinted by the cover. Play, Shuffle and Save have larger touch targets. Find, sort and other playlist actions are under More.
+- **Spotless font:** Select Spotless in Display → Font to use Cal Sans for headings and Plus Jakarta Sans for body text and controls.
+- **Player:** Queue and Lyrics respond to slow vertical swipes without closing the player.
+- **In-app update:** Installs over Spotless 14.0.0 without changing the app ID or signing key.
+
+## 14.0.0
+
+- **Immersive Home:** Spotless green, Cal Sans for titles, Plus Jakarta Sans for smaller text, a quick shortcut rail, tall Front Row artwork, and a dedicated album shelf. The original mini player and bottom navigation are unchanged.
+- **First launch:** Moving artwork, larger glass buttons and a clear Spotify sign-in action. Motion respects the Android accessibility setting.
+- **Fresh install:** Spotless 14 uses the Android app ID `app.spotless.music` and signed `Spotless-14.0.0-*.apk` downloads. It installs alongside 13.x, not over it. Sign in again; app-only settings, downloads and installed extensions from the old app stay there.
+
+## 13.6.0
+
+- **Tablets and foldables:** In Immersive, a window 600 dp or wider puts the tabs in a rail on the left edge. From 840 dp, while a song is loaded, the queue and the mini player sit in a pane beside the page. The back swipe now pulls the player down with your finger before it closes, on Android versions that show predictive back.
+- **One Transparency setting:** Display has one choice, Glass, Frosted or Solid, in place of the separate liquid glass, solid surfaces and glass strength settings.
+- **Labs finished:** The Immersive looks that were in Labs are now the standard look: the refreshed glass bars, the fuller player and lyrics, colour-washed album and artist pages, and the springy tab bar. The Labs page is gone, and Bouncy motion now sits in Display.
+- **Seek bar:** The player's seek bar doubles in height under your thumb and its times brighten while you drag. Nothing around it moves.
+- **Queue:** Select several songs at once to play next or remove, and reshuffle the queue while shuffle is on.
+- **Installing an extension:** In Immersive, the install prompt is a full sheet. It shows who made the extension and how trusted its source is first, lists critical actions as red cards with the author's reason, folds the source and file hash under Details, and keeps Install within reach at the bottom.
+- **Clearer words:** Each setting's description is one short sentence, and import or loading failures say what happened in plain words instead of showing technical error text.
+- **Offline:** When the phone has no connection, a small Offline pill shows under the top bar, Home starts with your downloads, and songs that need a connection are dimmed and say so.
+- **Setup:** A fresh Immersive setup is two steps: pick the look on its live preview, then Ready. Notifications and Bluetooth are asked for the first time a download or a Bluetooth device needs them.
+- **Spotless's own colours and names:** In Immersive, Liked Songs has its own pink-to-amber art, and settings say what they do: Spoken introductions, Start mixes at a section change, Bass swap and filters, and Continue from another device.
+
 ## 13.5.0
 
 - **Safer updates:** The updater checks each download's SHA-256 against what GitHub reports, and before installing it checks that the APK is Spotless, is newer, and is signed with the same key. Every release also lists a SHA256SUMS.txt.

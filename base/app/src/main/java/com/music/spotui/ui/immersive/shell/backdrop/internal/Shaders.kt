@@ -95,8 +95,56 @@ half4 main(float2 coord) {
     return content.eval(refractedCoord);
 }"""
 
+// Only the floating chrome opts into this treatment, reusing the existing lens pass.
 @Language("AGSL")
-internal val RoundedRectRefractionWithDispersionShaderString = """
+private const val ChromeOpticsAgsl = """
+layout(color) uniform half4 chromeTint;
+uniform float3 chromeOptics; // white ground flag, target luma, physical rim softness in scaled px
+
+half4 chromeMaterial(half4 underlay, float2 centered, float2 halfSize, float radius, float sd) {
+    float3 rgb = clamp(float3(underlay.rgb) / max(float(underlay.a), 0.001), 0.0, 1.0);
+    rgb = mix(float3(chromeTint.rgb), rgb, smoothstep(0.0, 0.80, float(underlay.a)));
+    float sourceLuma = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+    float tintLuma = dot(float3(chromeTint.rgb), float3(0.2126, 0.7152, 0.0722));
+    float light = chromeOptics.x;
+    float target = chromeOptics.y;
+
+    // Let well-behaved art through. Only add a small local veil where the label would wash out.
+    float need = light > 0.5
+        ? (target - sourceLuma) / max(tintLuma - sourceLuma, 0.001)
+        : (sourceLuma - target) / max(sourceLuma - tintLuma, 0.001);
+    float weight = max(float(chromeTint.a), clamp(need, 0.0, 0.88));
+    float3 material = mix(rgb, float3(chromeTint.rgb), weight);
+
+    // Side and highlight colours come from this same live source. One broad light direction,
+    // no second white outline around a sharp hairline. Keep heavy glints out of the label well.
+    float rim = 1.0 - smoothstep(0.0, chromeOptics.z, max(-sd, 0.0));
+    if (rim > 0.0) {
+        float2 normal = gradSdRoundedRect(centered, halfSize, max(radius, 0.001));
+        float lit = smoothstep(-0.37, 0.86, dot(normal, float2(-0.43, -0.90)));
+        float3 reflected = mix(float3(0.94, 0.97, 1.0), rgb, 0.32);
+        // Dark backdrops still need an illuminated upper edge to read as glass.
+        // A brighter source already carries its own reflection, so lift that edge less.
+        float glint = mix(0.48, 0.31, sourceLuma) * lit * (1.0 - 0.45 * light);
+        float bevel = (1.0 - lit) * mix(0.14, 0.03, light) +
+            light * mix(0.07, 0.20, sourceLuma) * (1.0 - 0.6 * lit);
+        material = mix(material, material * 0.62, bevel * rim);
+        material = mix(material, reflected, glint * rim);
+    }
+
+    // Match the original single translucent body even if the recorded page is briefly absent.
+    float alpha = underlay.a + (1.0 - underlay.a) * weight;
+    return half4(half3(material * alpha), half(alpha));
+}"""
+
+@Language("AGSL")
+internal val RoundedRectRefractionWithDispersionShaderString = dispersedRefractionShader(chrome = false)
+
+@Language("AGSL")
+internal val RoundedRectChromeShaderString = dispersedRefractionShader(chrome = true)
+
+@Language("AGSL")
+private fun dispersedRefractionShader(chrome: Boolean): String = """
 uniform shader content;
 
 uniform float2 size;
@@ -108,6 +156,7 @@ uniform float depthEffect;
 uniform float chromaticAberration;
 
 $RoundedRectSDF
+${if (chrome) ChromeOpticsAgsl else ""}
 
 float circleMap(float x) {
     return 1.0 - sqrt(1.0 - x * x);
@@ -116,11 +165,11 @@ float circleMap(float x) {
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
-    float radius = radiusAt(coord, cornerRadii);
+    float radius = radiusAt(${if (chrome) "centeredCoord" else "coord"}, cornerRadii);
     
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
-        return content.eval(coord);
+        return ${if (chrome) "chromeMaterial(content.eval(coord), centeredCoord, halfSize, radius, sd)" else "content.eval(coord)"};
     }
     sd = min(sd, 0.0);
     
@@ -166,7 +215,7 @@ half4 main(float2 coord) {
     color.b += purple.b / 3.0;
     color.a += purple.a / 7.0;
     
-    return color;
+    return ${if (chrome) "chromeMaterial(color, centeredCoord, halfSize, radius, sd)" else "color"};
 }"""
 
 @Language("AGSL")

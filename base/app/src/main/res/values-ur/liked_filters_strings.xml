@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">سبھی</string>
+    <string name="liked_filter_recent_short">حال ہی میں پسند کیے گئے</string>
+    <string name="liked_filter_recent">گزشتہ 30 دنوں میں پسند کیے گئے</string>
+    <string name="liked_filter_downloaded">ڈاؤن لوڈ کیے گئے</string>
+    <string name="liked_filter_explicit">نامناسب مواد کا نشان لگا ہے</string>
+    <string name="liked_filter_played">اس آلے پر چلائے گئے</string>
+    <string name="liked_filter_recent_plays">گزشتہ 30 دنوں میں یہاں چلائے گئے</string>
+    <string name="liked_filter_short">3 منٹ سے کم</string>
+    <string name="liked_filter_medium">کم از کم 3 مگر 5 منٹ سے کم</string>
+    <string name="liked_filter_long">5 منٹ یا زیادہ</string>
+    <string name="liked_filter_group_saved">پسند کرنے کی تاریخ</string>
+    <string name="liked_filter_group_download">ڈاؤن لوڈز</string>
+    <string name="liked_filter_group_tag">آپ کے ٹیگز</string>
+    <string name="liked_filter_group_artist">گانے میں شامل فنکار</string>
+    <string name="liked_filter_group_album">البمز</string>
+    <string name="liked_filter_group_year">ریلیز کے سال</string>
+    <string name="liked_filter_group_length">گانے کا دورانیہ</string>
+    <string name="liked_filter_group_content">مواد</string>
+    <string name="liked_filter_group_history">سننے کی سرگزشت</string>
+    <string name="liked_filter_choose">پسندیدہ گانے فلٹر کریں</string>
+    <string name="liked_filter_search">فلٹر تلاش کریں</string>
+    <string name="liked_filter_explanation">گانے کو آپ کے منتخب کردہ ہر گروپ کے کم از کم ایک آپشن سے ملنا چاہیے۔</string>
+    <string name="liked_filter_no_choices">آپ کی تلاش سے کوئی فلٹر نہیں ملتا۔</string>
+    <string name="liked_filter_no_songs">آپ کا کوئی پسندیدہ گانا ان فلٹرز سے نہیں ملتا۔</string>
+    <string name="liked_filter_clear">فلٹرز ہٹائیں</string>
+    <string name="liked_filter_apply">لاگو کریں</string>
+    <string name="liked_recent_covers_a11y">حال ہی میں پسند کیے گئے گانوں کے البم کور</string>
+    <string name="liked_recent_covers_pause">کور کی حرکت روکیں</string>
+    <string name="liked_recent_covers_resume">کور کی حرکت دوبارہ شروع کریں</string>
+</resources>

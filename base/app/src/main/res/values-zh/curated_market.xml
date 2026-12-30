@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curated_tab">发现</string>
+    <string name="curated_title">扩展市场</string>
+    <string name="curated_sleeves">Spotless 精选</string>
+    <string name="curated_tools">听歌工具</string>
+    <string name="curated_current">当前配色：%1$s</string>
+    <string name="curated_spotless_selects">SPOTLESS 精选</string>
+    <string name="curated_rose_description">深色也可以更温暖。</string>
+    <string name="curated_advanced">高级</string>
+    <string name="curated_headline">打造你的风格</string>
+    <string name="curated_intro">Spotless 改编并审核了一小组选自社区的配色。无需联网即可使用。</string>
+    <string name="curated_restore">恢复原样</string>
+    <string name="curated_undo">撤销更改</string>
+    <string name="curated_error">无法保存外观。已保留之前的配色。</string>
+    <string name="curated_credit">原配色作者：%1$s · Spotless 改编 · MIT</string>
+    <string name="curated_active">当前配色</string>
+    <string name="curated_preview">试用配色</string>
+    <string name="curated_notice">仅改变外观。不访问账号、队列或播放功能。</string>
+    <string name="curated_original_preview">默认配色</string>
+    <string name="curated_fitting_room">试用间</string>
+    <string name="curated_demo_track">暮间信号</string>
+    <string name="curated_palette_preview">所选配色</string>
+    <string name="curated_demo">示例播放器 · 无声音</string>
+    <string name="curated_palette">显示配色</string>
+    <string name="curated_compare">与默认配色比较</string>
+    <string name="curated_dark">深色预览</string>
+    <string name="curated_light">浅色预览</string>
+    <string name="curated_apply">应用配色</string>
+    <string name="curated_queue_time">队列时长</string>
+    <string name="curated_queue_card">了解队列还要播放多久。</string>
+    <string name="curated_view_tool">查看工具</string>
+    <string name="curated_tool_active">已启用</string>
+    <string name="curated_tool_sample">队列示例</string>
+    <string name="curated_tool_example">接下来 %1$d 个条目的已知时长</string>
+    <string name="curated_queue_why">只读取此设备队列中已有曲目的时长。不能修改队列、连接账号或读取收听记录。</string>
+    <string name="curated_queue_credit">只读工具 · 灵感来自 Theblockbuster1</string>
+    <string name="curated_queue_info">在队列页面汇总曲目时长。不修改队列，也不发送请求。</string>
+    <string name="curated_enable_tool">启用队列时长</string>
+    <string name="curated_disable_tool">停用队列时长</string>
+    <string name="curated_manual_time">手动加入：%1$s</string>
+    <string name="curated_context_time">当前播放来源中的后续曲目：%1$s</string>
+    <string name="curated_repeating">已开启循环播放。没有固定的结束时间。</string>
+    <string name="curated_duration_unknown">时长未知</string>
+    <string name="curated_duration_partial">至少 %1$s</string>
+</resources>

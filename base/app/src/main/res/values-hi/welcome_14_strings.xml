@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_intro_headline">आपका संगीत।\nएक नए अंदाज़ में।</string>
+    <string name="welcome_intro_description">शानदार एल्बम कवर, संगीत के साथ चलते बोल और संगीत को प्राथमिकता देने वाले प्लेयर के साथ अपनी Spotify लाइब्रेरी को फिर से खोजें।</string>
+    <string name="welcome_intro_continue">Spotify के साथ जारी रखें</string>
+    <string name="welcome_intro_about">Spotless क्या है?</string>
+    <string name="welcome_intro_about_body">Spotless Android के लिए एक स्वतंत्र म्यूज़िक प्लेयर है। अपनी लाइब्रेरी देखें, उपलब्ध होने पर संगीत के साथ चलते बोल पढ़ें और प्लेयर को अपने हिसाब से बदलें। अपनी लाइब्रेरी Spotify के साइन-इन पेज पर जोड़ें।</string>
+</resources>

@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.music.spotui.ui.immersive.shell.scrollProjection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -104,8 +106,13 @@ private val WashTail = 150.dp
  * picture behind it needs. Once it isn't, the picture parks two artwork-heights up — far enough
  * that no part of it comes back down.
  */
-internal fun LazyListState.headerTop(artHeightPx: Float): Float =
-    if (firstVisibleItemIndex == 0) -firstVisibleItemScrollOffset.toFloat() else -artHeightPx * 2f
+@Composable
+internal fun LazyListState.rememberHeaderTop(artHeightPx: Float): () -> Float =
+    remember(this, artHeightPx) {
+        scrollProjection {
+            if (firstVisibleItemIndex == 0) -firstVisibleItemScrollOffset.toFloat() else -artHeightPx * 2f
+        }
+    }
 
 /**
  * Everything on an artist page that is colour rather than words: the photo, full bleed up under
@@ -133,6 +140,7 @@ internal fun ArtistBackdrop(
 ) {
     val model = spotifyImageUrl(imageUrl)
     val artHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { artHeight.toPx() }
+    val headerTop = listState.rememberHeaderTop(artHeightPx)
     val softenFoot = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val tail = if (washTint != null) WashTail else 0.dp
     val palette = if (washTint != null) rememberArtworkColors(imageUrl?.takeIf { it.isNotBlank() }) else null
@@ -141,7 +149,7 @@ internal fun ArtistBackdrop(
             Modifier
                 .fillMaxWidth()
                 .height(artHeight + tail)
-                .offset { IntOffset(0, listState.headerTop(artHeightPx).roundToInt()) },
+                .offset { IntOffset(0, headerTop().roundToInt()) },
         ) {
             if (washTint != null && palette != null) {
                 ApplePageWash(palette, trackKey = imageUrl, tint = washTint, modifier = Modifier.matchParentSize())
@@ -255,6 +263,7 @@ internal fun ArtistPlayCircle(
     size: Dp,
     iconScale: Float,
     containerColor: Color,
+    iconInk: Color? = null,
 ) {
     val description = stringResource(if (playing) R.string.immersive_detail_pause else R.string.immersive_shell_play)
     Box(
@@ -263,20 +272,22 @@ internal fun ArtistPlayCircle(
             .size(size)
             .clip(CircleShape)
             // Offscreen so the clear below cuts the circle drawn under it, not whatever the page has behind.
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .then(if (iconInk == null) Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen } else Modifier)
             .drawWithContent {
                 drawCircle(containerColor)
                 val box = this.size.minDimension * iconScale
+                val ink = iconInk ?: Color.Black
+                val blend = if (iconInk == null) BlendMode.Clear else BlendMode.SrcOver
                 val unit = box / 24f
                 val origin = Offset((this.size.width - box) / 2f, (this.size.height - box) / 2f)
                 if (playing) {
                     for (x in PlayBarLefts) {
                         drawRoundRect(
-                            color = Color.Black,
+                            color = ink,
                             topLeft = Offset(origin.x + x * unit, origin.y + 4.5f * unit),
                             size = Size(3.5f * unit, 15f * unit),
                             cornerRadius = CornerRadius(1.2f * unit),
-                            blendMode = BlendMode.Clear,
+                            blendMode = blend,
                         )
                     }
                 } else {
@@ -286,13 +297,13 @@ internal fun ArtistPlayCircle(
                         lineTo(origin.x + 6.8f * unit, origin.y + 19.2f * unit)
                         close()
                     }
-                    drawPath(triangle, Color.Black, blendMode = BlendMode.Clear)
+                    drawPath(triangle, ink, blendMode = blend)
                     // The same round-joined pen the icon is drawn with.
                     drawPath(
                         triangle,
-                        Color.Black,
+                        ink,
                         style = Stroke(width = 2f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        blendMode = BlendMode.Clear,
+                        blendMode = blend,
                     )
                 }
             }
@@ -395,7 +406,7 @@ internal fun ArtistLikedRow(title: String, subtitle: String, onClick: () -> Unit
             modifier = Modifier
                 .size(52.dp)
                 .clip(Immersive.CoverSmall)
-                .background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFFC4EFD9)))),
+                .background(com.music.spotui.ui.immersive.ImmersiveIdentity.LikedSleeve),
         ) {
             Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
         }

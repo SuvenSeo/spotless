@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_intro_headline">Ваша музыка.\nВ новом свете.</string>
+    <string name="welcome_intro_description">Откройте медиатеку Spotify заново: с эффектными обложками, синхронизированными текстами и плеером, в котором музыка на первом месте.</string>
+    <string name="welcome_intro_continue">Продолжить через Spotify</string>
+    <string name="welcome_intro_about">Что такое Spotless?</string>
+    <string name="welcome_intro_about_body">Spotless — независимый музыкальный плеер для Android. Исследуйте медиатеку, следите за синхронизированным текстом, если он доступен, и настройте плеер под себя. Подключите медиатеку на странице входа Spotify.</string>
+</resources>

@@ -9,6 +9,8 @@ import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,46 +57,48 @@ fun ImmersiveCategoryScreen(navController: NavController, genre: String, title: 
     val gridState = rememberLazyGridState()
     val collapse = gridCollapse(gridState)
 
-    Box(Modifier.fillMaxSize().background(Immersive.Page)) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Fixed(com.music.spotui.ui.components.windowSize().columns(2, 200.dp)),
-            contentPadding = PaddingValues(
-                start = Immersive.Gutter, end = Immersive.Gutter,
-                top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource(),
-        ) {
-            item(key = "category:title", span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.immersiveBleed(Immersive.Gutter)) { ImmersiveLargeTitle(title) }
-            }
-            when (val state = playlists) {
-                is Response.Loading -> items(6, key = { "category:skeleton:$it" }) {
-                    ImmersiveShimmerBox(Modifier.fillMaxWidth().aspectRatio(1f), Immersive.CoverMedium)
+    ImmersiveSkeletonSweep(active = playlists is Response.Loading<*>) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page)) {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(browseColumns(maxWidth.value, com.music.spotui.ui.components.windowSize().large, 200)),
+                contentPadding = PaddingValues(
+                    start = Immersive.Gutter, end = Immersive.Gutter,
+                    top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+            ) {
+                item(key = "category:title", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.immersiveBleed(Immersive.Gutter)) { ImmersiveLargeTitle(title) }
                 }
-                is Response.Success -> {
-                    if (state.data.isEmpty()) {
-                        item(key = "category:empty", span = { GridItemSpan(maxLineSpan) }) {
-                            ImmersiveMessageState(stringResource(R.string.nothing_here))
-                        }
-                    } else {
-                        itemsIndexed(
-                            state.data,
-                            key = { _, entry -> "category:" + entry.spotifyId.ifBlank { entry.name } },
-                            contentType = { _, _ -> "card" },
-                        ) { _, entry ->
-                            CategoryCard(entry, navController)
+                when (val state = playlists) {
+                    is Response.Loading -> items(6, key = { "category:skeleton:$it" }) {
+                        ImmersiveShimmerBox(Modifier.fillMaxWidth().aspectRatio(1f), Immersive.CoverMedium)
+                    }
+                    is Response.Success -> {
+                        if (state.data.isEmpty()) {
+                            item(key = "category:empty", span = { GridItemSpan(maxLineSpan) }) {
+                                ImmersiveMessageState(stringResource(R.string.nothing_here))
+                            }
+                        } else {
+                            itemsIndexed(
+                                state.data,
+                                key = { _, entry -> "category:" + entry.spotifyId.ifBlank { entry.name } },
+                                contentType = { _, _ -> "card" },
+                            ) { _, entry ->
+                                CategoryCard(entry, navController)
+                            }
                         }
                     }
-                }
-                else -> item(key = "category:error", span = { GridItemSpan(maxLineSpan) }) {
-                    ImmersiveMessageState(stringResource(R.string.couldnt_load, title))
+                    else -> item(key = "category:error", span = { GridItemSpan(maxLineSpan) }) {
+                        ImmersiveMessageState(stringResource(R.string.couldnt_load, title))
+                    }
                 }
             }
+            ImmersiveTopBar(title, collapse, onBack = { navController.popBackStack() })
         }
-        ImmersiveTopBar(title, collapse, onBack = { navController.popBackStack() })
     }
 }
 

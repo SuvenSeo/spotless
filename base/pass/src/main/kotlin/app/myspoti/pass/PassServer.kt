@@ -47,7 +47,7 @@ class PassServer(
     }
 
     private fun handle(s: Socket) {
-        s.soTimeout = 30_000
+        s.soTimeout = 5_000
         val input = BufferedInputStream(s.getInputStream())
         val out = s.getOutputStream()
         fun answer(code: Int, text: String) {
@@ -56,12 +56,20 @@ class PassServer(
             out.write(body); out.flush()
         }
         val request = readLine(input) ?: return
-        val headers = generateSequence { readLine(input)?.takeIf { it.isNotEmpty() } }.associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
+        val headers = HashMap<String, String>()
+        while (true) {
+            val line = readLine(input) ?: return
+            if (line.isEmpty()) break
+            if (headers.size >= MAX_HEADERS) return answer(431, "too many headers")
+            headers[line.substringBefore(':').trim().lowercase()] = line.substringAfter(':').trim()
+        }
         if (!request.startsWith("POST /pass ")) return answer(404, "not here")
         val length = headers["content-length"]?.toIntOrNull()?.takeIf { it in 1..MAX_BODY } ?: return answer(413, "too large")
+        s.soTimeout = 30_000
         val body = ByteArray(length).also { var read = 0; while (read < length) { val n = input.read(it, read, length - read); if (n < 0) return; read += n } }
         val payload = runCatching {
             val parts = body.decodeToString().split('.')
+            if (parts.size != 3) error("invalid envelope")
             val d = Base64.getUrlDecoder()
             PassPayload.of(PassCrypto.open(keys, token, PassCrypto.Sealed(d.decode(parts[0]), d.decode(parts[1]), d.decode(parts[2]))))
         }.getOrNull() ?: return answer(403, "refused")
@@ -84,6 +92,7 @@ class PassServer(
     companion object {
         /** Settings, a few extensions and a session: well under this. */
         const val MAX_BODY = 48 * 1024 * 1024
+        const val MAX_HEADERS = 32
     }
 }
 

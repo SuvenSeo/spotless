@@ -199,13 +199,18 @@ object CrossfadePref {
         prefs(c).edit().putInt(KEY_CROSSFADE, v).apply()
         applyCrossfade(v)
     }
+
+    /** The settings backup already committed this on I/O; publish without doing another write. */
+    internal fun reload(context: Context) {
+        seconds = getCrossfadeSeconds(context)
+        applyCrossfade(seconds)
+    }
 }
 
 /**
- * How the local player's songs follow each other: one choice over [CrossfadePref] and AutoMix,
- * which never run together (AutoMix on, the crossfade's length is kept for later but unused).
- * Spotify songs, which AutoMix cannot mix (the app never has the Web Player's audio), then change
- * with the page's short level ramp, whatever length is kept (see TransitionPolicy.pageFadeSeconds).
+ * Immersive reads either existing opt-in as one smooth switch. Classic retains its choice of
+ * [CrossfadePref] or AutoMix, and its separate short level ramp on the Spotify page.
+ * The app never receives Web Player audio and cannot overlap Spotify songs.
  */
 object TransitionPref {
     enum class Mode { OFF, CROSSFADE, AUTOMIX }
@@ -214,6 +219,23 @@ object TransitionPref {
         com.music.spotui.automix.AutoMix.on -> Mode.AUTOMIX
         CrossfadePref.seconds > 0 -> Mode.CROSSFADE
         else -> Mode.OFF
+    }
+
+    /** Read both existing switches rather than inventing a third flag a restore could strand. */
+    val smooth: Boolean get() = com.music.spotui.automix.SmoothTransitions.enabled(
+        com.music.spotui.automix.AutoMix.on, CrossfadePref.seconds,
+    )
+
+    /** Classic keeps its separate controls. Immersive has one conservative transition policy. */
+    internal val singleSwitch: Boolean get() = LookPref.look == Look.IMMERSIVE
+    internal val active: Boolean get() = if (singleSwitch) smooth else com.music.spotui.automix.AutoMix.on
+
+    fun setSmooth(context: Context, enabled: Boolean) {
+        // Always persist the zero, even on a fresh install. An exported Off must also clear a
+        // previously imported slider value, and manual skips must not be delayed by an old fade.
+        CrossfadePref.set(context, 0)
+        com.music.spotui.automix.AutoMix.set(enabled)
+        com.music.spotui.di.LocalPlayer.autoMixChanged(enabled)
     }
 
     fun set(c: Context, mode: Mode) {
@@ -232,7 +254,7 @@ object TransitionPref {
 }
 
 /**
- * "Gapless playback" (Settings > Playback, both looks, shown with a crossfade set): songs meant to
+ * Classic "Gapless playback" (shown with a crossfade set): songs meant to
  * run into each other join with no crossfade at all — consecutive tracks of one album, and any pair
  * with no silence at the junction as AutoMix's analysis measures it. On by default: a live album
  * keeps its own flow. Off, those pairs take the crossfade like any other. AutoMix keeps its own
@@ -291,10 +313,9 @@ fun getCrossfadeSeconds(c: Context): Int =
 fun applyCrossfade(seconds: Int) {
     val runtime = app.myspoti.host.android.MyspotiRuntime
     if (!runtime.isStarted) return
-    // The page plays one media element: a transition into, out of or between its songs can only ramp
-    // that element's level, never overlap two streams. So its fade is the short one, whatever length
-    // the crossfade has here (see TransitionPolicy.pageFadeSeconds); AutoMix keeps it too.
-    runtime.spotify.player.crossfadeSeconds =
+    // One Spotify media element cannot overlap songs. The simple switch must never lower the
+    // beginning of the next song when there is no matching outgoing deck to hear alongside it.
+    runtime.spotify.player.crossfadeSeconds = if (TransitionPref.singleSwitch) 0 else
         app.myspoti.automix.TransitionPolicy.pageFadeSeconds(seconds, com.music.spotui.automix.AutoMix.on)
 }
 
@@ -501,5 +522,92 @@ object SongPipPref {
     fun set(c: Context, value: Boolean) {
         on = value
         prefs(c).edit().putBoolean(KEY, value).apply()
+    }
+}
+
+/** Artist-page shortcut only. The Liked Songs library and its routes are unchanged. */
+object ArtistLikedSongsPref {
+    private const val KEY = "show_artist_liked_songs"
+    var on by androidx.compose.runtime.mutableStateOf(read(com.music.spotui.di.Graph.app))
+        private set
+
+    internal fun read(context: Context): Boolean = prefs(context).getBoolean(KEY, false)
+
+    fun set(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY, value).apply()
+        on = value
+    }
+}
+
+/** Persist names, not positions: the picker can be reordered without changing anyone's Home. */
+enum class HomeLayout { CURRENT, APERTURE, RECORD_DESK, REWIND, PRISM, LISTENING_ROOM, PREVIOUS }
+
+/** One source of truth for both the visible choice and the Home behind Settings. */
+object HomeLayoutPref {
+    private const val KEY = "home_layout"
+    private const val PREVIOUS_KEY = "previous_home_layout"
+    private const val LAST_MODERN_KEY = "home_layout_last_modern"
+
+    var current by androidx.compose.runtime.mutableStateOf(read(com.music.spotui.di.Graph.app))
+        private set
+
+    internal fun read(context: Context): HomeLayout {
+        // A 14.1.6 install or backup only has the old switch. Don't rewrite it on launch.
+        // A damaged import (including a value of the wrong type) must not break startup.
+        val values = prefs(context).all
+        val saved = values[KEY]
+        if (saved == null && values[PREVIOUS_KEY] == true) return HomeLayout.PREVIOUS
+        return HomeLayout.entries.firstOrNull { it.name == saved } ?: HomeLayout.CURRENT
+    }
+
+    fun set(context: Context, layout: HomeLayout) {
+        val store = prefs(context)
+        val editor = store.edit()
+            .putString(KEY, layout.name)
+            .putBoolean(PREVIOUS_KEY, layout == HomeLayout.PREVIOUS)
+        // Remember the layout visible right before entering Previous, even on a 15.0.1 upgrade.
+        val lastModern = if (layout == HomeLayout.PREVIOUS) read(context) else layout
+        if (lastModern != HomeLayout.PREVIOUS) editor.putString(LAST_MODERN_KEY, lastModern.name)
+        editor.apply()
+        current = layout
+    }
+    internal fun setPrevious(context: Context, enabled: Boolean) {
+        if (enabled == (current == HomeLayout.PREVIOUS)) return
+        val saved = prefs(context).all[LAST_MODERN_KEY]
+        val restore = HomeLayout.entries.firstOrNull { it != HomeLayout.PREVIOUS && it.name == saved }
+            ?: HomeLayout.CURRENT
+        set(context, if (enabled) HomeLayout.PREVIOUS else restore)
+    }
+}
+
+/** Picker and switch share a single selected layout. */
+object PreviousHomeLayoutPref {
+    val on: Boolean get() = HomeLayoutPref.current == HomeLayout.PREVIOUS
+
+    internal fun read(context: Context): Boolean = HomeLayoutPref.read(context) == HomeLayout.PREVIOUS
+
+    fun set(context: Context, value: Boolean) {
+        HomeLayoutPref.setPrevious(context, value)
+    }
+}
+
+/** Independent of Home layout: an upgrade keeps the original header, even on Previous. */
+enum class HomeHeader { CURRENT, GLASS_RAIL, UNDERLINE, SINGLE_ROW }
+
+object HomeHeaderPref {
+    private const val KEY = "home_header"
+
+    var current by androidx.compose.runtime.mutableStateOf(read(com.music.spotui.di.Graph.app))
+        private set
+
+    internal fun read(context: Context): HomeHeader {
+        // A missing, malformed or newer preference must not prevent Home from opening.
+        val saved = prefs(context).all[KEY]
+        return HomeHeader.entries.firstOrNull { it.name == saved } ?: HomeHeader.CURRENT
+    }
+
+    fun set(context: Context, header: HomeHeader) {
+        prefs(context).edit().putString(KEY, header.name).apply()
+        current = header
     }
 }

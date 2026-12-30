@@ -20,6 +20,16 @@ private const val PAUSED_POLL_MS = 120L
 
 internal class LyricsPlayhead(startMs: Long) {
     val clock = mutableLongStateOf(startMs)
+
+    // The audio reader must never query ExoPlayer from its recording thread. Publish the
+    // main-thread media timestamp alongside the stage clock without a background snapshot read.
+    @Volatile var sampledMs = startMs
+        private set
+
+    fun sample(position: Long) {
+        sampledMs = position.coerceAtLeast(0L)
+        clock.longValue = sampledMs
+    }
 }
 
 internal val currentLyricsPosition: () -> Long = { SongPlayer.getLyricsPosition() }
@@ -39,19 +49,28 @@ internal fun rememberLyricsPlayhead(
     trackKey: Any,
     playing: Boolean,
     readPosition: () -> Long = currentLyricsPosition,
+    enabled: Boolean = true,
+    nextSampleMs: ((Long) -> Long)? = null,
 ): LyricsPlayhead {
-    val head = remember(trackKey, readPosition) { LyricsPlayhead(readPosition().coerceAtLeast(0L)) }
+    val head = remember(trackKey, readPosition, enabled) {
+        LyricsPlayhead(if (enabled) readPosition().coerceAtLeast(0L) else 0L)
+    }
     val clock = head.clock
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(clock, playing, lifecycle, readPosition) {
+    LaunchedEffect(clock, playing, lifecycle, readPosition, enabled, nextSampleMs) {
+        if (!enabled) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            clock.longValue = readPosition().coerceAtLeast(0L)
+            head.sample(readPosition())
             while (isActive) {
-                if (playing) withFrameNanos {
-                    clock.longValue = readPosition().coerceAtLeast(0L)
+                if (playing) {
+                    // Never interpolate the media position. Wait between discrete line cues,
+                    // leaving one frame of headroom. Word sweeps and singing get every frame.
+                    val waitMs = nextSampleMs?.invoke(head.sampledMs) ?: 0L
+                    if (waitMs > 16L) delay(waitMs - 16L)
+                    withFrameNanos { head.sample(readPosition()) }
                 } else {
                     delay(PAUSED_POLL_MS)
-                    clock.longValue = readPosition().coerceAtLeast(0L)
+                    head.sample(readPosition())
                 }
             }
         }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="home_edition_repeat">On repeat</string>
+    <string name="home_edition_shelf">Your record shelf</string>
+    <string name="home_edition_album_pick">Album pick</string>
+    <string name="home_edition_quick">Quick picks</string>
+    <string name="home_edition_replay">Play again</string>
+    <string name="home_edition_now">Track</string>
+    <string name="home_edition_swap">Choose two shortcuts to swap their places.</string>
+    <string name="home_edition_swap_next">Choose the second shortcut.</string>
+    <string name="home_edition_cancel">Cancel playback request</string>
+    <string name="home_edition_offline">No playable download here.</string>
+    <string name="home_edition_unavailable">Could not start this collection. Open it to choose a song.</string>
+</resources>

@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -160,7 +160,7 @@ private fun PlayingFromCaption(tint: State<Color>) {
 fun ImmersivePodcastPlayer(navController: NavController) {
     // The player's style is a choice (Settings > Display, both looks): the sleeve as the page, or
     // the card this player was. Each is its own drawing, so switching shows the other whole.
-    if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) FullBleedPodcastPlayer(navController)
+    if (immersiveFullBleedPlayer) FullBleedPodcastPlayer(navController)
     else OriginalImmersivePodcastPlayer(navController)
 }
 
@@ -335,10 +335,10 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         // "Cover": the sleeve is the page (PlayerBackdrop draws it edge to edge), so the card is
         // left out on both arrangements and only its space is kept.
-        val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
+        val coverPage = immersivePlayerBackdrop == com.music.spotui.data.preferences.PlayerBackdrop.COVER
         PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
         CompositionLocalProvider(LocalPlayerTint provides tint) {
-            if (landscape) Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            if (landscape) Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
                 // No handle over the card: the sleeve and the credits take the pull, and the
                 // chevron is the way out.
                 Box(Modifier.fillMaxWidth().height(44.dp)) { PlayerCloseChevron { actions.close() } }
@@ -394,7 +394,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                         Box(
                             Modifier
                                 .align(Alignment.TopCenter)
-                                .statusBarsPadding()
+                                .safeTopPadding()
                                 .padding(top = 8.dp)
                                 .size(width = 36.dp, height = 5.dp)
                                 .clip(CircleShape)
@@ -523,7 +523,6 @@ private fun TransportButton(icon: ImageVector, contentDescription: String, size:
         modifier = Modifier
             .size(touchSize)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                Haptics.click()
                 onClick()
             },
         contentAlignment = Alignment.Center,
@@ -710,6 +709,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
             contentDescription = stringResource(if (saved) R.string.immersive_player_unlike else R.string.immersive_player_like),
             onClick = { SongPlayer.setSaved(uri, !saved) },
             active = saved,
+            feedback = false,
         )
         Spacer(Modifier.width(8.dp))
         CircleGlyph(
@@ -762,13 +762,13 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         // "Cover": the sleeve is the page (drawn edge to edge below), so the card is left out on
         // both arrangements and only its space is kept.
-        val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
+        val coverPage = immersivePlayerBackdrop == com.music.spotui.data.preferences.PlayerBackdrop.COVER
         // This player has always drawn the app's mesh; the Cover ground is the one choice it has to
         // carry itself, or the page would be a wash with the sleeve taken out of it.
         if (coverPage) PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
         else MeshGradientBackground(palette = palette, trackKey = state.coverUrl)
         CompositionLocalProvider(LocalPlayerTint provides tint) {
-            if (landscape) Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            if (landscape) Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
                 // The handle: always hands its drags to the sheet.
                 Box(
                     Modifier.fillMaxWidth().height(ORIGINAL_DISMISS_STRIP).dragToClose()
@@ -814,7 +814,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                         }
                     }
                 }
-            } else Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            } else Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
                 // The handle: always hands its drags to the sheet.
                 Box(
                     Modifier.fillMaxWidth().height(ORIGINAL_DISMISS_STRIP).dragToClose()
@@ -970,7 +970,6 @@ private fun OriginalTransportButton(icon: ImageVector, contentDescription: Strin
         modifier = Modifier
             .size(touchSize)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                Haptics.click()
                 onClick()
             },
         contentAlignment = Alignment.Center,

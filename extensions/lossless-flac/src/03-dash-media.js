@@ -58,7 +58,7 @@
       var mime = xmlAttr(attrs, 'mimeType').toLowerCase();
       var bw = parseInt(xmlAttr(attrs, 'bandwidth') || '0', 10) || 0;
       var sr = parseInt(xmlAttr(attrs, 'audioSamplingRate') || '0', 10) || 0;
-      var isFlac = codecs.indexOf('flac') >= 0 || mime.indexOf('flac') >= 0;
+      var isFlac = codecs ? codecs === 'flac' : mime === 'audio/flac' || mime === 'audio/x-flac';
       reps.push({
         full: m[0],
         attrs: attrs,
@@ -81,7 +81,8 @@
         return (b.bandwidth - a.bandwidth) || (b.sampleRate - a.sampleRate);
       });
       chosen = flacReps[0];
-    } else if (reps.length === 1 && /flac/i.test(xml)) {
+    } else if (reps.length === 1 && !xmlAttr(reps[0].attrs, 'codecs') &&
+        /<AdaptationSet\b[^>]*\bcodecs=["']flac["']/i.test(xml)) {
       chosen = reps[0];
     } else {
       return null;
@@ -120,13 +121,10 @@
     // Strip <BaseURL> elements now that SegmentTemplate holds full URLs
     xml = xml.replace(/<BaseURL[^>]*>[\s\S]*?<\/BaseURL>\s*/gi, '');
 
-    var sampleRate = chosen.sampleRate || parseInt((/audioSamplingRate="(\d+)"/i.exec(xml) || [])[1] || '0', 10) || 44100;
-    var bitDepth = (sampleRate > 48000 || chosen.bandwidth > 1600000) ? 24 : 16;
-
+    // Bandwidth is not bit depth. Do not borrow values from other representations.
     return {
       manifestBase64: myspoti.util.base64Encode(xml),
-      sampleRate: sampleRate,
-      bitDepth: bitDepth,
+      sampleRate: chosen.sampleRate || undefined,
       urlSample: (/initialization="([^"]+)"/i.exec(xml) || [])[1] || ''
     };
   }
@@ -135,22 +133,69 @@
    * Extracts remaining lifetime (ms) from signed CDN URLs (`token=1774196362~...`, `expires=`, `exp=`).
    */
   function urlRemainingMs(rawUrl) {
-    if (!rawUrl) return 0;
+    if (!rawUrl) return null;
     var s = decodeXmlEntities(String(rawUrl));
     var candidates = [
       /[?&](?:expires|exp|e|wsTime)=(\d{10,13})/i.exec(s),
       /[?&]token=(\d{10})~/i.exec(s),
-      /exp=(\d{10})/i.exec(s)
+      /(?:^|[~;])exp=(\d{10,13})(?:\D|$)/i.exec(s)
     ];
+    var remaining = null;
     for (var i = 0; i < candidates.length; i++) {
       if (candidates[i]) {
         var n = parseInt(candidates[i][1], 10);
         if (n > 1000000000 && n < 100000000000) n *= 1000;
         var diff = n - Date.now();
-        if (diff > 5000) return diff;
+        if (remaining === null || diff < remaining) remaining = diff;
       }
     }
-    return 0;
+    return remaining;
+  }
+
+  // Exact byte-accurate STREAMINFO verification from base64-encoded prefix bytes.
+  function flacStreamInfoBytes(bytes) {
+    if (!bytes || bytes.length < 42) return null;
+    if (bytes[0] !== 0x66 || bytes[1] !== 0x4c || bytes[2] !== 0x61 || bytes[3] !== 0x43) return null; // "fLaC"
+    var blockType = bytes[4] & 0x7f;
+    if (blockType !== 0 || bytes[5] !== 0 || bytes[6] !== 0 || bytes[7] !== 34) return null;
+    var minBlock = (bytes[8] << 8) | bytes[9];
+    var maxBlock = (bytes[10] << 8) | bytes[11];
+    if (minBlock < 16 || maxBlock < minBlock) return null;
+    var hz = (bytes[18] << 12) | (bytes[19] << 4) | (bytes[20] >> 4);
+    var bits = (((bytes[20] & 1) << 4) | (bytes[21] >> 4)) + 1;
+    if (hz < 8000 || hz > 768000 || bits < 8 || bits > 32) return null;
+    return { format: 'flac', sampleRate: hz, bitDepth: bits };
+  }
+
+  // Legacy UTF-8 transport fallback for older hosts that do not send bodyBase64.
+  function flacStreamInfo(body) {
+    if (body.length < 22 || body.substring(0, 4) !== 'fLaC' ||
+        (body.charCodeAt(4) !== 0 && body.charCodeAt(4) !== 128 && body.charCodeAt(4) !== 0xfffd) ||
+        body.charCodeAt(5) !== 0 || body.charCodeAt(6) !== 0 || body.charCodeAt(7) !== 34) return null;
+    var info = { format: 'flac' };
+    // Preserve legacy UTF-8 transport when byte boundaries were lost. Reject even a
+    // damaged prefix if it could not represent 42 bytes. Never infer its bit depth.
+    var damaged = /[^\x00-\xff]/.test(body);
+    if (damaged || body.length !== 42) {
+      var possible = 0;
+      for (var i = 0; i < body.length; i++) {
+        var c = body.charCodeAt(i);
+        possible += c < 128 ? 1 : c < 2048 ? 2 : 3;
+      }
+      if (possible < 42) return null;
+      if (damaged || body.length < 42) return info;
+    }
+    var minBlock = (body.charCodeAt(8) << 8) | body.charCodeAt(9);
+    var maxBlock = (body.charCodeAt(10) << 8) | body.charCodeAt(11);
+    if (minBlock < 16 || maxBlock < minBlock) return null;
+    var hz = (body.charCodeAt(18) << 12) | (body.charCodeAt(19) << 4) | (body.charCodeAt(20) >> 4);
+    var bits = (((body.charCodeAt(20) & 1) << 4) | (body.charCodeAt(21) >> 4)) + 1;
+    if (!hz || bits < 4) return null;
+    if (hz >= 8000 && hz <= 768000 && bits >= 8 && bits <= 32) {
+      info.sampleRate = hz;
+      info.bitDepth = bits;
+    }
+    return info;
   }
 
   /**
@@ -159,17 +204,19 @@
    */
   function probeAudioStream(url, extraHeaders, timeoutMs, knownMigrationTarget) {
     if (!url || !/^https?:\/\//i.test(url)) return null;
+    var lease = urlRemainingMs(url);
+    if (lease !== null && lease <= 5000) { noteLookupSignal('expired-link'); return null; }
     var h = { 'Range': 'bytes=0-41' };
     if (extraHeaders) {
       for (var k in extraHeaders) {
         if (Object.prototype.hasOwnProperty.call(extraHeaders, k)) h[k] = extraHeaders[k];
       }
     }
-    var r = httpGet(url, h, timeoutMs || 4500);
+    var r = httpGet(url, h, timeoutMs || 4500, 42);
     var canonicalUrl = '';
     if (r.status === 308 && knownMigrationTarget && headerValue(r.headers, 'location') === knownMigrationTarget) {
       if (!hasTime(2200)) return null;
-      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500);
+      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500, 42);
       canonicalUrl = knownMigrationTarget;
     }
     if (r.status !== 200 && r.status !== 206) return null;
@@ -178,6 +225,7 @@
 
     var totalBytes = 0;
     var cr = headerValue(r.headers, 'content-range');
+    if (r.status === 206 && cr && !/^bytes 0-\d+\/(?:\d+|\*)$/i.test(cr)) return null;
     var crMatch = /\/(\d+)\s*$/.exec(cr);
     if (crMatch) {
       totalBytes = parseInt(crMatch[1], 10) || 0;
@@ -186,23 +234,38 @@
     }
     if (totalBytes > 0 && totalBytes < 24576) return null;
 
+    var rawBytes = r.bodyBase64 ? base64ToBytes(r.bodyBase64) : null;
     var body = r.text || '';
-    if (body.indexOf('fLaC') === 0 || ct.indexOf('flac') >= 0) {
-      return { format: 'flac', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
+    var isFlacPrefix = rawBytes && rawBytes.length >= 4
+      ? (rawBytes[0] === 0x66 && rawBytes[1] === 0x4c && rawBytes[2] === 0x61 && rawBytes[3] === 0x43)
+      : body.indexOf('fLaC') === 0;
+    if (isFlacPrefix) {
+      var info = rawBytes ? flacStreamInfoBytes(rawBytes) : flacStreamInfo(body);
+      if (!info) return null;
+      info.totalBytes = totalBytes;
+      info.canonicalUrl = canonicalUrl;
+      return info;
     }
-    if (body.indexOf('ID3') === 0 || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) {
+    var hasId3 = rawBytes && rawBytes.length >= 3
+      ? (rawBytes[0] === 0x49 && rawBytes[1] === 0x44 && rawBytes[2] === 0x33)
+      : body.indexOf('ID3') === 0;
+    var hasMpegSync = rawBytes && rawBytes.length >= 2 && rawBytes[0] === 0xff && (rawBytes[1] & 0xe0) === 0xe0;
+    if (hasId3 || hasMpegSync || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) {
       return { format: 'mp3', totalBytes: totalBytes };
     }
-    if ((body.length >= 8 && body.substring(4, 8) === 'ftyp') || ct.indexOf('mp4') >= 0 || ct.indexOf('m4a') >= 0 || ct.indexOf('aac') >= 0) {
+    var hasFtyp = rawBytes && rawBytes.length >= 8
+      ? (rawBytes[4] === 0x66 && rawBytes[5] === 0x74 && rawBytes[6] === 0x79 && rawBytes[7] === 0x70)
+      : (body.length >= 8 && body.substring(4, 8) === 'ftyp');
+    if (hasFtyp || ct.indexOf('mp4') >= 0 || ct.indexOf('m4a') >= 0 || ct.indexOf('aac') >= 0) {
       return { format: 'm4a', totalBytes: totalBytes };
     }
-    if (ct.indexOf('webm') >= 0 || ct.indexOf('opus') >= 0 || ct.indexOf('ogg') >= 0 || body.indexOf('OggS') === 0) {
+    var hasOgg = rawBytes && rawBytes.length >= 4
+      ? (rawBytes[0] === 0x4f && rawBytes[1] === 0x67 && rawBytes[2] === 0x67 && rawBytes[3] === 0x53)
+      : body.indexOf('OggS') === 0;
+    var hasEbml = rawBytes && rawBytes.length >= 4 &&
+      rawBytes[0] === 0x1a && rawBytes[1] === 0x45 && rawBytes[2] === 0xdf && rawBytes[3] === 0xa3;
+    if (hasOgg || hasEbml || ct.indexOf('webm') >= 0 || ct.indexOf('opus') >= 0 || ct.indexOf('ogg') >= 0) {
       return { format: 'webm', totalBytes: totalBytes };
-    }
-    if (ct.indexOf('audio/') === 0 || ct.indexOf('application/octet-stream') >= 0) {
-      if (/\.flac(?:\?|$)/i.test(url)) return { format: 'flac', totalBytes: totalBytes };
-      if (/\.mp3(?:\?|$)/i.test(url)) return { format: 'mp3', totalBytes: totalBytes };
-      return { format: 'm4a', totalBytes: totalBytes };
     }
     return null;
   }
@@ -236,7 +299,7 @@
   }
 
   function describeMediaSource(media) {
-    var parts = ['Lossless FLAC · ' + (media.provider || 'Source')];
+    var parts = [media.provider || 'Source'];
     if (media.format === 'flac' || media.format === 'dash-flac') {
       parts.push('FLAC');
       if (media.bitDepth) parts.push(media.bitDepth + '-bit');
@@ -292,10 +355,12 @@
       if (media.sampleRate >= 8000 && media.sampleRate <= 768000) out.sampleRate = media.sampleRate;
     }
 
+    // An unknown lifetime can use a conservative default; an expired one cannot.
+    var rem = urlRemainingMs(media.url || media.urlSample || '');
+    if (rem !== null && rem <= 5000) return null;
     if (hostHas('audio.expires')) {
-      var probeUrl = media.url || media.urlSample || '';
-      var rem = urlRemainingMs(probeUrl);
-      out.expiresInMs = rem > 45000 ? Math.min(Math.floor(rem - 30000), 600000) : STREAM_CACHE_MS;
+      var guard = rem === null ? 0 : Math.min(30000, Math.max(5000, Math.ceil(rem * 2 / 3)));
+      out.expiresInMs = rem === null ? STREAM_CACHE_MS : Math.min(rem - guard, 600000);
     }
     return out;
   }
@@ -307,7 +372,7 @@
     }
     var f = {
       format: media.format,
-      provider: ('Lossless FLAC · ' + (media.provider || 'Source')).substring(0, 40),
+      provider: (media.provider || 'Source').substring(0, 40),
       isrcMatched: !!media.isrcMatched
     };
     if (media.format === 'dash-flac') {

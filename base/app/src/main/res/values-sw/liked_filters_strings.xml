@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Zote</string>
+    <string name="liked_filter_recent_short">Ulizopenda hivi majuzi</string>
+    <string name="liked_filter_recent">Ulizopenda katika siku 30 zilizopita</string>
+    <string name="liked_filter_downloaded">Zilizopakuliwa</string>
+    <string name="liked_filter_explicit">Zilizotiwa alama ya maudhui machafu</string>
+    <string name="liked_filter_played">Zilizochezwa kwenye kifaa hiki</string>
+    <string name="liked_filter_recent_plays">Zilizochezwa hapa katika siku 30 zilizopita</string>
+    <string name="liked_filter_short">Chini ya dakika 3</string>
+    <string name="liked_filter_medium">Kuanzia dakika 3 hadi chini ya dakika 5</string>
+    <string name="liked_filter_long">Dakika 5 au zaidi</string>
+    <string name="liked_filter_group_saved">Tarehe ulipopenda wimbo</string>
+    <string name="liked_filter_group_download">Vipakuliwa</string>
+    <string name="liked_filter_group_tag">Lebo zako</string>
+    <string name="liked_filter_group_artist">Wasanii waliotajwa</string>
+    <string name="liked_filter_group_album">Albamu</string>
+    <string name="liked_filter_group_year">Miaka ya kutolewa</string>
+    <string name="liked_filter_group_length">Urefu wa wimbo</string>
+    <string name="liked_filter_group_content">Maudhui</string>
+    <string name="liked_filter_group_history">Historia ya kusikiliza</string>
+    <string name="liked_filter_choose">Chuja nyimbo ulizopenda</string>
+    <string name="liked_filter_search">Tafuta kichujio</string>
+    <string name="liked_filter_explanation">Wimbo lazima ulingane na angalau chaguo moja katika kila kundi ulilochagua.</string>
+    <string name="liked_filter_no_choices">Hakuna vichujio vinavyolingana na ulichotafuta.</string>
+    <string name="liked_filter_no_songs">Hakuna nyimbo ulizopenda zinazolingana na vichujio hivi.</string>
+    <string name="liked_filter_clear">Futa vichujio</string>
+    <string name="liked_filter_apply">Tumia</string>
+    <string name="liked_recent_covers_a11y">Majalada ya albamu za nyimbo ulizopenda hivi majuzi</string>
+    <string name="liked_recent_covers_pause">Sitisha mwendo wa majalada</string>
+    <string name="liked_recent_covers_resume">Endeleza mwendo wa majalada</string>
+</resources>

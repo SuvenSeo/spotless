@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_intro_headline">Deine Musik.\nIn einem neuen Licht.</string>
+    <string name="welcome_intro_description">Entdecke deine Spotify-Mediathek neu: mit eindrucksvollen Covern, synchronisierten Songtexten und einem Player, bei dem die Musik im Mittelpunkt steht.</string>
+    <string name="welcome_intro_continue">Mit Spotify fortfahren</string>
+    <string name="welcome_intro_about">Was ist Spotless?</string>
+    <string name="welcome_intro_about_body">Spotless ist ein unabhängiger Musikplayer für Android. Entdecke deine Mediathek, folge verfügbaren synchronisierten Songtexten und passe den Player an. Du verbindest deine Mediathek auf der Anmeldeseite von Spotify.</string>
+</resources>

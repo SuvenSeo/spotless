@@ -31,15 +31,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import app.myspoti.engine.R
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.music.spotui.data.preferences.ImmersiveTabSpringPref
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion.Pages
 import com.music.spotui.ui.immersive.shell.ImmersiveBottomChrome
 import com.music.spotui.ui.look.LocalLook
 import com.music.spotui.ui.look.LocalReduceMotion
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,8 +55,6 @@ class ImmersiveTabSpringTest {
     private val home = Color(0xff103236)
     private val library = Color(0xff29233c)
 
-    @After fun reset() = ImmersiveTabSpringPref.set(app, false)
-
     @Test fun directionFollowsDockAndDetailsDoNotJoinTheTabSlide() {
         assertEquals(1, Pages.springTabStep(Routes.Home.route, Routes.Library.route))
         assertEquals(-1, Pages.springTabStep(Routes.Library.route, Routes.Home.route))
@@ -68,19 +63,29 @@ class ImmersiveTabSpringTest {
         assertEquals(0, Pages.springTabStep(Routes.Home.route, Routes.Queue.route))
     }
 
-    private fun show(reduce: Boolean) {
+    private fun show(reduce: Boolean, rtl: Boolean = false) {
+        // Historical frame goldens use dark legacy glass. The adaptive material has its own tests.
+        rule.runOnUiThread {
+            com.music.spotui.data.preferences.ThemeModePref.set(app, com.music.spotui.data.preferences.ThemeMode.DARK)
+            com.music.spotui.data.preferences.AdaptiveLiquidGlassPref.set(app, false)
+        }
         rule.setContent {
-            CompositionLocalProvider(LocalLook provides Look.IMMERSIVE, LocalReduceMotion provides reduce) {
+            CompositionLocalProvider(
+                LocalLook provides Look.IMMERSIVE,
+                LocalReduceMotion provides reduce,
+                androidx.compose.ui.platform.LocalLayoutDirection provides
+                    if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+            ) {
                 val nav = rememberNavController()
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     NavHost(
                         nav,
                         startDestination = Routes.Home.route,
                         modifier = Modifier.fillMaxSize(),
-                        enterTransition = Pages.enter(reduce, ImmersiveTabSpringPref.on),
-                        exitTransition = Pages.exit(reduce, ImmersiveTabSpringPref.on),
-                        popEnterTransition = Pages.popEnter(reduce, ImmersiveTabSpringPref.on),
-                        popExitTransition = Pages.popExit(reduce, ImmersiveTabSpringPref.on),
+                        enterTransition = Pages.enter(reduce, true, direction = if (rtl) -1 else 1),
+                        exitTransition = Pages.exit(reduce, true, direction = if (rtl) -1 else 1),
+                        popEnterTransition = Pages.popEnter(reduce, true, direction = if (rtl) -1 else 1),
+                        popExitTransition = Pages.popExit(reduce, true, direction = if (rtl) -1 else 1),
                     ) {
                         page(Routes.Home.route, tabHost = nav) {
                             Fixture("home-page", "Good evening", home, listOf("Recently played", "For your evening"))
@@ -116,9 +121,6 @@ class ImmersiveTabSpringTest {
     }
 
     @Test fun actualPageMovesWithoutDissolvingAndThenSettles() {
-        assertFalse(ImmersiveTabSpringPref.on)
-        ImmersiveTabSpringPref.set(app, true)
-        assertTrue(app.getSharedPreferences("settings_prefs", 0).getBoolean("immersive_tab_spring", false))
         show(reduce = false)
         rule.mainClock.autoAdvance = false
         val root = rule.onRoot()
@@ -141,5 +143,25 @@ class ImmersiveTabSpringTest {
         rule.mainClock.advanceTimeBy(600)
         val settled = rule.onNodeWithTag("library-page").fetchSemanticsNode().boundsInRoot
         assertEquals(0f, settled.left, 2f)
+    }
+    @Test fun rtlTabArrivesFromTheOppositeSideWithoutDissolving() {
+        show(reduce = false, rtl = true)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNode(hasText(app.getString(R.string.aa_library)) or
+                hasContentDescription(app.getString(R.string.navigationbar_musicappitems_yourlibrary_title))).performClick()
+            var mirrored = false
+            repeat(20) {
+                rule.mainClock.advanceTimeByFrame()
+                val pixels = rule.onRoot().captureToImage().toPixelMap()
+                val y = (pixels.height * .75f).toInt()
+                if (pixels[(pixels.width * .08f).toInt(), y] == library &&
+                    pixels[(pixels.width * .87f).toInt(), y] == home) mirrored = true
+            }
+            assertTrue("RTL Library should enter from the left with an opaque surface", mirrored)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        rule.onNodeWithTag("library-page").assertExists()
     }
 }

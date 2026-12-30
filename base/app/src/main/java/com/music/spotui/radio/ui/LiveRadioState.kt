@@ -31,6 +31,11 @@ internal class LiveRadioState(query: String = "", genre: String = "") {
     var error by mutableStateOf(false)
         private set
 
+    var retryGeneration by mutableStateOf(0)
+        private set
+
+    fun retry() { retryGeneration++ }
+
     /** Nothing searched or picked: the favorites and the popular stations show. */
     val browsing: Boolean get() = query.isBlank() && genre.isBlank()
 
@@ -90,7 +95,7 @@ internal class LiveRadioState(query: String = "", genre: String = "") {
 internal fun rememberLiveRadioState(): LiveRadioState {
     val state = rememberSaveable(saver = LiveRadioState.Saver) { LiveRadioState() }
     LaunchedEffect(Unit) { state.loadGenres() }
-    LaunchedEffect(state.query, state.genre) { state.load() }
+    LaunchedEffect(state.query, state.genre, state.retryGeneration) { state.load() }
     return state
 }
 

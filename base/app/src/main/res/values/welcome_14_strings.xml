@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="welcome_intro_headline">Your music.\nIn a new light.</string>
+    <string name="welcome_intro_description">Rediscover your Spotify library with immersive artwork, synced lyrics, and a player that puts the music first.</string>
+    <string name="welcome_intro_continue">Continue with Spotify</string>
+    <string name="welcome_intro_about">What is Spotless?</string>
+    <string name="welcome_intro_about_body">Spotless is an independent Android music player. Explore your library, follow synced lyrics when available, and make the player your own. You connect your library on Spotify\'s own sign-in page.</string>
+    <string name="welcome_intro_credits">Cover artwork credits</string>
+    <string name="welcome_intro_artwork_changes">Covers cropped, resized, and colour-tinted for display.</string>
+</resources>

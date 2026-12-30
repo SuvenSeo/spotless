@@ -4,6 +4,7 @@ import app.myspoti.api.Repeat
 import app.myspoti.spotify.bridge.AdBlock
 import app.myspoti.spotify.bridge.Bridge
 import app.myspoti.spotify.bridge.BridgeHost
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -32,9 +33,11 @@ class PlaybackFollowUpTest {
     private class FakeHost : BridgeHost {
         override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         val calls = CopyOnWriteArrayList<Pair<String, String>>()
+        @Volatile var transferGate: CompletableDeferred<Unit>? = null
         override suspend fun evaluate(script: String) {
             val m = Regex("""Myspoti\.call\((\d+), "([^"]+)", (.*)\)\.catch""", RegexOption.DOT_MATCHES_ALL).find(script) ?: return
             calls += m.groupValues[2] to m.groupValues[3]
+            if ("pullToLocalDevice" in m.groupValues[3]) transferGate?.await()
             // The page's media element: standing still, this phone the active device (or not).
             val value = if (m.groupValues[2] == "media.state") """{"paused":${mediaPaused},"muted":false,"level":1,"own":1,"time":0,"active":${mediaActive}}""" else "null"
             messages.emit("""{"type":"result","id":${m.groupValues[1]},"ok":true,"value":$value}""")
@@ -119,6 +122,16 @@ class PlaybackFollowUpTest {
     }
 
     @Test fun `while playback is held, each song the page moves on to by itself is paused once`() = runBlocking {
+        // Host-to-bridge readiness alone does not guarantee the player's event collector is live.
+        // A non-track event gives us an acknowledgement without touching the pause expectations.
+        withTimeout(4_000) {
+            while (!player.drmMissing.value) {
+                host.post("""{"type":"drm","ok":false}""")
+                delay(20)
+            }
+        }
+        host.post("""{"type":"drm","ok":true}""")
+        waitFor("player event collector ready") { !player.drmMissing.value }
         player.playbackHeld = { true }
         host.post("""{"type":"ready"}""")
         host.post(state(track("A")))
@@ -208,6 +221,48 @@ class PlaybackFollowUpTest {
         assertTrue(plays.all { "\"positionMs\":45000" in it.second })
         assertTrue(plays.all { "\"order\":[\"spotify:track:Q\",\"spotify:track:P\"]" in it.second })
         assertEquals(0, called("player.setShuffle"))
+    }
+
+    /** Keep the transfer in flight until the test has issued the superseding command. */
+    private suspend fun duringRetryTransfer(action: suspend () -> Unit) {
+        val release = CompletableDeferred<Unit>()
+        host.transferGate = release
+        host.post("""{"type":"ready"}""")
+        host.post(state(track("A")))
+        waitFor("original track") { player.state.value?.item?.uri == "spotify:track:A" }
+        player.play("spotify:playlist:C", trackUri = "spotify:track:P", positionMs = 45_000)
+        val refused = """{"type":"refused","status":402,"kind":"play"}"""
+        host.post(refused)
+        waitFor("first retry") { called("player.play") == 2 }
+        host.post(refused)
+        waitFor("transfer started") { host.calls.any { "pullToLocalDevice" in it.second } }
+        try { action() } finally { release.complete(Unit) }
+        delay(SpotifyPlayer.REFUSAL_SETTLE_MS + 350)
+        assertEquals(2, host.calls.count { it.first == "player.play" && "spotify:track:P" in it.second },
+            "the old play must not come back: " + host.calls)
+    }
+
+    @Test fun pauseDuringRetryTransferStaysPaused() = runBlocking {
+        duringRetryTransfer { player.pause() }
+        assertEquals(1, called("player.pause"))
+    }
+
+    @Test fun newPickDuringRetryTransferWins() = runBlocking {
+        duringRetryTransfer { player.play("spotify:playlist:C", trackUri = "spotify:track:B") }
+        assertTrue("spotify:track:B" in host.calls.last { it.first == "player.play" }.second)
+    }
+
+    @Test fun changingConnectDeviceRetiresThePendingTransfer() = runBlocking {
+        // The app signals this before it calls the independent Connect devices API.
+        duringRetryTransfer { player.cancelPendingPlayRecovery() }
+    }
+
+    @Test fun joiningAJamDuringRetryTransferLeavesPlaybackWithHost() = runBlocking {
+        duringRetryTransfer { player.inJam = { true } }
+    }
+
+    @Test fun aSkipDuringRetryTransferNeverReplaysThePreviousPick() = runBlocking {
+        duringRetryTransfer { player.next() }
     }
 
     @Test fun `a webview without widevine is reported`() = runBlocking {

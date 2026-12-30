@@ -144,7 +144,7 @@ fun AddCollectionsToPlaylistSheet(sources: List<String>, onDismiss: () -> Unit) 
         playlists.orEmpty().filter { "spotify:playlist:${it.id}" !in sources && matchesFind(query, it.name) }
     }
 
-    fun say(text: String) = Handler(Looper.getMainLooper()).post { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
+    fun say(text: String) = Handler(Looper.getMainLooper()).post { com.music.spotui.ui.feedback.Feedback.show(context, text) }
 
     fun pick(target: EditablePlaylist) {
         if (reading) return

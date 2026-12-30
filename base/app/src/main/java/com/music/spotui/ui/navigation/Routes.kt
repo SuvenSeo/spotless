@@ -65,6 +65,7 @@ sealed class Routes(
     object Messages : Routes(0, "Messages", "messages")
     object Friends : Routes(icon = R.drawable.ic_friends_big, label = "Friends", route = "friends", labelRes = R.string.friends_tab)
     object Settings : Routes(0, "Settings", "settings")
+    object Marketplace : Routes(0, "Marketplace", "marketplace", R.string.curated_title)
     object Extensions : Routes(0, "Extensions", "extensions")
     object Extension : Routes(0, "Extension", "extension")
     /** A repository's extension, before it is installed (by id). */

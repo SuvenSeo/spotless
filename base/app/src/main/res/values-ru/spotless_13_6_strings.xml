@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Прозрачность</string>
+    <string name="settings_transparency_glass">Стекло</string>
+    <string name="settings_transparency_frosted">Матовое</string>
+    <string name="settings_transparency_solid">Сплошное</string>
+    <string name="settings_transparency_detail">Насколько страница видна сквозь панели, листы и мини-плеер.</string>
+    <string name="settings_transparency_no_glass">Стеклу нужен Android 12 или новее, поэтому будет Матовое.</string>
+    <string name="immersive_queue_select">Выбрать треки</string>
+    <string name="immersive_queue_select_done">Закончить выбор</string>
+    <string name="immersive_queue_reshuffle">Перемешать заново</string>
+    <string name="immersive_queue_remove_selected">Убрать</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">Выбран %d трек</item>
+        <item quantity="few">Выбрано %d трека</item>
+        <item quantity="many">Выбрано %d треков</item>
+        <item quantity="other">Выбрано %d трека</item>
+    </plurals>
+    <string name="immersive_offline_pill">Нет сети · загрузки играют</string>
+    <string name="immersive_offline_needs_connection">Нужна сеть</string>
+    <string name="immersive_offline_home">Нет сети. Остальная Главная вернётся при подключении.</string>
+    <string name="immersive_offline_home_empty">Нет сети. Загруженные песни играют здесь без подключения.</string>
+    <string name="immersive_offline_shelf">Ваши загрузки</string>
+    <string name="immersive_offline_all_downloads">Загруженные песни</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d песня</item>
+        <item quantity="few">%d песни</item>
+        <item quantity="many">%d песен</item>
+        <item quantity="other">%d песни</item>
+    </plurals>
+    <string name="immersive_backup_not_imported">Не импортировано: этот текст не является экспортом настроек Spotless.</string>
+    <string name="immersive_install_by">Автор: %1$s</string>
+    <string name="immersive_install_critical">Важные действия</string>
+    <string name="immersive_install_critical_note">Разрешайте их, только если доверяете автору.</string>
+    <string name="setup_ready_title">Всё готово</string>
+    <string name="setup_ready_subtitle">Три вещи, которые стоит знать. Качество звука и остальное — в Настройках.</string>
+    <string name="setup_ready_start">Начать слушать</string>
+    <string name="immersive_setting_spoken_intros">Голосовые представления</string>
+    <string name="immersive_setting_mix_early">Начинать сведение на смене части</string>
+    <string name="immersive_setting_mix_eq">Смена баса и фильтры</string>
+    <string name="immersive_continue_title">Продолжить с другого устройства</string>
+</resources>

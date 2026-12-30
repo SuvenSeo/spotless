@@ -29,6 +29,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +55,29 @@ import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.look.rememberReduceMotion
 import androidx.compose.foundation.selection.toggleable
+
+internal val LocalSettingsFocusGroup = compositionLocalOf<String?> { null }
+
+private class SettingsFocusScope(
+    private val list: LazyListScope,
+    private val target: String,
+    private val seen: IntArray,
+) : LazyListScope by list {
+    private var at = 1 // the large title is the first list item
+
+    override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
+        if (key == target) seen[0] = at
+        at++
+        list.item(key, contentType, content)
+    }
+
+    override fun items(count: Int, key: ((Int) -> Any)?, contentType: (Int) -> Any?,
+        itemContent: @Composable LazyItemScope.(Int) -> Unit,
+    ) {
+        at += count
+        list.items(count, key, contentType, itemContent)
+    }
+}
 
 /**
  * The shared scaffold of the Immersive pages (Settings, Extensions, Recap...): a large title that
@@ -75,6 +104,16 @@ internal fun ImmersivePage(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: LazyListScope.() -> Unit,
 ) {
+    val group = LocalSettingsFocusGroup.current
+    val targetIndex = remember(group, listState) { intArrayOf(-1) }
+    LaunchedEffect(group, listState) {
+        if (group != null) {
+            snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+            androidx.compose.runtime.withFrameNanos { }
+            val at = targetIndex[0]
+            if (at in 0 until listState.layoutInfo.totalItemsCount) listState.scrollToItem(at)
+        }
+    }
     ImmersivePageFrame {
         LazyColumn(
             state = listState,
@@ -85,7 +124,7 @@ internal fun ImmersivePage(
             item(key = "page:title", contentType = "page:title") {
                 ImmersiveLargeTitle(title = title, subtitle = subtitle, trailing = largeTitleTrailing)
             }
-            content()
+            if (group == null) content() else SettingsFocusScope(this, "group:$group", targetIndex).content()
         }
         ImmersiveTopBar(
             title = title,
@@ -157,6 +196,73 @@ internal fun LazyListScope.immersiveGroup(
             }
         }
     }
+}
+
+/**
+ * A visually continuous inset card, but with independent lazy rows. Language
+ * and search results can be long; composing a whole column here would undo
+ * LazyColumn's viewport bound. Keys are stable across reordering/filtering.
+ */
+internal fun <T> LazyListScope.immersiveLazyGroup(
+    key: String,
+    rows: List<T>,
+    rowKey: (T) -> String,
+    @androidx.annotation.StringRes headerRes: Int? = null,
+    @androidx.annotation.StringRes footerRes: Int? = null,
+    content: @Composable (T) -> Unit,
+) {
+    if (rows.isEmpty()) return
+    val type = "group-row:$key"
+    items(count = rows.size, key = { i -> "$type:${rowKey(rows[i])}" }, contentType = { type }) { i ->
+        val first = i == 0
+        val last = i == rows.lastIndex
+        val edges = when {
+            first && last -> Immersive.Card
+            first -> FirstRowShape
+            last -> LastRowShape
+            else -> null
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(top = if (first) 14.dp else 0.dp)) {
+            if (first && headerRes != null) {
+                Text(
+                    androidx.compose.ui.res.stringResource(headerRes).uppercase(),
+                    style = Immersive.Caption,
+                    modifier = Modifier.padding(start = GroupSeparatorInset, bottom = 6.dp),
+                )
+            }
+            val box = Modifier.fillMaxWidth()
+            Column((if (edges != null) box.clip(edges) else box).background(Immersive.Raised)) {
+                content(rows[i])
+                if (!last) {
+                    Box(
+                        Modifier.padding(start = GroupSeparatorInset).fillMaxWidth()
+                            .heightIn(min = 0.5.dp, max = 0.5.dp).background(Immersive.Separator),
+                    )
+                }
+            }
+            if (last && footerRes != null) {
+                Text(
+                    androidx.compose.ui.res.stringResource(footerRes),
+                    style = Immersive.Caption.copy(color = Immersive.TextTertiary),
+                    modifier = Modifier.padding(start = GroupSeparatorInset, end = GroupSeparatorInset, top = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+private val FirstRowShape by lazy(LazyThreadSafetyMode.NONE) {
+    (Immersive.Card as? androidx.compose.foundation.shape.CornerBasedShape)?.copy(
+        bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp),
+        bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp),
+    ) ?: Immersive.Card
+}
+
+private val LastRowShape by lazy(LazyThreadSafetyMode.NONE) {
+    (Immersive.Card as? androidx.compose.foundation.shape.CornerBasedShape)?.copy(
+        topStart = androidx.compose.foundation.shape.CornerSize(0.dp),
+        topEnd = androidx.compose.foundation.shape.CornerSize(0.dp),
+    ) ?: Immersive.Card
 }
 
 /** A free-standing block on the page (a message, a chart) with the page's gutters. */

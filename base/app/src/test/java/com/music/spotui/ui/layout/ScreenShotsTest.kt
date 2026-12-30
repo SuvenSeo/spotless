@@ -219,6 +219,75 @@ class ScreenShotsTest {
         TabBarContent(Routes.Home.route, {}, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(bottom = 28.dp))
     }
 
+    /**
+     * Candidate-only visual review uses the production Home rows, title/facets, mini player
+     * and the complete native bottom chrome. Sample album covers may be supplied by the
+     * local reviewer; CI uses a generated sleeve and never downloads or packages artwork.
+     */
+    @Test
+    fun spotlessWelcomeReview() {
+        var askedToSignIn = false
+        dark("spotless-v14-welcome-review") {
+            com.music.spotui.ui.screens.WelcomeScreen(onLogin = { askedToSignIn = true })
+        }
+        rule.onNodeWithText("Continue with Spotify").assertIsDisplayed().performClick()
+        rule.runOnIdle { check(askedToSignIn) }
+    }
+
+    @Test
+    fun spotlessHomeReview() {
+        val folder = System.getenv("SPOTLESS_HOME_PREVIEW_ART")?.let { java.io.File(it) }
+        fun sample(name: String): String = folder?.resolve("$name.jpg")
+            ?.takeIf { it.isFile }?.toURI()?.toString() ?: sleeve()
+        val now = sample("after")
+        Graph.currentSongState.updateSongState(now, "Blinding Lights", "The Weeknd", false, 1, 0, "After Hours")
+        val shortcuts = listOf(
+            com.music.spotui.data.entity.HomeItem.Album("sour", "SOUR", sample("sour"), "Olivia Rodrigo"),
+            com.music.spotui.data.entity.HomeItem.Album("vaar", "Vaaranam", sample("vaar"), "Harris Jayaraj"),
+            com.music.spotui.data.entity.HomeItem.Album("ram", "Daft Punk", sample("ram"), "Daft Punk"),
+            com.music.spotui.data.entity.HomeItem.Album("rock", "Rockstar", sample("rock"), "A.R. Rahman"),
+            com.music.spotui.data.entity.HomeItem.Album("param", "Paramore", sample("param"), "Paramore"),
+        )
+        dark("spotless-v14-home-review") {
+            val nav = androidx.navigation.compose.rememberNavController()
+            val backdrop = rememberImmersiveBackdrop()
+            val haze = rememberImmersiveHazeState()
+            val playing = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+            val mode = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+            val session = FrontRowSession("spotify:track:fixture", "Blinding Lights", "The Weeknd", now, false)
+            CompositionLocalProvider(LocalImmersiveBackdrop provides backdrop, LocalImmersiveHaze provides haze) {
+                Box(Modifier.fillMaxSize().background(Immersive.Page)) {
+                    Column(Modifier.fillMaxSize().immersiveHazeSource().padding(top = immersiveHeaderContentPadding() + 62.dp)) {
+                        com.music.spotui.ui.immersive.screens.HomeShortcutRail(nav, shortcuts, playing)
+                        com.music.spotui.ui.immersive.screens.HomeFrontRow(nav, listOf(
+                            com.music.spotui.data.entity.HomeItem.Album("leo", "Leo", sample("leo"), "Anirudh Ravichander", "Anirudh"),
+                            shortcuts[3],
+                        ), session, {}, {}, {}, playing)
+                        com.music.spotui.ui.immersive.screens.ShelfSection(nav,
+                            com.music.spotui.data.entity.HomeSection("Albums for you", listOf(shortcuts[3], shortcuts[0], shortcuts[1])),
+                            playing, compact = true)
+                    }
+                    ImmersiveFloatingHeader("Spotless", collapse = { 0f }, titleContent = {
+                        com.music.spotui.ui.immersive.screens.HomeBrandTitle("Spotless", Modifier.weight(1f))
+                    }) { profileDisc() }
+                    HomeFacetsBar(
+                        mode.value,
+                        mapOf("" to "All", "music-chip" to "Music", "podcasts-chip" to "Podcasts", "audiobooks-chip" to "Audiobooks"),
+                        podcasts = true, select = { mode.value = it }, visible = { 0f }, homeGlass = true, spotlight = true,
+                    )
+                    com.music.spotui.ui.immersive.shell.ImmersiveBottomChrome(nav, miniPlayer = { chromeModifier ->
+                        com.music.spotui.ui.immersive.player.ImmersiveMiniPlayer(chromeModifier)
+                    }, modifier = Modifier.align(Alignment.BottomCenter))
+                }
+            }
+        }
+        rule.onNodeWithText("All").assertIsSelected()
+        rule.onNodeWithText("Music").performClick()
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithText("Music").assertIsSelected()
+        Graph.currentSongState.updateSongState("", "", "", false, 0, 0, "")
+    }
+
     @Test
     fun homeGlassDark() = dark("home-glass", ::assertHomeGlass) { homeGlassFixture() }
 

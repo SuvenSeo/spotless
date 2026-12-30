@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curated_tab">Обзор</string>
+    <string name="curated_title">Каталог</string>
+    <string name="curated_sleeves">Выбор Spotless</string>
+    <string name="curated_tools">Инструменты прослушивания</string>
+    <string name="curated_current">Текущая палитра: %1$s</string>
+    <string name="curated_spotless_selects">ВЫБОР SPOTLESS</string>
+    <string name="curated_rose_description">Тёплая сторона тёмной темы.</string>
+    <string name="curated_advanced">Расширенные</string>
+    <string name="curated_headline">Настройте под себя</string>
+    <string name="curated_intro">Небольшая подборка палитр сообщества, которые Spotless адаптировал и проверил. Доступна без интернета.</string>
+    <string name="curated_restore">Восстановить исходный вид</string>
+    <string name="curated_undo">Отменить изменение</string>
+    <string name="curated_error">Не удалось сохранить оформление. Предыдущая палитра осталась активной.</string>
+    <string name="curated_credit">Автор палитры: %1$s · адаптация Spotless · MIT</string>
+    <string name="curated_active">Текущая палитра</string>
+    <string name="curated_preview">Попробовать палитру</string>
+    <string name="curated_notice">Только оформление. Нет доступа к аккаунту, очереди и воспроизведению.</string>
+    <string name="curated_original_preview">Базовая палитра</string>
+    <string name="curated_fitting_room">Примерочная</string>
+    <string name="curated_demo_track">Вечерний сигнал</string>
+    <string name="curated_palette_preview">Выбранная палитра</string>
+    <string name="curated_demo">Пример плеера · без звука</string>
+    <string name="curated_palette">Показать палитру</string>
+    <string name="curated_compare">Сравнить с базовой</string>
+    <string name="curated_dark">Тёмный вид</string>
+    <string name="curated_light">Светлый вид</string>
+    <string name="curated_apply">Применить палитру</string>
+    <string name="curated_queue_time">Длительность очереди</string>
+    <string name="curated_queue_card">Узнайте, сколько продлится очередь.</string>
+    <string name="curated_view_tool">Открыть инструмент</string>
+    <string name="curated_tool_active">Включено</string>
+    <string name="curated_tool_sample">ПРИМЕР ОЧЕРЕДИ</string>
+    <string name="curated_tool_example">Известная длительность следующих позиций: %1$d</string>
+    <string name="curated_queue_why">Читает длительность треков, которые уже есть в очереди на этом устройстве. Не меняет очередь, не подключается к аккаунту и не читает историю прослушивания.</string>
+    <string name="curated_queue_credit">Только чтение · по мотивам работы Theblockbuster1</string>
+    <string name="curated_queue_info">Суммирует длительности на экране очереди. Не меняет очередь и не отправляет запросы.</string>
+    <string name="curated_enable_tool">Включить длительность очереди</string>
+    <string name="curated_disable_tool">Выключить длительность очереди</string>
+    <string name="curated_manual_time">Добавлено вручную: %1$s</string>
+    <string name="curated_context_time">Далее из текущей подборки: %1$s</string>
+    <string name="curated_repeating">Включён повтор. Точное время окончания неизвестно.</string>
+    <string name="curated_duration_unknown">Длительность неизвестна</string>
+    <string name="curated_duration_partial">Не менее %1$s</string>
+</resources>

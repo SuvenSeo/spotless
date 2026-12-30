@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_intro_headline">உங்கள் இசை.\nஒரு புதிய வெளிச்சத்தில்.</string>
+    <string name="welcome_intro_description">கவர்ச்சியான ஆல்பம் அட்டைகள், இசையுடன் ஒத்திசையும் பாடல் வரிகள், இசைக்கு முன்னுரிமை அளிக்கும் பிளேயர் ஆகியவற்றுடன் உங்கள் Spotify நூலகத்தை மீண்டும் கண்டறியுங்கள்.</string>
+    <string name="welcome_intro_continue">Spotify மூலம் தொடரவும்</string>
+    <string name="welcome_intro_about">Spotless என்றால் என்ன?</string>
+    <string name="welcome_intro_about_body">Spotless என்பது Android-க்கான சுயாதீன இசை பிளேயர். உங்கள் நூலகத்தை உலாவுங்கள், கிடைக்கும்போது ஒத்திசைக்கப்பட்ட பாடல் வரிகளைப் பின்தொடருங்கள், பிளேயரைத் தனிப்பயனாக்குங்கள். Spotify உள்நுழைவுப் பக்கத்தில் உங்கள் நூலகத்தை இணைக்கவும்.</string>
+</resources>

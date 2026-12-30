@@ -45,9 +45,50 @@ fun Modifier.widePressable(
     vertical: Dp = 12.dp,
     pressedScale: Float = 0.9f,
     onClick: () -> Unit,
-): Modifier = composed {
-    val source = remember { MutableInteractionSource() }
-    pressFeedback(source, pressedScale).wideClickable(horizontal, vertical, source, onClick = onClick)
+): Modifier = this then WidePressableElement(horizontal, vertical, pressedScale, onClick)
+
+private data class WidePressableElement(
+    val horizontal: Dp,
+    val vertical: Dp,
+    val pressedScale: Float,
+    val onClick: () -> Unit,
+) : ModifierNodeElement<WidePressableNode>() {
+    override fun create() = WidePressableNode(horizontal, vertical, pressedScale, onClick)
+    override fun update(node: WidePressableNode) {
+        node.update(horizontal, vertical, pressedScale, onClick)
+    }
+    override fun InspectorInfo.inspectableProperties() {
+        name = "widePressable"
+        properties["horizontal"] = horizontal
+        properties["vertical"] = vertical
+        properties["pressedScale"] = pressedScale
+    }
+}
+
+private class WidePressableNode(
+    horizontal: Dp,
+    vertical: Dp,
+    pressedScale: Float,
+    onClick: () -> Unit,
+) : androidx.compose.ui.node.DelegatingNode() {
+    private val source = MutableInteractionSource()
+    private val scaleNode = delegate(
+        PressScaleNode(
+            source = source,
+            pressedScale = pressedScale,
+            release = { androidx.compose.animation.core.spring(dampingRatio = 0.80f, stiffness = 503f) },
+        ),
+    )
+    private val clickNode = delegate(
+        WideClickNode(horizontal, vertical, source, Role.Button, onClick),
+    )
+
+    fun update(horizontal: Dp, vertical: Dp, pressedScale: Float, onClick: () -> Unit) {
+        scaleNode.pressedScale = pressedScale
+        clickNode.horizontal = horizontal
+        clickNode.vertical = vertical
+        clickNode.onClick = onClick
+    }
 }
 
 private data class WideClickElement(

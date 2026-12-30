@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curated_tab">Entdecken</string>
+    <string name="curated_title">Marktplatz</string>
+    <string name="curated_sleeves">Für Spotless ausgewählt</string>
+    <string name="curated_tools">Wiedergabe-Tools</string>
+    <string name="curated_current">Aktive Palette: %1$s</string>
+    <string name="curated_spotless_selects">SPOTLESS EMPFIEHLT</string>
+    <string name="curated_rose_description">Die wärmere Seite der Dunkelheit.</string>
+    <string name="curated_advanced">Erweitert</string>
+    <string name="curated_headline">Ganz nach deinem Geschmack</string>
+    <string name="curated_intro">Eine kleine Auswahl von Community-Paletten, von Spotless angepasst und geprüft. Auch offline verfügbar.</string>
+    <string name="curated_restore">Original wiederherstellen</string>
+    <string name="curated_undo">Änderung rückgängig machen</string>
+    <string name="curated_error">Das Design konnte nicht gespeichert werden. Deine vorherige Palette bleibt aktiv.</string>
+    <string name="curated_credit">Originalpalette von %1$s · Spotless-Adaptation · MIT</string>
+    <string name="curated_active">Aktive Palette</string>
+    <string name="curated_preview">Palette ausprobieren</string>
+    <string name="curated_notice">Ändert nur das Aussehen. Kein Zugriff auf Konto, Warteschlange oder Wiedergabe.</string>
+    <string name="curated_original_preview">Basis-Palette</string>
+    <string name="curated_fitting_room">Anprobe</string>
+    <string name="curated_demo_track">Abendsignal</string>
+    <string name="curated_palette_preview">Ausgewählte Palette</string>
+    <string name="curated_demo">Beispielplayer · ohne Ton</string>
+    <string name="curated_palette">Palette anzeigen</string>
+    <string name="curated_compare">Mit Basis vergleichen</string>
+    <string name="curated_dark">Dunkle Vorschau</string>
+    <string name="curated_light">Helle Vorschau</string>
+    <string name="curated_apply">Palette anwenden</string>
+    <string name="curated_queue_time">Verbleibende Spielzeit</string>
+    <string name="curated_queue_card">Sieh, wie lange deine Warteschlange noch dauert.</string>
+    <string name="curated_view_tool">Tool ansehen</string>
+    <string name="curated_tool_active">Aktiviert</string>
+    <string name="curated_tool_sample">BEISPIEL-WARTESCHLANGE</string>
+    <string name="curated_tool_example">Bekannte Dauer von %1$d folgenden Einträgen</string>
+    <string name="curated_queue_why">Liest nur die auf diesem Gerät bereits vorliegenden Titellängen aus deiner Warteschlange. Das Tool kann die Warteschlange nicht ändern, sich mit keinem Konto verbinden und deinen Hörverlauf nicht lesen.</string>
+    <string name="curated_queue_credit">Schreibgeschütztes Tool · inspiriert von Theblockbuster1</string>
+    <string name="curated_queue_info">Zeigt die Summe der Titellängen in der Warteschlange an. Keine Änderungen oder Anfragen.</string>
+    <string name="curated_enable_tool">Verbleibende Spielzeit aktivieren</string>
+    <string name="curated_disable_tool">Verbleibende Spielzeit deaktivieren</string>
+    <string name="curated_manual_time">Manuell hinzugefügt: %1$s</string>
+    <string name="curated_context_time">Nächste aus der aktuellen Auswahl: %1$s</string>
+    <string name="curated_repeating">Wiederholung ist an. Die Endzeit ist offen.</string>
+    <string name="curated_duration_unknown">Dauer unbekannt</string>
+    <string name="curated_duration_partial">Mindestens %1$s</string>
+</resources>

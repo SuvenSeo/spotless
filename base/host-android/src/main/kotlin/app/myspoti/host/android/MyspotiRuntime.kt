@@ -40,7 +40,8 @@ object MyspotiRuntime {
      * the phone changes network ([resetApiConnections]).
      */
     val apiHttp: okhttp3.OkHttpClient by lazy {
-        okhttp3.OkHttpClient.Builder()
+        // One pool with the app's other reads (see SharedHttp), with this client's own read timeout.
+        SharedHttp.base.newBuilder()
             .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .pingInterval(20, java.util.concurrent.TimeUnit.SECONDS)
@@ -49,7 +50,7 @@ object MyspotiRuntime {
     }
 
     /** The phone moved to another network: the API's idle connections belong to the old one. Not on the main thread. */
-    fun resetApiConnections() { if (::host.isInitialized) apiHttp.connectionPool.evictAll() }
+    fun resetApiConnections() { SharedHttp.base.connectionPool.evictAll() }
 
     /** [loadPage] false (data saver on a metered network): nothing goes out until [resume]. */
     fun start(context: Context, loadPage: Boolean = true) {

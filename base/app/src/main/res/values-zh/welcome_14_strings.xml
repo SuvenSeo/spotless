@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_intro_headline">你的音乐。\n换个角度聆听。</string>
+    <string name="welcome_intro_description">通过沉浸式封面、同步歌词和以音乐为先的播放器，重新发现你的 Spotify 音乐库。</string>
+    <string name="welcome_intro_continue">使用 Spotify 继续</string>
+    <string name="welcome_intro_about">什么是 Spotless？</string>
+    <string name="welcome_intro_about_body">Spotless 是一款独立的 Android 音乐播放器。探索你的音乐库，查看可用的同步歌词，并自定义播放器。请在 Spotify 的官方登录页面连接音乐库。</string>
+</resources>

@@ -20,8 +20,6 @@ import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
 import app.myspoti.extensions.PlayAttempt
 import com.music.spotui.extensions.Extensions
-import com.music.spotui.ui.theme.AppMuted
-import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.tone
 
 /**
@@ -33,11 +31,14 @@ import com.music.spotui.ui.theme.tone
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WhySourceSheet(trackId: String, detected: String?, onDismiss: () -> Unit) {
-    val a = remember(trackId) {
+    androidx.compose.runtime.LaunchedEffect(trackId, detected) {
         if (detected != null) Extensions.noteAttempt(trackId) { it.copy(detected = detected) }
-        Extensions.attempts.latest(trackId)
     }
-    LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
+    val a = remember(trackId, detected) { Extensions.attempts.latest(trackId) }
+    val sheetBg = if (com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
+        com.music.spotui.ui.immersive.Immersive.Raised
+    } else tone(0xFF282828)
+    LookSheet(onDismissRequest = onDismiss, containerColor = sheetBg) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(stringResource(R.string.why_source_title), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -94,10 +95,12 @@ private fun Line(text: String, muted: Boolean = false) = Text(text, color = if (
     modifier = Modifier.padding(horizontal = 20.dp, vertical = 3.dp))
 
 /** What the player's decoder reported ("audio/flac · 44.1 kHz · 2 ch"), or null: its input, not proof of a bit-perfect output. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 fun detectedLabel(f: androidx.media3.common.Format?): String? {
     f ?: return null
     val parts = listOfNotNull(
         f.sampleMimeType ?: f.codecs,
+        com.music.spotui.audio.OriginalAudio.encodedBits(f.sampleMimeType, f.sampleRate, f.channelCount, f.initializationData).takeIf { it > 0 }?.let { "$it-bit" },
         f.sampleRate.takeIf { it > 0 }?.let { r -> if (r % 1000 == 0) "${r / 1000} kHz" else "%.1f kHz".format(java.util.Locale.US, r / 1000.0) },
         f.channelCount.takeIf { it > 0 }?.let { "$it ch" },
         f.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbit/s" },

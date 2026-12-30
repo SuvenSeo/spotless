@@ -150,7 +150,7 @@ object LibraryEdits {
             else {
                 Log.w(TAG, "library write refused: ${failure.message}")
                 edit?.let(::cancel)
-                Toast.makeText(app, app.getString(R.string.library_change_undone), Toast.LENGTH_SHORT).show()
+                com.music.spotui.ui.feedback.Feedback.show(app, app.getString(R.string.library_change_undone))
             }
             onDone(failure == null)
         }

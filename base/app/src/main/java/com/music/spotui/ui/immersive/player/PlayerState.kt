@@ -91,9 +91,9 @@ internal class PlayerScrub {
  */
 @Composable
 internal fun rememberPlayerScrub(trackKey: Any, position: () -> Long, durationMs: Long): PlayerScrub {
-    val scrub = remember { PlayerScrub() }
+    val scrub = remember(trackKey) { PlayerScrub() }
     val currentPosition by androidx.compose.runtime.rememberUpdatedState(position)
-    LaunchedEffect(durationMs, scrub.pendingSeek) {
+    LaunchedEffect(scrub, durationMs, scrub.pendingSeek) {
         val target = scrub.pendingSeek ?: return@LaunchedEffect
         if (durationMs <= 0) return@LaunchedEffect
         val goal = (target * durationMs).toLong()
@@ -101,12 +101,11 @@ internal fun rememberPlayerScrub(trackKey: Any, position: () -> Long, durationMs
         while (abs(currentPosition() - goal) >= SEEK_SETTLE_TOLERANCE_MS) delay(150)
         scrub.pendingSeek = null
     }
-    LaunchedEffect(scrub.pendingSeek) {
+    LaunchedEffect(scrub, scrub.pendingSeek) {
         if (scrub.pendingSeek == null) return@LaunchedEffect
         delay(SEEK_SETTLE_TIMEOUT_MS)
         scrub.pendingSeek = null
     }
-    LaunchedEffect(trackKey) { scrub.pendingSeek = null }
     return scrub
 }
 
@@ -120,7 +119,7 @@ internal const val HOLD_SEEK_STEP_MS = 2_000L
 internal const val HOLD_SEEK_INTERVAL_MS = 200L
 
 /** A haptic a second into the hold, and every second after. */
-private const val HOLD_SEEK_TICK_EVERY = (1_000L / HOLD_SEEK_INTERVAL_MS).toInt()
+private const val HOLD_SEEK_TICK_DISTANCE_MS = 10_000L
 
 /**
  * The press-and-hold on the skip glyphs. From the moment the delay is up it moves the playhead a
@@ -146,18 +145,20 @@ internal class PlayerHoldSeek(
         val total = duration().coerceAtLeast(0L)
         var target = position().coerceIn(0L, total)
         direction = dir
-        Haptics.click()
+        Haptics.grab()
         job = scope.launch {
-            var step = 0
+            var tickAt = target
             while (true) {
                 delay(HOLD_SEEK_INTERVAL_MS)
-                step++
                 val next = (target + dir * HOLD_SEEK_STEP_MS).coerceIn(0L, total)
                 if (next != target) {
                     target = next
                     seekTo(target)
+                    if (abs(target - tickAt) >= HOLD_SEEK_TICK_DISTANCE_MS) {
+                        tickAt = target
+                        Haptics.detent()
+                    }
                 }
-                if (step % HOLD_SEEK_TICK_EVERY == 0) Haptics.click()
             }
         }
     }
@@ -177,11 +178,10 @@ internal fun rememberPlayerHoldSeek(state: ImmersivePlayerState, seekTo: (Long) 
     val at by androidx.compose.runtime.rememberUpdatedState(state.positionMs)
     val length by androidx.compose.runtime.rememberUpdatedState<(()->Long)?>(state.seekLengthMs)
     val total by androidx.compose.runtime.rememberUpdatedState(state.durationMs)
-    val hold = remember {
+    val hold = remember(state.occurrenceKey) {
         PlayerHoldSeek(scope, { at() }, { length?.invoke() ?: total }, { seek(it) })
     }
     // A new song ends a hold that outlived its gesture.
-    LaunchedEffect(state.title) { hold.stop() }
     DisposableEffect(hold) { onDispose { hold.stop() } }
     return hold
 }
@@ -194,14 +194,22 @@ internal fun rememberPlayerHoldSeek(state: ImmersivePlayerState, seekTo: (Long) 
 @Stable
 internal class PlayerVolume(
     private val audio: AudioManager,
-    private val scope: CoroutineScope,
 ) {
     private val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
 
     /** A hardware step is a jump of 1/15th of the bar, which reads as a stutter unless tweened. */
-    val level = Animatable(read())
+    private val hardwareLevel = Animatable(read())
+    private var handLevel by mutableFloatStateOf(0f)
+    private var pending by mutableStateOf(false)
     var dragging by mutableStateOf(false)
         private set
+    var releaseId by mutableIntStateOf(0)
+        private set
+    private var lastStep = -1
+    private var lastDevice: String? = null
+    val level = androidx.compose.runtime.derivedStateOf {
+        if (dragging || pending) handLevel else hardwareLevel.value
+    }
 
     private val remote: Boolean get() = com.music.spotui.di.SongPlayer.activeDevice.value != null
 
@@ -210,19 +218,37 @@ internal class PlayerVolume(
         else audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
 
     fun drag(to: Float) {
+        handLevel = to.coerceIn(0f, 1f)
         dragging = true
-        // Follow the finger exactly; only external changes tween.
-        scope.launch { level.snapTo(to) }
-        if (remote) {
-            val v = (to * 100).roundToInt().coerceIn(0, 100)
-            if (v != com.music.spotui.di.SongPlayer.remoteVolume) com.music.spotui.di.SongPlayer.setRemoteVolume(v)
+        val device = com.music.spotui.di.SongPlayer.activeDevice.value?.id
+        val steps = if (device == null) max else 100
+        val step = (handLevel * steps).roundToInt()
+        // Drawing follows every sample. A Binder/Connect call only follows a real detent.
+        if (device == lastDevice && step == lastStep) return
+        lastDevice = device
+        lastStep = step
+        if (device != null) {
+            if (step != com.music.spotui.di.SongPlayer.remoteVolume) com.music.spotui.di.SongPlayer.setRemoteVolume(step)
         } else {
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC, (to * max).roundToInt().coerceIn(0, max), 0)
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
         }
     }
 
     fun release() {
+        if (!dragging) return
+        pending = true
         dragging = false
+        lastStep = -1
+        releaseId++
+    }
+
+    suspend fun reconcile() {
+        if (dragging) return
+        if (pending) {
+            hardwareLevel.snapTo(handLevel)
+            pending = false
+        }
+        hardwareLevel.animateTo(read(), tween(durationMillis = 220, easing = FastOutSlowInEasing))
     }
 }
 
@@ -230,26 +256,28 @@ internal class PlayerVolume(
 @Composable
 internal fun rememberPlayerVolume(): PlayerVolume {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val volume = remember(context) {
-        PlayerVolume(context.getSystemService(Context.AUDIO_SERVICE) as AudioManager, scope)
+        PlayerVolume(context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
     }
     var system by remember { mutableFloatStateOf(volume.read()) }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
-                if (intent?.getIntExtra(EXTRA_STREAM_TYPE, -1) == AudioManager.STREAM_MUSIC) system = volume.read()
+                if (intent?.getIntExtra(EXTRA_STREAM_TYPE, -1) == AudioManager.STREAM_MUSIC && !volume.dragging) {
+                    system = volume.read()
+                }
             }
         }
-        androidx.core.content.ContextCompat.registerReceiver(context, receiver, IntentFilter(VOLUME_CHANGED_ACTION), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        androidx.core.content.ContextCompat.registerReceiver(context, receiver, IntentFilter(VOLUME_CHANGED_ACTION), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
     // Read here so the bar follows a Connect device appearing and its reported volume.
-    val remote = com.music.spotui.di.SongPlayer.activeDevice.value != null
-    val remoteLevel = com.music.spotui.di.SongPlayer.remoteVolume
-    // Glide to the level the system (or the device) reports, but never fight the finger.
-    LaunchedEffect(system, remote, remoteLevel) {
-        if (!volume.dragging) volume.level.animateTo(volume.read(), tween(durationMillis = 220, easing = FastOutSlowInEasing))
+    val remote = com.music.spotui.di.SongPlayer.activeDevice.value?.id
+    val remoteLevel = if (remote != null && !volume.dragging) com.music.spotui.di.SongPlayer.remoteVolume else null
+    // Read back even when a volume cap refused a change and emitted no broadcast.
+    LaunchedEffect(volume, system, remote, remoteLevel, volume.dragging, volume.releaseId) {
+        volume.reconcile()
+        if (remote == null && !volume.dragging) system = volume.read()
     }
     return volume
 }

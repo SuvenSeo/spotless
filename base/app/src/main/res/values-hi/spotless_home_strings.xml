@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotless_home_shortcuts">आपके शॉर्टकट</string>
+    <string name="spotless_home_front_row">पहली कतार</string>
+    <string name="spotless_home_albums">आपके लिए एल्बम</string>
+</resources>

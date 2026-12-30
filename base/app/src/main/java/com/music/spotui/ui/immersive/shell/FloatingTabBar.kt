@@ -71,6 +71,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
@@ -97,8 +98,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -142,7 +145,11 @@ internal fun FloatingTabBar(
     contentKey: Any? = null,
     content: FloatingTabBarScope.() -> Unit,
 ) {
-    val scope = remember(contentKey) { FloatingTabBarScopeImpl().apply { content() } }
+    // The tab set (including Radio), callbacks and current tints can change without a
+    // selected-index or label change. Do not retain an old scope in that case.
+    val scope = remember(contentKey, content, Immersive.Accent, Immersive.Text) {
+        FloatingTabBarScopeImpl().apply { content() }
+    }
     val standaloneTab = scope.standaloneTab
     val hasTabGroup = scope.tabs.isNotEmpty()
 
@@ -229,7 +236,7 @@ private fun ExpandedTabs(
     // The drag handler outlives the scope it was started with (a tab change builds a new one).
     val currentScope by rememberUpdatedState(scope)
     val selectionSpec: AnimationSpec<Float> = if (reduceMotion) snap() else GlassSpring
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberSpotlessHapticFeedback()
 
     val coroutineScope = rememberCoroutineScope()
     val pill = remember { GlassPillMotion(coroutineScope, selectedTabIndex.coerceAtLeast(0)) }
@@ -237,7 +244,7 @@ private fun ExpandedTabs(
     // With Liquid Glass on, the lifted pill is a lens refracting the bar's glass and its tabs
     // (recorded below); without it, the plain lifted pill carries the whole motion.
     val page = LocalImmersiveBackdrop.current
-    val glassPill = page != null
+    val glassPill = page != null && !reduceMotion
     val barGlass = rememberLayerBackdrop()
     val tabRow = rememberLayerBackdrop()
 
@@ -283,14 +290,22 @@ private fun ExpandedTabs(
     }
     val showPill = selectedTabIndex >= 0 && tabWidthPx > 0f
 
-    LaunchedEffect(selectedTabIndex) {
+    // A rotation, a live tab-count change or a disabled animation can dispose a
+    // pointer handler without delivering onDragEnd. Never leave a held spring running.
+    DisposableEffect(tabStepPx, isRtl, tabCount, reduceMotion) {
+        onDispose { pill.snapTo(currentSelectedTabIndex.coerceAtLeast(0)) }
+    }
+    LaunchedEffect(selectedTabIndex, reduceMotion, tabCount) {
         if (selectedTabIndex >= 0) {
             // Back from the standalone tab there is no tab to travel from.
-            if (lastSelectedTabIndex < 0) {
+            if (lastSelectedTabIndex < 0 || reduceMotion || pill.index >= tabCount) {
                 pill.snapTo(selectedTabIndex)
             } else {
                 pill.animateTo(selectedTabIndex)
             }
+        } else {
+            // Search has no pill. End an interrupted spring or drag immediately.
+            pill.snapTo(0)
         }
         lastSelectedTabIndex = selectedTabIndex
         lastHapticTab = selectedTabIndex
@@ -310,6 +325,8 @@ private fun ExpandedTabs(
                 .then(tabBarContentModifier())
                 .padding(contentPadding),
         ) {
+            // In the non-refracting style the raised overlay is translucent. Keep the
+            // selection tint under it while travelling, as well as when it settles.
             if (showPill && (!glassPill || pill.isFlat)) {
                 FlatSelectionPill(
                     color = colors.indicatorColor,
@@ -331,7 +348,7 @@ private fun ExpandedTabs(
                     // Keyed on whether a pill tab is selected too: the bar can be (re)composed with
                     // Search selected (it has no pill), and a handler that returned then would stay
                     // dead after the user came back to Home or Library.
-                    .pointerInput(tabStepPx, isRtl, selectedTabIndex >= 0) {
+                    .pointerInput(tabStepPx, isRtl, tabCount, selectedTabIndex >= 0, reduceMotion) {
                         if (currentSelectedTabIndex < 0 || tabStepPx <= 0f) return@pointerInput
 
                         // In tab order, whichever way the row runs.
@@ -344,7 +361,10 @@ private fun ExpandedTabs(
                                 dragStartIndex = currentSelectedTabIndex
                                 pill.startDrag()
                             },
-                            onDragCancel = { pill.release(currentSelectedTabIndex) },
+                            onDragCancel = {
+                                lastHapticTab = currentSelectedTabIndex
+                                pill.release(currentSelectedTabIndex.coerceIn(0, currentScope.tabs.lastIndex))
+                            },
                             onDragEnd = {
                                 val absoluteIndexFloat = (dragStartIndex + totalDrag / tabStepPx)
                                     .coerceIn(0f, currentScope.tabs.lastIndex.toFloat())
@@ -398,10 +418,15 @@ private fun ExpandedTabs(
                             // its label happens to be.
                             .weight(1f)
                             .clip(shapes.tabShape)
-                            .pressScale(tabPress, pressedScale = 0.94f)
+                            .then(if (reduceMotion) Modifier else Modifier.pressScale(tabPress, pressedScale = 0.94f))
+                            .semantics { selected = isSelected }
                             .clickable(
-                                onClick = { com.music.spotui.di.Haptics.click(); tab.onClick() },
+                                onClick = {
+                                    if (!isSelected) com.music.spotui.di.Haptics.pick()
+                                    tab.onClick()
+                                },
                                 indication = null,
+                                role = androidx.compose.ui.semantics.Role.Tab,
                                 interactionSource = tabPress,
                             )
                             .padding(sizes.tabExpandedContentPadding),
@@ -411,7 +436,7 @@ private fun ExpandedTabs(
         }
         }
 
-        if (showPill && !pill.isFlat) {
+        if (showPill && !reduceMotion && !pill.isFlat) {
             val placement = Modifier
                 .matchParentSize()
                 .pillPlacement(
@@ -456,6 +481,7 @@ private fun ExpandedStandaloneTab(
             .clickable(
                 onClick = standaloneTab.onClick,
                 indication = null,
+                role = androidx.compose.ui.semantics.Role.Tab,
                 interactionSource = remember { MutableInteractionSource() },
             ),
     )

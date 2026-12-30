@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- "Apple Music style pages" (Settings > Display): the collection pages drawn as the Apple Music app draws them. -->
 <resources>
-    <string name="settings_apple_pages_title">Apple Music style pages</string>
-    <string name="settings_apple_pages_detail">Albums, playlists and Liked Songs take the sleeve\'s own colour down the page, with the play button as a white pill between two round ones, as the Apple Music app draws them.</string>
     <string name="collection_play">Play</string>
     <string name="collection_more">MORE</string>
     <string name="collection_less">LESS</string>

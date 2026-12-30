@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_full_screen_title">全屏</string>
+    <string name="settings_full_screen_detail">从屏幕顶部向下滑动即可查看状态栏。</string>
+</resources>

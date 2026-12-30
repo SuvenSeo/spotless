@@ -19,7 +19,7 @@ object ListenBrainz {
     const val BATCH = 100
 
     private val JSON = "application/json; charset=utf-8".toMediaType()
-    private val http by lazy { okhttp3.OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build() }
+    private val http by lazy { app.myspoti.host.android.SharedHttp.base.newBuilder().callTimeout(20, TimeUnit.SECONDS).build() }
 
     /** The `submit-listens` body for [entries], oldest first. */
     fun payload(entries: List<ScrobbleEntry>): JSONObject {

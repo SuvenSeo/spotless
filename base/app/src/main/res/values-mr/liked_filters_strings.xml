@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">सर्व</string>
+    <string name="liked_filter_recent_short">नुकतीच आवडलेली</string>
+    <string name="liked_filter_recent">गेल्या 30 दिवसांत आवडलेली</string>
+    <string name="liked_filter_downloaded">डाउनलोड केलेली</string>
+    <string name="liked_filter_explicit">अश्लील मजकूर असल्याची खूण असलेली</string>
+    <string name="liked_filter_played">या डिव्हाइसवर वाजवलेली</string>
+    <string name="liked_filter_recent_plays">गेल्या 30 दिवसांत येथे वाजवलेली</string>
+    <string name="liked_filter_short">3 मिनिटांपेक्षा कमी</string>
+    <string name="liked_filter_medium">किमान 3 पण 5 मिनिटांपेक्षा कमी</string>
+    <string name="liked_filter_long">5 मिनिटे किंवा जास्त</string>
+    <string name="liked_filter_group_saved">आवडल्याची तारीख</string>
+    <string name="liked_filter_group_download">डाउनलोड</string>
+    <string name="liked_filter_group_tag">तुमचे टॅग</string>
+    <string name="liked_filter_group_artist">गाण्यातील कलाकार</string>
+    <string name="liked_filter_group_album">अल्बम</string>
+    <string name="liked_filter_group_year">प्रकाशनाची वर्षे</string>
+    <string name="liked_filter_group_length">गाण्याचा कालावधी</string>
+    <string name="liked_filter_group_content">आशय</string>
+    <string name="liked_filter_group_history">ऐकण्याचा इतिहास</string>
+    <string name="liked_filter_choose">आवडलेली गाणी फिल्टर करा</string>
+    <string name="liked_filter_search">फिल्टर शोधा</string>
+    <string name="liked_filter_explanation">गाणे तुम्ही निवडलेल्या प्रत्येक गटातील किमान एका पर्यायाशी जुळले पाहिजे.</string>
+    <string name="liked_filter_no_choices">तुमच्या शोधाशी जुळणारे फिल्टर नाहीत.</string>
+    <string name="liked_filter_no_songs">या फिल्टरशी जुळणारे आवडते गाणे नाही.</string>
+    <string name="liked_filter_clear">फिल्टर काढा</string>
+    <string name="liked_filter_apply">लागू करा</string>
+    <string name="liked_recent_covers_a11y">नुकत्याच आवडलेल्या गाण्यांची अल्बम कव्हर</string>
+    <string name="liked_recent_covers_pause">कव्हरची हालचाल थांबवा</string>
+    <string name="liked_recent_covers_resume">कव्हरची हालचाल पुन्हा सुरू करा</string>
+</resources>

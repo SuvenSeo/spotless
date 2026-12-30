@@ -176,6 +176,35 @@ class KaraokeScorerTest {
     }
 
     @Test
+    fun singingOnlyBeforeOrAfterTheWordsIsNotANote() {
+        for (start in listOf(500L, 3_600L)) {
+            val scorer = scorer(line())
+            for (at in 400L..4_000L step 40L) {
+                scorer.add(at, if (at in start until start + 200L) 220.0 else null, 0.95)
+            }
+            val summary = scorer.summary(5_000L)
+            assertEquals(0, summary.song.pitch)
+            assertEquals(LineGrade.MISSED, summary.verdicts[0]?.grade)
+            assertEquals(summary.verdicts[0], summary.active)
+        }
+    }
+
+    @Test
+    fun snapshotKeepsRepeatedBoundariesAndFramesAfterASeek() {
+        val scorer = scorer(line(), line(5_000, 8_000))
+        repeat(5) { scorer.add(400L, null, 0.0) }
+        assertNotNull(scorer.summary(1_000L).active)
+        scorer.sing(5_000, 8_000, 220.0)
+        scorer.sing(1_000, 4_000, 220.0)
+        val summary = scorer.summary(9_000)
+        assertEquals(2, summary.song.good)
+        assertEquals(scorer.scores(9_000), summary.verdicts.values.toList())
+        scorer.reset()
+        assertEquals(0, scorer.summary(9_000).song.lines)
+        assertEquals(2, summary.song.lines)
+    }
+
+    @Test
     fun resetForgetsTheTake() {
         val scorer = scorer(line())
         scorer.sing(1_000, 4_000, 220.0)

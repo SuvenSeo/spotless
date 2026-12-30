@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">הכול</string>
+    <string name="liked_filter_recent_short">אהבתי לאחרונה</string>
+    <string name="liked_filter_recent">שירים שאהבתי ב־30 הימים האחרונים</string>
+    <string name="liked_filter_downloaded">הורדו למכשיר</string>
+    <string name="liked_filter_explicit">סומנו כבעלי תוכן בוטה</string>
+    <string name="liked_filter_played">הושמעו במכשיר הזה</string>
+    <string name="liked_filter_recent_plays">הושמעו כאן ב־30 הימים האחרונים</string>
+    <string name="liked_filter_short">פחות מ־3 דקות</string>
+    <string name="liked_filter_medium">מ־3 דקות עד פחות מ־5 דקות</string>
+    <string name="liked_filter_long">5 דקות ומעלה</string>
+    <string name="liked_filter_group_saved">תאריך סימון אהבתי</string>
+    <string name="liked_filter_group_download">הורדות</string>
+    <string name="liked_filter_group_tag">התגיות שלי</string>
+    <string name="liked_filter_group_artist">אמנים בקרדיטים</string>
+    <string name="liked_filter_group_album">אלבומים</string>
+    <string name="liked_filter_group_year">שנות יציאה</string>
+    <string name="liked_filter_group_length">אורך השיר</string>
+    <string name="liked_filter_group_content">תוכן</string>
+    <string name="liked_filter_group_history">היסטוריית האזנה</string>
+    <string name="liked_filter_choose">סינון שירים שאהבתי</string>
+    <string name="liked_filter_search">חיפוש מסנן</string>
+    <string name="liked_filter_explanation">כל שיר חייב להתאים לפחות לאחת מהאפשרויות שבחרת בכל קבוצה שסימנת.</string>
+    <string name="liked_filter_no_choices">לא נמצאו מסננים שתואמים לחיפוש.</string>
+    <string name="liked_filter_no_songs">אין שירים שאהבתי שתואמים למסננים האלה.</string>
+    <string name="liked_filter_clear">ניקוי מסננים</string>
+    <string name="liked_filter_apply">החלה</string>
+    <string name="liked_recent_covers_a11y">עטיפות אלבומים של שירים שאהבתי לאחרונה</string>
+    <string name="liked_recent_covers_pause">השהיית תנועת העטיפות</string>
+    <string name="liked_recent_covers_resume">המשך תנועת העטיפות</string>
+</resources>

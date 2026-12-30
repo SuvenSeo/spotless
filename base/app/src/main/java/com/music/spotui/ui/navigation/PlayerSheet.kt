@@ -25,6 +25,9 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.navigation.NavController
+import app.myspoti.FrameSurface
+import com.music.spotui.di.HapticLanding
+import com.music.spotui.di.Haptics
 import com.music.spotui.ui.screens.PlayerScreen
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -43,8 +46,31 @@ object PlayerSheet {
      */
     val covering = mutableStateOf(false)
 
-    fun show() { open.value = true }
-    fun close() { open.value = false }
+    private val landingCue = HapticLanding()
+
+    fun show() = changeOpen(target = true, deliberate = false)
+    fun close() = changeOpen(target = false, deliberate = false)
+    internal fun showFromGesture() = changeOpen(target = true, deliberate = true)
+    internal fun closeFromGesture() = changeOpen(target = false, deliberate = true)
+
+    private fun changeOpen(target: Boolean, deliberate: Boolean) {
+        if (open.value == target) return
+        landingCue.request(target, deliberate)
+        open.value = target
+    }
+
+    /** A mini pull begins visually before its release decides whether it was deliberate. */
+    internal fun acceptOpenPull() {
+        if (!open.value) return
+        landingCue.request(open = true, deliberate = true)
+        if (covering.value) landed(open = true)
+    }
+
+    internal fun landed(open: Boolean) {
+        if (this.open.value == open && landingCue.take(open)) Haptics.settle()
+    }
+
+    internal fun clearLandingCue() = landingCue.request(open.value, deliberate = false)
 
     /** The mini player's top edge in the window (px), where the player rises from and goes back to. */
     var miniTop by mutableFloatStateOf(0f)
@@ -67,9 +93,25 @@ object PlayerSheet {
  * Keeps [PlayerSheet.miniTop] on the mini player's own top edge while it is composed, and clears
  * it when the bar leaves the screen: a close must never sink into a bar that is no longer there.
  */
-fun Modifier.miniPlayerAnchor(): Modifier = composed {
-    DisposableEffect(Unit) { onDispose { PlayerSheet.miniTop = 0f } }
-    onGloballyPositioned { PlayerSheet.miniTop = it.boundsInWindow().top }
+fun Modifier.miniPlayerAnchor(): Modifier = this then MiniPlayerAnchorElement
+
+private object MiniPlayerAnchorElement : androidx.compose.ui.node.ModifierNodeElement<MiniPlayerAnchorNode>() {
+    override fun create() = MiniPlayerAnchorNode()
+    override fun update(node: MiniPlayerAnchorNode) {}
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = System.identityHashCode(this)
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "miniPlayerAnchor"
+    }
+}
+
+private class MiniPlayerAnchorNode : Modifier.Node(), androidx.compose.ui.node.GlobalPositionAwareModifierNode {
+    override fun onGloballyPositioned(coordinates: androidx.compose.ui.layout.LayoutCoordinates) {
+        if (coordinates.isAttached) PlayerSheet.miniTop = coordinates.boundsInWindow().top
+    }
+    override fun onDetach() {
+        PlayerSheet.miniTop = 0f
+    }
 }
 
 /**
@@ -110,7 +152,7 @@ fun PlayerOverlay(navController: NavController) {
     var heightPx by remember { mutableIntStateOf(0) }
     // "Remove animations": the player is there, or gone, at once.
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
-    LaunchedEffect(open) {
+    LaunchedEffect(open, reduce) {
         if (open) {
             val wasShown = shown
             shown = true
@@ -127,6 +169,7 @@ fun PlayerOverlay(navController: NavController) {
             }
             if (reduce) progress.snapTo(1f) else progress.animateTo(1f, tween(OPEN_MS, easing = Decelerate))
             settled.value = true
+            PlayerSheet.landed(open = true)
         } else if (shown) {
             settled.value = false
             // A pull that closed the player: the sheet continues from where the finger let go
@@ -139,10 +182,20 @@ fun PlayerOverlay(navController: NavController) {
             // A closed sheet is exactly closed, whatever a cancelled animation left behind.
             progress.snapTo(0f)
             shown = false
+            PlayerSheet.landed(open = false)
         }
     }
+    DisposableEffect(Unit) { onDispose { PlayerSheet.clearLandingCue() } }
+    RecordPlayerOverlayFrames(when {
+        !open && !shown -> null
+        !open -> FrameSurface.PLAYER_CLOSE
+        !settled.value -> FrameSurface.PLAYER_OPEN
+        else -> FrameSurface.PLAYER
+    })
+    BackHandler(enabled = open || shown) {
+        if (PlayerSheet.open.value) PlayerSheet.closeFromGesture()
+    }
     if (!shown) return
-    BackHandler(enabled = open) { PlayerSheet.close() }
     val reveal = remember { { ((progress.value - 0.25f) / 0.6f).coerceIn(0f, 1f) } }
     Box(
         Modifier.fillMaxSize().onSizeChanged { heightPx = it.height }.graphicsLayer {
@@ -153,7 +206,7 @@ fun PlayerOverlay(navController: NavController) {
             alpha = (p / SHEET_FADE).coerceIn(0f, 1f)
         },
     ) {
-        CompositionLocalProvider(LocalPageSettled provides settled, LocalPlayerReveal provides reveal) {
+        CompositionLocalProvider(LocalPageSettled provides settled, LocalPlayerReveal provides reveal, LocalInsidePlayerOverlay provides true) {
             // A podcast episode gets the podcast player (±15 s, speed, sleep timer, no shuffle);
             // everything else keeps the music player.
             // The player's bare texts use the body style as it is (no app-wide letter spacing).

@@ -56,7 +56,11 @@ import com.music.spotui.audio.karaoke.SongScore
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
@@ -88,11 +92,11 @@ internal class KaraokeTake(val lines: List<ScoreLine>) {
     private var finished = false
 
     /** Reads the scorer for [nowMs] into the values the stage draws. */
-    fun publish(nowMs: Long, playing: Boolean, levelNow: Float) {
-        val done = scorer.scores(nowMs)
-        verdicts = done.associateBy { it.index }
-        song = scorer.song(nowMs)
-        active = scorer.lineAt(nowMs)
+    suspend fun publish(nowMs: Long, playing: Boolean, levelNow: Float) {
+        val summary = withContext(Dispatchers.Default) { scorer.summary(nowMs) }
+        verdicts = summary.verdicts
+        song = summary.song
+        active = summary.active
         level = levelNow
         val end = lines.lastOrNull()?.endMs ?: 0L
         if (!finished && !playing && nowMs >= end && (song?.lines ?: 0) >= MIN_LINES_FOR_CARD) {
@@ -110,6 +114,10 @@ internal class KaraokeTake(val lines: List<ScoreLine>) {
 /** How often the take's summary is read: fast enough to feel live, far from a frame's work. */
 private const val PUBLISH_MS = 200L
 
+// A quick pause/resume or song change must not open a new recorder until the previous one
+// has released the device. Nothing in this lock runs on the audio thread.
+private val recorderSlot = Mutex()
+
 /**
  * The take for the song on stage: opens the microphone while the gate allows it, closes it the
  * moment the gate does not (a pause, the app leaving, the stage being left — the composition
@@ -117,11 +125,10 @@ private const val PUBLISH_MS = 200L
  */
 @Composable
 internal fun rememberKaraokeTake(
-    trackKey: String, lines: List<ScoreLine>, playing: Boolean, readPosition: () -> Long,
+    trackKey: String, lines: List<ScoreLine>, playing: Boolean, head: LyricsPlayhead,
 ): KaraokeTake {
     val context = LocalContext.current
-    val take = remember(trackKey) { KaraokeTake(lines).also { it.permitted = canRecord(context) } }
-    val mic = remember(take) { KaraokeMic(context.applicationContext) }
+    val take = remember(trackKey, lines) { KaraokeTake(lines).also { it.permitted = canRecord(context) } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         take.permitted = granted
     }
@@ -129,12 +136,12 @@ internal fun rememberKaraokeTake(
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
-    DisposableEffect(lifecycle, context) {
+    DisposableEffect(lifecycle, context, take) {
         val observer = LifecycleEventObserver { _, event ->
             foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             // A permission granted from the system settings while the app was away is picked up on
             // the way back, without the stage having to be reopened.
-            if (event == Lifecycle.Event.ON_RESUME) take.permitted = take.permitted || canRecord(context)
+            if (event == Lifecycle.Event.ON_RESUME) take.permitted = canRecord(context)
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -149,26 +156,43 @@ internal fun rememberKaraokeTake(
     )
     SideEffect { take.gate = gate }
 
-    DisposableEffect(gate, take, take.attempt, readPosition) {
-        if (gate == MicGate.OPEN) {
-            val started = mic.start(
-                position = { readPosition().coerceAtLeast(0L) },
-                onFrame = { positionMs, hz, clarity -> take.scorer.add(positionMs, hz, clarity) },
-            )
-            take.failure = if (started) null else (mic.failure ?: "the microphone could not start")
+    val mic = remember(take, gate, take.attempt, head) { KaraokeMic(context.applicationContext) }
+    LaunchedEffect(mic) {
+        if (gate != MicGate.OPEN) {
+            take.level = 0f
+            return@LaunchedEffect
         }
-        // Leaving the gate — closing the stage, a pause, the app going to the background, the
-        // song changing — is the hard stop, on whichever thread the change lands.
-        onDispose {
-            mic.stop()
-            if (gate == MicGate.OPEN) take.level = 0f
+        recorderSlot.withLock {
+            try {
+                val owner = this@LaunchedEffect
+                val started = withContext(Dispatchers.IO) {
+                    mic.start(
+                        position = { head.sampledMs },
+                        onFrame = { positionMs, hz, clarity ->
+                            if (owner.isActive) take.scorer.add(positionMs, hz, clarity)
+                        },
+                    )
+                }
+                if (!started) {
+                    take.failure = mic.failure ?: "the microphone could not start"
+                    return@withLock
+                }
+                take.failure = null
+                awaitCancellation()
+            } finally {
+                // Cancellation closes the gate immediately. AudioRecord.stop and the bounded
+                // reader join never hold the main thread, even if start itself was interrupted.
+                withContext(Dispatchers.IO + NonCancellable) { mic.stop() }
+            }
         }
     }
 
-    LaunchedEffect(take, playing, readPosition) {
+    LaunchedEffect(take, playing, foreground, mic) {
+        if (!foreground) return@LaunchedEffect
         while (isActive) {
-            take.publish(readPosition().coerceAtLeast(0L), playing, if (mic.listening) mic.lastLevel else 0f)
-            if (mic.listening && take.failure == null && mic.failure != null) take.failure = mic.failure
+            take.publish(head.sampledMs, playing, if (mic.listening) mic.lastLevel else 0f)
+            if (take.failure == null && mic.failure != null) take.failure = mic.failure
+            if (!playing || gate != MicGate.OPEN) break
             delay(PUBLISH_MS)
         }
     }

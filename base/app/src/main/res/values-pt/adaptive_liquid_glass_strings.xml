@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">Liquid Glass</string>
+    <string name="settings_adaptive_liquid_glass_detail">Tonalidade e contornos adaptáveis nos controlos flutuantes. Desative para manter o vidro original.</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">Selecione Vidro acima para utilizar este efeito.</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">O visual do Spotless 13 mantém o vidro original.</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">O novo vidro requer o Android 13 ou posterior.</string>
+</resources>

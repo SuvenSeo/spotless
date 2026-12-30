@@ -5,9 +5,13 @@
 package com.music.spotui.ui.immersive.components
 
 import com.music.spotui.ui.components.secondaryClick
+import com.music.spotui.ui.components.wideClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,14 +33,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -61,7 +64,8 @@ private val RowMoreOutset = 14.dp
 /** Where a divider under a track row starts: clear of the cover. */
 val ImmersiveRowDividerInset = Immersive.Gutter + RowCover + 14.dp
 
-private val RowTitle = Immersive.Body.copy(fontWeight = FontWeight.Medium)
+private val RowTitle: androidx.compose.ui.text.TextStyle
+    @Composable get() = Immersive.Body.copy(fontWeight = FontWeight.Medium)
 
 /**
  * One track row for search results, album and playlist pages, the library: a 52 dp cover (or
@@ -92,11 +96,12 @@ fun ImmersiveSongRow(
     showAlbum: Boolean = false,
     liked: Boolean = false,
     offline: OfflineStatus? = null,
+    itemInk: ImmersiveItemInk? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     // A swap, not an animation: the colour changes at most twice per screenful per track, and an
     // animator per row re-armed on every track change cost more than the change is worth.
-    val titleColor = if (current) Immersive.AccentInk else Immersive.Text
+    val titleColor = if (current) itemInk?.accent ?: Immersive.AccentInk else itemInk?.primary ?: Immersive.Text
     val subtitle = if (showAlbum && song.album.isNotBlank() && song.singer.isNotBlank()) {
         "${song.singer} · ${song.album}"
     } else {
@@ -107,14 +112,24 @@ fun ImmersiveSongRow(
     val shown by remember(song.id) {
         derivedStateOf { song.playable && !com.music.spotui.data.preferences.HiddenSongs.isHidden(song.spotifyTrackId) }
     }
+    // Offline, a Spotify song that is not on the phone cannot play: dimmed, and its second line says why.
+    val needsConnection by remember(song.id, song.spotifyTrackId, song.url) {
+        derivedStateOf {
+            com.music.spotui.data.Connection.offline && song.spotifyTrackId.isNotBlank() &&
+                !song.url.startsWith("content:") && !song.url.startsWith("file:") &&
+                !com.music.spotui.data.offline.OfflineStore.tracks.containsKey(song.spotifyTrackId)
+        }
+    }
     RowScaffold(
         title = song.title,
-        subtitle = subtitle,
+        subtitle = if (needsConnection) stringResource(R.string.immersive_offline_needs_connection) else subtitle,
         onClick = onClick,
         onLongClick = onMore,
         // Dimmed too when marked "Not interested": lists skip it, a tap still plays it.
-        modifier = modifier.alpha(if (shown) 1f else 0.45f),
-        titleColor = titleColor,
+        // Keep the offline hint readable over tinted artwork; dim the cover, not the type.
+        modifier = modifier.alpha(if (itemInk != null || (shown && !needsConnection)) 1f else 0.45f),
+        titleColor = if (itemInk != null && (!shown || needsConnection)) itemInk.secondary else titleColor,
+        subtitleColor = itemInk?.secondary ?: Immersive.Subhead.color,
         explicit = song.explicit,
         leading = {
             if (trackNumber != null) {
@@ -123,7 +138,7 @@ fun ImmersiveSongRow(
                         Icon(
                             imageVector = if (playing) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(R.string.immersive_shell_now_playing),
-                            tint = Immersive.Accent,
+                            tint = Immersive.AccentInk,
                             modifier = Modifier.size(22.dp),
                         )
                     } else {
@@ -131,7 +146,8 @@ fun ImmersiveSongRow(
                     }
                 }
             } else {
-                Box(Modifier.size(RowCover)) {
+                val dimCover = itemInk != null && (!shown || needsConnection)
+                Box(Modifier.size(RowCover).then(if (dimCover) Modifier.alpha(0.45f) else Modifier)) {
                     ImmersiveCover(song.coverUri, Modifier.matchParentSize(), Immersive.CoverSmall)
                     if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
                 }
@@ -150,7 +166,7 @@ fun ImmersiveSongRow(
             Icon(
                 Icons.Rounded.Star,
                 contentDescription = stringResource(R.string.liked_song),
-                tint = Immersive.Accent,
+                tint = Immersive.AccentInk,
                 modifier = Modifier.size(18.dp),
             )
         }) else trailing,
@@ -177,9 +193,10 @@ fun ImmersiveListRow(
     onMore: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     playing: Boolean = false,
+    itemInk: ImmersiveItemInk? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val titleColor = if (playing) Immersive.AccentInk else Immersive.Text
+    val titleColor = if (playing) itemInk?.accent ?: Immersive.AccentInk else itemInk?.primary ?: Immersive.Text
     RowScaffold(
         title = title,
         subtitle = subtitle.orEmpty(),
@@ -187,6 +204,7 @@ fun ImmersiveListRow(
         onLongClick = onMore,
         modifier = modifier,
         titleColor = titleColor,
+        subtitleColor = itemInk?.secondary ?: Immersive.Subhead.color,
         explicit = false,
         leading = {
             Box(Modifier.size(RowCover)) {
@@ -214,6 +232,7 @@ private fun RowScaffold(
     onLongClick: (() -> Unit)?,
     modifier: Modifier,
     titleColor: Color,
+    subtitleColor: Color,
     explicit: Boolean,
     leading: @Composable () -> Unit,
     gapAfterLeading: Dp,
@@ -222,7 +241,6 @@ private fun RowScaffold(
     subtitleLeading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -231,12 +249,7 @@ private fun RowScaffold(
             .combinedClickable(
                 role = Role.Button,
                 onClick = onClick,
-                onLongClick = onLongClick?.let { long ->
-                    {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        long()
-                    }
-                },
+                onLongClick = onLongClick, // combinedClickable already supplies the long-press tick.
             )
             .padding(horizontal = Immersive.Gutter, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -252,6 +265,7 @@ private fun RowScaffold(
                     Text(
                         text = subtitle,
                         style = Immersive.Subhead,
+                        color = subtitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -279,12 +293,20 @@ fun ImmersiveMoreButton(
     tint: Color = Immersive.TextSecondary,
     iconSize: Dp = 20.dp,
 ) {
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .hangIntoGutter(RowMoreOutset)
+            .wideClickable(
+                horizontal = 6.dp,
+                vertical = 6.dp,
+                interactionSource = source,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .size(36.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .indication(source, ripple()),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -306,11 +328,34 @@ fun Modifier.hangIntoGutter(outset: Dp): Modifier = layout { measurable, constra
     layout(width, placeable.height) { placeable.place(0, 0) }
 }
 
+// A row coming on screen should not parse a format string and box each number. Keep
+// Formatter's original behavior for locales with other digits, even after a locale switch.
+private class DurationDigits(val locale: Locale) {
+    val latin = "%d".format(locale, 0) == "0"
+}
+
+@Volatile
+private var durationDigits: DurationDigits? = null
+
 /** 213000 ms -> "3:33". */
 internal fun formatDuration(ms: Int): String {
     val total = ms / 1000
     val h = total / 3600
     val m = (total % 3600) / 60
     val s = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    val locale = Locale.getDefault(Locale.Category.FORMAT)
+    val digits = durationDigits?.takeIf { it.locale == locale }
+        ?: DurationDigits(locale).also { durationDigits = it }
+    if (!digits.latin || ms < 0) {
+        return if (h > 0) "%d:%02d:%02d".format(locale, h, m, s) else "%d:%02d".format(locale, m, s)
+    }
+    return buildString(9) {
+        if (h > 0) {
+            append(h).append(':')
+            if (m < 10) append('0')
+        }
+        append(m).append(':')
+        if (s < 10) append('0')
+        append(s)
+    }
 }

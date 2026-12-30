@@ -13,13 +13,19 @@
  */
 package com.music.spotui.ui.immersive.player
 
+import com.music.spotui.ui.components.wideClickable
 import com.music.spotui.ui.components.zoneOn
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -36,12 +42,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -105,7 +113,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -127,6 +134,9 @@ import kotlin.math.roundToInt
  * reader follows without recomposing at all.
  */
 internal val LocalPlayerTint = staticCompositionLocalOf<State<Color>> { NoTint }
+internal val PlayerControlPress = com.music.spotui.ui.components.PressScaleIndication(0.86f) {
+    com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring()
+}
 
 private val NoTint = mutableStateOf(Color.White)
 
@@ -183,7 +193,7 @@ internal fun PlayerScrubber(
     /** h:mm:ss for an episode, m:ss for a song. */
     format: (Long) -> String = ::playerClock,
 ) {
-    val scrub = rememberPlayerScrub(state.title, state.positionMs, state.durationMs)
+    val scrub = rememberPlayerScrub(state.occurrenceKey, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
     // Covered by a sheet: nothing of the bar is on screen, and the page is not the glass's source
     // while one is up (see GlassHold), so the clock stops until the sheet goes.
@@ -196,6 +206,9 @@ internal fun PlayerScrubber(
             .graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f },
     ) {
         PlayerSeekBar(
+            owner = scrub,
+            durationMs = state.durationMs,
+            format = format,
             value = {
                 frame.value // redraw each frame
                 scrub.shown(state.positionMs(), state.durationMs)
@@ -222,7 +235,7 @@ internal fun PlayerScrubber(
 private fun TintedSpeedNote(modifier: Modifier = Modifier) {
     com.music.spotui.ui.components.PlaybackSpeedNote(
         LocalPlayerTint.current.value.copy(alpha = 0.8f),
-        com.music.spotui.ui.immersive.Immersive.Accent,
+        com.music.spotui.ui.immersive.Immersive.AccentInk,
         modifier,
     )
 }
@@ -233,6 +246,9 @@ private fun TintedSpeedNote(modifier: Modifier = Modifier) {
  */
 @Composable
 internal fun PlayerSeekBar(
+    owner: PlayerScrub,
+    durationMs: Long,
+    format: (Long) -> String,
     value: () -> Float,
     onDrag: (Float) -> Unit,
     onRelease: () -> Unit,
@@ -241,6 +257,7 @@ internal fun PlayerSeekBar(
     modifier: Modifier = Modifier,
     mixZone: () -> ClosedFloatingPointRange<Float>? = { null },
     mixColor: Color = Immersive.OnArtwork,
+    trackInk: Color = Immersive.OnArtwork,
 ) {
     val seekDescription = stringResource(R.string.playback_seek_description)
     // TalkBack reads a rounded value, not the frame's: one update a percent, not sixty a second.
@@ -256,13 +273,15 @@ internal fun PlayerSeekBar(
             onValueChange = onDrag,
             onValueChangeFinished = onRelease,
             onValueChangeCancelled = onCancel,
+            gestureKey = owner,
             loading = loading,
-            // Thicker than it was (4/7), and solid white: a bar you can catch with a thumb
-            // without aiming, and one that reads as the track rather than a tint of it.
+            // Restore the 13.0.1 pressed size without reducing the touch band or
+            // moving the clocks, changing the gesture owner, or affecting TalkBack.
             idleHeight = 8.dp,
-            activeHeight = 12.dp,
-            activeColor = Color.White,
-            inactiveColor = Color.White.copy(alpha = 0.30f),
+            activeHeight = if (com.music.spotui.data.preferences.Spotless13LookPref.on) 12.dp else 16.dp,
+            touchHeight = 34.dp,
+            activeColor = trackInk,
+            inactiveColor = trackInk.copy(alpha = 0.30f),
             mixZone = mixZone,
             mixColor = mixColor,
             modifier = Modifier
@@ -306,6 +325,9 @@ internal fun PlayerSeekBar(
                 cornerRadius = corner,
             )
         }
+        if (com.music.spotui.ui.look.rememberFluidMotion() && durationMs > 0L) {
+            androidx.compose.runtime.key(owner) { FluidSeekHint(owner, durationMs, format) }
+        }
     }
 }
 
@@ -343,22 +365,27 @@ private fun PlayerScrubTimes(
         format(elapsed * 1000L) to "-" + format(remaining * 1000L)
     }
     val tint = LocalPlayerTint.current
-    val color = remember(tint, alpha) { ColorProducer { tint.value.copy(alpha = alpha) } }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // The slider's touch band is taller than its bar: the clocks sit back up under it.
-            .offset(y = -lift),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (centerLabel == null) {
-            ClockText(elapsedText, style, color)
-            ClockText(remainingText, style, color)
-        } else {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { ClockText(elapsedText, style, color) }
-            Box(Modifier.weight(2f), contentAlignment = Alignment.Center) { centerLabel() }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { ClockText(remainingText, style, color) }
+    // Under a held thumb the clocks come up to full strength: they are what you are reading then.
+    val color = remember(tint, alpha, scrub) { ColorProducer { tint.value.copy(alpha = if (scrub.scrubbing) 1f else alpha) } }
+    // ThinSlider deliberately keeps media time left-to-right; the translated digits follow
+    // the same axis, rather than mirrored labels that contradict the touch direction.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                // The slider's touch band is taller than its bar: the clocks sit back up under it.
+                .offset(y = -lift),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (centerLabel == null) {
+                ClockText(elapsedText, style, color)
+                ClockText(remainingText, style, color)
+            } else {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { ClockText(elapsedText, style, color) }
+                Box(Modifier.weight(2f), contentAlignment = Alignment.Center) { centerLabel() }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { ClockText(remainingText, style, color) }
+            }
         }
     }
 }
@@ -384,41 +411,63 @@ internal fun PlayerControlsBlock(
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onOpenDevices: () -> Unit,
+    compact: Boolean = false,
+    showFooter: Boolean = true,
+    showTransport: Boolean = true,
 ) {
     Column(Modifier.fillMaxWidth()) {
         PlayerScrubber(state = state, onSeek = actions.seekTo)
-        // The transport of the Original player, called rather than copied: the same glyphs at the
-        // same sizes, the same spacing. A full-bleed page changes what is behind the controls,
-        // never how big they are.
-        Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) {
-            OriginalTransportRow(
-                isPlaying = state.playing,
-                isLoading = state.buffering,
-                playbackRequested = state.playbackRequested,
-                onPrevious = actions.previous,
-                onPlayPause = actions.playPause,
-                onNext = actions.next,
-                hold = rememberPlayerHoldSeek(state, actions.seekTo),
-            )
-        }
+        if (showTransport) PlayerControlsTransport(state, actions, compact)
         if (showVolume) {
             OriginalVolumeRow(volume, Modifier.fillMaxWidth().padding(horizontal = 4.dp), compact = true)
         }
-        FullBleedFooter(
-            lyricsOpen = lyricsOpen,
-            queueOpen = queueOpen,
-            output = rememberOutputGlyph(muted = rememberMuted(volume)),
-            onLyrics = onToggleLyrics,
-            onOutput = onOpenDevices,
-            onQueue = onToggleQueue,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        if (showFooter) PlayerControlsFooter(volume, lyricsOpen, queueOpen, onToggleLyrics, onToggleQueue,
+            onOpenDevices, compact)
         // Buttons from extensions (player.buttons), under the player's own controls.
         val extTrack = androidx.compose.runtime.remember(state.title, state.artist) { com.music.spotui.extensions.Extensions.currentTrack() }
         com.music.spotui.extensions.MirrorIndicator()
         com.music.spotui.extensions.ExtensionPlayerButtons(extTrack)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 10.dp))
     }
+}
+
+/** The same transport is pinned above the footer in a short, wide window. */
+@Composable
+internal fun PlayerControlsTransport(state: ImmersivePlayerState, actions: ImmersivePlayerActions, compact: Boolean = false) {
+    Box(Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else 6.dp, bottom = if (compact) 4.dp else 10.dp)) {
+        OriginalTransportRow(
+            isPlaying = state.playing,
+            isLoading = state.buffering,
+            playbackRequested = state.playbackRequested,
+            onPrevious = actions.previous,
+            onPlayPause = actions.playPause,
+            onNext = actions.next,
+            hold = rememberPlayerHoldSeek(state, actions.seekTo),
+            compact = compact,
+        )
+    }
+}
+
+/** Keep the same three accessible actions fixed at the foot on a short window. */
+@Composable
+internal fun PlayerControlsFooter(
+    volume: PlayerVolume,
+    lyricsOpen: Boolean,
+    queueOpen: Boolean,
+    onToggleLyrics: () -> Unit,
+    onToggleQueue: () -> Unit,
+    onOpenDevices: () -> Unit,
+    compact: Boolean = false,
+) {
+    FullBleedFooter(
+        lyricsOpen = lyricsOpen,
+        queueOpen = queueOpen,
+        output = rememberOutputGlyph(muted = rememberMuted(volume)),
+        onLyrics = onToggleLyrics,
+        onOutput = onOpenDevices,
+        onQueue = onToggleQueue,
+        modifier = Modifier.padding(top = if (compact) 0.dp else 4.dp),
+    )
 }
 
 /*
@@ -443,8 +492,9 @@ internal fun OriginalScrubber(
     state: ImmersivePlayerState,
     onSeek: (Long) -> Unit,
     centerLabel: (@Composable () -> Unit)? = null,
+    cinematic: Boolean = false,
 ) {
-    val scrub = rememberPlayerScrub(state.title, state.positionMs, state.durationMs)
+    val scrub = rememberPlayerScrub(state.occurrenceKey, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
     // Covered by a sheet: nothing of the bar is on screen, and the page is not the glass's source
     // while one is up (see GlassHold), so the clock stops until the sheet goes.
@@ -453,6 +503,9 @@ internal fun OriginalScrubber(
     // credits, dimmed through the switch rather than jumping at full strength.
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f }) {
         PlayerSeekBar(
+            owner = scrub,
+            durationMs = state.durationMs,
+            format = ::originalFormatTime,
             value = { frame.value; scrub.shown(state.positionMs(), state.durationMs) },
             onDrag = scrub::drag,
             onCancel = scrub::cancel,
@@ -461,8 +514,9 @@ internal fun OriginalScrubber(
             // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
             mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
             mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
+            trackInk = Immersive.OnArtwork,
         )
-        OriginalScrubTimes(frame, scrub, state, centerLabel)
+        OriginalScrubTimes(frame, scrub, state, centerLabel, cinematic)
         TintedSpeedNote(Modifier.align(Alignment.CenterHorizontally).offset(y = (-4).dp))
     }
 }
@@ -474,38 +528,34 @@ private fun OriginalScrubTimes(
     scrub: PlayerScrub,
     state: ImmersivePlayerState,
     centerLabel: (@Composable () -> Unit)?,
+    cinematic: Boolean = false,
 ) {
     PlayerScrubTimes(
-        scrub, state, frame, ::originalFormatTime, Immersive.Caption, 0.55f,
+        scrub, state, frame, ::originalFormatTime, Immersive.Caption, if (cinematic) .84f else .55f,
         lift = if (centerLabel == null) 9.dp else 3.dp,
         centerLabel = centerLabel,
     )
 }
 
-/** The actual playback source and quality, between the two time stamps in Full Bleed. */
-@OptIn(ExperimentalFoundationApi::class)
+/** Keep the control available even while the source is changing. The short caption
+ * describes the decoder input, not a provider's promise or a bit-perfect output. */
 @Composable
-internal fun FullBleedSourceCaption(onSource: () -> Unit, onSourceLong: () -> Unit) {
-    val label = com.music.spotui.ui.components.playingSourceLabel()
-    val lossless = com.music.spotui.ui.components.playingSourceLossless()
-    val tint = LocalPlayerTint.current
-    Box(
-        Modifier.heightIn(min = 28.dp).then(
-            if (label.isBlank()) Modifier else Modifier.combinedClickable(
-                interactionSource = remember { MutableInteractionSource() }, indication = null,
-                role = Role.Button, onLongClick = onSourceLong, onClick = onSource,
-            ),
-        ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (label.isNotBlank()) Text(
-            text = label,
-            style = Immersive.Caption,
-            color = ColorProducer { if (lossless) Immersive.AccentInk else tint.value.copy(alpha = 0.72f) },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+internal fun playerQualityCaption(state: ImmersivePlayerState): String {
+    val uri = com.music.spotui.di.SongPlayer.nowPlaying.value.uri
+    val routing = com.music.spotui.di.SongPlayer.routing
+    if (state.song == null && uri.isBlank() && !routing && !state.buffering) return ""
+    val fallback = stringResource(R.string.quality_sheet_title)
+    if (routing || !state.playing || state.buffering || state.deviceName != null || state.blend != null) return fallback
+    if (!com.music.spotui.di.LocalPlayer.active.value) {
+        return androidx.compose.runtime.key(uri) {
+            com.music.spotui.ui.components.playingSourceLabel()
+        }.ifBlank { fallback }
     }
+    val format = com.music.spotui.ui.components.currentLocalInput() ?: return fallback
+    val mime = format.sampleMimeType?.takeIf { it.isNotBlank() } ?: return fallback
+    val codec = if (mime == "audio/raw") "PCM" else com.music.spotui.ui.components.codecName(mime)
+    return if (format.sampleRate > 0) stringResource(R.string.lossless_sheet_file, codec, com.music.spotui.audio.BitPerfect.khz(format.sampleRate))
+        else codec
 }
 
 /**
@@ -519,25 +569,34 @@ internal fun CircleGlyph(
     contentDescription: String,
     onClick: () -> Unit,
     active: Boolean = false,
+    feedback: Boolean = true,
 ) {
+    val fluid = com.music.spotui.ui.look.rememberFluidMotion()
+    val emphasis = if (fluid) animateFloatAsState(
+        if (active) 1.08f else 1f,
+        com.music.spotui.ui.immersive.motion.ImmersiveMotion.releaseSpring(),
+        label = "playerFavorite",
+    ) else null
     val discAlpha = animateFloatAsState(
         targetValue = if (active) 0.34f else 0.18f,
         label = "glyphDisc",
     )
+    val glyphInteraction = remember { MutableInteractionSource() }
     val tint = LocalPlayerTint.current
     Box(
         modifier = Modifier
             .size(34.dp)
+            .wideClickable(horizontal = 7.dp, vertical = 7.dp, interactionSource = glyphInteraction, onClick = {
+                if (feedback) Haptics.click()
+                onClick()
+            })
             .clip(CircleShape)
             // Rounded by the existing clip; the fade only repaints the disc.
             .drawBehind { drawRect(tint.value.copy(alpha = discAlpha.value)) }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                Haptics.click()
-                onClick()
-            },
+            .indication(
+                interactionSource = glyphInteraction,
+                indication = if (fluid) PlayerControlPress else null,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Crossfade(
@@ -549,7 +608,10 @@ internal fun CircleGlyph(
                 imageVector = glyph,
                 contentDescription = contentDescription,
                 tint = tint.value,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(19.dp).then(if (emphasis == null) Modifier else Modifier.graphicsLayer {
+                    scaleX = emphasis.value
+                    scaleY = emphasis.value
+                }),
             )
         }
     }
@@ -605,9 +667,13 @@ internal fun OriginalTransportRow(
     /** The press-and-hold on the skip glyphs: a tap still skips, a hold winds the song. */
     hold: PlayerHoldSeek? = null,
     appleSkipIcons: Boolean = false,
+    compact: Boolean = false,
+    cinematic: Boolean = false,
 ) {
-    val playSize = 88.dp
-    val playTouch = 92.dp
+    val playSize = if (cinematic) (if (compact) 34.dp else 49.dp) else if (compact) 68.dp else 88.dp
+    val playTouch = if (cinematic) (if (compact) 52.dp else 68.dp) else if (compact) 72.dp else 92.dp
+    val skipTouch = if (cinematic) 48.dp else if (compact) 56.dp else ORIGINAL_SKIP_TOUCH_SIZE
+    val skipSize = if (cinematic) (if (compact) 25.dp else 34.dp) else skipTouch
     Row(
         modifier = Modifier.fillMaxWidth(),
         // SpaceAround, not SpaceEvenly: the outer margins take half a gap.
@@ -617,12 +683,13 @@ internal fun OriginalTransportRow(
         OriginalTransportGlyph(
             icon = if (appleSkipIcons) Icons.Rounded.FastRewind else Icons.Rounded.SkipPrevious,
             contentDescription = stringResource(R.string.immersive_player_previous),
-            size = 64.dp,
-            touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
+            size = skipSize,
+            touchSize = skipTouch,
             heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onPrevious,
             hold = hold,
             direction = -1,
+            keyboard = cinematic,
         )
         // The spinner and the button hand over in a short fade, not in one frame.
         com.music.spotui.ui.components.LoadedFade(isLoading) { loading ->
@@ -649,12 +716,13 @@ internal fun OriginalTransportRow(
         OriginalTransportGlyph(
             icon = if (appleSkipIcons) Icons.Rounded.FastForward else Icons.Rounded.SkipNext,
             contentDescription = stringResource(R.string.immersive_player_next),
-            size = 64.dp,
-            touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
+            size = skipSize,
+            touchSize = skipTouch,
             heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onNext,
             hold = hold,
             direction = 1,
+            keyboard = cinematic,
         )
     }
 }
@@ -677,23 +745,23 @@ private fun OriginalTransportGlyph(
     heightScale: Float = 1f,
     hold: PlayerHoldSeek? = null,
     direction: Int = 0,
+    keyboard: Boolean = false,
 ) {
     Box(
         modifier = Modifier
             .size(touchSize)
             // A transport button answers the finger: it shrinks under it and springs back, as every
             // other control of this look does. No ripple.
-            .transportPress(hold = hold, direction = direction, label = contentDescription, onClick = {
-                Haptics.click()
-                onClick()
-            }),
+            .transportPress(hold = hold, direction = direction, label = contentDescription, onClick = onClick, keyboard = keyboard),
         contentAlignment = Alignment.Center,
     ) {
         // Play and pause swap as in the Classic player (the skip glyphs never change).
         com.music.spotui.ui.components.GlyphSwap(icon) { glyph ->
             Icon(
                 imageVector = glyph,
-                contentDescription = contentDescription,
+                // The cinematic hold-skip glyph's label is on the full focus/touch target,
+                // not this smaller icon, so TalkBack and keyboard agree about its geometry.
+                contentDescription = if (keyboard) null else contentDescription,
                 tint = Immersive.OnArtwork,
                 modifier = Modifier
                     .size(size)
@@ -718,9 +786,10 @@ private fun Modifier.transportPress(
     direction: Int,
     label: String,
     onClick: () -> Unit,
+    keyboard: Boolean = false,
 ): Modifier {
     if (hold == null) return this.immersiveClickable(pressedScale = TRANSPORT_PRESS_SCALE, onClick = onClick)
-    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    val scale = remember(hold) { androidx.compose.animation.core.Animatable(1f) }
     val scope = rememberCoroutineScope()
     return this
         .graphicsLayer {
@@ -739,8 +808,7 @@ private fun Modifier.transportPress(
                     true -> onClick()
                     null -> {
                         hold.start(direction)
-                        awaitHeldLift(down.id)
-                        hold.stop()
+                        try { awaitHeldLift(down.id) } finally { hold.stop() }
                     }
                     // Another gesture has the finger: the glyph springs back and does nothing.
                     else -> Unit
@@ -748,7 +816,17 @@ private fun Modifier.transportPress(
                 scope.launch { scale.animateTo(1f, com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring()) }
             }
         }
-        .semantics {
+        .then(if (!keyboard) Modifier else Modifier
+            .onKeyEvent { event ->
+                if (event.key != Key.Enter && event.key != Key.Spacebar && event.key != Key.DirectionCenter)
+                    false
+                else {
+                    if (event.type == KeyEventType.KeyUp) onClick()
+                    true
+                }
+            }.focusable())
+        .semantics(mergeDescendants = keyboard) {
+            if (keyboard) contentDescription = label
             role = Role.Button
             onClick(label = label) {
                 onClick()
@@ -836,8 +914,7 @@ internal fun ImmersiveTransportRow(
                 if (pressed == null) {
                     jumped[0] = true
                     hold.start(direction)
-                    awaitHeldLift(down.id)
-                    hold.stop()
+                    try { awaitHeldLift(down.id) } finally { hold.stop() }
                 }
             }
         },

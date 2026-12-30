@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filters_preparing">फ़िल्टर तैयार हो रहे हैं</string>
+    <string name="liked_filter_unavailable">फ़िल्टर उपलब्ध नहीं है</string>
+    <string name="liked_empty_audit">किसी गाने को पसंद करें, वह यहाँ दिखेगा।</string>
+    <string name="liked_find_music">संगीत खोजें</string>
+    <string name="liked_hidden_tracks">आपकी सामग्री सेटिंग इस दृश्य के सभी गाने छिपाती हैं।</string>
+    <string name="settings_hide_home_alias">होम बार छिपाएँ</string>
+    <string name="settings_network_override_search">प्लेबैक में अधिकतम क्वालिटी बंद करने तक यह विकल्प लागू नहीं होगा।</string>
+    <string name="settings_network_override_source">सक्रिय ऑडियो स्रोत अपनी क्वालिटी खुद तय करता है। Spotify का इस्तेमाल होने पर यह विकल्प उस पर लागू होगा।</string>
+    <string name="settings_pitch_title">पिच</string>
+    <string name="settings_pitch_info">Spotless में प्लेबैक की गति बदली जा सकती है, लेकिन पिच अलग से नहीं बदली जा सकती।</string>
+    <plurals name="liked_filters_active">
+        <item quantity="one">%d फ़िल्टर सक्रिय है</item>
+        <item quantity="other">%d फ़िल्टर सक्रिय हैं</item>
+    </plurals>
+</resources>

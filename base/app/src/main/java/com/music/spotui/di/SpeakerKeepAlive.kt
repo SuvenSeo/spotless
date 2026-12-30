@@ -27,9 +27,10 @@ object SpeakerKeepAlive {
     /** When the last stream failed (see [start]); 0: none. */
     @Volatile private var failedAt = 0L
 
-    /** [playingHere]: music plays on this phone (not on a Connect device). */
+    /** [playingHere]: music plays on this phone (not on a Connect device, LocalPlayer, or BitPerfect USB). */
     fun set(playingHere: Boolean) = main.post {
-        if (playingHere) {
+        val active = playingHere && !LocalPlayer.active.value && !com.music.spotui.audio.BitPerfect.armed
+        if (active) {
             main.removeCallbacks(release)
             start()
         } else if (track != null) {
@@ -76,9 +77,13 @@ object SpeakerKeepAlive {
 
     private fun stop() {
         val t = track ?: return
+        val f = feeder
         track = null
         feeder = null
-        runCatching { t.pause(); t.flush(); t.stop() }
-        t.release()
+        Thread({
+            runCatching { t.pause(); t.flush(); t.stop() }
+            runCatching { f?.join(500) }
+            runCatching { t.release() }
+        }, "speaker-keepalive-stop").apply { isDaemon = true; start() }
     }
 }

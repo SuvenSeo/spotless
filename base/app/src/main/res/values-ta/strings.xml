@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_smooth_transitions_title">சீரான மாற்றம்</string>
+    <string name="settings_smooth_transitions_detail">பாடல்களின் தொடக்கத்தைத் தவிர்க்காமல், வேகத்தை மாற்றாமல் இணைக்கும் (Spotify தவிர).</string>
+    <string name="settings_smooth_transitions_blocked">பாடல்களை இணைக்க, Equalizer இல் Speed ஐ 1× ஆக அமைத்து Skip silences ஐ அணைக்கவும்.</string>
+    <string name="bit_perfect_effects">வேகத்தை 1× ஆக அமைத்து, சீரான மாற்றம், Skip silences மற்றும் ஒலி விளைவுகளை அணைக்கவும்.</string>
+</resources>

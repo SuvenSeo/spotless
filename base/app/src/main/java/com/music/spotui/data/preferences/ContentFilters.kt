@@ -50,19 +50,21 @@ object ContentFilters {
         prefs(context).edit().putBoolean("hide_ai_guess", on).apply()
     }
 
-    /** A track list row: explicit and AI-guess content, by the preferences. */
-    fun keeps(song: SongsModel): Boolean {
-        if (hideExplicit && song.explicit) return false
-        if (hideAiGuess && LibraryIndex.track(song.spotifyTrackId)?.guessedAi == true) return false
-        return true
-    }
+    /** Snapshot these preferences with the library index when projecting rows off Main. */
+    fun trackFilter(): com.music.spotui.data.index.TrackFilter =
+        com.music.spotui.data.index.TrackFilter(hideExplicit = hideExplicit, hideAiGuess = hideAiGuess)
+
+    fun keeps(song: SongsModel): Boolean = trackFilter().keeps(song, LibraryIndex.track(song.spotifyTrackId))
 
     /** The search results with what the preferences hide left out. */
-    fun apply(results: SearchResults): SearchResults = results.copy(
-        songs = results.songs.filter { keeps(it) },
-        shows = if (hidePodcasts) emptyList() else results.shows,
-        episodes = if (hidePodcasts) emptyList() else results.episodes.filter { !hideExplicit || !it.explicit },
-    )
+    fun apply(results: SearchResults): SearchResults {
+        val filter = trackFilter()
+        return results.copy(
+            songs = if (filter.isOff) results.songs else results.songs.filter { filter.keeps(it, LibraryIndex.track(it.spotifyTrackId)) },
+            shows = if (hidePodcasts) emptyList() else results.shows,
+            episodes = if (hidePodcasts) emptyList() else results.episodes.filter { !filter.hideExplicit || !it.explicit },
+        )
+    }
 
     /** The home feed with the shows out of its shelves; a shelf left empty goes. */
     fun apply(feed: HomeFeedModel): HomeFeedModel {

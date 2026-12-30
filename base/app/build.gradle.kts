@@ -39,8 +39,56 @@ fun translationCoverage(res: File): String {
         val parent = q.substringBefore("-r").takeIf { it != q && !q.startsWith("zh-") }
         val own = folders.getValue(q) + (parent?.let { if (it == "en") english else folders[it] }.orEmpty())
         val tag = q.replace("-r", "-").let { if (it == "iw") "he" else if (it == "in") "id" else it }
-        "$tag=${own.count { it in english } * 100 / english.size}"
+        val present = if (tag.substringBefore('-') == "en") english.size else own.count { it in english }
+        "$tag=${present * 100 / english.size}"
     }
+}
+
+// Bundle just the exact installed version, not the latest/upcoming release. A development
+// build without its own section has no What's new row. Gradle tracks the changelog as input.
+fun installedReleaseNotes(changelog: String, version: String): String = changelog.lineSequence()
+    .dropWhile { it.trimEnd() != "## $version" }.drop(1)
+    .takeWhile { !it.startsWith("## ") }
+    .joinToString("\n").trim()
+
+// Compact stable catalog bundled for the installed What's new screen, including offline.
+fun bundledReleaseHistory(changelog: String, version: String): String {
+    val stable = Regex("[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}")
+    if (!stable.matches(version)) return ""
+    val sections = changelog.split(Regex("(?m)(?=^## )"))
+    return sections.dropWhile { !it.startsWith("## $version\n") }.mapNotNull { section ->
+        val header = section.substringBefore('\n').removePrefix("## ")
+        val notes = section.substringAfter('\n', "").trim()
+        if (stable.matches(header) && notes.isNotEmpty() && notes.length <= 1800) "## $header\n$notes" else null
+    }.take(16).joinToString("\n")
+}
+
+// BuildConfig fields are Java source literals, not arbitrary Markdown.
+fun String.asJavaLiteral() = "\"" + replace("\\", "\\\\").replace("\"", "\\\"")
+    .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
+
+// Keep the offline reader in sync with the licences distributed alongside this version.
+// Only these public notices, never the entire repository, belong in the APK.
+abstract class BundleOpenSourceNotices : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val documents: ConfigurableFileCollection
+    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
+    @get:javax.inject.Inject abstract val files: FileSystemOperations
+
+    @TaskAction fun copyDocuments() {
+        files.sync {
+            into(outputDirectory)
+            from(documents) { into("open-source") }
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val task = tasks.register<BundleOpenSourceNotices>("bundle${variant.name.replaceFirstChar { it.uppercase() }}Notices") {
+        documents.from(rootProject.file("../LICENSE"), rootProject.file("../THIRD_PARTY_NOTICES.md"),
+            rootProject.fileTree("licenses") { include("*.txt") })
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(task, BundleOpenSourceNotices::outputDirectory)
 }
 
 android {
@@ -70,33 +118,40 @@ android {
                 }
                 if (recordScreenshots) it.systemProperty("roborazzi.test.record", "true")
                 else it.systemProperty("roborazzi.test.verify", "true")
+                providers.gradleProperty("spotlessCuratedScreenshots").orNull?.let { destination ->
+                    it.systemProperty("spotless.curated.screenshots", destination)
+                }
             }
         }
     }
     namespace = "app.myspoti.engine"
     compileSdk = 37
 
-    // Keep the installed package IDs and signing channels; only the Android-visible labels change.
+    // Spotless 14 starts a separate Android install. Keep protocol and source namespaces compatible.
     // Local builds (no version given) are on the beta side, like the phone test builds.
-    val version = (findProperty("appVersionName") as String?) ?: "13.0.1-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "17.0.0-beta.1"
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
+    val releasePackage = if (beta) "app.spotless.music.beta" else "app.spotless.music"
     defaultConfig {
-        // The display name is MySpoti; the existing package IDs stay unchanged. An audio-source extension can verify the app
-        // it runs in through Android key attestation, whose chain carries the package name, so the
-        // id does not move again: 5.0.0–5.2.1's rename had every song answer "not available".
-        applicationId = if (automixLab) "app.myspoti.automixlab" else if (beta) "app.myspoti" else "app.myspoti.stable"
+        buildConfigField("boolean", "SPOTLESS_MARKETPLACE_ENABLED", (!automixLab).toString())
+        // Attested providers see the new real application ID; no attempt to impersonate the old ID.
+        applicationId = if (automixLab) "app.myspoti.automixlab" else releasePackage
+        buildConfigField("String", "UPDATE_PACKAGE", "\"$releasePackage\"")
         manifestPlaceholders["appLabel"] = if (automixLab) "Spotless Mix Lab" else if (beta) "Spotless Beta" else "Spotless"
         // The adb command line (com.music.spotui.cli): betas and debug builds only.
         manifestPlaceholders["cliEnabled"] = beta.toString()
         minSdk = 29
         targetSdk = 36
         // CI release builds pass the tag's version (-PappVersionName / -PappVersionCode).
-        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 13001
+        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 17000
         versionName = version
         // GitHub "owner/repo" whose releases the app checks for updates. CI sets it to the
         // repository it builds; -PupdateRepo / MYSPOTI_UPDATE_REPO still override it.
-        buildConfigField("String", "UPDATE_REPO", "\"${(findProperty("updateRepo") as String?) ?: System.getenv("MYSPOTI_UPDATE_REPO") ?: "SuvenSeo/Myspoti"}\"")
+        buildConfigField("String", "UPDATE_REPO", "\"${(findProperty("updateRepo") as String?) ?: System.getenv("MYSPOTI_UPDATE_REPO") ?: "SuvenSeo/spotless"}\"")
+        val changelog = providers.fileContents(rootProject.layout.projectDirectory.file("../CHANGELOG.md")).asText.get()
+        buildConfigField("String", "INSTALLED_RELEASE_NOTES", installedReleaseNotes(changelog, version).asJavaLiteral())
+        buildConfigField("String", "INSTALLED_RELEASE_HISTORY", bundledReleaseHistory(changelog, version).asJavaLiteral())
         buildConfigField("String", "TRANSLATION_COVERAGE", "\"${translationCoverage(file("src/main/res"))}\"")
         // -Pabis=arm64-v8a: one APK for one phone (the test builds). Without it, the ABI splits below.
         (findProperty("abis") as String?)?.let { ndk { abiFilters += it.split(",") } }
@@ -199,6 +254,8 @@ composeCompiler {
 
 dependencies {
     implementation(project(":host-android"))
+    // Pure Java; no new native libraries. The updater streams with an explicit memory cap.
+    implementation("org.tukaani:xz:1.12")
     // Phone ↔ desktop handoff: the resume point, its JSON form and the pairing rules.
     implementation(project(":handoff"))
     // AutoMix: song analysis and transition planning (pure Kotlin), Beat This on ONNX Runtime.
@@ -219,6 +276,8 @@ dependencies {
     testImplementation("net.sf.kxml:kxml2:2.3.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.webkit)
@@ -279,16 +338,16 @@ dependencies {
 }
 /**
  * `./gradlew :app:collectApks` after assembleRelease: the APKs under clear names in
- * build/release-apks/: V5-Sonnet-5.0.0-ARMv8.apk (64-bit phones, almost all of them),
- * V5-Sonnet-5.0.0-ARMv7.apk (32-bit), V5-Sonnet-5.0.0-universal.apk (both) and V5-Sonnet-5.0.0-TV.apk
+ * build/release-apks/: Spotless-14.0.0-ARMv8.apk (64-bit phones, almost all of them),
+ * Spotless-14.0.0-ARMv7.apk (32-bit), Spotless-14.0.0-universal.apk (both) and Spotless-14.0.0-TV.apk
  * (Android TV: the universal APK, since many TVs run 32-bit apps on a 64-bit chip). Betas are
- * Sonnet-Beta-..., the optimised dev builds Sonnet-dev-...
+ * Spotless-Beta-..., the optimised dev builds Spotless-dev-...
  */
 tasks.register("collectApks") {
     mustRunAfter("assembleRelease")
-    val version = (findProperty("appVersionName") as String?) ?: "13.0.1-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "16.2.3-beta.1"
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
-    val app = when { findProperty("overDev") != null -> "Sonnet-dev"; beta -> "Sonnet-Beta"; else -> "V5-Sonnet" }
+    val app = when { findProperty("overDev") != null -> "Spotless-dev"; beta -> "Spotless-Beta"; else -> "Spotless" }
     // Copies: the configuration cache cannot keep a reference to the script's own values.
     val abis = RELEASE_ABIS.toList()
     val abiNames = ABI_NAMES.toMap()

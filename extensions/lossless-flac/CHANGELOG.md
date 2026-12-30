@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.8
+
+- Parse raw FLAC STREAMINFO bytes via `http.bodyBase64` when supported by the host, with legacy fallback kept for older hosts.
+- Preserve Latin Extended, Greek, Hebrew, Arabic and Thai scripts when normalizing track titles for matching.
+- Verify Amazon candidate metadata when ISRC did not match, accept `audio/x-flac` in parallel races, add MPEG/WebM header checks, degrade `HI_RES_LOSSLESS` on Tidal `403`, cool down failed Tidal token refreshes, and delegate `randomHex` to host `SecureRandom` when available.
+
+## 1.2.7
+
+- Correlate foreground provider outcomes and match rejections with the initiating playback attempt. No recording checks or fallback rules changed.
+
+## 1.2.6
+
+- Check versions, native title aliases and contradictory metadata before selecting a recording.
+- Avoid expired links and empty provider configurations; preserve uncertainty when playback cannot be confirmed.
+- Update track information for parallel wins and reject invalid format probes.
+
+## 1.2.4
+
+- Patient FLAC playback gives the catalog longer to answer while keeping background lookups short.
+- Strict playback no longer spends time on known lossy-only lanes. Logs separate catalog matching, media-probe failures, timeouts and HTTP refusals without recording request details.
+- Spotless 14.0.7 can test a small audio prefix even when a server ignores the Range header. Source availability is not guaranteed.
+
 ## 1.2.3
 
 - Add opt-in parallel foreground FLAC resolution and diagnostics for the providers tried. No new network permissions.

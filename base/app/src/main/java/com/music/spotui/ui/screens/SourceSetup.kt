@@ -16,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,10 +34,11 @@ import app.myspoti.extensions.Action
 import app.myspoti.extensions.ExtensionPackage
 import com.music.spotui.extensions.Extensions
 import com.music.spotui.extensions.Grants
+import com.music.spotui.extensions.InstalledExtension
 import kotlinx.coroutines.launch
 
 /**
- * A source Sonnet knows how to add, with the address it is installed from. [id] is the manifest id
+ * A source Spotless knows how to add, with the address it is installed from. [id] is the manifest id
  * it installs as: what says whether it is there already.
  */
 internal class KnownSource(
@@ -50,9 +50,20 @@ internal class KnownSource(
     val legacyUrl: String,
     val packageSha256: String,
     val priorPinnedUrls: Set<String> = emptySet(),
+    val officialFileHashes: Map<Int, String> = emptyMap(),
 ) {
-    fun offersUpdate(installedId: String, installedSource: String, installedVersionCode: Int): Boolean =
-        id == installedId && installedVersionCode < versionCode && (installedSource == legacyUrl || installedSource == url || installedSource in priorPinnedUrls)
+    fun verifies(pkg: ExtensionPackage): Boolean =
+        pkg.manifest.id == id && pkg.manifest.versionCode == versionCode && pkg.sha256 == packageSha256
+
+    fun offersUpdate(installedId: String, installedSource: String, installedVersionCode: Int, installedSha256: String? = null): Boolean {
+        if (id != installedId || installedVersionCode !in 1 until versionCode) return false
+        val officialFile = officialFileHashes[installedVersionCode]
+        return installedSource == legacyUrl || installedSource == url || installedSource in priorPinnedUrls ||
+            (installedSource == "file" && officialFile != null && installedSha256 == officialFile)
+    }
+
+    fun offersUpdate(installed: InstalledExtension): Boolean =
+        offersUpdate(installed.id, installed.source, installed.versionCode, installed.sha256)
 }
 
 /**
@@ -67,14 +78,33 @@ internal val KnownSources = listOf(
         id = "audio.lossless.flac",
         name = R.string.sources_flac_name,
         detail = R.string.sources_flac_detail,
-        url = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.1.4/extensions/lossless-flac/lossless-flac.zip",
-        versionCode = 6,
-        priorPinnedUrls = setOf(
-            "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.0.1/extensions/lossless-flac/lossless-flac.zip",
-            "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.1.3/extensions/lossless-flac/lossless-flac.zip",
+        url = "https://raw.githubusercontent.com/SuvenSeo/spotless/v17.0.0/extensions/lossless-flac/lossless-flac.zip",
+        versionCode = 11,
+        // Exact published paths, or an exact byte match for a previously published archive.
+        // An unknown package with the same name, ID or version remains user-managed.
+        officialFileHashes = mapOf(
+            8 to "587ce1fe2ca5023c1967b969747f339e11df707aa406a83b28ec80a5f09d9cd0",
+            9 to "709d49bc2e770c2ac0b6520ce51c2f2a2ce15de2ca13b9a74799e5f2f51d4a41",
+            10 to "4f52cfe11290d828cec1b6cd22bbfde3b73a14e165e9d65cc6f0d307775ba822",
         ),
+        priorPinnedUrls = buildSet {
+            for (tag in listOf("v14.1.4", "v14.1.5")) {
+                add("https://github.com/SuvenSeo/spotless/releases/download/$tag/Lossless-FLAC-1.2.6.zip")
+            }
+            for (repo in listOf("Myspoti", "spotless")) {
+                for (tag in listOf("main", "v12.0.1", "v12.1.3", "v12.1.4", "v14.0.7", "v14.1.0", "v14.1.1", "v14.1.4", "v14.1.6")) {
+                    add("https://raw.githubusercontent.com/SuvenSeo/$repo/$tag/extensions/lossless-flac/lossless-flac.zip")
+                }
+                for (tag in listOf("v14.0.7", "v14.1.0")) {
+                    add("https://github.com/SuvenSeo/$repo/releases/download/$tag/Lossless-FLAC-1.2.4.zip")
+                }
+                for (tag in listOf("v14.1.1", "v14.1.2", "v14.1.3")) {
+                    add("https://github.com/SuvenSeo/$repo/releases/download/$tag/Lossless-FLAC-1.2.5.zip")
+                }
+            }
+        },
         legacyUrl = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
-        packageSha256 = "a0e1a969c26ffbc3479855d530be11fd6091bbf57b9de713bcca48b0c28f2e41",
+        packageSha256 = "019d1c09d4e86ce27d04a01021745edcbf334633a1ad4d38e350bc861b5e722c",
     ),
 )
 
@@ -111,7 +141,7 @@ internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpen
             val e = registry.find(s.id)
             val refused = remember(e) { e?.let { inst -> Extensions.manifest(inst.id)?.let { Grants.refused(inst, it) } }.orEmpty() }
             val problem = e?.let { stateLine(it, errors[it.id], statuses[it.id]) }
-            val updateAvailable = e?.let { s.offersUpdate(it.id, it.source, it.versionCode) } == true
+            val updateAvailable = e?.let(s::offersUpdate) == true
             val state: Int? = when {
                 e == null -> null
                 refused.isNotEmpty() -> R.string.sources_state_needs_permission
@@ -146,21 +176,7 @@ internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpen
                             installing = s.id
                             scope.launch {
                                 try {
-                                    val pack = try {
-                                        Extensions.downloadPackage(s.url)
-                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: Exception) {
-                                        toastError(ctx, failure)
-                                        null
-                                    }
-                                    if (pack != null) {
-                                        val (zip, pkg) = pack
-                                        if (pkg.manifest.id == s.id && pkg.manifest.versionCode == s.versionCode &&
-                                            ExtensionPackage.sha256(zip) == s.packageSha256
-                                        ) offer(ctx, zip, s.url)
-                                        else toastError(ctx, IllegalStateException(ctx.getString(R.string.sources_package_verification_failed)))
-                                    }
+                                    offerKnownSource(ctx, s, updating = e != null)
                                 } finally {
                                     installing = null
                                 }
@@ -174,14 +190,29 @@ internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpen
         }
         Text(stringResource(R.string.sources_setup_footer), style = look.line, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     }
-    // A source installed or turned on from this row leads, so the next song plays from it. The
-    // welcome of the package asks for the same thing; this is the tap that makes it true. Keyed on
-    // the source, so moving it by hand afterwards is not undone.
-    val known = registry.find(KnownSources.first().id)
-    LaunchedEffect(known?.id, known?.enabled) {
-        if (known?.enabled != true) return@LaunchedEffect
-        val at = Extensions.savedSourceLine(Action.AUDIO_SOURCE).indexOf(known.id)
-        if (at > 0) Extensions.moveSource(Action.AUDIO_SOURCE, known.id, -at)
+    // Extensions.install handles firstOnInstall. Rendering Settings, re-enabling a source
+    // or updating its ZIP must not move it ahead of the user's preferred source.
+}
+
+/**
+ * Shared by Sources and the extension details screen. Avoid opening an obsolete offer if the
+ * installed version changed during the download. The normal permission/confirmation sheet follows.
+ */
+internal suspend fun offerKnownSource(ctx: android.content.Context, source: KnownSource, updating: Boolean) {
+    fun eligible(): Boolean {
+        val installed = Extensions.registry.value.find(source.id)
+        return if (updating) installed != null && source.offersUpdate(installed) else installed == null
+    }
+
+    if (!eligible()) return
+    try {
+        val (zip, pkg) = Extensions.downloadPackage(source.url)
+        if (!source.verifies(pkg)) throw IllegalStateException(ctx.getString(R.string.sources_package_verification_failed))
+        if (eligible()) offer(ctx, zip, source.url)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        toastError(ctx, failure)
     }
 }
 

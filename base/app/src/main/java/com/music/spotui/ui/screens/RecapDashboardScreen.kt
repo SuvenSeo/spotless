@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import com.music.spotui.ui.components.safeTopPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -111,7 +111,7 @@ fun RecapDashboardScreen(navController: NavController) {
         }
     }
     val stats = loaded?.stats
-    Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(AppBackground).safeTopPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(8.dp, 12.dp, 16.dp, 4.dp)) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
@@ -375,7 +375,7 @@ private fun PosterSheet(stats: RecapStats, onClose: () -> Unit) {
     val poster by produceState<Bitmap?>(null, stats) {
         value = withContext(Dispatchers.IO) { runCatching { MonthPoster.bitmap(stats) }.getOrNull() }
     }
-    Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(AppBackground).safeTopPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.recap2_reel_close), tint = AppText,
                 modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClose).padding(8.dp))

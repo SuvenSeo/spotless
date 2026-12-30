@@ -183,7 +183,7 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
             when {
                 entries == null && failure != null -> item(key = "recents:failed") {
                     ImmersiveMessageState(
-                        message = stringResource(R.string.recently_played_failed, failure.orEmpty()),
+                        message = com.music.spotui.ui.immersive.components.ErrorCopy.of(failure.orEmpty()),
                         actionLabel = stringResource(R.string.home_retry),
                         onAction = { generation++ },
                     )

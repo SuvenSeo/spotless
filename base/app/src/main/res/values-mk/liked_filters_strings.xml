@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Сите</string>
+    <string name="liked_filter_recent_short">Неодамна омилени</string>
+    <string name="liked_filter_recent">Означени со „Ми се допаѓа“ во последните 30 дена</string>
+    <string name="liked_filter_downloaded">Преземени</string>
+    <string name="liked_filter_explicit">Означени како експлицитни</string>
+    <string name="liked_filter_played">Пуштени на овој уред</string>
+    <string name="liked_filter_recent_plays">Пуштени тука во последните 30 дена</string>
+    <string name="liked_filter_short">Пократки од 3 минути</string>
+    <string name="liked_filter_medium">3:00–4:59 мин.</string>
+    <string name="liked_filter_long">5 минути или подолго</string>
+    <string name="liked_filter_group_saved">Датум на допаѓање</string>
+    <string name="liked_filter_group_download">Преземања</string>
+    <string name="liked_filter_group_tag">Твои ознаки</string>
+    <string name="liked_filter_group_artist">Наведени изведувачи</string>
+    <string name="liked_filter_group_album">Албуми</string>
+    <string name="liked_filter_group_year">Години на издавање</string>
+    <string name="liked_filter_group_length">Траење на песната</string>
+    <string name="liked_filter_group_content">Содржина</string>
+    <string name="liked_filter_group_history">Историја на слушање</string>
+    <string name="liked_filter_choose">Филтрирај ги песните што ти се допаѓаат</string>
+    <string name="liked_filter_search">Најди филтер</string>
+    <string name="liked_filter_explanation">Песната мора да исполнува барем еден услов од секоја избрана група.</string>
+    <string name="liked_filter_no_choices">Нема филтри што одговараат на пребарувањето.</string>
+    <string name="liked_filter_no_songs">Ниту една од песните што ти се допаѓаат не одговара на овие филтри.</string>
+    <string name="liked_filter_clear">Исчисти ги филтрите</string>
+    <string name="liked_filter_apply">Примени</string>
+    <string name="liked_recent_covers_a11y">Обвивки на албумите со песни што неодамна ти се допаднаа</string>
+    <string name="liked_recent_covers_pause">Паузирај го движењето на обвивките</string>
+    <string name="liked_recent_covers_resume">Продолжи го движењето на обвивките</string>
+</resources>

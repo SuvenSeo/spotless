@@ -134,7 +134,8 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
     @Volatile private var lastPlayPositionMs: Long? = null
     /** How far down [onRefused]'s steps the current play went (0: not refused). */
     @Volatile private var refusalStep = 0
-    @Volatile private var refusalTransferring = false
+    // Identity, not just milliseconds: another pick can be the same song in the same millisecond.
+    private val refusalTransfer = java.util.concurrent.atomic.AtomicReference<Triple<Uri, Uri?, Long>?>(null)
     private val _refused = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /**
      * Spotify refused a play even after the retry (free accounts in some countries can't
@@ -276,6 +277,7 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
 
     /** The user plays (a pick, a skip, play): repairs may run again. */
     private fun userPlays() {
+        cancelPendingPlayRecovery()
         if (!licenceRefusedHold) return
         licenceRefusedHold = false
         bridge.logger?.invoke("played after the licences were refused: repairs back on")
@@ -1105,25 +1107,27 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
         }
     }
 
-    /** Spotify refused the last play: once, the list is played from its start instead. */
     /**
-     * Spotify refused the last play (`402 COMMAND_FAILED`). Each refusal within the window moves
-     * one step down, so a play that works never pays for any of it:
-     * 1. the list without picking the song (an account that may not choose a track); a song sent
-     *    with its place in the list is asked by that place alone instead, so the song picked
-     *    still plays (reported: a song picked far down a big list started another one);
-     * 2. playback taken to this player first, then the song again (the command may have gone to
-     *    another device of the account — the official app — which a free account cannot drive);
-     * 3. the list on shuffle (an account that may only shuffle);
-     * then the user is told.
+     * A new transport intent or a Connect transfer supersedes any queued refusal retry.
+     * Called by the app immediately, before an asynchronous command reaches the page.
+     * Do not clear lastPlay: reload and track-change bookkeeping still need its details.
      */
+    fun cancelPendingPlayRecovery() {
+        lastPlayRefusable = false
+        refusalTransfer.set(null)
+    }
+
+    private fun stillWantsRetry(pick: Triple<Uri, Uri?, Long>): Boolean =
+        lastPlay === pick && lastPlayRefusable && !pausedByUser && !_adPlaying.value &&
+            !remoteActive && !inJam() && !mirroring && !repairsHeld() && !playbackHeld()
+
+    /** Retry the requested track, then transfer and retry once. Never substitute another song. */
     private fun onRefused(late: Boolean = false, kind: String? = null) {
         probeDrm()
         val now = System.currentTimeMillis()
-        // A command acknowledged and never delivered: the page's media element stood still for 10 s
-        // while its state may well say "playing". Not a refusal if the user paused, an ad is on or
-        // another device plays.
-        if (late && (pausedByUser || _adPlaying.value || remoteActive)) return
+        val last = lastPlay ?: return
+        if (!stillWantsRetry(last)) return
+        if (now - last.third > if (late) LATE_REFUSED_WINDOW_MS else REFUSED_WINDOW_MS) return
         // Reported (402 on free accounts in some countries): play, seek, shuffle and transfer all
         // refused from the first command of a session, after the host already sent each one again
         // another way (see RelayRoutes). Two kinds refused: further retries would only be refused
@@ -1134,19 +1138,14 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
             refusedKinds.entries.removeIf { now - it.value > REFUSED_KINDS_MS }
             if (refusedKinds.size >= 2) { refusedEverything(); return }
         }
-        val last = lastPlay ?: return
-        if (now - last.third > if (late) LATE_REFUSED_WINDOW_MS else REFUSED_WINDOW_MS) return
-        // A play of ours (an ad recovery, a reload restore): leave its refusal alone.
-        if (!lastPlayRefusable) { bridge.logger?.invoke("play refused by Spotify: not the user's, left alone"); return }
-        // The step's own transfer refused: the step is judged by the play that follows it.
-        if (refusalTransferring) return
-        // A Jam member: taking playback here (step 2) would take this account out of the Jam.
-        if (inJam()) { bridge.logger?.invoke("play refused by Spotify in a Jam: left to the host"); return }
+        // A transfer belongs only to this attempt, never to a more recent pick.
+        if (refusalTransfer.get() === last) return
         val ctx = last.first
         var step = ++refusalStep
         if (step == 1 && last.second == null) step = ++refusalStep
         // Each step's own play may be refused in its turn: it opens a new window.
-        lastPlay = last.copy(third = now)
+        val attempt = last.copy(third = now)
+        lastPlay = attempt
         // The list as it was picked: a sorted list or a smart shuffle keeps its order.
         val order = lastOrder?.takeIf { it.first == ctx }?.second
         val index = lastIndex?.takeIf { last.second != null }
@@ -1161,23 +1160,26 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
         when (step) {
             1 -> if (index != null) {
                 bridge.logger?.invoke("play refused by Spotify: the song asked by its place in the list ($index)")
-                scope.launch { runCatching { playCtx(null, index) } }
+                scope.launch { if (stillWantsRetry(attempt)) runCatching { playCtx(null, index) } }
             } else {
                 bridge.logger?.invoke("play refused by Spotify: retrying the same song")
-                scope.launch { runCatching { playCtx(last.second) } }
+                scope.launch { if (stillWantsRetry(attempt)) runCatching { playCtx(last.second) } }
             }
             2 -> {
                 bridge.logger?.invoke("play refused by Spotify: taking playback to this player first")
+                refusalTransfer.set(attempt)
                 scope.launch {
-                    refusalTransferring = true
                     try {
+                        if (!stillWantsRetry(attempt)) return@launch
                         runCatching { bridge.service("ConnectTransferAPI", "pullToLocalDevice", JsonObject(emptyMap())) }
                             .onFailure { bridge.logger?.invoke("transfer to this player failed: ${it.message}") }
+                        if (!stillWantsRetry(attempt)) return@launch
                         delay(REFUSAL_SETTLE_MS)
                     } finally {
-                        refusalTransferring = false
+                        refusalTransfer.compareAndSet(attempt, null)
                     }
-                    lastPlay = last.copy(third = System.currentTimeMillis())
+                    if (!stillWantsRetry(attempt)) return@launch
+                    lastPlay = attempt.copy(third = System.currentTimeMillis())
                     runCatching { playCtx(last.second, index) }
                 }
             }
@@ -1196,13 +1198,18 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
         if (refusedReloaded) { bridge.logger?.invoke("refused: ${refusedKinds.keys.sorted()}: fallbacks stopped"); return }
         refusedReloaded = true
         bridge.logger?.invoke("refused: ${refusedKinds.keys.sorted()}: fallbacks stopped, the page loaded again once")
-        val pick = lastPlay
-        val order = lastOrder?.takeIf { pick != null && it.first == pick.first }?.second
+        // Retire any transfer retry for this attempt before waiting for the replacement page.
+        val pick = lastPlay?.copy(third = now) ?: return
+        lastPlay = pick
+        val order = lastOrder?.takeIf { it.first == pick.first }?.second
+        val index = lastIndex?.takeIf { pick.second != null }
+        val position = lastPlayPositionMs
         scope.launch {
-            val movedAt = userMoveAt
-            if (reloadPage() && pick != null && userMoveAt == movedAt) runCatching {
+            if (!stillWantsRetry(pick) || !reloadPage() || !stillWantsRetry(pick)) return@launch
+            runCatching {
                 awaitDeviceJoined()
-                playAsked(pick.first, trackUri = pick.second, index = lastIndex?.takeIf { pick.second != null }, positionMs = null, order = order, origin = "after the reload for refusals")
+                if (stillWantsRetry(pick)) playAsked(pick.first, trackUri = pick.second, index = index,
+                    positionMs = position, order = order, origin = "after the reload for refusals")
             }
         }
     }
@@ -2081,6 +2088,7 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
     override suspend fun pauseSlowly(fadeMs: Long) = pauseOver(fadeMs)
 
     private suspend fun pauseOver(fadeMs: Long) {
+        cancelPendingPlayRecovery()
         // A long fade is still playing: the song is only marked paused once it is.
         if (fadeMs <= PAUSE_MS) pausedByUser = true
         endCrossfade(restore = true)
@@ -2215,7 +2223,11 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
             try { delay(RISE_WAIT_MS + RISE_MS + 200) } finally { fadeBackTo = null }
         }
     }
-    override suspend fun seek(positionMs: Long) { endCrossfade(restore = true); command("player.seek", buildJsonObject { put("positionMs", positionMs) }) }
+    override suspend fun seek(positionMs: Long) {
+        cancelPendingPlayRecovery()
+        endCrossfade(restore = true)
+        command("player.seek", buildJsonObject { put("positionMs", positionMs) })
+    }
     override suspend fun next() {
         pausedByUser = false
         pickBeforeAd = null
@@ -2495,6 +2507,7 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
      */
     suspend fun setMirroring(on: Boolean) {
         if (mirroring == on) return
+        cancelPendingPlayRecovery()
         mirroring = on
         if (bridge.ready.value) applyAudioQuality()
     }

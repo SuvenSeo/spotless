@@ -1,0 +1,77 @@
+name: Spotless 14 Preview
+
+on:
+  push:
+    branches: [preview/spotless-14-home]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: spotless-14-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-preview:
+    if: github.repository == 'SuvenSeo/Myspoti' && github.ref == 'refs/heads/preview/spotless-14-home'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: base
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-37.0 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Prove the shared chrome and launch assets were not edited
+        working-directory: .
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin a105a532db32268a1fb2986dcf01d6e1e3afebdf
+          git diff --exit-code FETCH_HEAD HEAD -- \
+            base/app/src/main/java/com/music/spotui/ui/immersive/player/ImmersiveMiniPlayer.kt \
+            base/app/src/main/java/com/music/spotui/ui/immersive/shell/ImmersiveChrome.kt \
+            base/app/src/main/java/com/music/spotui/ui/immersive/shell/ImmersiveTabBar.kt \
+            base/app/src/main/java/com/music/spotui/ui/immersive/launch \
+            base/app/src/main/res/mipmap-anydpi-v26 \
+            base/app/src/main/res/drawable/myspoti_brand_tile.xml
+      - name: Fetch real album art for the test screenshot only
+        run: |
+          mkdir -p "$RUNNER_TEMP/spotless-art"
+          python3 ../tools/spotless_home_preview_art.py "$RUNNER_TEMP/spotless-art"
+      - name: Render native screenshots and test Android changes
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+        run: |
+          export SPOTLESS_HOME_PREVIEW_ART="$RUNNER_TEMP/spotless-art"
+          ./gradlew -PrecordScreenshots :app:testDebugUnitTest \
+            --tests '*WelcomeMobileTest' --tests '*UpdateCheckerTest' --tests '*LastFmTest' \
+            --tests '*SpotlessHomeHighlightsTest*' --tests '*ScreenShotsTest.spotlessHomeReview' \
+            --tests '*ScreenShotsTest.spotlessWelcomeReview'
+      - name: Build a side-by-side installable preview APK
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug -PappVersionName=14.0.0-beta.1 -PappVersionCode=14000 -Pabis=arm64-v8a
+          apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          test -n "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/preview-apk-badging.txt"
+          grep -q "package: name='app.spotless.music.beta.dev' versionCode='14000' versionName='14.0.0-beta.1'" "$RUNNER_TEMP/preview-apk-badging.txt"
+          cp "$apk" "$RUNNER_TEMP/Spotless-14.0.0-Preview-ARMv8.apk"
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: spotless-14-native-preview
+          path: |
+            base/app/src/test/screenshots/
+            base/app/build/outputs/roborazzi/
+            base/app/build/test-results/
+            ${{ runner.temp }}/preview-apk-badging.txt
+            ${{ runner.temp }}/Spotless-14.0.0-Preview-ARMv8.apk
+          if-no-files-found: ignore
+          retention-days: 14

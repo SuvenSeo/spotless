@@ -32,10 +32,17 @@ object AutoMix {
         private set
 
     fun set(value: Boolean) {
+        Graph.app.getSharedPreferences(PREFS, 0).edit().putBoolean(KEY, value).apply()
+        publishEnabled(value)
+    }
+
+    internal fun reloadEnabled(context: android.content.Context) =
+        publishEnabled(context.getSharedPreferences(PREFS, 0).getBoolean(KEY, false))
+
+    private fun publishEnabled(value: Boolean) {
         on = value
         if (!value) cancelRequests()
-        Graph.app.getSharedPreferences(PREFS, 0).edit().putBoolean(KEY, value).apply()
-        // The Spotify songs' fade follows: a short one with AutoMix on (see TransitionPref).
+        // Only Classic requests a page fade. Immersive leaves the Spotify stream untouched.
         com.music.spotui.data.preferences.applyCrossfade(com.music.spotui.data.preferences.CrossfadePref.seconds)
         journal("AutoMix ${if (value) "on" else "off"}")
     }
@@ -122,7 +129,7 @@ object AutoMix {
      * when no longer one fits the songs), the upper one a limit. A plain fade lasts 4, 8 or 14 s.
      */
     fun settings() = MixPlanner.Settings(
-        maxStretch = doubleArrayOf(0.04, 0.12, 0.16)[tempoRange],
+        maxStretch = doubleArrayOf(0.04, 0.08, 0.12)[tempoRange],
         maxSec = if (mixLength == 2) 90.0 else 48.0,
         lengthBias = mixLength - 1,
         style = arrayOf(MixPlan.Style.BLEND, MixPlan.Style.CUT, MixPlan.Style.FADE)[style],
@@ -182,7 +189,7 @@ object AutoMix {
      * analysed). Compose state: a screen reading it redraws when it changes.
      */
     fun whyNot(): Reason? = when {
-        !on -> Reason.Off
+        !com.music.spotui.data.preferences.TransitionPref.active -> Reason.Off
         com.music.spotui.cast.CastPlayback.device.value != null || com.music.spotui.cast.CastPlayback.active -> Reason.Cast
         !com.music.spotui.di.LocalPlayer.active.value -> Reason.SpotifyStream
         else -> pairReason.value
@@ -229,7 +236,7 @@ object AutoMix {
      * Asks for the analysis of [uris] (the song playing and the next ones), dropping the asks for
      * any other song; [ready] runs on the worker when one is done.
      */
-    fun request(uris: List<Uri>, ready: () -> Unit) {
+    fun request(uris: List<Uri>, cachedStreamsOnly: Boolean = false, ready: () -> Unit) {
         // Three songs at most; cached answers for B/C are loaded before A's expensive analysis.
         val songs = uris.distinctBy(::requestId).take(if (frugal()) 2 else 3)
         wanted = songs.map(::requestId).toSet()
@@ -250,7 +257,8 @@ object AutoMix {
                     if (synchronized(memory) { memory.containsKey(k) }) continue
                     val cached = if (uri.scheme != ExtensionAudio.SCHEME || ExtensionAudio.streamOf(uri.lastPathSegment.orEmpty()) != null) load(k) else null
                     if (cached != null) { synchronized(memory) { memory[k] = cached; refused -= requestId(uri) }; ready() }
-                    else pending += uri
+                    // A compact transition is never a reason to download a whole stream again.
+                    else if (!cachedStreamsOnly || uri.scheme != ExtensionAudio.SCHEME) pending += uri
                 }
                 if (pending.isNotEmpty()) waitForThePage()
                 for (uri in pending) {
@@ -370,7 +378,7 @@ object AutoMix {
             val f = File(dir(), key)
             val tmp = File(dir(), "$key.tmp")
             tmp.outputStream().buffered().use { a.write(it) }
-            tmp.renameTo(f)
+            if (!tmp.renameTo(f)) tmp.delete()
         }
     }
 

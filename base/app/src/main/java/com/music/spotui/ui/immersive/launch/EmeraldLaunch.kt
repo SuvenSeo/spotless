@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import app.myspoti.engine.R
@@ -33,9 +32,11 @@ import com.music.spotui.data.api.SupportReminder
 import kotlin.math.roundToInt
 
 /** Observe, never consume, so the same gesture can reach the real Home below. */
-internal fun Modifier.dismissLaunchOnTouch(onDismiss: () -> Unit): Modifier = pointerInput(Unit) {
+internal fun Modifier.dismissLaunchOnTouch(onPress: () -> Unit = {}, onDismiss: () -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        // Reveal the app immediately, even through a long press or drag.
+        onPress()
         // Leave the ancestor in the hit path until Home has received the final pointer up.
         // Do not wait for an *unconsumed* up: a Home clickable legitimately consumes it.
         do {
@@ -47,7 +48,8 @@ internal fun Modifier.dismissLaunchOnTouch(onDismiss: () -> Unit): Modifier = po
 
 /** A decorative layer over the real Home, never a window, player, network request or startup gate. */
 @Composable
-internal fun EmeraldLaunch(onFinished: () -> Unit, backdrop: ImageBitmap = ImageBitmap.imageResource(R.drawable.emerald_launch_plate)) {
+internal fun EmeraldLaunch(onFinished: () -> Unit, backdrop: ImageBitmap? = null) {
+    val plate = backdrop ?: com.music.spotui.ui.components.rememberArrivalArtwork(R.drawable.emerald_launch_plate).value
     val state = remember { mutableStateOf(EmeraldLaunchMotion().frame(0L)) }
     val finish = rememberUpdatedState(onFinished)
     LaunchedEffect(Unit) {
@@ -60,12 +62,12 @@ internal fun EmeraldLaunch(onFinished: () -> Unit, backdrop: ImageBitmap = Image
         }
         finish.value()
     }
-    EmeraldLaunchArtwork(backdrop) { state.value }
+    EmeraldLaunchArtwork(plate) { state.value }
 }
 
 /** The original M outline and the hand-drawn centerline are independent paths. */
 @Composable
-internal fun EmeraldLaunchArtwork(backdrop: ImageBitmap, frame: () -> EmeraldFrame) {
+internal fun EmeraldLaunchArtwork(backdrop: ImageBitmap?, frame: () -> EmeraldFrame) {
     val silhouette = remember { PathParser().parsePathString(MARK).toPath() }
     val pen = remember {
         val path = PathParser().parsePathString(CENTERLINE).toPath()
@@ -78,17 +80,19 @@ internal fun EmeraldLaunchArtwork(backdrop: ImageBitmap, frame: () -> EmeraldFra
         if (current.finished) return@Canvas
         if (current.surface > 0f) {
             drawRect(Color.Black, alpha = current.surface)
-            val crop = maxOf(size.width / backdrop.width, size.height / backdrop.height)
-            val camera = crop * (1.0f + 0.08f * (1f - current.surface))
-            val w = (backdrop.width * camera).roundToInt()
-            val h = (backdrop.height * camera).roundToInt()
-            drawImage(
-                backdrop,
-                dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
-                dstSize = IntSize(w.coerceAtLeast(1), h.coerceAtLeast(1)),
-                alpha = current.surface * (0.45f + 0.55f * current.light),
-                filterQuality = FilterQuality.Low,
-            )
+            if (backdrop != null) {
+                val crop = maxOf(size.width / backdrop.width, size.height / backdrop.height)
+                val camera = crop * (1.0f + 0.08f * (1f - current.surface))
+                val w = (backdrop.width * camera).roundToInt()
+                val h = (backdrop.height * camera).roundToInt()
+                drawImage(
+                    backdrop,
+                    dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
+                    dstSize = IntSize(w.coerceAtLeast(1), h.coerceAtLeast(1)),
+                    alpha = current.surface * (0.45f + 0.55f * current.light),
+                    filterQuality = FilterQuality.Low,
+                )
+            }
         }
         if (current.ink <= 0f || current.stroke <= 0f) return@Canvas
         val scale = (size.width * 0.18f / 693f) * current.zoom

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Transparence</string>
+    <string name="settings_transparency_glass">Verre</string>
+    <string name="settings_transparency_frosted">Dépoli</string>
+    <string name="settings_transparency_solid">Opaque</string>
+    <string name="settings_transparency_detail">Ce qu’on voit de la page à travers les barres, les panneaux et le mini-lecteur.</string>
+    <string name="settings_transparency_no_glass">Le verre demande Android 12 ou plus récent, vous aurez donc Dépoli.</string>
+    <string name="immersive_queue_select">Sélectionner des titres</string>
+    <string name="immersive_queue_select_done">Terminer la sélection</string>
+    <string name="immersive_queue_reshuffle">Remélanger</string>
+    <string name="immersive_queue_remove_selected">Retirer</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">%d titre sélectionné</item>
+        <item quantity="many">%d titres sélectionnés</item>
+        <item quantity="other">%d titres sélectionnés</item>
+    </plurals>
+    <string name="immersive_offline_pill">Hors ligne · les téléchargements jouent</string>
+    <string name="immersive_offline_needs_connection">Nécessite une connexion</string>
+    <string name="immersive_offline_home">Vous êtes hors ligne. Le reste de l\'accueil revient une fois connecté.</string>
+    <string name="immersive_offline_home_empty">Vous êtes hors ligne. Les titres téléchargés jouent ici sans connexion.</string>
+    <string name="immersive_offline_shelf">Vos téléchargements</string>
+    <string name="immersive_offline_all_downloads">Titres téléchargés</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+    <string name="immersive_backup_not_imported">Non importé : ce texte n\'est pas un export de réglages Spotless.</string>
+    <string name="immersive_install_by">Par %1$s</string>
+    <string name="immersive_install_critical">Actions critiques</string>
+    <string name="immersive_install_critical_note">Ne les autorisez que si vous faites confiance à l\'auteur.</string>
+    <string name="setup_ready_title">Tout est prêt</string>
+    <string name="setup_ready_subtitle">Trois choses à savoir. La qualité du son et le reste sont dans les Réglages quand vous voulez.</string>
+    <string name="setup_ready_start">Commencer l\'écoute</string>
+    <string name="immersive_setting_spoken_intros">Présentations parlées</string>
+    <string name="immersive_setting_mix_early">Commencer les mixes à un changement de section</string>
+    <string name="immersive_setting_mix_eq">Échange des basses et filtres</string>
+    <string name="immersive_continue_title">Reprendre depuis un autre appareil</string>
+</resources>

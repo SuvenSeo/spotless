@@ -68,7 +68,7 @@ class QueueWidget : AppWidgetProvider() {
         private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         /** The song on screen changed (or its play state): draw it, and keep it for the next cold start. */
-        fun show(context: Context, title: String, artist: String, coverUrl: String?, playing: Boolean, upNext: List<QueueWidgetContent.Song>) {
+        fun show(context: Context, title: String, artist: String, coverUrl: String?, playing: Boolean, upNext: Iterable<QueueWidgetContent.Song>) {
             update(context, QueueWidgetContent.of(title, artist, coverUrl, playing, upNext))
         }
 

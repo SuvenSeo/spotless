@@ -1,7 +1,6 @@
 package com.music.spotui.audio.karaoke
 
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.log2
 import kotlin.math.roundToInt
 
@@ -79,6 +78,11 @@ class KaraokeScorer(private val lines: List<ScoreLine>) {
 
     private val frames = ArrayList<Frame>()
     private var lastPositionMs = 0L
+    private var ordered = true
+
+    /** One consistent, read-only result for all the UI on a scoring tick. */
+    data class Summary(val verdicts: Map<Int, LineScore>, val song: SongScore, val active: LineScore?)
+
 
     /** Whether anything has been heard at all, so the UI can tell "not yet" from "scored". */
     @Synchronized
@@ -92,6 +96,7 @@ class KaraokeScorer(private val lines: List<ScoreLine>) {
         val to = lines.last().endMs + TAIL_MS * 4
         if (positionMs < from || positionMs > to) return
         val voiced = hz != null && hz > 0.0 && hz.isFinite() && clarity >= VOICED_CLARITY
+        if (positionMs < lastPositionMs) ordered = false
         frames += Frame(positionMs, if (voiced) hz else null, clarity.coerceIn(0.0, 1.0))
         lastPositionMs = positionMs
         if (frames.size > MAX_FRAMES) frames.subList(0, frames.size - MAX_FRAMES).clear()
@@ -100,72 +105,91 @@ class KaraokeScorer(private val lines: List<ScoreLine>) {
     @Synchronized
     fun reset() {
         frames.clear()
+        ordered = true
         lastPositionMs = 0L
     }
 
-    /**
-     * The verdict for one line over the frames heard so far. Null while there is too little of the
-     * line to judge and it is still running; a line with nothing sung in it is a [LineGrade.MISSED]
-     * once its window has closed.
-     */
-    @Synchronized
-    fun scoreLine(index: Int, nowMs: Long): LineScore? {
-        val line = lines.getOrNull(index) ?: return null
-        val end = effectiveEnd(line)
-        val complete = nowMs > end
-        val inLine = frames.filter { it.positionMs >= line.startMs - LEAD_MS && it.positionMs <= end }
-        if (!complete && inLine.size < LIVE_FRAMES) return null
-        if (inLine.isEmpty() && !complete) return null
+    // The microphone only takes this lock to append a sample. Copy the references once and
+    // do the expensive work on the caller's worker, without blocking the next audio read.
+    private fun snapshot() = synchronized(this) { Take(frames.toList(), ordered) }
 
-        val voiced = inLine.filter { it.hz != null }
-        val key = if (voiced.isEmpty()) null else key()
-        val rhythm = if (voiced.isEmpty()) 0 else rhythmOf(inLine, line)
-        val pitch = pitchOf(inLine, voiced, line, key)
-        val weight = if (line.interpolated) INTERPOLATED_RHYTHM_WEIGHT else RHYTHM_WEIGHT
-        val total = ((1 - weight) * pitch + weight * rhythm).roundToInt()
-        val grade = when {
-            voiced.size < MIN_VOICED_FRAMES -> LineGrade.MISSED
-            total >= GOOD_AT -> LineGrade.GOOD
-            total >= CLOSE_AT -> LineGrade.CLOSE
-            else -> LineGrade.MISSED
-        }
-        return LineScore(index, rhythm, pitch, total, grade, complete)
-    }
+    fun scoreLine(index: Int, nowMs: Long): LineScore? = snapshot().score(index, nowMs)
+    fun lineAt(nowMs: Long): LineScore? = snapshot().active(nowMs)
+    fun scores(nowMs: Long): List<LineScore> = snapshot().completed(nowMs)
+    fun song(nowMs: Long): SongScore = summary(nowMs).song
+    fun key(): SongKey? = snapshot().key
 
-    /** The line being sung at [nowMs], scored over what has been heard of it. */
-    @Synchronized
-    fun lineAt(nowMs: Long): LineScore? {
-        val index = lines.indexOfLast { it.startMs <= nowMs }
-        if (index < 0) return null
-        return scoreLine(index, nowMs)
-    }
-
-    /** Every line whose window has closed by [nowMs] and that was actually heard, scored. */
-    @Synchronized
-    fun scores(nowMs: Long): List<LineScore> =
-        lines.indices
-            .filter { index ->
-                val line = lines[index]
-                nowMs > effectiveEnd(line) &&
-                    frames.any { it.positionMs >= line.startMs - LEAD_MS && it.positionMs <= effectiveEnd(line) }
-            }
-            .mapNotNull { scoreLine(it, nowMs) }
-
-    /** The running score for the song at [nowMs]: the mean over the lines already sung. */
-    @Synchronized
-    fun song(nowMs: Long): SongScore {
-        val done = scores(nowMs)
-        if (done.isEmpty()) return SongScore(0, 0, 0, 0, 0, 0, 0, null)
-        return SongScore(
-            total = done.map { it.total }.average().roundToInt(),
-            rhythm = done.map { it.rhythm }.average().roundToInt(),
-            pitch = done.map { it.pitch }.average().roundToInt(),
+    fun summary(nowMs: Long): Summary {
+        val take = snapshot()
+        val done = take.completed(nowMs)
+        val verdicts = done.associateBy { it.index }
+        val activeIndex = lines.indexOfLast { it.startMs <= nowMs }
+        val active = verdicts[activeIndex] ?: take.score(activeIndex, nowMs)
+        val song = if (done.isEmpty()) SongScore(0, 0, 0, 0, 0, 0, 0, null) else SongScore(
+            total = (done.sumOf { it.total }.toDouble() / done.size).roundToInt(),
+            rhythm = (done.sumOf { it.rhythm }.toDouble() / done.size).roundToInt(),
+            pitch = (done.sumOf { it.pitch }.toDouble() / done.size).roundToInt(),
             lines = done.size,
             good = done.count { it.grade == LineGrade.GOOD },
             close = done.count { it.grade == LineGrade.CLOSE },
             missed = done.count { it.grade == LineGrade.MISSED },
-            key = key(),
+            key = take.key,
         )
+        return Summary(verdicts, song, active)
+    }
+
+    private inner class Take(private val samples: List<Frame>, private val ordered: Boolean) {
+        // A take's key is shared by all its lines. Recompute only once per snapshot.
+        val key by lazy(LazyThreadSafetyMode.NONE) { inferKey(samples) }
+
+        /** Lower/upper bound, including every sample when a stalled clock repeats a timestamp. */
+        private fun bound(time: Long, after: Boolean): Int {
+            var lo = 0
+            var hi = samples.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                val at = samples[mid].positionMs
+                if (at < time || (after && at == time)) lo = mid + 1 else hi = mid
+            }
+            return lo
+        }
+
+        private fun window(from: Long, to: Long): List<Frame> {
+            if (from > to) return emptyList()
+            // A backward seek can leave earlier timestamps at the end. Preserve the take's
+            // actual singing order for steadiness, even across that seek.
+            if (!ordered) return samples.filter { it.positionMs in from..to }
+            return samples.subList(bound(from, false), bound(to, true))
+        }
+
+        fun completed(nowMs: Long): List<LineScore> = buildList {
+            for (i in lines.indices) if (nowMs > effectiveEnd(lines[i])) {
+                score(i, nowMs, requireHeard = true)?.let { add(it) }
+            }
+        }
+
+        fun active(nowMs: Long) = score(lines.indexOfLast { it.startMs <= nowMs }, nowMs)
+
+        fun score(index: Int, nowMs: Long, requireHeard: Boolean = false): LineScore? {
+            val line = lines.getOrNull(index) ?: return null
+            val end = effectiveEnd(line)
+            val complete = nowMs > end
+            val inLine = window(line.startMs - LEAD_MS, end)
+            if (!complete && inLine.size < LIVE_FRAMES) return null
+            if (requireHeard && inLine.isEmpty()) return null
+            val voiced = inLine.count { it.hz != null }
+            val rhythm = if (voiced == 0) 0 else rhythmOf(inLine, line)
+            val pitch = if (voiced == 0) 0 else pitchOf(inLine, line, key)
+            val weight = if (line.interpolated) INTERPOLATED_RHYTHM_WEIGHT else RHYTHM_WEIGHT
+            val total = ((1 - weight) * pitch + weight * rhythm).roundToInt()
+            val grade = when {
+                voiced < MIN_VOICED_FRAMES -> LineGrade.MISSED
+                total >= GOOD_AT -> LineGrade.GOOD
+                total >= CLOSE_AT -> LineGrade.CLOSE
+                else -> LineGrade.MISSED
+            }
+            return LineScore(index, rhythm, pitch, total, grade, complete)
+        }
     }
 
     /** The position of the last frame heard, for the UI's clock when nothing else is moving. */
@@ -177,12 +201,15 @@ class KaraokeScorer(private val lines: List<ScoreLine>) {
      * Krumhansl–Kessler's major and minor profiles. Null until [KEY_MIN_FRAMES] of pitch have
      * arrived; a take too short to have a key is pitched chromatically instead.
      */
-    @Synchronized
-    fun key(): SongKey? {
-        val voiced = frames.filter { it.hz != null }
-        if (voiced.size < KEY_MIN_FRAMES) return null
+    private fun inferKey(samples: List<Frame>): SongKey? {
         val histogram = DoubleArray(12)
-        for (f in voiced) histogram[pitchClass(f.hz!!)] += f.clarity.coerceAtLeast(0.1)
+        var count = 0
+        for (f in samples) {
+            val hz = f.hz ?: continue
+            count++
+            histogram[pitchClass(hz)] += f.clarity.coerceAtLeast(0.1)
+        }
+        if (count < KEY_MIN_FRAMES) return null
         var best = SongKey(0, false)
         var bestScore = Double.NEGATIVE_INFINITY
         for (minor in booleanArrayOf(false, true)) {
@@ -207,8 +234,9 @@ class KaraokeScorer(private val lines: List<ScoreLine>) {
     private fun rhythmOf(inLine: List<Frame>, line: ScoreLine): Int {
         val starts = line.wordStarts
         if (starts.isEmpty()) return 0
-        val voicedTimes = inLine.filter { it.hz != null }.map { it.positionMs }
-        val hit = starts.count { start -> voicedTimes.any { abs(it - start) <= RHYTHM_TOLERANCE_MS } }
+        val hit = starts.count { start ->
+            inLine.any { it.hz != null && abs(it.positionMs - start) <= RHYTHM_TOLERANCE_MS }
+        }
         return (100.0 * hit / starts.size).roundToInt()
     }
 
@@ -217,18 +245,21 @@ class KaraokeScorer(private val lines: List<ScoreLine>) {
      * frames sat, and how little the pitch jumped between neighbouring frames. Only the line's own
      * singing window counts, so the note before a line is not blamed on it.
      */
-    private fun pitchOf(inLine: List<Frame>, voiced: List<Frame>, line: ScoreLine, key: SongKey?): Int {
-        if (voiced.isEmpty()) return 0
+    private fun pitchOf(inLine: List<Frame>, line: ScoreLine, key: SongKey?): Int {
         val from = line.wordStarts.minOrNull()?.let { it - RHYTHM_TOLERANCE_MS } ?: line.startMs
         val to = line.wordStarts.maxOrNull()?.let { it + WORD_TAIL_MS } ?: effectiveEnd(line)
-        val sung = inLine.filter { it.positionMs in from..to }
-        val sungVoiced = sung.filter { it.hz != null }
-        val coverage = if (sung.isEmpty()) 0.0 else sungVoiced.size.toDouble() / sung.size
-
+        var count = 0
+        val sungVoiced = inLine.filter {
+            if (it.positionMs in from..to) { count++; it.hz != null } else false
+        }
+        // Sound only during the lead-in or tail is not a note in the singing window.
+        // Averaging an empty list here produces NaN and crashes on roundToInt().
+        if (sungVoiced.isEmpty()) return 0
+        val coverage = sungVoiced.size.toDouble() / count
         val scale = if (key == null) CHROMATIC else scaleOf(key)
-        val intonation = sungVoiced.map { f ->
+        val intonation = sungVoiced.sumOf { f ->
             1.0 - (centsToScale(f.hz!!, scale, key?.tonic ?: 0) / IN_KEY_CENTS).coerceIn(0.0, 1.0)
-        }.average()
+        } / sungVoiced.size
 
         val steps = ArrayList<Double>(sungVoiced.size)
         for (i in 1 until sungVoiced.size) {

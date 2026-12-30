@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_scan_action">检查离线下载</string>
+    <string name="download_scan_checking">正在检查离线下载…</string>
+    <string name="download_scan_detail">重新检查已保存的歌曲。无法识别的文件会保留在可恢复的存储区。</string>
+    <string name="download_scan_unavailable">暂时无法读取存储空间，或有下载正在进行。文件已保留，请重新检查。</string>
+    <string name="download_scan_incomplete">下载索引不完整。无法识别的文件已保留。</string>
+    <string name="download_scan_done">下载存储检查完毕。</string>
+    <string name="update_plan_patch">当前已安装版本的专用补丁：约 %1$s。</string>
+    <string name="update_plan_compressed">压缩更新包：约 %1$s。</string>
+    <string name="update_plan_full">完整 APK：约 %1$s。</string>
+    <string name="update_plan_unknown">无法获取下载大小。</string>
+    <string name="update_plan_resume_hint">%1$s 如果文件仍然有效，可以从上次下载的位置继续。</string>
+    <string name="update_plan_space">需要约 %1$s 的临时存储空间。</string>
+    <string name="update_plan_space_short">此方式需要约 %1$s 的可用空间。请释放空间，或查看下载完整 APK 的选项。</string>
+    <string name="update_plan_fallback_metered">如果较小的更新包下载失败，在当前按流量计费的连接上下载 %1$s 的完整 APK 前，Spotless 会先征求你的同意。</string>
+    <string name="update_plan_fallback">如果较小的更新包下载失败，完整 APK 约为 %1$s。若连接按流量计费，Spotless 会先征求你的同意。</string>
+    <string name="update_plan_metered">此连接可能会消耗你的流量额度。</string>
+    <string name="update_plan_checking">正在检查下载大小和所需的临时空间…</string>
+    <string name="update_connecting_full">正在连接以下载完整 APK…</string>
+    <string name="update_download_full_amount">完整 APK · %1$s</string>
+    <string name="update_full_approval">未能完成较小更新包的下载。要通过当前按流量计费的连接下载 %1$s 的完整 APK 吗？</string>
+    <string name="update_full_approval_space">临时空间不足，无法使用较小的更新包。要通过当前按流量计费的连接下载 %1$s 的完整 APK 吗？</string>
+    <string name="update_use_full">下载完整 APK</string>
+</resources>

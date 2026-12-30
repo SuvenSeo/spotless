@@ -15,25 +15,67 @@
     'youtube': resolveYoutubeSource
   };
 
+  // One synchronous resolver per JS scope. Race children have isolated scopes.
+  // Only emit fixed labels and numeric HTTP status codes; no URLs, headers, bodies or tokens.
+  var lookupSignals = null;
+  function noteLookupSignal(signal) {
+    if (lookupSignals && lookupSignals.length < 12 && lookupSignals.indexOf(signal) < 0) lookupSignals.push(signal);
+  }
+  function inspectLane(callback) {
+    var previous = lookupSignals;
+    var signals = lookupSignals = [];
+    try { return { media: callback(), signals: signals, errored: false }; }
+    catch (_) { return { media: null, signals: signals, errored: true }; }
+    finally { lookupSignals = previous; }
+  }
+  function playableFlacLane(code) {
+    return Object.prototype.hasOwnProperty.call(AUDIO_DISPATCH, code) &&
+      code !== 'jiosaavn' && code !== 'youtube';
+  }
+  // The app supplies a local counter, not a Spotify ID. Race children inherit it.
+  // A versioned fixed-shape event is separate from normal logs and is never a playback verdict.
+  function traceLane(input, code, start, status, signals) {
+    var id = String((input && input.diagnosticAttempt) || '');
+    if (!/^[1-9][0-9]{0,11}$/.test(id)) return;
+    var flags = (status ? [status] : []).concat(signals || []).filter(function (signal, index, all) {
+      return /^[a-z0-9-]{1,40}$/.test(signal) && all.indexOf(signal) === index;
+    }).slice(0, 16);
+    log('trace-v1 ' + id + ' ' + code + ' ' + Math.max(0, Math.min(99999, Date.now() - start)) +
+      ' ' + (flags.join('+') || 'unclassified'));
+  }
+
+  function laneMiss(evidence) {
+    if (evidence.errored) return 'provider-error';
+    if (!evidence.signals.length) return 'no-request-or-unreported';
+    return evidence.signals.filter(function (s) { return s !== 'http-response'; }).join('+') || 'response-unusable';
+  }
+
   function safeNotify(msg) {
     try {
       myspoti.notify(String(msg).substring(0, 190));
     } catch (e) {}
   }
 
+  // Disabled and never-configured sources are not failed catalog requests. Keep any
+  // configured route eligible, including one currently offline or cooling down.
+  function configuredLane(code) {
+    if (settingBool('pool_enabled', false)) return true;
+    if (code === 'qobuz') return !!settingStr('qobuz_user_token', '') || !!settingStr('qobuz_instances', '');
+    if (code === 'deezer' || code === 'amazon') return !!settingStr(code + '_instances', '');
+    if (code === 'tidal' && !settingBool('monochrome_enabled', true)) {
+      return !!settingStr('tidal_instances', '') || !!settingStr('tidal_token', '') ||
+        !!myspoti.storage.get('tidal.session');
+    }
+    return true;
+  }
+
   function effectiveAudioOrder() {
     var list = settingList('audio_priority', DEFAULT_AUDIO_ORDER);
-    var lower = list.map(function (x) { return String(x).toLowerCase(); });
-    // Ensure updates from v1.0/v1.1 with a previously saved `audio_priority` still get zero-config NetEase FLAC
-    if (settingBool('netease_enabled', true) && lower.indexOf('netease') < 0) {
-      var hasPersonalTidal = !!(getActiveUserTidalSession() || (getPoolAccounts(false).tidal || []).length);
-      if (hasPersonalTidal && lower.indexOf('tidal') >= 0) {
-        lower.splice(lower.indexOf('tidal') + 1, 0, 'netease');
-      } else {
-        lower.unshift('netease');
-      }
-    }
-    return lower;
+    // A custom priority list is authoritative, including providers the user omitted.
+    return list.map(function (x) { return String(x).toLowerCase(); }).filter(function (code) {
+      return Object.prototype.hasOwnProperty.call(AUDIO_DISPATCH, code) &&
+        settingBool(code + '_enabled', code !== 'qobuz_backup') && configuredLane(code);
+    });
   }
 
   function recordResolvedTrackInfo(track, media) {
@@ -46,6 +88,7 @@
         for (var i = 0; i < keys.length - 30; i++) delete book[keys[i]];
       }
       book[track.uri] = {
+        evidenceVersion: EXT_VERSION,
         provider: media.provider || 'Lossless FLAC',
         matchedTrack: media.matchedTrack || '',
         format: String(media.format || '').toUpperCase(),
@@ -53,7 +96,7 @@
         sampleRate: media.sampleRate || 0,
         kbps: media.kbps || 0,
         isrcMatched: !!media.isrcMatched,
-        isrc: track.isrc || '',
+        isrc: track.requestedIsrc || '',
         at: Date.now()
       };
       myspoti.storage.set('cache.trackinfo', book);
@@ -68,22 +111,38 @@
     if (evidence.budget) return { outcome: 'network', detail: 'Timeout: the audio lookup budget ran out.' };
     if (evidence.errors) return { outcome: 'network', detail: 'Provider error: an audio source did not complete.' };
     if (!evidence.skipped && evidence.misses > 0 && evidence.misses === evidence.attempted) return { outcome: 'not-found' };
-    return { outcome: 'network', detail: 'Unverified: the audio lookup did not return a playable result.' };
+    var signals = evidence.signals || [];
+    // Only stable categories cross into diagnostics, never a provider's text or URL.
+    var reason = !evidence.attempted ? 'no eligible source was ready.' :
+      signals.indexOf('rate-limited') >= 0 ? 'a source asked to wait.' :
+      signals.indexOf('http-401') >= 0 || signals.indexOf('http-403') >= 0 ? 'a source refused access.' :
+      signals.indexOf('app-data-saver') >= 0 ? 'data saver blocked the lookup.' :
+      signals.some(function (s) { return s.indexOf('timeout') >= 0; }) ? 'a source timed out.' :
+      signals.indexOf('expired-link') >= 0 ? 'the source link expired.' :
+      signals.indexOf('media-probe-failed') >= 0 ? 'the media check failed.' :
+      signals.indexOf('lossy-only') >= 0 ? 'a candidate was not FLAC.' :
+      signals.indexOf('catalog-no-verified-match') >= 0 ? 'the recording could not be matched.' :
+      'the audio lookup did not return a playable result.';
+    return { outcome: 'network', detail: 'Unverified: ' + reason };
   }
 
   function supportedAudioFormat(format) {
     return format === 'flac' || format === 'dash-flac' || format === 'm4a' || format === 'mp3' || format === 'webm';
   }
 
-  function resolveAudioCandidates(rawTrack, wantTier, forDownload, maxCount, skipCode, traceOut, evidence) {
+  function resolveAudioCandidates(rawTrack, wantTier, forDownload, maxCount, skipCode, traceOut, evidence, requireFlac, diagnosticInput) {
     var track = normalizeTrackInput(rawTrack);
     if (!track.title) return [];
 
     var order = effectiveAudioOrder();
     // Prioritize the repaired lookup in the shipped order, not over the user's custom order.
-    if (track.patientFlac && settingStr('audio_priority', DEFAULT_AUDIO_ORDER) === DEFAULT_AUDIO_ORDER) {
+    if (track.patientFlac && order.indexOf('tidal') >= 0 &&
+        settingStr('audio_priority', DEFAULT_AUDIO_ORDER) === DEFAULT_AUDIO_ORDER) {
       order = ['tidal'].concat(order.filter(function (code) { return code !== 'tidal'; }));
     }
+    if (requireFlac) order = order.filter(function (code, i, all) {
+      return playableFlacLane(code) && all.indexOf(code) === i;
+    });
     var wantLossless = wantTier !== 'HIGH' && wantTier !== 'small';
     var results = [];
     var fallbackLossy = [];
@@ -109,25 +168,27 @@
       }
 
       if (evidence) evidence.attempted++;
-      var media = null;
       var tStart = Date.now();
-      try {
-        media = fn(track, wantTier, forDownload);
-      } catch (e) {
-        media = null;
-        if (evidence) evidence.errors++;
-        if (traceOut) traceOut.push(code + ':err');
+      var inspected = inspectLane(function () { return fn(track, wantTier, forDownload); });
+      var media = inspected.media;
+      if (evidence) {
+        if (inspected.errored) evidence.errors++;
+        evidence.signals = (evidence.signals || []).concat(inspected.signals);
       }
       var dt = Date.now() - tStart;
+      traceLane(diagnosticInput, code, tStart, inspected.errored ? 'provider-error' :
+        !media ? '' : media.outcome === 'not-found' ? 'empty-catalog' :
+        media.format === 'flac' || media.format === 'dash-flac' ? 'descriptor' :
+        supportedAudioFormat(media.format) ? 'lossy-only' : 'unknown-format', inspected.signals);
+      if (evidence && (!hasTime(1) || inspected.signals.indexOf('budget-exhausted') >= 0)) evidence.budget = true;
       if (media && media.outcome === 'not-found') {
         if (evidence) evidence.misses++;
         if (traceOut) traceOut.push(code + ':no-match');
         continue;
       }
-      if (evidence && !hasTime(1)) evidence.budget = true;
 
       if (!media) {
-        if (traceOut && dt >= 40) traceOut.push(code + ':0(' + dt + 'ms)');
+        if (traceOut) traceOut.push(code + ':' + laneMiss(inspected) + '(' + dt + 'ms)');
         continue;
       }
 
@@ -163,21 +224,25 @@
   }
 
   function parallelFlacSource(input, track, lane) {
-    return withBudget(10000, false, function () {
+    return withBudget(20000, false, function () {
       var tier = settingStr('preferred_quality', 'HI_RES_LOSSLESS');
       if (tier === 'HIGH') tier = 'LOSSLESS';
       track.patientFlac = true;
-      var media = null;
       var t0 = Date.now();
-      try { media = AUDIO_DISPATCH[lane](track, tier, false); }
-      catch (_) { log('parallel FLAC ' + lane + ': provider error'); return null; }
+      var inspected = inspectLane(function () { return AUDIO_DISPATCH[lane](track, tier, false); });
+      var media = inspected.media;
       var nativeFlac = media && (media.format === 'flac' || media.format === 'dash-flac');
       var stream = nativeFlac ? toStreamSource(media, track) : null;
       log('parallel FLAC ' + lane + ': ' + (stream ? 'verified descriptor' :
-        (!media ? 'no playable response' : media.outcome === 'not-found' ? 'no match' : 'no verified FLAC')) +
+        (!media ? laneMiss(inspected) : media.outcome === 'not-found' ? 'no match' : 'no verified FLAC')) +
         ' (' + (Date.now() - t0) + 'ms)');
+      traceLane(input, lane, t0, stream ? 'descriptor' : inspected.errored ? 'provider-error' :
+        !media ? '' : media.outcome === 'not-found' ? 'empty-catalog' :
+        nativeFlac ? 'no-verified-stream' : 'lossy-only', inspected.signals);
       if (!stream) return null;
       stream._raceProvider = lane;
+      stream._raceInfo = { provider: media.provider, matchedTrack: media.matchedTrack, format: media.format,
+        bitDepth: media.bitDepth, sampleRate: media.sampleRate, kbps: media.kbps, isrcMatched: !!media.isrcMatched };
       return stream;
     });
   }
@@ -195,18 +260,24 @@
     return withBudget(isAhead ? BUDGET.ahead : (patient ? BUDGET.patientAudio : BUDGET.audio), isAhead, function () {
       var t0 = Date.now();
       var track = normalizeTrackInput(input);
-      if (!track.title) return null;
+      if (!track.title) return hostHas('results') ? { outcome: 'network', detail: 'Unverified: missing track title.' } : null;
 
       track.patientFlac = patient;
       var wantTier = settingStr('preferred_quality', 'HI_RES_LOSSLESS');
       if (requireFlac && wantTier === 'HIGH') wantTier = 'LOSSLESS';
       var trackKey = track.id || track.uri || (track.artist + '::' + track.title);
-      var cacheKey = trackKey + '::' + wantTier;
+      // A previous AAC prefetch is not eligible for a subsequent FLAC-only request.
+      var cacheKey = trackKey + '::' + wantTier + '::' + requireFlac + '::' + track.requestedIsrc +
+        '::' + settingBool('strict_match', true) + '::' + effectiveAudioOrder().join(',');
 
       if (isAhead) {
         var cached = memStreamCache[cacheKey];
         if (cached && cached.until > Date.now()) {
-          return cached.stream;
+          // Returning a cached descriptor must not renew the original URL's lease.
+          var reply = {};
+          Object.keys(cached.stream).forEach(function (k) { reply[k] = cached.stream[k]; });
+          if (reply.expiresInMs != null) reply.expiresInMs = Math.max(0, cached.expires - Date.now());
+          return reply;
         }
       } else {
         delete memStreamCache[cacheKey];
@@ -216,8 +287,7 @@
       if (parallel) {
         var order = effectiveAudioOrder().filter(function (code, index, list) {
           // These two only provide lossy audio. Never race them for a strict FLAC request.
-          return Object.prototype.hasOwnProperty.call(AUDIO_DISPATCH, code) &&
-            code !== 'jiosaavn' && code !== 'youtube' && list.indexOf(code) === index;
+          return playableFlacLane(code) && list.indexOf(code) === index;
         });
         var lane = input.source;
         if (lane) return order.indexOf(lane) >= 0 ? parallelFlacSource(input, track, lane) : null;
@@ -227,15 +297,19 @@
           asked = asked.concat(group);
           var hit = myspoti.sources.race('audio-source', input, group);
           if (hit && group.indexOf(hit._raceProvider) >= 0 &&
-              (hit.codec === 'flac' || (!hit.codec && hit.mimeType === 'audio/flac'))) {
+              (hit.codec === 'flac' || (!hit.codec && (hit.mimeType === 'audio/flac' || hit.mimeType === 'audio/x-flac')))) {
             recentStreamPick[trackKey] = { code: hit._raceProvider, at: Date.now() };
             appendDiag('audio', 'Parallel FLAC: ' + hit._raceProvider + ' (' + (Date.now() - t0) + 'ms)');
+            recordResolvedTrackInfo(track, hit._raceInfo || { provider: hit._raceProvider, format: 'flac' });
+            delete hit._raceInfo;
             delete hit._raceProvider;
             return hit;
           }
         }
         // A race that has no winner can include unavailable or cancelled lanes. It cannot
         // establish catalog absence and must not silently trigger lossy fallback.
+        traceLane(input, 'lookup', t0, !order.length ? 'no-eligible-source' :
+          asked.length < order.length ? 'budget-exhausted' : 'no-verified-stream', []);
         var detail = 'Unverified: parallel FLAC lookup did not find a playable stream. Tried: ' + (asked.join(', ') || 'none') + '.';
         appendDiag('audio-miss', track.title + ' [' + detail + ']');
         return hostHas('results') ? { outcome: 'network', detail: detail } : null;
@@ -253,13 +327,13 @@
 
       var trace = [];
       var evidence = { budget: false, errors: 0, skipped: false, misses: 0, attempted: 0 };
-      var candidates = resolveAudioCandidates(track, wantTier, false, 1, skipCode, trace, evidence);
+      var candidates = resolveAudioCandidates(track, wantTier, false, 1, skipCode, trace, evidence, requireFlac, input);
       var media = candidates[0];
       var elapsed = Date.now() - t0;
       var label = (track.artist ? (track.artist + ' - ') : '') + track.title;
 
       if (!media) {
-        var missSummary = label + ' [' + (trace.length ? trace.join(', ') : 'nessuna fonte attiva') + ']';
+        var missSummary = label + ' [' + (trace.length ? trace.join(', ') : 'no eligible sources') + ']';
         if (!isAhead) appendDiag('audio-miss', missSummary);
         log('audio-miss (' + elapsed + 'ms): ' + missSummary);
         return audioMiss(evidence);
@@ -278,9 +352,11 @@
       }
 
       if (isAhead) {
+        var expires = Date.now() + (stream.expiresInMs == null ? 60000 : stream.expiresInMs);
         memStreamCache[cacheKey] = {
           stream: stream,
-          until: Date.now() + 60000
+          expires: expires,
+          until: Math.min(Date.now() + 60000, expires)
         };
       } else {
         recentStreamPick[trackKey] = {
@@ -289,7 +365,7 @@
         };
       }
 
-      recordResolvedTrackInfo(track, media);
+      if (!isAhead) recordResolvedTrackInfo(track, media);
       var matchNote = media.matchedTrack ? (' «' + media.matchedTrack + '»') : '';
       var hitSummary = label + ' -> ' + describeMediaSource(media) + matchNote + ' (' + elapsed + 'ms)';
       appendDiag(isAhead ? 'prefetch' : 'audio', hitSummary);
@@ -309,7 +385,8 @@
       var wantTier = reqQual === 'small' ? 'HIGH' : (reqQual === 'cd' ? 'LOSSLESS' : 'HI_RES_LOSSLESS');
 
       var trace = [];
-      var candidates = resolveAudioCandidates(track, wantTier, true, 1, '', trace);
+      var evidence = { budget: false, errors: 0, skipped: false, misses: 0, attempted: 0 };
+      var candidates = resolveAudioCandidates(track, wantTier, true, 1, '', trace, evidence);
       var files = [];
       for (var i = 0; i < candidates.length; i++) {
         var df = toDownloadFile(candidates[i]);
@@ -330,7 +407,7 @@
       var dlMiss = label + ' (' + reqQual + ') [' + (trace.length ? trace.join(', ') : 'nessuna fonte') + ']';
       appendDiag('dl-miss', dlMiss);
       log('download-miss (' + elapsed + 'ms): ' + dlMiss);
-      return hostHas('results') ? { outcome: 'not-found' } : [];
+      return audioMiss(evidence) || [];
     });
   });
 
@@ -342,6 +419,7 @@
       var track = normalizeTrackInput(input);
       var book = myspoti.storage.get('cache.trackinfo') || {};
       var info = track.uri ? book[track.uri] : null;
+      if (info && (info.evidenceVersion !== EXT_VERSION || (track.isrc && track.isrc !== info.isrc))) info = null;
 
       var blocks = [];
       if (info) {
@@ -352,10 +430,10 @@
         } else if (info.kbps) {
           qParts.push(info.kbps + ' kbps');
         }
-        if (info.isrcMatched) qParts.push('Durata/ISRC verificati');
+        if (info.isrcMatched) qParts.push('ISRC match');
         blocks.push({
           type: 'card',
-          title: 'Audio: ' + info.provider,
+          title: 'Last lookup: ' + info.provider,
           subtitle: qParts.join(' · ') + (info.matchedTrack ? ('\n' + info.matchedTrack) : '')
         });
       } else {
@@ -449,8 +527,9 @@
   myspoti.provide('status', function () {
     var st = computeSummaryState();
     return {
+      // This host-wide flag gates downloads too. The audio hook enforces its own setting.
       live: true,
-      detail: st.detail
+      detail: settingBool('enable_audio_stream', true) ? 'Configured: ' + st.detail : 'Downloads only; streaming disabled'
     };
   });
 
@@ -473,7 +552,14 @@
   });
 
   myspoti.on('setting', function (ev) {
-    if (!ev || !ev.pressed) return;
+    if (!ev) return;
+    // A previously warmed response must not survive a change of source or matching policy.
+    if (!ev.pressed) {
+      memStreamCache = {};
+      memCatalogCache = {};
+      recentStreamPick = {};
+      return;
+    }
     withBudget(BUDGET.page, false, function () {
       if (ev.key === 'btn_clear_cache') {
         clearAllCachesAndCooldowns();

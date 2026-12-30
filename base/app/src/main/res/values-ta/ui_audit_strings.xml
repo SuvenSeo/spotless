@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filters_preparing">வடிகட்டிகள் தயாராகின்றன</string>
+    <string name="liked_filter_unavailable">வடிகட்டி கிடைக்கவில்லை</string>
+    <string name="liked_empty_audit">ஒரு பாடலை விரும்பினால் அது இங்கே தோன்றும்.</string>
+    <string name="liked_find_music">இசையைத் தேடு</string>
+    <string name="liked_hidden_tracks">உங்கள் உள்ளடக்க அமைப்புகள் இந்தப் பார்வையிலுள்ள எல்லாப் பாடல்களையும் மறைக்கின்றன.</string>
+    <string name="settings_hide_home_alias">முகப்புப் பட்டியை மறை</string>
+    <string name="settings_network_override_search">பிளேபேக் அமைப்பில் அதிகபட்சத் தரத்தை முடக்கும் வரை இந்தத் தேர்வு பயன்படுத்தப்படாது.</string>
+    <string name="settings_network_override_source">தற்போதைய ஒலி மூலம் தனது தரத்தை நிர்வகிக்கிறது. Spotify பயன்படுத்தப்படும்போது இந்தத் தேர்வு அதற்குப் பொருந்தும்.</string>
+    <string name="settings_pitch_title">சுருதி</string>
+    <string name="settings_pitch_info">Spotless-இல் பிளேபேக் வேகத்தை மாற்றலாம். சுருதியைத் தனியாக மாற்ற முடியாது.</string>
+    <plurals name="liked_filters_active">
+        <item quantity="one">%d வடிகட்டி செயலில் உள்ளது</item>
+        <item quantity="other">%d வடிகட்டிகள் செயலில் உள்ளன</item>
+    </plurals>
+</resources>

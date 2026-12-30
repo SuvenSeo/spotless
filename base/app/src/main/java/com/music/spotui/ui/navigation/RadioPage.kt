@@ -34,7 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.music.spotui.di.rememberSpotlessHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,7 +69,7 @@ import kotlinx.coroutines.launch
 fun RadioPage(navController: NavController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberSpotlessHapticFeedback()
 
     // The directory's answer: a new attempt re-asks it.
     var attempt by remember { mutableIntStateOf(0) }
@@ -108,14 +108,14 @@ fun RadioPage(navController: NavController) {
                 match ?: popular.firstOrNull().takeIf { allowPopularFallback }
             } catch (_: java.io.IOException) {
                 if (!allowPopularFallback) {
-                    Toast.makeText(context, R.string.live_radio_error, Toast.LENGTH_SHORT).show()
+                    com.music.spotui.ui.feedback.Feedback.show(context, R.string.live_radio_error)
                     return@launch
                 }
                 popular.firstOrNull().takeIf { allowPopularFallback }
             }
             if (station != null) RadioPlayer.play(station)
             else if (query.isNotBlank() && !allowPopularFallback) {
-                Toast.makeText(context, context.getString(R.string.radio_artist_no_match, query), Toast.LENGTH_SHORT).show()
+                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.radio_artist_no_match, query))
             }
         }
     }

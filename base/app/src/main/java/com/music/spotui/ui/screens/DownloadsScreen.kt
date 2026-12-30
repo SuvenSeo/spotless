@@ -391,7 +391,7 @@ fun DownloadsScreen(navController: NavController) {
 /**
  * Settings > Storage: the budget the downloads are kept within (with the room they take now), and
  * a repair of every downloaded file. Both read the downloads off the main thread; the repair
- * checks each file's length and fingerprint, deletes what is not the song, and downloads it again.
+ * checks length and fingerprint, keeps damaged files aside and requests a fresh copy.
  */
 @Composable
 internal fun OfflineStorageSettings() {
@@ -439,6 +439,10 @@ internal fun OfflineStorageSettings() {
         Text(stringResource(R.string.settings_repair_downloads), color = if (repairing) AppMuted else AppText, fontSize = 16.sp)
         val line = when {
             repairing -> stringResource(R.string.settings_repair_downloads_running)
+            report?.needsRetry == true || OfflineStore.scanStatus == OfflineStore.ScanStatus.StorageUnavailable ->
+                stringResource(R.string.download_scan_unavailable)
+            OfflineStore.scanStatus == OfflineStore.ScanStatus.IndexIncomplete ->
+                stringResource(R.string.download_scan_incomplete)
             report == null -> stringResource(R.string.settings_repair_downloads_detail)
             report!!.damaged + report!!.missing == 0 -> stringResource(R.string.settings_repair_downloads_ok, report!!.intact)
             else -> stringResource(R.string.settings_repair_downloads_fixed, report!!.damaged + report!!.missing, report!!.queued)

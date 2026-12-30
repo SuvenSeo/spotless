@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_haptics_title">Feedback aptico</string>
+    <string name="settings_haptics_detail">Senti i tocchi e i gesti in Spotless. Usa le impostazioni di vibrazione del telefono.</string>
+    <string name="settings_haptics_subtle">Leggero</string>
+    <string name="settings_haptics_crisp">Deciso</string>
+</resources>

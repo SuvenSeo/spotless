@@ -350,7 +350,7 @@
     <string name="settings_solid_nav_title">Solid bottom bar</string>
     <string name="settings_solid_nav_detail">Black behind the tabs, instead of a fade over the list</string>
     <string name="settings_bubbly_motion_title">Bouncy motion</string>
-    <string name="settings_bubbly_motion_detail">Presses and the tab pill spring back with a small overshoot; off is the dry, fully damped motion</string>
+    <string name="settings_bubbly_motion_detail">Presses and the tab pill spring back with a little bounce.</string>
     <string name="settings_player_style_glass">Glass</string>
     <string name="settings_radio_tab_title">Radio tab</string>
     <string name="settings_radio_tab_detail">Show Radio in the tab bar, beside Home and Library</string>
@@ -364,6 +364,10 @@
     <string name="immersive_quality_unverified">Current audio format not verified</string>
     <string name="immersive_quality_output">Playing through: %1$s</string>
     <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_connecting" tools:ignore="MissingTranslation">Connecting to download…</string>
+    <string name="update_download_amount" tools:ignore="MissingTranslation">Downloading… %1$s / %2$s</string>
+    <string name="update_download_unknown" tools:ignore="MissingTranslation">Downloading… %1$s</string>
+    <string name="update_verifying" tools:ignore="MissingTranslation">Verifying update…</string>
     <string name="update_installing">Installing…</string>
     <string name="update_needs_permission">To update, allow Spotless to install apps, then come back here.</string>
     <string name="update_allow">Allow</string>
@@ -457,9 +461,9 @@
     <string name="myspoti_shuffle_detail">With shuffle on, a playlist, album or Liked Songs plays every song once, in a random order, before starting over. Off: Spotify\'s shuffle. A free account may keep Spotify\'s shuffle on some lists.</string>
     <string name="myspoti_shuffle_imposed">Spotify keeps its own shuffle on this list for your account: Spotless shuffle is off for it.</string>
     <string name="settings_automix_title">AutoMix</string>
-    <string name="settings_automix_detail">DJ-style transitions between songs from extensions, downloads and local files: each song is analysed once (beats, bars, phrases, key) and the next one comes in on the beat, tempo matched, with a bass swap. Songs that cannot be beat-matched get a cut on the beat or a fade. Streams are analysed on unmetered networks, or on mobile data if you allow it below.</string>
+    <string name="settings_automix_detail">Mixes songs from extensions, downloads and phone files like a DJ, on the beat.</string>
     <string name="settings_crossfade_title">Crossfade</string>
-    <string name="settings_crossfade_detail">Songs from extensions, downloads and local files overlap: the end of one fades out while the next fades in. Spotify streams cannot overlap (one audio stream): they only fade out and in.</string>
+    <string name="settings_crossfade_detail">Songs from extensions, downloads and phone files overlap; Spotify streams only fade.</string>
     <string name="settings_crossfade_off">Off</string>
     <string name="settings_crossfade_seconds">%1$ds</string>
     <string name="settings_rotation_title">Screen rotation</string>
@@ -636,14 +640,14 @@
     <string name="settings_player_lyrics_card_title">Lyrics preview in the player</string>
     <string name="settings_player_lyrics_card_detail">The lyrics card under the player. Off, a flick up on the cover still opens the lyrics.</string>
     <string name="settings_player_source_title">Source and quality in the player</string>
-    <string name="settings_player_source_detail">The line that says what plays and how. Off, Sound quality and Stats for nerds are in the player\'s menu.</string>
+    <string name="settings_player_source_detail">Shows what plays and how under the title; off, it moves to the player\'s menu.</string>
     <string name="settings_player_capsule_title">Capsule in the player</string>
     <string name="settings_player_capsule_detail">The buttons at the bottom of the player. Off, Listen on is in the player\'s menu.</string>
     <string name="settings_search">Search settings</string>
     <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_empty">No setting matches.</string>
     <string name="settings_song_pip_title">Picture-in-picture</string>
-    <string name="settings_song_pip_detail">Leaving the app while a song plays keeps it in a small window: cover, lyrics and playback buttons. A music video has its own window.</string>
+    <string name="settings_song_pip_detail">Keeps a playing song in a small window when you leave the app.</string>
     <string name="pip_previous">Previous</string>
     <string name="pip_play">Play</string>
     <string name="pip_pause">Pause</string>
@@ -668,8 +672,8 @@
     <string name="settings_headset_skip_detail">When off, they go to the next or previous episode</string>
     <string name="settings_connect_mirror_title">Count extension plays on Spotify</string>
     <string name="settings_download_sync_title">Sync downloaded songs with Spotify</string>
-    <string name="settings_download_sync_detail">When you\'re online, a downloaded song also plays muted on Spotify, so it counts and your devices see and control it. Off, downloads play only from the phone.</string>
-    <string name="settings_connect_mirror_detail">Plays the Spotify song muted in the background, so it counts and your devices can control it. Uses a little more data and battery: turn it off if you don\'t need it.</string>
+    <string name="settings_download_sync_detail">Online, downloaded songs also play muted on Spotify, so they count and your devices see them.</string>
+    <string name="settings_connect_mirror_detail">Plays the Spotify song muted in the background so it counts; uses a little data and battery.</string>
     <string name="explicit_badge">E</string>
     <string name="spotify_plan">Spotify %1$s</string>
     <string name="aa_recent">Recently played</string>
@@ -781,27 +785,27 @@
     <string name="voice_search">Search by voice</string>
     <string name="voice_search_unavailable">Voice search needs the Google app installed</string>
     <string name="settings_transitions_title">Transitions</string>
-    <string name="settings_transitions_detail">How songs from extensions, downloads and phone files follow each other. Spotify streams always change with a short fade.</string>
+    <string name="settings_transitions_detail">How songs from extensions, downloads and phone files lead into each other.</string>
     <string name="settings_transition_off_detail">Each song ends, then the next one starts.</string>
     <string name="settings_transition_crossfade_detail">The end of a song fades into the next one.</string>
-    <string name="settings_transition_automix_detail">Mixes like a DJ: on the beat, at the end of a phrase, tempos matched. The mix shows on the seek bar and the cover pulses with it.</string>
+    <string name="settings_transition_automix_detail">Mixes like a DJ, on the beat with tempos matched, and shows the mix on the seek bar.</string>
     <string name="settings_transition_crossfade_value">Crossfade %1$d s</string>
     <string name="settings_crossfade_length">Length</string>
     <string name="settings_automix_on_next">On Next</string>
-    <string name="settings_automix_on_next_detail">Quick mix brings the next song in from its start on the next downbeat. Real mix picks a downbeat or phrase of this song within 4 seconds and the best entry of the next one, over 4 bars with the bass swap.</string>
+    <string name="settings_automix_on_next_detail">Quick mix starts the next song on the next beat; Real mix waits for a better moment.</string>
     <string name="settings_automix_next_cut">Cut</string>
     <string name="settings_automix_next_quick">Quick mix</string>
     <string name="settings_automix_next_full">Real mix</string>
     <string name="settings_automix_album_order">Keep albums whole</string>
-    <string name="settings_automix_album_order_detail">No mix between songs that follow each other on their album: they run into each other as on the record.</string>
+    <string name="settings_automix_album_order_detail">Songs that follow each other on an album play as on the record, without a mix.</string>
     <string name="settings_automix_show">Show the mix in the player</string>
-    <string name="settings_automix_show_detail">The mix\'s stretch is coloured on the seek bar, and the cover glows and pulses with the beat while it plays.</string>
+    <string name="settings_automix_show_detail">Colours the mix on the seek bar and pulses the cover with the beat.</string>
     <string name="settings_automix_length">Mix length</string>
     <string name="settings_automix_length_short">Short</string>
     <string name="settings_automix_length_auto">Balanced</string>
     <string name="settings_automix_length_long">Long</string>
     <string name="settings_automix_tempo">Tempo matching</string>
-    <string name="settings_automix_tempo_detail">How far the next song\'s tempo may be bent to land on the beat. Beyond it, the songs change with a filtered fade: the next one comes in without its bass, which takes over on its downbeat.</string>
+    <string name="settings_automix_tempo_detail">How far a song\'s tempo may bend to land on the beat; beyond it, songs change with a fade.</string>
     <string name="settings_automix_tempo_strict">Strict (4 %)</string>
     <string name="settings_automix_tempo_normal">Normal (12 %)</string>
     <string name="settings_automix_tempo_wide">Wide (16 %)</string>
@@ -814,14 +818,14 @@
     <string name="settings_automix_style_blend">Beat blend</string>
     <string name="settings_automix_style_cut">Cut on the beat</string>
     <string name="settings_automix_style_fade">Smooth fade</string>
-    <string name="settings_automix_style_detail">Beat blend matches the tempos where it can, else cuts on the beat or fades. Cut on the beat switches songs on a downbeat. Smooth fade fades without touching the tempo.</string>
-    <string name="settings_automix_length_detail">Short: 4 to 8 bars. Balanced: preferably 8 to 16. Long: preferably 12 to 32, up to 90 seconds. Shorter when the music needs it.</string>
+    <string name="settings_automix_style_detail">Beat blend matches tempos, Cut on the beat switches on a downbeat, Smooth fade just fades.</string>
+    <string name="settings_automix_length_detail">How long each mix lasts, from 4 bars up to 90 seconds, shorter when the music needs it.</string>
     <string name="settings_automix_harmonic">Harmonic mixing</string>
     <string name="settings_automix_harmonic_detail">Songs in clashing keys get short mixes, matching keys long ones. Off, keys are ignored.</string>
     <string name="settings_automix_podcasts">Mix podcasts</string>
     <string name="settings_automix_podcasts_detail">Off, podcast episodes and audiobooks start and end whole.</string>
     <string name="settings_automix_mobile_data">Analyse on mobile data</string>
-    <string name="settings_automix_mobile_data_detail">Songs from extensions are analysed on mobile data too. Each is downloaded a second time for it: about as much data again as playing it. Off, on Wi-Fi only.</string>
+    <string name="settings_automix_mobile_data_detail">Analyses songs on mobile data too, using about as much data again as playing them.</string>
     <string name="playback_speed_note">Speed %1$s× · tap for 1×</string>
     <string name="jam_start_premium">Starting a Jam needs Spotify Premium. You can join one with its link or QR code.</string>
     <string name="jam_plays_here">The Jam plays on this phone.</string>
@@ -830,13 +834,15 @@
     <string name="settings_section_connect">Spotify Connect and Jam</string>
     <string name="settings_section_library">Library</string>
     <string name="settings_dynamic_color_title">Dynamic colors (Material You)</string>
-    <string name="settings_dynamic_color_detail">The Classic look\'s accent comes from your wallpaper. The Immersive look keeps the colors of the playing cover.</string>
+    <string name="settings_dynamic_color_detail">Classic takes its accent from your wallpaper; Immersive keeps the playing cover\'s colors.</string>
     <string name="settings_system_font_title">System font</string>
     <string name="settings_font_title">App font</string>
     <string name="settings_font_detail">The typeface both looks are drawn in.</string>
     <string name="settings_font_manrope">Manrope</string>
     <string name="settings_font_inter">Inter</string>
     <string name="settings_font_cal_sans">Cal Sans</string>
+    <string name="settings_font_spotless" tools:ignore="MissingTranslation">Spotless</string>
+    <string name="settings_font_spotless_sample" tools:ignore="MissingTranslation">Cal Sans titles · Plus Jakarta Sans body</string>
     <string name="settings_font_google_sans_flex">Google Sans Flex</string>
     <string name="settings_font_sample">The quick brown fox jumps over the lazy dog</string>
     <string name="settings_font_footer">Cal Sans, Google Sans Flex and Inter have Latin letters only: Cyrillic and Greek text falls back to your phone\'s font. Manrope has all three.</string>
@@ -868,7 +874,7 @@
     <string name="notify_releases_channel">New releases</string>
     <string name="notify_release_title">New from %1$s</string>
     <string name="settings_release_notify">New release notifications</string>
-    <string name="settings_release_notify_detail">A notification when an artist you follow releases something, checked every few hours while Spotless runs</string>
+    <string name="settings_release_notify_detail">Notifies you when an artist you follow releases something new.</string>
     <string name="quality_streaming_very_high">Very high</string>
     <string name="quality_streaming_very_high_detail">256 kbit/s, Premium accounts only</string>
     <string name="login_help_button">Help</string>
@@ -966,16 +972,31 @@
     <string name="party_settings_detail" tools:ignore="MissingTranslation">On a TV, guests queue and vote from their phone\'s browser. The server runs only while the party screen is open.</string>
     <string name="party_settings_port" tools:ignore="MissingTranslation">Port</string>
     <string name="settings_backup_title">Settings backup</string>
-    <string name="settings_backup_detail">The look, the font, the equaliser, the crossfade, quality and what is hidden — not your library, and never your sign-in.</string>
+    <string name="settings_backup_detail">Saves your look, sound and hidden items, never your library or your sign-in.</string>
     <string name="settings_backup_export">Export settings</string>
     <string name="settings_backup_import">Import settings</string>
-    <string name="settings_backup_import_detail">Paste the text the other install exported. A file from a newer version, or one this app cannot read, leaves your settings as they are.</string>
+    <string name="settings_backup_import_detail">Paste the text another install exported; anything it can\'t read is left unchanged.</string>
     <string name="settings_backup_paste">Pasted settings</string>
     <string name="settings_backup_apply">Import</string>
     <string name="settings_backup_imported">%1$d settings imported</string>
-    <string name="settings_backup_failed">Not imported: %1$s</string>
     <string name="settings_backup_share_subject">Spotless settings</string>
     <string name="player_broken_title">Playback isn\'t working right now</string>
     <string name="player_broken_detail">Spotify changed its web player, and Spotless can\'t start playback until it is updated. Browsing still works.</string>
     <string name="player_broken_dismiss">Not now</string>
+    <string name="settings_home_screen_section" tools:ignore="MissingTranslation">Home screen</string>
+    <string name="settings_studio_layout_title" tools:ignore="MissingTranslation">Studio layout (experimental)</string>
+    <string name="settings_studio_layout_detail" tools:ignore="MissingTranslation">Use a light Home and music player on your phone in portrait.</string>
+    <string name="settings_studio_layout_override" tools:ignore="MissingTranslation">Your choice stays saved while Studio is on.</string>
+    <string name="settings_spotless_13_look_title" tools:ignore="MissingTranslation">Spotless 13 look</string>
+    <string name="settings_spotless_13_look_detail" tools:ignore="MissingTranslation">Bring back the 13.0.1 appearance. Your music, downloads and playback settings stay the same.</string>
+    <string name="settings_launch_animation_title" tools:ignore="MissingTranslation">Startup logo animation</string>
+    <string name="settings_launch_animation_detail" tools:ignore="MissingTranslation">Show the Spotless logo when opening the app in Immersive mode.</string>
+    <string name="settings_spotless_13_home_override" tools:ignore="MissingTranslation">Spotless 13 look is using the original Home. This choice applies when that look is off.</string>
+    <string name="settings_previous_home_layout_title" tools:ignore="MissingTranslation">Use previous Home layout</string>
+    <string name="settings_previous_home_layout_detail" tools:ignore="MissingTranslation">Restores the original 13.0.1 Home. Turn it off to return to your current layout.</string>
+    <string name="settings_artist_pages_section" tools:ignore="MissingTranslation">Artist pages</string>
+    <string name="settings_artist_liked_songs_title" tools:ignore="MissingTranslation">Show Liked Songs on artist pages</string>
+    <string name="settings_artist_liked_songs_detail" tools:ignore="MissingTranslation">Shows your liked tracks by that artist. Your library is unchanged.</string>
+    <string name="settings_hide_home_bar_title" tools:ignore="MissingTranslation">Hide top bar on scroll</string>
+    <string name="settings_hide_home_bar_detail" tools:ignore="MissingTranslation">Scroll down to hide it. Pull down to bring it back.</string>
 </resources>

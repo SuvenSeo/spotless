@@ -1,6 +1,7 @@
 package com.music.spotui.data.preferences
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -65,6 +66,11 @@ object EqualizerPref {
     private var customGains by mutableStateOf(FloatArray(EqBands.COUNT) { p.getFloat("gain$it", 0f) })
     private var customPreamp by mutableStateOf(p.getFloat("preamp", 0f))
     var speed by mutableStateOf(p.getFloat("speed", 1f).coerceIn(0.5f, 2f))
+        private set
+    private val compatibilityDefault = LocalAudioCompatibility.defaultFor(Build.MODEL, Build.VERSION.SDK_INT)
+    /** Saved separately from silence skipping. Decoders see a stable choice for the next process. */
+    val compatibleOutputForSession = p.getBoolean("compatible_output", compatibilityDefault)
+    var compatibleOutput by mutableStateOf(compatibleOutputForSession)
         private set
     var skipSilence by mutableStateOf(p.getBoolean("skip_silence", false))
         private set
@@ -140,6 +146,11 @@ object EqualizerPref {
         com.music.spotui.di.LocalPlayer.applyPlayback()
         // Spotify's page plays at 1× only: the mirror stops off 1×, and starts again at 1×.
         com.music.spotui.di.ConnectMirror.settingChanged()
+    }
+
+    fun setCompatibleOutput(c: Context, on: Boolean) {
+        compatibleOutput = on
+        prefs(c).edit().putBoolean("compatible_output", on).apply()
     }
 
     fun setSkipSilence(c: Context, on: Boolean) {

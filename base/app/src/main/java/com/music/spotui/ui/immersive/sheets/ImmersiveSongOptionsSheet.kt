@@ -167,7 +167,7 @@ internal fun ImmersiveSongOptionsSheetCore(
     val isRadio = nowPlaying && com.music.spotui.radio.RadioPlayer.current() != null
     val episodeKey = com.music.spotui.data.offline.episodeKeyOf(song)
     val downloadKey = episodeKey ?: song.spotifyTrackId
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    fun toast(text: String) = com.music.spotui.ui.feedback.Feedback.show(context, text)
 
     ImmersiveSheet(onDismiss = onDismiss, imageUrl = song.coverUri) {
         ImmersiveSheetHeader(title = song.title, subtitle = song.singer, coverUrl = song.coverUri)
@@ -197,14 +197,10 @@ internal fun ImmersiveSongOptionsSheetCore(
         if (!isRadio) {
             ImmersiveSheetRow(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(R.string.context_menu_play_next), enabled = hasId) {
                 playerViewModel.playNext(song)
-                Haptics.confirm()
-                toast(context.getString(R.string.context_menu_play_next))
                 onDismiss()
             }
             ImmersiveSheetRow(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.context_menu_add_to_queue), enabled = hasId) {
                 playerViewModel.addToQueue(song)
-                Haptics.confirm()
-                toast(context.getString(R.string.snackbar_added_to_queue))
                 onDismiss()
             }
         }
@@ -377,10 +373,8 @@ internal fun ImmersiveSongOptionsSheetCore(
                 stringResource(R.string.context_menu_sleep_timer),
                 tinted = SongPlayer.sleepEndsAt.value != null,
             ) { showSleep = true }
-            // The player's source line and capsule are turned off: their sheets are here instead.
-            if (!com.music.spotui.data.preferences.PlayerSourceLinePref.shown) {
-                ImmersiveSheetRow(Icons.Rounded.GraphicEq, stringResource(R.string.quality_sheet_title)) { showQuality = true }
-            }
+            // A stable way to reach the picker during a lookup, after a failure, or with the source line hidden.
+            ImmersiveSheetRow(Icons.Rounded.GraphicEq, stringResource(R.string.quality_sheet_title)) { showQuality = true }
             if (!com.music.spotui.data.preferences.PlayerCapsulePref.shown) {
                 ImmersiveSheetRow(Icons.Rounded.Devices, stringResource(R.string.listen_on)) { showDevices = true }
             }

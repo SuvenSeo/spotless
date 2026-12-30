@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_full_screen_title">Ecrã inteiro</string>
+    <string name="settings_full_screen_detail">Desliza para baixo a partir do topo para mostrar a barra de estado.</string>
+</resources>

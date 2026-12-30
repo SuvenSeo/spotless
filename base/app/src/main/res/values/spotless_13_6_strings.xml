@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spotless 13.6.0: the Immersive recommendations (Transparency, offline Home, queue, onboarding, extensions, large screens). -->
+<!-- Translated into the ten languages the tests check; the other locales show English until translated. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="settings_transparency_title">Transparency</string>
+    <string name="settings_transparency_glass">Glass</string>
+    <string name="settings_transparency_frosted">Frosted</string>
+    <string name="settings_transparency_solid">Solid</string>
+    <string name="settings_transparency_detail">How much of the page shows through bars, sheets and the mini player.</string>
+    <string name="settings_transparency_no_glass">Glass needs Android 12 or later, so you get Frosted.</string>
+    <string name="immersive_queue_select">Select songs</string>
+    <string name="immersive_queue_select_done">Done selecting</string>
+    <string name="immersive_queue_reshuffle">Reshuffle</string>
+    <string name="immersive_queue_remove_selected">Remove</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">%d song selected</item>
+        <item quantity="other">%d songs selected</item>
+    </plurals>
+    <string name="immersive_offline_pill">Offline · downloads still play</string>
+    <string name="immersive_offline_needs_connection">Needs a connection</string>
+    <string name="immersive_offline_home">You\'re offline. The rest of Home comes back once you\'re connected.</string>
+    <string name="immersive_offline_home_empty">You\'re offline. Songs you download play here without a connection.</string>
+    <string name="immersive_offline_shelf">Your downloads</string>
+    <string name="immersive_offline_all_downloads">Downloaded songs</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <string name="immersive_backup_not_imported">Not imported: this text isn\'t a Spotless settings export.</string>
+    <string name="immersive_install_by">By %1$s</string>
+    <string name="immersive_install_critical">Critical actions</string>
+    <string name="immersive_install_critical_note">Allow these only if you trust the author.</string>
+    <string name="setup_ready_title">You\'re ready</string>
+    <string name="setup_ready_subtitle">Three things to know. Sound quality and the rest are in Settings whenever you want them.</string>
+    <string name="setup_ready_start">Start listening</string>
+    <string name="immersive_setting_spoken_intros">Spoken introductions</string>
+    <string name="immersive_setting_mix_early">Start mixes at a section change</string>
+    <string name="immersive_setting_mix_eq">Bass swap and filters</string>
+    <string name="immersive_continue_title">Continue from another device</string>
+</resources>

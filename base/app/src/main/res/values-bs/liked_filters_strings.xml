@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Sve</string>
+    <string name="liked_filter_recent_short">Nedavno dodane u omiljene</string>
+    <string name="liked_filter_recent">Dodane u omiljene u posljednjih 30 dana</string>
+    <string name="liked_filter_downloaded">Preuzete</string>
+    <string name="liked_filter_explicit">Označene kao eksplicitne</string>
+    <string name="liked_filter_played">Reproducirane na ovom uređaju</string>
+    <string name="liked_filter_recent_plays">Reproducirane ovdje u posljednjih 30 dana</string>
+    <string name="liked_filter_short">Kraće od 3 minute</string>
+    <string name="liked_filter_medium">Od 3 do manje od 5 minuta</string>
+    <string name="liked_filter_long">5 minuta ili duže</string>
+    <string name="liked_filter_group_saved">Datum dodavanja u omiljene</string>
+    <string name="liked_filter_group_download">Preuzimanja</string>
+    <string name="liked_filter_group_tag">Tvoje oznake</string>
+    <string name="liked_filter_group_artist">Navedeni izvođači</string>
+    <string name="liked_filter_group_album">Albumi</string>
+    <string name="liked_filter_group_year">Godine izdanja</string>
+    <string name="liked_filter_group_length">Trajanje pjesme</string>
+    <string name="liked_filter_group_content">Sadržaj</string>
+    <string name="liked_filter_group_history">Historija slušanja</string>
+    <string name="liked_filter_choose">Filtriraj omiljene pjesme</string>
+    <string name="liked_filter_search">Pronađi filter</string>
+    <string name="liked_filter_explanation">Pjesma mora odgovarati barem jednoj opciji iz svake odabrane grupe.</string>
+    <string name="liked_filter_no_choices">Nijedan filter ne odgovara tvojoj pretrazi.</string>
+    <string name="liked_filter_no_songs">Nijedna omiljena pjesma ne odgovara ovim filterima.</string>
+    <string name="liked_filter_clear">Ukloni filtere</string>
+    <string name="liked_filter_apply">Primijeni</string>
+    <string name="liked_recent_covers_a11y">Omoti albuma s pjesmama nedavno dodanim u omiljene</string>
+    <string name="liked_recent_covers_pause">Pauziraj kretanje omota</string>
+    <string name="liked_recent_covers_resume">Nastavi kretanje omota</string>
+</resources>

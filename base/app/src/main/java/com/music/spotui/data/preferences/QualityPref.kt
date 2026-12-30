@@ -74,9 +74,9 @@ fun setStreamingQuality(c: Context, q: StreamingQuality, cellular: Boolean = fal
     applyStreamingQuality(c)
 }
 
-/** Highest option offered by the current web-player UI for the known account plan. */
-internal fun bestSpotifyFallbackQuality(premium: Boolean?): StreamingQuality =
-    if (premium == true) StreamingQuality.VERY_HIGH else StreamingQuality.HIGH
+/** The configured quality still applies to fallback; Very High is only supported for Premium. */
+internal fun spotifyFallbackQuality(configured: StreamingQuality, premium: Boolean?): StreamingQuality =
+    if (configured == StreamingQuality.VERY_HIGH && premium != true) StreamingQuality.HIGH else configured
 
 /** Gives the current network's level to the Web Player (at start and when the network changes); harmless before it is up. */
 fun applyStreamingQuality(c: Context) {

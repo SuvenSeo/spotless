@@ -41,8 +41,13 @@ object LookPref {
         private set
 
     fun set(c: Context, value: Look) {
+        val changed = look != value
         look = value
         prefs(c).edit().putString(KEY, value.name).apply()
+        if (!changed) return
+        // Never carry a prepared advanced mix or a Spotify volume ramp into the simple player.
+        applyCrossfade(CrossfadePref.seconds)
+        com.music.spotui.di.LocalPlayer.transitionPolicyChanged()
     }
 
     /** The look step of the onboarding was seen (new installs and updates alike). */

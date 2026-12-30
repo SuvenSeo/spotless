@@ -22,15 +22,15 @@ val AppSans: FontFamily get() = families(AppFontPref.current(Look.CLASSIC)).text
 // Kept as an alias so existing references (Theme.kt etc.) don't break.
 val Montserrat: FontFamily get() = AppSans
 
-private fun typography(family: FontFamily): Typography {
+private fun typography(family: FontFamily, display: FontFamily = family): Typography {
     val base = TextStyle(fontFamily = family)
-    val title = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold)
+    val title = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold)
     return Typography(
         displayLarge = title, displayMedium = title, displaySmall = title,
         headlineLarge = title, headlineMedium = title, headlineSmall = title,
-        titleLarge = base.copy(fontWeight = FontWeight.Bold),
-        titleMedium = base.copy(fontWeight = FontWeight.Bold),
-        titleSmall = base.copy(fontWeight = FontWeight.Bold),
+        titleLarge = title,
+        titleMedium = title,
+        titleSmall = title,
         bodyLarge = base.copy(fontSize = 16.sp, lineHeight = 24.sp),
         bodyMedium = base, bodySmall = base,
         labelLarge = base, labelMedium = base, labelSmall = base,
@@ -45,5 +45,6 @@ private class CachedScale(val font: AppFont, val value: Typography)
 val Typography: Typography get() {
     val font = AppFontPref.current(Look.CLASSIC)
     scale?.takeIf { it.font == font }?.let { return it.value }
-    return typography(families(font).text).also { scale = CachedScale(font, it) }
+    val families = families(font)
+    return typography(families.text, if (font == AppFont.SPOTLESS) families.display else families.text).also { scale = CachedScale(font, it) }
 }

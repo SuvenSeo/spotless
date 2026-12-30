@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Όλα</string>
+    <string name="liked_filter_recent_short">Πρόσφατα αγαπημένα</string>
+    <string name="liked_filter_recent">Προστέθηκαν στα αγαπημένα τις τελευταίες 30 ημέρες</string>
+    <string name="liked_filter_downloaded">Ληφθέντα</string>
+    <string name="liked_filter_explicit">Με σήμανση ακατάλληλου περιεχομένου</string>
+    <string name="liked_filter_played">Αναπαράχθηκαν σε αυτή τη συσκευή</string>
+    <string name="liked_filter_recent_plays">Αναπαράχθηκαν εδώ τις τελευταίες 30 ημέρες</string>
+    <string name="liked_filter_short">Κάτω από 3 λεπτά</string>
+    <string name="liked_filter_medium">Από 3 έως κάτω από 5 λεπτά</string>
+    <string name="liked_filter_long">5 λεπτά ή περισσότερο</string>
+    <string name="liked_filter_group_saved">Ημερομηνία προσθήκης</string>
+    <string name="liked_filter_group_download">Λήψεις</string>
+    <string name="liked_filter_group_tag">Οι ετικέτες σου</string>
+    <string name="liked_filter_group_artist">Αναγραφόμενοι καλλιτέχνες</string>
+    <string name="liked_filter_group_album">Άλμπουμ</string>
+    <string name="liked_filter_group_year">Έτη κυκλοφορίας</string>
+    <string name="liked_filter_group_length">Διάρκεια τραγουδιού</string>
+    <string name="liked_filter_group_content">Περιεχόμενο</string>
+    <string name="liked_filter_group_history">Ιστορικό ακρόασης</string>
+    <string name="liked_filter_choose">Φίλτρα αγαπημένων τραγουδιών</string>
+    <string name="liked_filter_search">Βρες ένα φίλτρο</string>
+    <string name="liked_filter_explanation">Τα τραγούδια ταιριάζουν με μία επιλογή σε κάθε ομάδα και με όλες τις ομάδες που επιλέγεις.</string>
+    <string name="liked_filter_no_choices">Κανένα φίλτρο δεν ταιριάζει με την αναζήτησή σου.</string>
+    <string name="liked_filter_no_songs">Κανένα αγαπημένο τραγούδι δεν ταιριάζει με αυτά τα φίλτρα.</string>
+    <string name="liked_filter_clear">Εκκαθάριση φίλτρων</string>
+    <string name="liked_filter_apply">Εφαρμογή</string>
+    <string name="liked_recent_covers_a11y">Εξώφυλλα πρόσφατων αγαπημένων</string>
+    <string name="liked_recent_covers_pause">Παύση κίνησης εξωφύλλων</string>
+    <string name="liked_recent_covers_resume">Συνέχιση κίνησης εξωφύλλων</string>
+</resources>

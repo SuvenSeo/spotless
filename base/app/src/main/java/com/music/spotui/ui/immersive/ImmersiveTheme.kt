@@ -27,7 +27,8 @@ object Immersive {
     val light: Boolean get() = com.music.spotui.data.preferences.ThemeModePref.light
 
     /** Black (or an extension's look background, unless the AMOLED setting is on); near-white in light. */
-    val Page: Color get() = if (light) Color(0xFFF7F7FA)
+    val Page: Color get() = if (light)
+        com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.BACKGROUND, light = true) ?: Color(0xFFF7F7FA)
         else if (app.myspoti.power.EnergySettings.oledBlack) Color.Black
         else com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.BACKGROUND) ?: Color.Black
     /**
@@ -35,7 +36,8 @@ object Immersive {
      * it is the page's own black — the look is then black, hairlines and glass edges only, which is
      * what an OLED panel needs to keep those pixels off. White in light.
      */
-    val Raised: Color get() = if (light) Color.White
+    val Raised: Color get() = if (light)
+        com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.SURFACE, light = true) ?: Color.White
         else com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.SURFACE)
             // AMOLED: the page is pure black and a surface is the darkest grey that still reads as a
             // surface. Black on black was invisible — a row, a chip or a button with no plate at all.
@@ -49,7 +51,7 @@ object Immersive {
     // (a Settings footer), so light takes 0.58: 4.7:1 on the page, 4.9:1 on white.
     val TextTertiary: Color get() = if (light) Color(0xFF0B0B0C).copy(alpha = 0.58f) else Color.White.copy(alpha = 0.50f)
     /** The look's own pink until an Immersive accent colour is chosen in Settings, then that colour (links, the selected tab, toggles). */
-    val Accent: Color get() = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.ACCENT)
+    val Accent: Color get() = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.ACCENT, light = light)
         ?: com.music.spotui.data.api.SupportReminder.run { if (immersiveAccentChosen) immersiveAccent.color else Color(0xFFFF4F7B) }
     /**
      * What sits on the accent: black, not white. White on the accent measures 3.15:1 on the default
@@ -81,6 +83,8 @@ object Immersive {
     val AccentInk: Color get() = inkOf(Accent)
     /** [color] as ink on the page: the colour in dark; in light, taken deeper until it clears 5:1 on [Raised]. */
     fun inkOf(color: Color): Color = if (light) deepen(color, Raised, 5f) else color
+    /** [color] as ink on an opaque [background] that is darker than [Raised] (a tinted plate): as [inkOf], measured there. */
+    fun inkOn(color: Color, background: Color): Color = if (light) deepen(color, background, 5f) else color
     /** The flat glass body with nothing to sample; black-based under the AMOLED setting, near-white in light. */
     val GlassFill: Color get() = if (light) Color(0xFFF4F4F7).copy(alpha = 0.88f)
         else (if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF2C2C34)).copy(alpha = 0.88f)

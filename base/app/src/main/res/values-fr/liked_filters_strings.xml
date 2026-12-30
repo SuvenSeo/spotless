@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Tous</string>
+    <string name="liked_filter_recent_short">Mentions J’aime récentes</string>
+    <string name="liked_filter_recent">Aimés au cours des 30 derniers jours</string>
+    <string name="liked_filter_downloaded">Téléchargés</string>
+    <string name="liked_filter_explicit">Signalés comme explicites</string>
+    <string name="liked_filter_played">Écoutés sur cet appareil</string>
+    <string name="liked_filter_recent_plays">Écoutés ici au cours des 30 derniers jours</string>
+    <string name="liked_filter_short">Moins de 3 minutes</string>
+    <string name="liked_filter_medium">De 3 à moins de 5 minutes</string>
+    <string name="liked_filter_long">5 minutes ou plus</string>
+    <string name="liked_filter_group_saved">Date de la mention J’aime</string>
+    <string name="liked_filter_group_download">Téléchargements</string>
+    <string name="liked_filter_group_tag">Vos étiquettes</string>
+    <string name="liked_filter_group_artist">Artistes crédités</string>
+    <string name="liked_filter_group_album">Albums</string>
+    <string name="liked_filter_group_year">Années de sortie</string>
+    <string name="liked_filter_group_length">Durée du titre</string>
+    <string name="liked_filter_group_content">Contenu</string>
+    <string name="liked_filter_group_history">Historique d’écoute</string>
+    <string name="liked_filter_choose">Filtrer les titres aimés</string>
+    <string name="liked_filter_search">Rechercher un filtre</string>
+    <string name="liked_filter_explanation">Les titres correspondent à au moins un choix par groupe et à tous les groupes sélectionnés.</string>
+    <string name="liked_filter_no_choices">Aucun filtre ne correspond à votre recherche.</string>
+    <string name="liked_filter_no_songs">Aucun titre aimé ne correspond à ces filtres.</string>
+    <string name="liked_filter_clear">Effacer les filtres</string>
+    <string name="liked_filter_apply">Appliquer</string>
+    <string name="liked_recent_covers_a11y">Pochettes des titres aimés récemment</string>
+    <string name="liked_recent_covers_pause">Mettre en pause le mouvement des pochettes</string>
+    <string name="liked_recent_covers_resume">Reprendre le mouvement des pochettes</string>
+</resources>

@@ -160,6 +160,7 @@ object ConnectMirror {
 
     /** The local player's song or state changed (SongPlayer.onLocalState, main thread). */
     fun onLocal(t: LocalTrack, playing: Boolean, positionMs: Long, durationMs: Long) {
+        if (com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) return
         val id = LocalPlayer.spotifyIdOf(t)
         val origin = when (t.uri.scheme) {
             com.music.spotui.extensions.ExtensionAudio.SCHEME -> MirrorRules.Origin.AUDIO_SOURCE

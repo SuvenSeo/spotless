@@ -55,6 +55,10 @@
   }
 
   function randomHex(byteCount) {
+    if (typeof myspoti !== 'undefined' && myspoti.util && typeof myspoti.util.randomHex === 'function' &&
+        byteCount >= 1 && byteCount <= 256 && Math.floor(byteCount) === byteCount) {
+      return myspoti.util.randomHex(byteCount);
+    }
     var s = '';
     for (var i = 0; i < byteCount; i++) {
       var b = Math.floor(Math.random() * 256);

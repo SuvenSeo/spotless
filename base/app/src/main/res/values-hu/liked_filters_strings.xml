@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Mind</string>
+    <string name="liked_filter_recent_short">Nemrég kedvelt</string>
+    <string name="liked_filter_recent">Az elmúlt 30 napban kedvelt dalok</string>
+    <string name="liked_filter_downloaded">Letöltve</string>
+    <string name="liked_filter_explicit">Szókimondóként megjelölve</string>
+    <string name="liked_filter_played">Ezen az eszközön lejátszva</string>
+    <string name="liked_filter_recent_plays">Itt lejátszva az elmúlt 30 napban</string>
+    <string name="liked_filter_short">3 percnél rövidebb</string>
+    <string name="liked_filter_medium">3:00–4:59 perc</string>
+    <string name="liked_filter_long">Legalább 5 perc</string>
+    <string name="liked_filter_group_saved">Kedvelés dátuma</string>
+    <string name="liked_filter_group_download">Letöltések</string>
+    <string name="liked_filter_group_tag">Címkéid</string>
+    <string name="liked_filter_group_artist">Feltüntetett előadók</string>
+    <string name="liked_filter_group_album">Albumok</string>
+    <string name="liked_filter_group_year">Megjelenési évek</string>
+    <string name="liked_filter_group_length">Dal hossza</string>
+    <string name="liked_filter_group_content">Tartalom</string>
+    <string name="liked_filter_group_history">Hallgatási előzmények</string>
+    <string name="liked_filter_choose">Kedvelt dalok szűrése</string>
+    <string name="liked_filter_search">Szűrő keresése</string>
+    <string name="liked_filter_explanation">A dalnak minden kiválasztott csoportban legalább egy megjelölt feltételnek meg kell felelnie.</string>
+    <string name="liked_filter_no_choices">Nincs a keresésnek megfelelő szűrő.</string>
+    <string name="liked_filter_no_songs">Egyik kedvelt dalod sem felel meg ezeknek a szűrőknek.</string>
+    <string name="liked_filter_clear">Szűrők törlése</string>
+    <string name="liked_filter_apply">Alkalmaz</string>
+    <string name="liked_recent_covers_a11y">A nemrég kedvelt dalok albumborítói</string>
+    <string name="liked_recent_covers_pause">A borítók mozgásának szüneteltetése</string>
+    <string name="liked_recent_covers_resume">A borítók mozgásának folytatása</string>
+</resources>

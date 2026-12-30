@@ -7,6 +7,40 @@ package com.music.spotui.ui.immersive.lyrics
  * (sh.calvin.reorderable), so the order on screen is always the one dropped.
  */
 internal object QueueDragMath {
+    private const val STABLE = "occurrence:"
+    private const val EPHEMERAL = "unidentified:"
+
+    // Do not use the ordinal of a recording as its identity: in [A1, B, A2], A2 is
+    // still A2 after A1 leaves. Blank/reused remote ids are scoped to this report only.
+    fun <T> rowKeys(items: List<T>, uri: (T) -> String, uid: (T) -> String): List<String> {
+        val seen = HashSet<String>()
+        val ambiguous = HashSet<String>()
+        val keys = items.map { item ->
+            val id = uid(item)
+            val key = if (id.isBlank()) "" else STABLE + id.length + ":" + id + uri(item)
+            if (!seen.add(key)) ambiguous += key
+            key
+        }
+        return keys.mapIndexed { i, key ->
+            if (key.isEmpty() || key in ambiguous) EPHEMERAL + i + ":" + uri(items[i]) else key
+        }
+    }
+
+    fun retainSelection(selected: List<String>, latest: Set<String>): List<String> =
+        selected.filter { it.startsWith(STABLE) && it in latest }
+
+    /** The same rules as swap for adjacent accessibility moves, without copying any rows. */
+    fun canStep(
+        from: Int, to: Int, size: Int, heading: Int, local: Boolean, blocksOrdered: Boolean,
+        differentBlocks: Boolean,
+    ): Boolean {
+        if (from !in 0 until size || to !in 0 until size || from == heading ||
+            kotlin.math.abs(from - to) != 1) return false
+        if (local || heading < 0) return true
+        if (to == heading) return from > heading
+        return from < heading || !blocksOrdered || !differentBlocks
+    }
+
     fun queuedPart(order: List<String>, heading: String): List<String> = order.takeWhile { it != heading }
     fun nextPart(order: List<String>, heading: String): List<String> = order.dropWhile { it != heading }.drop(1)
 

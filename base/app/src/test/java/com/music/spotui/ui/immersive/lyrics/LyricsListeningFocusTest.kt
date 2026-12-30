@@ -7,6 +7,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricsListeningFocusTest {
+    @Test fun timelineIncludesDuplicatesAndPreservesUnsortedProviderOrder() {
+        for (times in listOf(longArrayOf(), longArrayOf(100, 200, 200, 400), longArrayOf(500, 100, 200, 20))) {
+            val timeline = LyricTimeline(times)
+            // Forward, back and into a repeated onset must agree with the previous scan.
+            for (now in listOf(0L, 99L, 100L, 199L, 200L, 400L, 580L, 200L, 99L)) {
+                assertEquals(times.indexOfLast { it <= now }, timeline.indexAt(now))
+            }
+        }
+    }
+
+    @Test fun lineOnlyCadenceHonorsTravelAndAudibleOnsetsAndBoundsSeekDelay() {
+        val t = LyricTimeline(longArrayOf(1000, 1100, 4000))
+        assertEquals(60L, t.nextSampleMs(-1, 0, 350))
+        assertEquals(10L, t.nextSampleMs(-1, 640, 350))
+        assertEquals(10L, t.nextSampleMs(-1, 740, 350))
+        assertEquals(10L, t.nextSampleMs(-1, 990, 350))
+        assertEquals(10L, t.nextSampleMs(0, 1090, 0))
+        assertEquals(60L, t.nextSampleMs(2, 4000, 0))
+        assertEquals(0L, LyricTimeline(longArrayOf(300, 100)).nextSampleMs(-1, 0, 350))
+    }
+
     @Test fun reducedMotionDoesNotSnapToTheNextLineEarly() {
         assertEquals(3, LyricsListeningFocus.scrollTarget(3, 4, reduceMotion = true))
         assertEquals(4, LyricsListeningFocus.scrollTarget(3, 4, reduceMotion = false))

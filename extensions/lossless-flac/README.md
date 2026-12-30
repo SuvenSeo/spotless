@@ -1,10 +1,28 @@
-# Lossless FLAC — audio source for Sonnet (Myspoti)
+# Lossless FLAC for Spotless
 
-A source extension for [Sonnet](https://github.com/SuvenSeo/Myspoti) (a GPL-3.0 fork of Myspoti)
-that plays and downloads songs as Hi-Res or CD **FLAC** — 24-bit/192 kHz, 24-bit/96 kHz or
-16-bit/44.1 kHz — from several catalogues, with **no account and no key** for the sources that need
-neither. Sonnet's own player plays the result; Spotify keeps counting the play through the app's
-own muted mirror, exactly as it does for any other source.
+A source extension for [Spotless](https://github.com/SuvenSeo/spotless).
+Availability depends on the recording, region and your access to each source.
+Use only sources and recordings you are authorized to play or download.
+
+## 1.2.7 (code 10)
+
+Adds bounded playback evidence from each provider lane without including URLs, credential values or candidate metadata.
+
+## 1.2.6 (code 9)
+
+- Check contradictory recording metadata and version labels even on a matching recording ID. Use exact native title aliases rather than guessing a transliteration.
+- Ignore sources without configuration when counting confirmed misses. A denial, failed probe or empty parallel result remains unverified.
+- Do not reuse expired responses. Report the latest successful foreground lookup, not a prefetch or a prior parallel winner.
+- No new sources or access permissions. Matching and availability are separate from decoder and output quality.
+
+## 1.2.5 (code 8)
+
+- Preserve South Asian titles and artist names, including Tamil, Hindi and Sinhala.
+- Report an ISRC match only for the requested recording code returned by a source.
+- Do not infer FLAC bit depth or sample rate from bitrate, file size or the requested tier.
+  A format probe is not a full decode or confirmation of bit-perfect output.
+- Distinguish explicit empty catalog results from a failed or incomplete lookup.
+  A parallel race without a winner is still inconclusive.
 
 This is a maintained copy of [`solidsnakeater/lossless-flac-myspoti`](https://gitlab.com/solidsnakeater/lossless-flac-myspoti)
 (1.1.0). The extension is the original author's work; this copy publishes its sources, drops two
@@ -29,7 +47,7 @@ answering with a live take, a remix or a song of the wrong length.
 
 ## What changed in 1.2.0
 
-- **The sources are published.** `src/*.js` are the nine files the bundle is made of;
+- **The sources are published.** `src/*.js` are the files the bundle is made of;
   `python3 scripts/build.py` writes `main.js`, and `--check` fails when the two disagree.
   `main.js` in this repository is byte for byte that output, so what you install can be rebuilt
   and diffed.
@@ -45,23 +63,18 @@ answering with a live take, a remix or a song of the wrong length.
 
 ## Install
 
-Sonnet 6.0.0 and later offers it as the first row of **Settings → Playback → Sources**: one tap
-installs it, and it is put first in the source order. By address, in **Extensions → Add**:
-
-```
-https://github.com/SuvenSeo/lossless-flac-myspoti
-```
+In Spotless 14.1.1, open **Settings → Playback → Sources → Lossless FLAC**.
+Select **Install** or **Update**, then review the prompt. Updating the app alone
+does not install this separate extension. Opening the page or updating an installed
+extension leaves your saved source order intact.
 
 ## Build and check
 
 ```bash
-python3 scripts/build.py            # src/*.js -> main.js
-python3 scripts/build.py --check    # fails if main.js is not what src/ builds
-myspoti-ext check .                 # manifest and script, as the app reads them
-myspoti-ext run . audio-source --title "Blinding Lights" --artist "The Weeknd" --duration 200000
+python3 scripts/build.py --package
+python3 scripts/build.py --package --check
+node --test test/*.cjs
 ```
-
-`myspoti-ext` ships with Sonnet (`base/extensions-cli`, `./gradlew :extensions-cli:installDist`).
 
 ## Privacy and limits
 

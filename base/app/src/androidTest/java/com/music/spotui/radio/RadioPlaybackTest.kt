@@ -33,7 +33,7 @@ class RadioPlaybackTest {
             }
             awaitPlayback(radio2)
             onMain {
-                RadioPlayer.play(radio1.copy(streamUrl = "http://invalid.example/unsupported"))
+                assertFalse(RadioPlayer.play(radio1.copy(streamUrl = "http://invalid.example/unsupported")))
                 assertEquals(radio2.stationUuid, RadioPlayer.current()?.stationUuid)
                 RadioPlayer.play(radio1)
             }

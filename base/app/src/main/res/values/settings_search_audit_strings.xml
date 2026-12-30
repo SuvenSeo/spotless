@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="settings_hide_home_alias" tools:ignore="MissingTranslation">Hide Home bar</string>
+    <string name="settings_network_override_search" tools:ignore="MissingTranslation">Maximum quality overrides this choice until you turn it off in Playback.</string>
+    <string name="settings_network_override_source" tools:ignore="MissingTranslation">The active audio source manages its own quality. This choice applies to Spotify when it is used.</string>
+    <string name="settings_pitch_title" tools:ignore="MissingTranslation">Pitch</string>
+    <string name="settings_pitch_info" tools:ignore="MissingTranslation">Spotless has playback speed controls, but no independent pitch adjustment.</string>
+</resources>

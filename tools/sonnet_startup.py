@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from sonnet_perf import PKGS, fields, percent
+from sonnet_perf import DEFAULT_PACKAGE, PKGS, fields, percent
 
 MARKER = re.compile(
     r"^\s*(\d+\.\d+)\s+\d+\s+\d+\s+[VDIWEF]\s+SonnetStartup\s*:"
@@ -42,7 +42,7 @@ def summarize(runs):
 
 def capture(a):
     if not a.dedicated_test_device or a.package not in PKGS:
-        raise ValueError("choose a Sonnet package and confirm the dedicated test device")
+        raise ValueError("choose a supported package and confirm the dedicated test device")
     if not 3 <= a.iterations <= 30 or not 5 <= a.ready_timeout <= 120:
         raise ValueError("require 3–30 iterations and a 5–120 second marker timeout")
     if not re.fullmatch(r"[a-fA-F0-9]{64}", a.apk_sha256) or a.out.exists():
@@ -110,7 +110,7 @@ def main():
     p.add_argument("--adb", default="adb")
     p.add_argument("--serial", required=True)
     p.add_argument("--device-label", required=True)
-    p.add_argument("--package", default="app.myspoti.stable")
+    p.add_argument("--package", default=DEFAULT_PACKAGE)
     p.add_argument("--apk-sha256", required=True)
     p.add_argument("--fixture", required=True)
     p.add_argument("--condition", required=True, help="nonpersonal cache/network condition label")

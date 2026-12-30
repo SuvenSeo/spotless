@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_scan_action">Controlla i brani scaricati</string>
+    <string name="download_scan_checking">Controllo dei brani scaricati…</string>
+    <string name="download_scan_detail">Controlla di nuovo i brani salvati. I file non riconosciuti verranno conservati per consentirne il recupero.</string>
+    <string name="download_scan_unavailable">Al momento non è possibile accedere alla memoria oppure è in corso un download. I file sono stati conservati. Riprova.</string>
+    <string name="download_scan_incomplete">L’indice dei download è incompleto. I file non riconosciuti sono stati conservati.</string>
+    <string name="download_scan_done">Controllo dello spazio per i download completato.</string>
+    <string name="update_plan_patch">Aggiornamento per la versione installata: circa %1$s.</string>
+    <string name="update_plan_compressed">Aggiornamento compresso: circa %1$s.</string>
+    <string name="update_plan_full">APK completo: circa %1$s.</string>
+    <string name="update_plan_unknown">La dimensione del download non è disponibile.</string>
+    <string name="update_plan_resume_hint">%1$s Se il file è ancora valido, è possibile riutilizzare i dati già scaricati.</string>
+    <string name="update_plan_space">Spazio temporaneo necessario: circa %1$s.</string>
+    <string name="update_plan_space_short">Questo metodo richiede circa %1$s di spazio libero. Libera spazio o controlla l’opzione per il download completo.</string>
+    <string name="update_plan_fallback_metered">Se il download più piccolo non va a buon fine, Spotless ti chiederà conferma prima di scaricare l’APK completo (%1$s) tramite questa connessione a consumo.</string>
+    <string name="update_plan_fallback">Se il download più piccolo non va a buon fine, l’APK completo è di circa %1$s. Spotless ti chiederà conferma prima di scaricarlo tramite una connessione a consumo.</string>
+    <string name="update_plan_metered">I dati usati su questa connessione potrebbero scalare dal tuo piano.</string>
+    <string name="update_plan_checking">Controllo della dimensione del download e dello spazio temporaneo…</string>
+    <string name="update_connecting_full">Connessione per scaricare l’APK completo…</string>
+    <string name="update_download_full_amount">APK completo · %1$s</string>
+    <string name="update_full_approval">Non è stato possibile completare il download più piccolo. Vuoi scaricare l’APK completo (%1$s) tramite questa connessione a consumo?</string>
+    <string name="update_full_approval_space">Lo spazio temporaneo non basta per il download più piccolo. Vuoi scaricare l’APK completo (%1$s) tramite questa connessione a consumo?</string>
+    <string name="update_use_full">Scarica l’APK completo</string>
+</resources>

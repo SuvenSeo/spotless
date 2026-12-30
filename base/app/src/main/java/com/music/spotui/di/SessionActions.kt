@@ -60,25 +60,32 @@ object SessionActions {
         com.music.spotui.video.MusicVideoController.clearSession()
         PlaybackService.end()
         runCatching { MyspotiRuntime.scope.launch { runCatching { MyspotiRuntime.api.player.pause() } } }
+        // Detach the account before clearing in-memory caches. An in-flight callback
+        // from the old login must never publish into the next account's index.
+        com.music.spotui.data.api.ProfileCache.clearSession()
         com.music.spotui.ui.screens.ContextViewModel.clearCache()
         com.music.spotui.data.api.Api.HomeCache.clear()
         com.music.spotui.data.api.Api.LikedCache.tracks = null
         com.music.spotui.data.api.TopStats.clear()
-        com.music.spotui.data.api.ProfileCache.clearSession()
         // Likes kept for later stay this account's, sent when it signs in again; the next account gets none.
         com.music.spotui.data.LibraryOutbox.signedOut()
         SongPlayer.clearSession()
         // The desktop token a Sonos login kept, and the way that logged one in.
         com.music.spotui.connect.ConnectCode.clear(app)
         com.music.spotui.data.api.EditablePlaylists.clear()
+        com.music.spotui.data.api.SpotifySync.clearMembership()
         // The last track, likes, albums and followed artists of older builds are never read
         // again: cleared too, so no ids of this account outlive it.
         listOf("LibraryCache", "RecentItems", "PlaybackState", "LikedSongs",
             "LikedSongsFromSpotify", "LikedAlbums", "FollowedArtists").forEach { name ->
             app.getSharedPreferences(name, android.content.Context.MODE_PRIVATE).edit().clear().apply()
         }
-        if (forget) com.music.spotui.data.local.ListenHistory.clear()
-        else com.music.spotui.data.local.ListenHistory.park(key)
+        if (forget) com.music.spotui.data.api.ScreenCache.forget(key)
+        if (forget) {
+            val removed = com.music.spotui.data.local.ListenHistory.clear(expectedOwner = key)
+            val parked = key?.let { com.music.spotui.data.local.ListenHistory.forget(it) } ?: true
+            if (!removed || !parked) Logbook.log("history: account removal could not finish clearing local history")
+        } else com.music.spotui.data.local.ListenHistory.park(key)
         AutoBrowser.clearSession()
         // The API's token, username and Jam, and the plan: the next account's are read.
         MyspotiRuntime.accountChanged()
@@ -149,6 +156,7 @@ object SessionActions {
             host.switchProfile(next.profile)
         } else {
             Logbook.log("account: removing an account kept on the phone")
+            com.music.spotui.data.api.ScreenCache.forget(gone.key)
             gone.key?.let { com.music.spotui.data.local.ListenHistory.forget(it) }
         }
         host.removeProfile(profile)
@@ -165,6 +173,11 @@ object SessionActions {
     fun sessionLost() {
         Logbook.log("session lost without a sign-out: the account is read again at the next session")
         com.music.spotui.data.api.ProfileCache.clearSession()
+        com.music.spotui.ui.screens.ContextViewModel.clearCache()
+        com.music.spotui.data.api.Api.HomeCache.clear()
+        com.music.spotui.data.api.TopStats.clear()
+        com.music.spotui.data.api.EditablePlaylists.clear()
+        com.music.spotui.data.api.SpotifySync.clearMembership()
         com.music.spotui.data.LibraryOutbox.signedOut()
     }
 

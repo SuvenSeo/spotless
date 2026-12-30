@@ -84,24 +84,41 @@ class SourceCooldown(private val clock: () -> Long = System::currentTimeMillis) 
 
     /**
      * Notes [outcome] of [id]'s call; the delay it is now set aside for (ms), or null. An answer
-     * (found, not found, sign-in, quality) ends a cooldown and the network streak.
+     * (found, not found, sign-in, quality) ends a soft network cooldown. A response from a
+     * speculative audio lookup never counts as a network strike, and only the clock
+     * clears an explicit server cooldown. An earlier in-flight call might still finish.
      */
-    fun note(id: String, outcome: Outcome): Long? {
+    fun note(id: String, outcome: Outcome, speculative: Boolean = false): Long? {
         val now = clock()
         val delay = when (outcome) {
             is Outcome.RateLimited -> bounded(outcome.retryAfterMs ?: RATE_LIMITED_MS)
             is Outcome.ServerDown -> bounded(outcome.untilMs?.let { it - now } ?: SERVER_DOWN_MS)
             is Outcome.Network -> {
+                if (speculative) return null
                 val n = networkInARow.merge(id, 1, Int::plus) ?: 1
                 if (n < NETWORK_IN_A_ROW) return null
                 bounded(MIN_MS shl (n - NETWORK_IN_A_ROW).coerceAtMost(5))
             }
-            is Outcome.Skipped, is Outcome.Bug -> return null
-            else -> { networkInARow.remove(id); entries.remove(id); return null }
+            is Outcome.Unverified, is Outcome.Skipped, is Outcome.Bug -> return null
+            else -> {
+                if (!speculative) {
+                    networkInARow.remove(id)
+                    entries.computeIfPresent(id) { _, prior ->
+                        prior.takeIf { it.until > now && it.reason != "network" }
+                    }
+                }
+                return null
+            }
         }
         if (outcome !is Outcome.Network) networkInARow.remove(id)
-        entries[id] = Entry(now + delay, outcome.key)
-        return delay
+        var set = false
+        entries.compute(id) { _, previous ->
+            // Never shorten a server's explicit wait or replace it with a soft network cooldown.
+            if (previous != null && previous.until > now && previous.reason != "network" &&
+                (outcome is Outcome.Network || previous.until >= now + delay)) previous
+            else Entry(now + delay, outcome.key).also { set = true }
+        }
+        return delay.takeIf { set }
     }
 
     /** Why [id] is set aside now ("rate-limited, 42 s left"), or null (it may be asked). */

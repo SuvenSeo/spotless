@@ -43,6 +43,7 @@ import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.rememberLayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.drawBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.effects.blur
+import com.music.spotui.ui.immersive.shell.backdrop.effects.chromeLens
 import com.music.spotui.ui.immersive.shell.backdrop.effects.colorControls
 import com.music.spotui.ui.immersive.shell.backdrop.effects.lens
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.Highlight
@@ -235,6 +236,26 @@ internal fun Modifier.immersiveLiquidGlass(
     lens: Boolean = true,
     rim: Boolean = true,
     press: (() -> Float)? = null,
+): Modifier = immersiveGlassMaterial(shape, page, tint, lens, rim, press, chrome = false)
+
+/** The floating chrome's adaptive body and edge live inside its existing lens shader. */
+@Composable
+internal fun Modifier.immersiveAdaptiveChrome(
+    shape: Shape,
+    page: LayerBackdrop,
+    tint: Color,
+    interactionSource: androidx.compose.foundation.interaction.InteractionSource?,
+): Modifier = immersiveGlassMaterial(shape, page, tint, true, true, rememberGlassPress(interactionSource), chrome = true)
+
+@Composable
+private fun Modifier.immersiveGlassMaterial(
+    shape: Shape,
+    page: LayerBackdrop,
+    tint: Color,
+    lens: Boolean,
+    rim: Boolean,
+    press: (() -> Float)?,
+    chrome: Boolean,
 ): Modifier {
     // "Solid surfaces" wins over a page: the raised material, opaque, no lens and no blur.
     if (SolidSurfacesPref.on) return this.immersiveSolidPlate(tint)
@@ -256,7 +277,10 @@ internal fun Modifier.immersiveLiquidGlass(
     val diffusion = intensity.diffusionScale
     // Stable across recompositions: a new lambda per call would rebuild the effect chain.
     val lightGlass = Immersive.light
-    val effects = remember(bend, press, diffusion, lightGlass) {
+    val optics = if (chrome && bend) remember(tint, intensity, lightGlass) {
+        ChromeGlassOptics.forChrome(tint, intensity, lightGlass)
+    } else null
+    val effects = remember(bend, press, diffusion, lightGlass, optics) {
         val block: com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope.() -> Unit = {
             val k = GLASS_RESOLUTION_SCALE
             val minDp = size.minDimension / k / density
@@ -269,12 +293,16 @@ internal fun Modifier.immersiveLiquidGlass(
                 val bulge = 1f + PRESS_BULGE * (press?.invoke() ?: 0f)
                 val height = mix((minDp * 0.42f).coerceAtMost(22f), 30f, depth)
                 val amount = height * mix(1.7f, 1.2f, depth) * bulge
-                lens(
-                    refractionHeight = height * density * k,
-                    refractionAmount = amount * density * k,
-                    depthEffect = true,
-                    chromaticAberration = true,
-                )
+                if (optics != null) {
+                    chromeLens(height * density * k, amount * density * k, optics)
+                } else {
+                    lens(
+                        refractionHeight = height * density * k,
+                        refractionAmount = amount * density * k,
+                        depthEffect = true,
+                        chromaticAberration = true,
+                    )
+                }
             }
         }
         block
@@ -300,10 +328,10 @@ internal fun Modifier.immersiveLiquidGlass(
         backdrop = backdrop,
         shape = { shape },
         effects = effects,
-        highlight = if (rim) ({ GlassHighlight }) else null,
+        highlight = if (rim && optics == null) ({ GlassHighlight }) else null,
         shadow = if (rim) ({ GlassShadow }) else null,
         layerBlock = layerBlock,
-        onDrawSurface = surface,
+        onDrawSurface = if (optics == null) surface else null,
         exportedBackdrop = export,
         backdropScale = GLASS_RESOLUTION_SCALE,
         redrawAfterPx = shiftPx,
@@ -381,13 +409,14 @@ internal class PageBackdrop(private val page: LayerBackdrop) : Backdrop {
     ) {
         val source = page.layerCoordinates
         page.moves // read: a page sliding or arriving redraws this glass on every frame
-        val attached = coordinates != null && source != null && source.isAttached && coordinates.isAttached &&
-            !page.isInsideSource(coordinates)
-        val sameWindow = attached && source!!.findRoot() === coordinates!!.findRoot()
+        val connected = coordinates != null && source != null && source.isAttached && coordinates.isAttached
+        val surfaceRoot = if (connected) page.surfaceRoot(coordinates) else null
+        val attached = surfaceRoot != null
+        val sameWindow = attached && source!!.findRoot() === surfaceRoot
         // Another window (the sheet's dialog): each recorded layer is drawn at the surface's
         // position on the screen, which is what both windows share.
         val usable = attached && (sameWindow || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-        report(usable, source, coordinates, attached, sameWindow, page)
+        report(usable, source, coordinates, connected && !attached, sameWindow, page)
         drawRect(if (usable) Immersive.Page else Immersive.GlassFill, topLeft = FAR_TOP_LEFT, size = FAR_SIZE)
         if (!usable) return
         if (sameWindow) {
@@ -406,10 +435,11 @@ internal class PageBackdrop(private val page: LayerBackdrop) : Backdrop {
         usable: Boolean,
         source: LayoutCoordinates?,
         coordinates: LayoutCoordinates?,
-        attached: Boolean,
+        insidePage: Boolean,
         sameWindow: Boolean,
         page: LayerBackdrop,
     ) {
+        if (reports >= 14) return
         val recorded = page.recordedSize()
         val line = buildString {
             append("glass: ")
@@ -422,11 +452,11 @@ internal class PageBackdrop(private val page: LayerBackdrop) : Backdrop {
                 append(" [page coordinates ").append(if (source == null) "null" else if (source.isAttached) "attached" else "detached")
                 append(", surface ").append(if (coordinates == null) "null" else if (coordinates.isAttached) "attached" else "detached")
                 append(", same window ").append(sameWindow)
-                append(", surface inside page ").append(attached.not() && coordinates != null && page.isInsideSource(coordinates))
+                append(", surface inside page ").append(insidePage)
                 append("]")
             }
         }
-        if (line == lastReport || reports >= 14) return
+        if (line == lastReport) return
         lastReport = line
         reports++
         app.myspoti.host.android.Logbook.log(line)

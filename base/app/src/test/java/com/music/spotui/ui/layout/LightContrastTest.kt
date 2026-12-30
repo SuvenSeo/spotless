@@ -37,23 +37,27 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.ComposeNavigator
 import com.music.spotui.data.api.Api
-import com.music.spotui.data.api.ScreenCache
+import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.ContextPageModel
 import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
-import com.music.spotui.data.entity.LibraryEntry
 import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.preferences.HomeHeader
+import com.music.spotui.data.preferences.HomeHeaderPref
+import com.music.spotui.data.preferences.HomeLayout
+import com.music.spotui.data.preferences.HomeLayoutPref
 import com.music.spotui.data.preferences.ThemeMode
 import com.music.spotui.data.preferences.ThemeModePref
-import com.music.spotui.data.preferences.cacheLibraryEntries
 import com.music.spotui.di.Graph
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.lyrics.ImmersiveLyricsPanel
 import com.music.spotui.ui.immersive.lyrics.ImmersiveQueuePanel
 import com.music.spotui.ui.immersive.pages.ImmersiveSettingsScreen
 import com.music.spotui.ui.immersive.screens.ImmersiveArtistScreen
-import com.music.spotui.ui.immersive.screens.ImmersiveContextScreen
+import com.music.spotui.ui.immersive.screens.ImmersiveContextPage
+import com.music.spotui.ui.screens.ContextViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.music.spotui.ui.immersive.screens.ImmersiveHomeScreen
 import com.music.spotui.ui.immersive.screens.ImmersiveLibraryScreen
 import com.music.spotui.ui.immersive.screens.ImmersiveSearchScreen
@@ -90,6 +94,7 @@ class LightContrastTest {
     private lateinit var nav: NavHostController
     private val playlistId = "contrastdrive"
     private val playlistName = "Night Drive"
+    private lateinit var playlist: ContextPageModel
 
     /** One text node's measurement. */
     private class Measured(val name: String, val text: String, val fg: Int, val bg: Int, val ratio: Double, val where: Rect) {
@@ -109,62 +114,60 @@ class LightContrastTest {
         ThemeModePref.set(context, ThemeMode.LIGHT)
 
         fun mixes(prefix: String, n: Int) = List(n) { HomeItem.Playlist("$prefix ${it + 1}", "", "Mix of the week", id = "pl$prefix$it") }
+        // Match the unavailable-cover state captured by light-home.png. Without this
+        // seeded tile Home injects Spotify's real CDN URL; a fast runner draws it and a
+        // slow or offline runner draws the white tile. Keep this contrast check offline.
+        val liked = HomeItem.Playlist(
+            name = context.getString(app.myspoti.engine.R.string.collection_liked_songs_title),
+            imageUrl = "file:///android_asset/light-contrast-unavailable-cover.png",
+            subtitle = "",
+            id = Api.HomeCache.LIKED_SONGS_ID,
+        )
         Api.HomeCache.home = HomeFeedModel(
             greeting = "Good evening",
             sections = listOf(
-                HomeSection("", mixes("Daily Mix", 6)),
+                HomeSection("", listOf(liked) + mixes("Daily Mix", 6)),
                 HomeSection("Made for you", mixes("Discover", 8)),
                 HomeSection("Recently played", mixes("Radio", 8)),
-            ),
-        )
-        cacheLibraryEntries(
-            context,
-            listOf(
-                LibraryEntry(playlistId, playlistName, "Myspoti", "", isPlaylist = true, uri = "spotify:playlist:$playlistId"),
-                LibraryEntry("album1", "Currents", "Tame Impala", "", isPlaylist = false, uri = "spotify:album:album1"),
-                LibraryEntry("album2", "AM", "Arctic Monkeys", "", isPlaylist = false, uri = "spotify:album:album2"),
-                LibraryEntry("pl2", "Late Night", "Myspoti", "", isPlaylist = true, uri = "spotify:playlist:pl2"),
             ),
         )
 
         val songs = listOf("Midnight City", "Breathe Deeper", "Nightcall", "Instant Crush").mapIndexed { i, title ->
             SongsModel(i + 1, title, "Album", listOf("M83", "Tame Impala", "Kavinsky", "Daft Punk")[i], "", "spotify:track:${i + 1}", spotifyTrackId = "track${i + 1}", durationMs = 180_000)
         }
-        ScreenCache.page(playlistId).write(
-            ContextPageModel(
-                uri = "spotify:playlist:$playlistId",
-                type = "playlist",
-                name = playlistName,
-                coverUri = "",
-                ownerName = "Myspoti",
-                metaLine = "${songs.size} songs · 23 min",
-                tracks = songs,
-            ),
+        playlist = ContextPageModel(
+            uri = "spotify:playlist:$playlistId",
+            type = "playlist",
+            name = playlistName,
+            coverUri = "",
+            ownerName = "Spotless",
+            metaLine = "${songs.size} songs · 23 min",
+            tracks = songs,
         )
-        val deadline = System.currentTimeMillis() + 5_000
-        while (ScreenCache.page(playlistId).read() == null && System.currentTimeMillis() < deadline) Thread.sleep(20)
 
         Graph.currentSongState.updateSongState("", "Breathe Deeper", "Tame Impala", true, 2, 1, "The Slow Rush")
         nav = NavHostController(context).apply { navigatorProvider.addNavigator(ComposeNavigator()) }
     }
 
     /** Renders [content] and measures every text node on it. */
-    private fun audit(page: String, await: String? = null, content: @Composable () -> Unit) {
+    private fun audit(page: String, required: Set<String> = emptySet(), verifyBaseline: Boolean = true,
+        content: @Composable () -> Unit,
+    ) {
         rule.mainClock.autoAdvance = false
         rule.setContent(content)
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
-        if (await != null) awaitText(await)
-        // The playlist page reaches the screen only when its cached copy is read in time (the case
-        // stands down otherwise), so its reference may never have been recorded: record it then.
-        val path = "src/test/screenshots/light-$page.png"
-        if (java.io.File(path).exists()) rule.onRoot().captureRoboImage(path)
-        else rule.onRoot().captureRoboImage(path, roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
+        if (verifyBaseline) {
+            val path = "src/test/screenshots/light-$page.png"
+            if (java.io.File(path).exists()) rule.onRoot().captureRoboImage(path)
+            else rule.onRoot().captureRoboImage(path, roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
+        }
         val image = rule.onRoot().captureToImage().asAndroidBitmap()
         val nodes = rule.onAllNodes(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
             useUnmergedTree = true,
         ).fetchSemanticsNodes()
+        val seenRequired = HashSet<String>()
         for (node in nodes) {
             if (!node.config.contains(SemanticsProperties.Text)) continue
             val text = node.config[SemanticsProperties.Text].joinToString("") { it.text }
@@ -174,10 +177,13 @@ class LightContrastTest {
             // A node drawn at alpha 0 (the bar's title before its page scrolls) is not on the page:
             // the bar's title is the only text in the first 130 px that can be near-transparent.
             if (bounds.top < 130 && measured.ratio < 1.25) continue
-            if (measured.ratio < 1.05) continue
+            if (measured.ratio < 1.05 && text !in required) continue
+            if (text in required && measured.ratio >= 4.5) seenRequired += text
             table += measured
             if (measured.ratio < 4.5) failures += measured
         }
+        assertTrue("Required labels must be rendered and readable; missing: ${required - seenRequired}",
+            seenRequired.containsAll(required))
         // Glyphs: an icon needs 3:1, but exactly the same sampling.
         for (node in rule.onAllNodes(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription),
@@ -239,29 +245,6 @@ class LightContrastTest {
         return Measured(page, text.take(26), fg, bg, contrast(bg, fg), bounds)
     }
 
-    /**
-     * Waits for the page's own copy: the playlist reads its cache on an IO thread and posts the
-     * result to the main looper, which a test moves by hand rather than sleeping through.
-     */
-    private fun awaitText(text: String) {
-        var tries = 0
-        while (tries++ < 1_500) {
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-            rule.mainClock.advanceTimeBy(50)
-            rule.waitForIdle()
-            val shown = rule.onAllNodes(
-                androidx.compose.ui.test.hasText(text, substring = true),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isNotEmpty()
-            if (shown) return
-            Thread.sleep(10)
-        }
-        // The cached copy is read on an IO thread and posted back; on a loaded CI runner it can
-        // miss the budget. The page's layout is covered by PageLayoutCheckTest, so this case
-        // stands down rather than failing the suite for a scheduler hiccup.
-        org.junit.Assume.assumeTrue("\"$text\" never reached the page (its cached copy was not read in time)", false)
-    }
-
     private fun luminance(c: Int): Double = Color(c).luminance().toDouble()
 
     private fun contrast(a: Int, b: Int): Double {
@@ -288,8 +271,21 @@ class LightContrastTest {
     }
 
     @Test fun home() {
-        audit("home") { ImmersiveHomeScreen(nav) }
-        assertPasses()
+        // light-home.png is the default shortcuts rail and Front Row, never a picker selection.
+        val app = RuntimeEnvironment.getApplication()
+        val layout = HomeLayoutPref.current
+        val header = HomeHeaderPref.current
+        try {
+            HomeLayoutPref.set(app, HomeLayout.CURRENT)
+            HomeHeaderPref.set(app, HomeHeader.CURRENT)
+            audit("home") { ImmersiveHomeScreen(nav) }
+            assertPasses()
+        } finally {
+            rule.runOnUiThread {
+                HomeLayoutPref.set(app, layout)
+                HomeHeaderPref.set(app, header)
+            }
+        }
     }
 
     @Test fun search() {
@@ -298,6 +294,7 @@ class LightContrastTest {
     }
 
     @Test fun library() {
+        seedPlaylistFixture(RuntimeEnvironment.getApplication(), playlistId, playlistName)
         audit("library") { ImmersiveLibraryScreen(nav) }
         assertPasses()
     }
@@ -318,7 +315,20 @@ class LightContrastTest {
     }
 
     @Test fun playlist() {
-        audit("playlist", await = playlistName) { ImmersiveContextScreen(nav, "playlist", playlistId) }
+        // Bypass only acquisition: render real collection UI against a deterministic local page.
+        audit("playlist", required = setOf(playlistName, "Play"), verifyBaseline = false) {
+            val vm: ContextViewModel = viewModel()
+            ImmersiveContextPage(nav, vm, Response.Success(playlist))
+        }
+        assertPasses()
+    }
+
+    @Test fun likedPlaylistDrawsLegiblePlayLabel() {
+        val liked = playlist.copy(uri = "spotify:collection:tracks", type = "liked", name = "Liked Songs")
+        audit("liked", required = setOf("Liked Songs", "Play"), verifyBaseline = false) {
+            val vm: ContextViewModel = viewModel()
+            ImmersiveContextPage(nav, vm, Response.Success(liked))
+        }
         assertPasses()
     }
 

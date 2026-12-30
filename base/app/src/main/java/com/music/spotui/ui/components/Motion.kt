@@ -44,7 +44,7 @@ fun Modifier.pressable(
     enabled: Boolean = true,
     onPressHint: (() -> Unit)? = null,
     onClick: () -> Unit,
-): Modifier = (if (onPressHint == null) this else hintNode(onPressHint))
+): Modifier = (if (!enabled || onPressHint == null) this else hintNode(onPressHint))
     // Plain chain of nodes, not `composed {}`: pressable sits on rows, and each composition it
     // brought was one more per row of a list. The shrink is made on the first press.
     .clickable(

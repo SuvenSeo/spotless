@@ -30,7 +30,6 @@ object Logbook {
     /** Guarded by its own monitor: [log] is called from the main thread, OkHttp threads and coroutines. */
     private val lines = ArrayDeque<String>(MAX_LINES)
     private val stamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
-    private val fileStamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
 
     /**
      * Records [line] and mirrors it to Logcat with the same message, so the exported report
@@ -83,6 +82,8 @@ object Logbook {
     /** More header lines the app knows of (its extensions), asked when the report is written. */
     @Volatile var headerExtras: (() -> List<Pair<String, String>>)? = null
 
+    @Volatile var playbackExtras: (() -> List<Pair<String, String>>)? = null
+
     /** The buffered lines, oldest first. */
     fun recent(): String = synchronized(lines) { lines.joinToString("\n") }
 
@@ -91,13 +92,32 @@ object Logbook {
      * files directory, so it can be handed to the share sheet through the FileProvider.
      * Returns the file for the caller to share.
      */
-    fun export(context: Context): File {
-        // The external dir is what a FileProvider can expose; the internal one is the
-        // fallback for a device with no external storage.
-        val dir = context.getExternalFilesDir(null) ?: context.filesDir
-        val file = File(dir, "diagnostic-${fileStamp.format(Date())}.txt")
-        file.writeText(report(context))
-        return file
+    private fun reportDirectory(context: Context) = File(context.cacheDir, "shared/diagnostics")
+
+    fun purgeExports(context: Context) {
+        DiagnosticFiles.prune(reportDirectory(context))
+        // Only expire the exact report names left by previous versions, not other app files.
+        runCatching { context.getExternalFilesDir(null)?.let { DiagnosticFiles.prune(it) } }
+    }
+
+    fun export(context: Context, previewed: String? = null): File =
+        DiagnosticFiles.write(reportDirectory(context), previewed ?: previewReport(context))
+
+    fun previewReport(context: Context, detailed: Boolean = false): String =
+        diagnosticText(detailed, brief = { briefReport(context) }, full = { report(context) })
+
+    private fun briefReport(context: Context): String {
+        val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+        val webView = runCatching { android.webkit.WebView.getCurrentWebViewPackage()?.versionName }.getOrNull()
+        return buildString {
+            appendLine("Spotless diagnostics (summary)")
+            appendLine("app: ${info?.versionName ?: "?"}")
+            appendLine("Android: ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})")
+            appendLine("device model: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+            appendLine("WebView: ${webView ?: "?"}")
+            audioDetails(context)?.let { appendLine(it) }
+            powerLines(context).forEach { (name, value) -> appendLine("$name: $value") }
+        }
     }
 
     /**
@@ -201,7 +221,7 @@ object Logbook {
             add("device" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
             add("webview" to (webView?.let { "${it.packageName} ${it.versionName}" } ?: "?"))
             add("locale" to Locale.getDefault().toLanguageTag())
-            if (!pageUrl.isNullOrEmpty()) add("page" to pageUrl)
+            if (!pageUrl.isNullOrEmpty()) add("page" to noQuery(pageUrl))
             for (key in FACT_ORDER) facts[key]?.let { add(key to it) }
             facts.keys.filter { it !in FACT_ORDER }.sorted().forEach { add(it to facts.getValue(it)) }
             add("widevine" to (widevine ?: facts["widevine"] ?: "not reported missing"))
@@ -222,7 +242,14 @@ object Logbook {
         // Masked and cut down (DiagnosticDigest): small enough to paste, nothing that opens an account.
         return buildString {
             appendLine("Spotless diagnostic report")
-            // The 402 questions answered in one screen (Refusal402), before anything else.
+            val playback = runCatching { playbackExtras?.invoke() }.getOrNull().orEmpty()
+            if (playback.isNotEmpty()) {
+                appendLine("--- playback diagnosis v2 • app $versionName ($versionCode) ---")
+                appendLine("Track titles identify the attempts. Provider lookup is not proof of decoded playback.")
+                playback.forEach { (k, v) -> appendLine("${k.padEnd(12)}: ${app.myspoti.spotify.report.DiagnosticDigest.mask(v)}") }
+                appendLine()
+            }
+            // Spotify relay/licence symptoms are separate from extension playback.
             appendLine("--- 402 summary ---")
             summary.forEach { (k, v) -> appendLine("${k.padEnd(12)}: ${app.myspoti.spotify.report.DiagnosticDigest.mask(v)}") }
             appendLine()

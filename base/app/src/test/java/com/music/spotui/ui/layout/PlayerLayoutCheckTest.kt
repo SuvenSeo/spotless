@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.PlayerStyle
 import com.music.spotui.data.preferences.PlayerStylePref
@@ -133,5 +135,37 @@ class PlayerLayoutCheckTest {
     @Test fun fullBleedLandscape() {
         show(PlayerStyle.FULL_BLEED, glass = false)
         assertControls("player/fullbleed/891x411")
+    }
+    @Config(qualifiers = "w740dp-h320dp-land-xhdpi", fontScale = 1.7f)
+    @Test fun shortFullBleedKeepsFooterAndNamedCloseInView() {
+        show(PlayerStyle.FULL_BLEED, glass = false)
+        val context = RuntimeEnvironment.getApplication()
+        for (res in listOf(R.string.immersive_player_lyrics, R.string.fullbleed_audio_output, R.string.immersive_player_queue,
+            R.string.immersive_player_previous, R.string.immersive_player_pause, R.string.immersive_player_next)) {
+            rule.onNodeWithContentDescription(context.getString(res)).assertIsDisplayed().assertHeightIsAtLeast(47.dp)
+        }
+        rule.onNodeWithContentDescription(context.getString(R.string.immersive_player_dismiss))
+            .assertIsDisplayed().assertHasClickAction()
+        rule.onNode(hasContentDescription(context.getString(R.string.fullbleed_artwork_description)) and hasClickAction())
+            .assertDoesNotExist()
+    }
+
+    @Test fun originalHandleNamesItsDismissAction() {
+        show(PlayerStyle.ORIGINAL, glass = false)
+        val context = RuntimeEnvironment.getApplication()
+        rule.onNodeWithContentDescription(context.getString(R.string.immersive_player_dismiss))
+            .assertIsDisplayed().assertHasClickAction()
+    }
+
+    @Config(qualifiers = "w740dp-h320dp-land-xhdpi", fontScale = 1.7f)
+    @Test fun shortOriginalKeepsTransportAndActionRowInView() {
+        show(PlayerStyle.ORIGINAL, glass = false)
+        val context = RuntimeEnvironment.getApplication()
+        for (res in listOf(R.string.immersive_player_previous, R.string.immersive_player_pause, R.string.immersive_player_next)) {
+            rule.onNodeWithContentDescription(context.getString(res)).assertIsDisplayed().assertHeightIsAtLeast(47.dp)
+        }
+        for (res in listOf(R.string.immersive_player_lyrics, R.string.immersive_player_queue)) {
+            rule.onNodeWithContentDescription(context.getString(res)).assertIsDisplayed().assertHeightIsAtLeast(43.dp)
+        }
     }
 }

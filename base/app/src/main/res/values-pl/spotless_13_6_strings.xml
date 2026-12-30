@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Przezroczystość</string>
+    <string name="settings_transparency_glass">Szkło</string>
+    <string name="settings_transparency_frosted">Matowe</string>
+    <string name="settings_transparency_solid">Pełne</string>
+    <string name="settings_transparency_detail">Ile strony widać przez paski, panele i miniodtwarzacz.</string>
+    <string name="settings_transparency_no_glass">Szkło wymaga Androida 12 lub nowszego, więc zobaczysz Matowe.</string>
+    <string name="immersive_queue_select">Zaznacz utwory</string>
+    <string name="immersive_queue_select_done">Zakończ zaznaczanie</string>
+    <string name="immersive_queue_reshuffle">Przetasuj ponownie</string>
+    <string name="immersive_queue_remove_selected">Usuń</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">Zaznaczono %d utwór</item>
+        <item quantity="few">Zaznaczono %d utwory</item>
+        <item quantity="many">Zaznaczono %d utworów</item>
+        <item quantity="other">Zaznaczono %d utworu</item>
+    </plurals>
+    <string name="immersive_offline_pill">Offline · pobrane nadal grają</string>
+    <string name="immersive_offline_needs_connection">Wymaga połączenia</string>
+    <string name="immersive_offline_home">Jesteś offline. Reszta strony głównej wróci po połączeniu.</string>
+    <string name="immersive_offline_home_empty">Jesteś offline. Pobrane utwory grają tu bez połączenia.</string>
+    <string name="immersive_offline_shelf">Twoje pobrane</string>
+    <string name="immersive_offline_all_downloads">Pobrane utwory</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d utwór</item>
+        <item quantity="few">%d utwory</item>
+        <item quantity="many">%d utworów</item>
+        <item quantity="other">%d utworu</item>
+    </plurals>
+    <string name="immersive_backup_not_imported">Nie zaimportowano: ten tekst nie jest eksportem ustawień Spotless.</string>
+    <string name="immersive_install_by">Autor: %1$s</string>
+    <string name="immersive_install_critical">Działania krytyczne</string>
+    <string name="immersive_install_critical_note">Zezwól na nie tylko, jeśli ufasz autorowi.</string>
+    <string name="setup_ready_title">Gotowe</string>
+    <string name="setup_ready_subtitle">Trzy rzeczy na start. Jakość dźwięku i resztę znajdziesz w Ustawieniach.</string>
+    <string name="setup_ready_start">Zacznij słuchać</string>
+    <string name="immersive_setting_spoken_intros">Zapowiedzi głosowe</string>
+    <string name="immersive_setting_mix_early">Zaczynaj miks przy zmianie sekcji</string>
+    <string name="immersive_setting_mix_eq">Zamiana basu i filtry</string>
+    <string name="immersive_continue_title">Kontynuuj z innego urządzenia</string>
+</resources>

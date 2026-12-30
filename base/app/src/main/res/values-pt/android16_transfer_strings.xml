@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_scan_action">Verificar transferências offline</string>
+    <string name="download_scan_checking">A verificar as transferências offline…</string>
+    <string name="download_scan_detail">Volta a verificar as músicas guardadas e mantém os ficheiros não reconhecidos num local de recuperação.</string>
+    <string name="download_scan_unavailable">Não é possível ler o armazenamento neste momento ou há uma transferência em curso. Os ficheiros foram preservados. Tenta novamente.</string>
+    <string name="download_scan_incomplete">O índice das transferências está incompleto. Os ficheiros não reconhecidos foram preservados.</string>
+    <string name="download_scan_done">Armazenamento das transferências verificado.</string>
+    <string name="update_plan_patch">Atualização diferencial para a versão instalada: cerca de %1$s.</string>
+    <string name="update_plan_compressed">Atualização comprimida: cerca de %1$s.</string>
+    <string name="update_plan_full">APK completo: cerca de %1$s.</string>
+    <string name="update_plan_unknown">O tamanho da transferência não está disponível.</string>
+    <string name="update_plan_resume_hint">%1$s Se o ficheiro ainda for válido, a transferência pode reutilizar os dados já recebidos.</string>
+    <string name="update_plan_space">Espaço temporário necessário: cerca de %1$s.</string>
+    <string name="update_plan_space_short">Este método precisa de cerca de %1$s de espaço livre. Liberta espaço ou consulta a opção de transferência completa.</string>
+    <string name="update_plan_fallback_metered">Se a transferência mais pequena falhar, o Spotless pergunta antes de transferir o APK completo de %1$s nesta ligação com limite de dados.</string>
+    <string name="update_plan_fallback">Se a transferência mais pequena falhar, o APK completo tem cerca de %1$s. O Spotless pergunta antes de usar uma ligação com limite de dados para o transferir.</string>
+    <string name="update_plan_metered">Esta ligação pode usar parte do teu limite de dados.</string>
+    <string name="update_plan_checking">A verificar o tamanho da transferência e o espaço temporário…</string>
+    <string name="update_connecting_full">A estabelecer ligação para transferir o APK completo…</string>
+    <string name="update_download_full_amount">APK completo · %1$s</string>
+    <string name="update_full_approval">Não foi possível concluir a transferência mais pequena. Queres transferir o APK completo de %1$s nesta ligação com limite de dados?</string>
+    <string name="update_full_approval_space">Não há espaço temporário suficiente para a transferência mais pequena. Queres transferir o APK completo de %1$s nesta ligação com limite de dados?</string>
+    <string name="update_use_full">Transferir o APK completo</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="liked_sleeve_label">விரும்பிய பாடல்களின் ஆல்பம் அட்டைகள்</string>
+    <string name="liked_sleeve_position">%2$d அட்டைகளில் %1$d</string>
+    <string name="liked_sleeve_next_cover">அடுத்த அட்டையை முன்னே கொண்டுவரு</string>
+</resources>

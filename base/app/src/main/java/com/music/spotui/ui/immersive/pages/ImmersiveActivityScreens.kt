@@ -47,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -198,6 +200,34 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
     adding?.let { t -> AddLocalToPlaylistSheet(t, onDismiss = { adding = null }) }
     var choosingFolders by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var pickGeneration by remember { mutableIntStateOf(0) }
+    val notOpenedText = stringResource(R.string.local_original_not_opened)
+    val localPicker = remember { object : ActivityResultContracts.OpenDocument() {
+        override fun createIntent(context: android.content.Context, input: Array<String>) =
+            super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+    } }
+    val openOriginal = rememberLauncherForActivityResult(localPicker) { uri: Uri? ->
+        val generation = ++pickGeneration
+        if (uri != null) scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            val strict = com.music.spotui.data.preferences.StrictLosslessPref.onlyOn
+            // If the user starts something else while inspection runs, their newer choice wins.
+            // Player state is read only here on the main thread, never after the IO hop.
+            val before = SongPlayer.nowPlaying.value.uri to LocalPlayer.current()?.id
+            val original = kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.music.spotui.data.local.PickedOriginal.inspect(context, uri, strict)
+                }
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                val unchanged = before == (SongPlayer.nowPlaying.value.uri to LocalPlayer.current()?.id)
+                if (generation == pickGeneration && unchanged) {
+                    if (original == null || strict != com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) {
+                        com.music.spotui.ui.feedback.Feedback.show(context, notOpenedText)
+                    } else LocalPlayer.playPickedOriginal(original)
+                }
+            }
+        }
+    }
     if (choosingFolders) LocalFoldersSheet(
         onChanged = { scope.launch { tracks = LocalMusic.tracks(context) } },
         onDismiss = { choosingFolders = false },
@@ -217,6 +247,11 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
             { ImmersiveBarAction(Icons.Rounded.Folder, stringResource(R.string.local_folders_button), onClick = { choosingFolders = true }) }
         } else null,
     ) {
+        item(key = "open-original") {
+            ImmersiveButton(stringResource(R.string.local_original_open), onClick = {
+                openOriginal.launch(arrayOf("audio/*", "application/flac"))
+            }, filled = false, modifier = Modifier.padding(horizontal = Immersive.Gutter, vertical = 6.dp))
+        }
         when {
             !granted -> item(key = "permission") {
                 LocalEmpty(
@@ -277,14 +312,15 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
 
 @Composable
 private fun LocalEmpty(title: String, subtitle: String, button: String?, onClick: () -> Unit) {
+    val compact = LocalDensity.current.fontScale > 1.25f || LocalConfiguration.current.screenHeightDp <= 620
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (compact) 24.dp else 32.dp, vertical = if (compact) 22.dp else 48.dp),
     ) {
-        Image(painterResource(R.drawable.local_files_cover), null, modifier = Modifier.size(120.dp).clip(Immersive.CoverMedium))
-        Text(title, style = Immersive.Title, modifier = Modifier.padding(top = 24.dp))
+        Image(painterResource(R.drawable.local_files_cover), null, modifier = Modifier.size(if (compact) 76.dp else 120.dp).clip(Immersive.CoverMedium))
+        Text(title, style = Immersive.Title, modifier = Modifier.padding(top = if (compact) 14.dp else 24.dp))
         Text(subtitle, style = Immersive.Subhead, modifier = Modifier.padding(top = 8.dp))
-        if (button != null) ImmersiveButton(button, onClick, filled = true, modifier = Modifier.padding(top = 24.dp))
+        if (button != null) ImmersiveButton(button, onClick, filled = true, modifier = Modifier.padding(top = if (compact) 14.dp else 24.dp))
     }
 }
 

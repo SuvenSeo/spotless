@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Усі</string>
+    <string name="liked_filter_recent_short">Нещодавно вподобані</string>
+    <string name="liked_filter_recent">Вподобані за останні 30 днів</string>
+    <string name="liked_filter_downloaded">Завантажені</string>
+    <string name="liked_filter_explicit">З позначкою «Відвертий вміст»</string>
+    <string name="liked_filter_played">Відтворені на цьому пристрої</string>
+    <string name="liked_filter_recent_plays">Відтворені тут за останні 30 днів</string>
+    <string name="liked_filter_short">Менше ніж 3 хв</string>
+    <string name="liked_filter_medium">3:00–4:59 хв</string>
+    <string name="liked_filter_long">Від 5 хв</string>
+    <string name="liked_filter_group_saved">Дата вподобання</string>
+    <string name="liked_filter_group_download">Завантаження</string>
+    <string name="liked_filter_group_tag">Твої теги</string>
+    <string name="liked_filter_group_artist">Зазначені виконавці</string>
+    <string name="liked_filter_group_album">Альбоми</string>
+    <string name="liked_filter_group_year">Роки випуску</string>
+    <string name="liked_filter_group_length">Тривалість пісні</string>
+    <string name="liked_filter_group_content">Вміст</string>
+    <string name="liked_filter_group_history">Історія прослуховувань</string>
+    <string name="liked_filter_choose">Фільтрувати вподобані пісні</string>
+    <string name="liked_filter_search">Знайти фільтр</string>
+    <string name="liked_filter_explanation">Пісня має відповідати хоча б одній умові в кожній вибраній групі.</string>
+    <string name="liked_filter_no_choices">За запитом не знайдено жодного фільтра.</string>
+    <string name="liked_filter_no_songs">Жодна з уподобаних пісень не відповідає цим фільтрам.</string>
+    <string name="liked_filter_clear">Очистити фільтри</string>
+    <string name="liked_filter_apply">Застосувати</string>
+    <string name="liked_recent_covers_a11y">Обкладинки альбомів нещодавно вподобаних пісень</string>
+    <string name="liked_recent_covers_pause">Призупинити рух обкладинок</string>
+    <string name="liked_recent_covers_resume">Відновити рух обкладинок</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">Liquid Glass</string>
+    <string name="settings_adaptive_liquid_glass_detail">Оттенок и края плавающих элементов меняются вместе с фоном. При выключении остаётся исходное стекло.</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">Чтобы использовать эффект, выберите «Стекло» выше.</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">В оформлении Spotless 13 сохраняется исходное стекло.</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">Для нового эффекта нужен Android 13 или новее.</string>
+</resources>

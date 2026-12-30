@@ -193,7 +193,7 @@ object PodcastDownloader {
     }
 
     private fun toast(res: Int) = scope.launch(Dispatchers.Main) {
-        android.widget.Toast.makeText(Graph.app, res, android.widget.Toast.LENGTH_LONG).show()
+        com.music.spotui.ui.feedback.Feedback.show(Graph.app, res, long = true)
     }
 
     private suspend fun work(r: Request) {
@@ -206,7 +206,9 @@ object PodcastDownloader {
             if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
         }
         val job = scope.launch {
+            var folderWrite: Int? = null
             val outcome: OfflineStatus? = try {
+                folderWrite = OfflineStore.beginDownloadWrite()
                 setStatus(r.trackId, OfflineStatus.Downloading(-1f))
                 val t = download(r)
                 OfflineStore.add(t)
@@ -222,6 +224,8 @@ object PodcastDownloader {
                 Log.w(TAG, "${r.title} failed", t)
                 toast(app.myspoti.engine.R.string.podcast_download_failed)
                 OfflineStatus.Failed
+            } finally {
+                folderWrite?.let(OfflineStore::endDownloadWrite)
             }
             synchronized(pending) { pending.remove(r.trackId); savePending() }
             if (outcome != null) setStatus(r.trackId, outcome)

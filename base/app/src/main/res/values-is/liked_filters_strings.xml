@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">Öll</string>
+    <string name="liked_filter_recent_short">Nýlega í uppáhaldi</string>
+    <string name="liked_filter_recent">Bætt við uppáhaldslög síðustu 30 daga</string>
+    <string name="liked_filter_downloaded">Sótt</string>
+    <string name="liked_filter_explicit">Merkt sem gróft efni</string>
+    <string name="liked_filter_played">Spiluð í þessu tæki</string>
+    <string name="liked_filter_recent_plays">Spiluð hér síðustu 30 daga</string>
+    <string name="liked_filter_short">Styttri en 3 mínútur</string>
+    <string name="liked_filter_medium">3:00–4:59 mín.</string>
+    <string name="liked_filter_long">5 mínútur eða lengri</string>
+    <string name="liked_filter_group_saved">Bætt við uppáhaldslög</string>
+    <string name="liked_filter_group_download">Niðurhal</string>
+    <string name="liked_filter_group_tag">Merkin þín</string>
+    <string name="liked_filter_group_artist">Skráðir flytjendur</string>
+    <string name="liked_filter_group_album">Plötur</string>
+    <string name="liked_filter_group_year">Útgáfuár</string>
+    <string name="liked_filter_group_length">Lengd lags</string>
+    <string name="liked_filter_group_content">Efni</string>
+    <string name="liked_filter_group_history">Hlustunarferill</string>
+    <string name="liked_filter_choose">Sía lög sem þér líkar við</string>
+    <string name="liked_filter_search">Finna síu</string>
+    <string name="liked_filter_explanation">Lag þarf að uppfylla að minnsta kosti eitt skilyrði í hverjum flokki sem þú velur.</string>
+    <string name="liked_filter_no_choices">Engin sía passar við leitina.</string>
+    <string name="liked_filter_no_songs">Ekkert lag sem þér líkar við passar við þessar síur.</string>
+    <string name="liked_filter_clear">Hreinsa síur</string>
+    <string name="liked_filter_apply">Nota</string>
+    <string name="liked_recent_covers_a11y">Plötuumslög laga sem þér líkaði nýlega við</string>
+    <string name="liked_recent_covers_pause">Gera hlé á hreyfingu plötuumslaga</string>
+    <string name="liked_recent_covers_resume">Halda áfram að hreyfa plötuumslög</string>
+</resources>

@@ -65,6 +65,14 @@ private val calSans by lazy {
 /** Google Sans Flex: Latin only, weights 400-800. */
 private val googleSansFlex by lazy { AppFamilies(family(R.font.google_sans_flex), family(R.font.google_sans_flex)) }
 
+/** Plus Jakarta Sans for the Spotless preset and the branded Home and welcome screens. */
+internal val SpotlessBodyFont by lazy {
+    family(R.font.plus_jakarta_sans, axisWeights = mapOf(900 to 800))
+}
+
+/** The named preset pairs the existing display and body families without reloading either font. */
+private val spotless by lazy { AppFamilies(SpotlessBodyFont, calSans.display) }
+
 /** The phone's own font: nothing bundled for it. */
 private val system = AppFamilies(FontFamily.Default, FontFamily.Default)
 
@@ -74,6 +82,7 @@ internal fun families(font: AppFont): AppFamilies = when (font) {
     AppFont.CAL_SANS -> calSans
     AppFont.GOOGLE_SANS_FLEX -> googleSansFlex
     AppFont.SYSTEM -> system
+    AppFont.SPOTLESS -> spotless
 }
 
 /** The name of [font] in the picker. */
@@ -83,4 +92,12 @@ internal val AppFont.nameRes: Int get() = when (this) {
     AppFont.CAL_SANS -> R.string.settings_font_cal_sans
     AppFont.GOOGLE_SANS_FLEX -> R.string.settings_font_google_sans_flex
     AppFont.SYSTEM -> R.string.settings_system_font_title
+    AppFont.SPOTLESS -> R.string.settings_font_spotless
 }
+
+/** The mixed preset shows both families in its sample; existing samples stay as before. */
+internal val AppFont.previewTitleFamily: FontFamily
+    get() = families(this).let { if (this == AppFont.SPOTLESS) it.display else it.text }
+
+internal val AppFont.sampleRes: Int
+    get() = if (this == AppFont.SPOTLESS) R.string.settings_font_spotless_sample else R.string.settings_font_sample

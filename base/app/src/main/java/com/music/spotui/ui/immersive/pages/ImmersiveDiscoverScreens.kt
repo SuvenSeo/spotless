@@ -158,7 +158,7 @@ fun ImmersiveEpisodesScreen(navController: NavController) {
                             androidx.compose.material3.Icon(
                                 androidx.compose.material.icons.Icons.Rounded.Check,
                                 contentDescription = stringResource(R.string.episode_marked_played),
-                                tint = Immersive.Accent,
+                                tint = Immersive.AccentInk,
                                 modifier = Modifier.size(20.dp),
                             )
                         }) else null,
@@ -244,7 +244,7 @@ private fun ImmersiveRecap2Card(onOpen: () -> Unit) {
             .padding(14.dp),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(Immersive.Accent.copy(alpha = 0.18f))) {
-            Icon(Icons.Rounded.Insights, contentDescription = null, tint = Immersive.Accent, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Insights, contentDescription = null, tint = Immersive.AccentInk, modifier = Modifier.size(18.dp))
         }
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(stringResource(R.string.recap2_entry_title), style = Immersive.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -276,7 +276,7 @@ private fun ImmersiveYearDeckCard(onOpen: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Immersive.Accent.copy(alpha = 0.18f))) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Immersive.Accent, modifier = Modifier.size(19.dp))
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Immersive.AccentInk, modifier = Modifier.size(19.dp))
             }
             Spacer(Modifier.width(10.dp))
             Text(stringResource(R.string.year_deck_title), style = Immersive.BodyStrong,

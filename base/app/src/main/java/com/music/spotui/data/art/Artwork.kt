@@ -1,5 +1,6 @@
 package com.music.spotui.data.art
 
+import android.os.SystemClock
 import android.util.Log
 import com.music.spotui.data.DataSaver
 import com.music.spotui.data.writeTextSafely
@@ -10,14 +11,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Request
+import okhttp3.Response
 import java.net.URLEncoder
 
 /** [a] and [b] as the same name: case, accents, punctuation and spacing do not count. */
@@ -32,8 +38,8 @@ private fun same(a: String, b: String): Boolean {
  */
 private fun artistMatches(theirs: String, ours: String): Boolean {
     if (same(theirs, ours)) return true
-    val primary = normalized(ours.split(',').first())
-    return primary.isNotBlank() && " ${normalized(theirs)} ".contains(" $primary ")
+    val primary = normalized(ours.substringBefore(','))
+    return primary.isNotBlank() && theirs.split(creditSeparators).any { normalized(it) == primary }
 }
 
 /**
@@ -41,6 +47,7 @@ private fun artistMatches(theirs: String, ours: String): Boolean {
  * and "(Clean)" name the same artwork and come off; "(Deluxe)", "(Remix)" and the like often do
  * not, and stay on so the two albums do not match.
  */
+private val creditSeparators = Regex("""\s*,\s*|\s+(?:&|and|feat\.?|ft\.?)\s+""", RegexOption.IGNORE_CASE)
 private val latinAccents = Regex("(?<=[A-Za-z])\\p{M}+")
 private val wordSeparators = Regex("[^\\p{L}\\p{M}\\p{N}]+")
 private val contentTag = Regex(" (explicit|clean)$")
@@ -110,9 +117,15 @@ object Artwork {
         expectedIsrc.isNotBlank() && expectedIsrc.equals(actualIsrc, ignoreCase = true) &&
             same(title, lookup.title) && sameRelease(album, lookup.album)
 
+    internal fun canEnhance(url: String): Boolean = url.isBlank() ||
+        url.startsWith("https://i.scdn.co/image/") || url.startsWith("spotify:image:") ||
+        spotifyCoverHost.matches(url)
+
+    private val spotifyCoverHost = Regex("""https://[a-z0-9-]+\.spotifycdn\.com/image/.+""")
+
     /** The sleeve to draw now: a display-sized cover or the one found for [lookup] before. */
     fun cover(lookup: Lookup?, url: String): String =
-        displayUrl(lookup?.key?.let(cache::get)?.takeIf(String::isNotBlank) ?: url)
+        displayUrl(lookup?.key?.takeIf { canEnhance(url) }?.let(cache::get)?.takeIf(String::isNotBlank) ?: url)
 
     // ── The biggest size of a url ──
 
@@ -140,7 +153,7 @@ object Artwork {
         return when {
             url.contains("mzstatic.com/image/thumb/") -> url.replace(APPLE_SIZE, APPLE_FULL)
             url.contains("dzcdn.net/images/cover/") -> url.replace(DEEZER_SIZE, DEEZER_FULL)
-            url.contains("coverartarchive.org/") -> url.replace(ARCHIVE_THUMB, ".jpg")
+            url.contains("coverartarchive.org/") -> archiveThumbnail(url.replace(ARCHIVE_THUMB, ".jpg"), 1200, frontOnly = true)
             else -> url
         }
     }
@@ -166,7 +179,7 @@ object Artwork {
         return when {
             url.contains("mzstatic.com/image/thumb/") -> url.replace(APPLE_SIZE, "/${px}x${px}bb.jpg")
             url.contains("dzcdn.net/images/cover/") -> url.replace(DEEZER_SIZE, "/${px}x${px}-000000-80-0-0.jpg")
-            url.contains("coverartarchive.org/") -> url.replace(ARCHIVE_THUMB, "-$px.jpg")
+            url.contains("coverartarchive.org/") -> archiveThumbnail(url, px)
             else -> url
         }
     }
@@ -178,19 +191,31 @@ object Artwork {
      * surface requesting the same recording follows the in-flight result without new network work.
      */
     suspend fun resolve(lookup: Lookup, from: String): String? {
+        if (!canEnhance(from)) return null
         cache.awaitLoaded()
         val key = lookup.key
         cache.get(key)?.let { return it.takeIf(String::isNotBlank)?.let(::displayUrl) }
-        if (DataSaver.active) return null
+        if (DataSaver.active || recentMiss(key)) return null
         return try {
             flights.resolve(key) fetch@ {
                 // The previous lookup may have completed since the first cache read.
                 cache.get(key)?.let { return@fetch it.takeIf(String::isNotBlank) }
                 if (DataSaver.active) return@fetch null
-                val found = withTimeoutOrNull(BUDGET_MS) {
-                    lookups.withPermit { withContext(Dispatchers.IO) { search(lookup) } }
+                if (recentMiss(key)) return@fetch null
+                val started = SystemClock.elapsedRealtime()
+                var acquired = false
+                val found = try {
+                    withTimeoutOrNull(BUDGET_MS) {
+                        lookups.acquire()
+                        acquired = true
+                    } ?: return@fetch null
+                    val left = BUDGET_MS - (SystemClock.elapsedRealtime() - started)
+                    if (left <= 0 || DataSaver.active) return@fetch null
+                    search(lookup, left)
+                } finally {
+                    if (acquired) lookups.release()
                 }
-                cache.remember(key, found.orEmpty())
+                if (found == null) rememberMiss(key) else cache.remember(key, found)
                 if (found == null) Log.d(TAG, "${lookup.title}: no bigger art than ${displayUrl(from)}")
                 else Log.d(TAG, "${lookup.title}: art ${displayUrl(found)}")
                 found
@@ -204,37 +229,31 @@ object Artwork {
     }
 
     /**
-     * The biggest of what the catalogues know: Apple's, unless its master turns out smaller than
-     * Deezer's; then the exact recording by ISRC; then a strict name match; then the archive.
+     * Parallel, same-release lookups. Compare the image headers, not providers' advertised sizes.
+     * A slow lane may miss the deadline but cannot erase a better cover we've already measured.
      */
-    private suspend fun search(lookup: Lookup): String? = supervisorScope {
-        // The catalogues do not depend on each other, so they are asked together: one round trip
-        // on a fast link and, on a slow one, the answer of whichever replied instead of four
-        // waits in a row. Awaiting them in preference order below costs nothing extra — an async
-        // that already finished is returned at once.
-        val apple = async { runCatching { apple(lookup) }.getOrNull() }
-        val byName = async { runCatching { deezerByName(lookup) }.getOrNull() }
-        val isrc = async { runCatching { isrcOf(lookup) }.getOrNull() }
-        val byIsrc = async {
-            val i = withTimeoutOrNull(ISRC_WAIT_MS) { isrc.await() } ?: return@async null
-            runCatching { deezerByIsrc(lookup, i) }.getOrNull()
+    private suspend fun search(lookup: Lookup, remainingMs: Long): String? = supervisorScope {
+        val isrc = async { withTimeoutOrNull(ISRC_WAIT_MS) { lookupOrNull { isrcOf(lookup) } } }
+        suspend fun measure(index: Int, url: String?): CoverCandidate? =
+            url?.let { imageEdge(it)?.let { edge -> CoverCandidate(url, edge, index) } }
+        try {
+            compareCoverSources(remainingMs, Dispatchers.IO, listOf(
+                { measure(0, apple(lookup)) },
+                { measure(1, isrc.await()?.let { deezerByIsrc(lookup, it) }) },
+                { measure(2, deezerByName(lookup)) },
+                { isrc.await()?.let { coverArtArchive(it, lookup.album) } },
+            ))?.url
+        } finally {
+            isrc.cancel()
         }
+    }
 
-        val appleUrl = apple.await()
-        if (appleUrl != null) {
-            // Apple's master is whatever the label uploaded: some are 600 px, less than Deezer's
-            // 1000, so the size in the file decides rather than the catalogue it came from.
-            val width = widthOf(appleUrl)
-            Log.d(TAG, "${lookup.title}: Apple ${width ?: "?"}px")
-            if (width == null || width >= 1000) return@supervisorScope appleUrl
-        }
-        byIsrc.await()?.let { found ->
-            Log.d(TAG, "${lookup.title}: Deezer by ISRC")
-            return@supervisorScope found
-        }
-        byName.await()?.let { return@supervisorScope it }
-        val i = withTimeoutOrNull(ISRC_WAIT_MS) { isrc.await() } ?: return@supervisorScope null
-        coverArtArchive(i, lookup.album)
+    private suspend fun <T> lookupOrNull(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** Spotify's ISRC for the track (one request through the Web Player's metadata), when it knows one. */
@@ -251,7 +270,7 @@ object Artwork {
      * The song of exactly this title, artist and album, at the master size. Apple's search is
      * loose ("Blinding Lights" finds the remix single first), so every name has to match.
      */
-    private fun apple(lookup: Lookup): String? {
+    private suspend fun apple(lookup: Lookup): String? {
         if (lookup.album.isBlank()) return null
         val term = URLEncoder.encode("${lookup.artist} ${lookup.title}", "UTF-8")
         val hits = getJson("https://itunes.apple.com/search?term=$term&entity=song&limit=15")
@@ -269,7 +288,7 @@ object Artwork {
 
     // ── Deezer (by ISRC, which names the recording exactly, else by its names) ──
 
-    private fun deezerByIsrc(lookup: Lookup, isrc: String): String? {
+    private suspend fun deezerByIsrc(lookup: Lookup, isrc: String): String? {
         val o = getJson("https://api.deezer.com/track/isrc:$isrc") ?: return null
         val release = o.optJSONObject("album") ?: return null
         // The same recording can appear on many releases (e.g. Happier and 4 ALL AGES).
@@ -277,7 +296,7 @@ object Artwork {
         return deezerCover(release)
     }
 
-    private fun deezerByName(lookup: Lookup): String? {
+    private suspend fun deezerByName(lookup: Lookup): String? {
         if (lookup.album.isBlank()) return null
         val query = URLEncoder.encode("${lookup.artist} ${lookup.title}", "UTF-8")
         val hits = getJson("https://api.deezer.com/search?q=$query&limit=15")?.optJSONArray("data") ?: return null
@@ -306,9 +325,16 @@ object Artwork {
      * is one - but only when the file behind it really is a large cover: a release with no art, or
      * a 250 px photo of a jewel case, must not replace a cover the app already has.
      */
-    private fun coverArtArchive(isrc: String, album: String): String? {
-        val hits = getJson("https://musicbrainz.org/ws/2/recording/?query=isrc:$isrc&fmt=json&limit=3")
-            ?.optJSONArray("recordings") ?: return null
+    private val musicBrainzGate = Mutex()
+    private var lastMusicBrainzQuery = -1000L
+
+    private suspend fun coverArtArchive(isrc: String, album: String): CoverCandidate? {
+        val hits = musicBrainzGate.withLock {
+            val wait = 1000L - (SystemClock.elapsedRealtime() - lastMusicBrainzQuery)
+            if (wait > 0) delay(wait)
+            lastMusicBrainzQuery = SystemClock.elapsedRealtime()
+            getJson("https://musicbrainz.org/ws/2/recording/?query=isrc:$isrc&fmt=json&limit=3")
+        }?.optJSONArray("recordings") ?: return null
         for (i in 0 until hits.length()) {
             val releases = hits.optJSONObject(i)?.optJSONArray("releases") ?: continue
             val found = (0 until releases.length()).mapNotNull { releases.optJSONObject(it) }
@@ -316,37 +342,17 @@ object Artwork {
             val mbid = pick.optString("id")
             if (mbid.isBlank()) continue
             val url = "https://coverartarchive.org/release/$mbid/front-1200"
-            val width = widthOf(url)
-            Log.d(TAG, "Cover Art Archive $mbid: ${width?.let { "${it}px" } ?: "no art"}")
-            if (width != null && width >= 800) return url
+            val edge = imageEdge(url)
+            if (edge != null && edge >= 800) return CoverCandidate(url, edge, 3)
         }
         return null
     }
 
     // ── The size a url really has ──
 
-    /**
-     * The width of the JPEG at [url], read from its first 4 KB: a JPEG's frame header sits before
-     * its image data. Null when nothing answers or it is not a JPEG. Cheaper than the whole cover,
-     * and it is what stops a 600 px Apple master from winning over a larger Deezer one.
-     */
-    private fun widthOf(url: String): Int? {
-        val head = getBytes(url, 4 * 1024, ranged = true) ?: return null
-        if (head.size < 4 || head[0] != 0xFF.toByte() || head[1] != 0xD8.toByte()) return null
-        var i = 2
-        while (i + 9 < head.size) {
-            if (head[i] != 0xFF.toByte()) { i++; continue }
-            val marker = head[i + 1].toInt() and 0xFF
-            if (marker == 0xC0 || marker == 0xC1 || marker == 0xC2) {
-                return ((head[i + 7].toInt() and 0xFF) shl 8) or (head[i + 8].toInt() and 0xFF)
-            }
-            if (marker == 0xD8 || marker == 0xD9 || marker in 0xD0..0xD7) { i += 2; continue }
-            val length = ((head[i + 2].toInt() and 0xFF) shl 8) or (head[i + 3].toInt() and 0xFF)
-            if (length < 2) return null
-            i += 2 + length
-        }
-        return null
-    }
+    /** A small partial read identifies the actual image, not the size in the URL. */
+    private suspend fun imageEdge(url: String): Int? =
+        getBytes(url, 16 * 1024, ranged = true)?.let(::coverShortEdge)
 
     // ── The cache: one answer per track, kept on disk ──
 
@@ -358,7 +364,14 @@ object Artwork {
     private val lookups = Semaphore(3)
 
     // Old entries could hold compilation art by ISRC alone. Never read them under the new policy.
-    private const val FILE = "artwork_release_v2.json"
+    private const val FILE = "artwork_release_v3.json"
+    // A timeout or server failure is not a permanent verdict. Throttle repeated misses only
+    // in memory; after a few minutes (or a restart) the player's fallback can be improved.
+    private const val MISS_RETRY_MS = 3 * 60 * 1000L
+    private val misses = android.util.LruCache<String, Long>(256)
+    private fun recentMiss(key: String): Boolean =
+        misses.get(key)?.let { SystemClock.elapsedRealtime() - it < MISS_RETRY_MS } ?: false
+    private fun rememberMiss(key: String) { misses.put(key, SystemClock.elapsedRealtime()) }
     /** Tracks remembered before the least recently used are dropped: ~90 bytes each, under 1 MB. */
     private const val MAX_ENTRIES = 2000
     private val flights = ArtworkLookupFlights()
@@ -384,39 +397,51 @@ object Artwork {
 
     // ── HTTP ──
 
-    private fun getJson(spec: String): JSONObject? {
+    private suspend fun getJson(spec: String): JSONObject? {
         val body = getBytes(spec, 256 * 1024) ?: return null
         return runCatching { JSONObject(String(body, Charsets.UTF_8)) }.getOrNull()
     }
 
-    /** Up to [limit] bytes of [spec], following redirects; null on any answer but 2xx. */
-    private fun getBytes(spec: String, limit: Int, ranged: Boolean = false): ByteArray? {
+    private val http by lazy {
+        app.myspoti.host.android.SharedHttp.base.newBuilder()
+            .connectTimeout(2300L, TimeUnit.MILLISECONDS)
+            .readTimeout(2700L, TimeUnit.MILLISECONDS)
+            .callTimeout(BUDGET_MS, TimeUnit.MILLISECONDS)
+            .addInterceptor(DataSaver.interceptor)
+            .build()
+    }
+
+    /** Bounded, cancellable header reads. A CDN ignoring Range never causes a full cover download. */
+    private suspend fun getBytes(spec: String, limit: Int, ranged: Boolean = false): ByteArray? {
         DataSaver.check()
-        val conn = (URL(spec).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            connectTimeout = 5000
-            readTimeout = 6000
-            setRequestProperty("User-Agent", UA)
-            if (ranged) setRequestProperty("Range", "bytes=0-${limit - 1}")
-        }
-        return try {
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.use { input ->
-                val buffer = ByteArray(limit)
-                var read = 0
-                while (read < limit) {
-                    val n = input.read(buffer, read, limit - read)
-                    if (n <= 0) break
-                    read += n
+        val request = Request.Builder().url(spec).header("User-Agent", UA)
+            .apply { if (ranged) header("Range", "bytes=0-${limit - 1}") }.build()
+        val call = http.newCall(request)
+        return awaitCoverBytes(call::cancel) { finish ->
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = finish(null)
+
+                override fun onResponse(call: Call, response: Response) {
+                    val bytes = runCatching {
+                        response.use {
+                            if (!it.isSuccessful || call.isCanceled() || DataSaver.active) return@use null
+                            val input = it.body.byteStream()
+                            val buffer = ByteArray(limit)
+                            var read = 0
+                            while (read < limit) {
+                                if (call.isCanceled() || DataSaver.active) return@use null
+                                val n = input.read(buffer, read, limit - read)
+                                if (n <= 0) break
+                                read += n
+                            }
+                            buffer.copyOf(read)
+                        }
+                    }.getOrNull()
+                    finish(bytes)
                 }
-                buffer.copyOf(read)
-            }
-        } catch (e: Exception) {
-            null
-        } finally {
-            conn.disconnect()
+            })
         }
     }
 
-    private const val UA = "Myspoti/1.0 (album art)"
+    private const val UA = "Spotless/1.0 (https://github.com/SuvenSeo/spotless)"
 }

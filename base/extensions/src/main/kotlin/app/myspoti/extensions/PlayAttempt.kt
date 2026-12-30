@@ -36,6 +36,9 @@ data class PlayAttempt(
     val fallback: String? = null,
     /** The last error the player reported for it. */
     val error: String? = null,
+    val route: String? = null,
+    val catalog: String? = null,
+    val lanes: List<PlaybackTrace.Lane> = emptyList(),
 ) {
     /** One source: [outcome] ([Outcome.key]) after [ms]; [skippedReason] when it was not asked. */
     data class Ask(val extension: String, val outcome: String, val ms: Long, val skippedReason: String? = null, val detail: String? = null)

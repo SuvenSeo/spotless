@@ -4,6 +4,7 @@ import com.music.spotui.di.Graph
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.music.spotui.data.api.LibraryEdits
+import com.music.spotui.data.index.LibraryIndex
 import com.music.spotui.data.index.LibraryIndexer
 import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.AccountModel
@@ -81,7 +82,9 @@ class LibraryViewModel constructor(
     }
 
     fun load() = viewModelScope.launch(Dispatchers.IO) {
+        val generation = LibraryIndex.generation
         repository.provideLibrary().collect { response ->
+            if (generation != LibraryIndex.generation) return@collect
             // Offline: keep the saved library instead of replacing it with a
             // spinner/error, so downloads stay reachable after a restart (#51).
             if (response !is Response.Success && _entries.value is Response.Success) return@collect
@@ -93,16 +96,18 @@ class LibraryViewModel constructor(
             if (response is Response.Success) {
                 server = response.data
                 show()
-                cacheLibraryEntries(context, response.data)
-                LibraryIndexer.library(response.data)
+                cacheLibraryEntries(context, response.data, generation)
+                LibraryIndexer.library(response.data, generation)
             } else _entries.value = response
         }
     }
 
     private fun loadFollowedArtists() = viewModelScope.launch(Dispatchers.IO) {
+        val generation = LibraryIndex.generation
         val artists = repository.provideFollowedArtists()
+        if (generation != LibraryIndex.generation) return@launch
         _followedArtists.value = artists
-        if (artists.isNotEmpty()) cacheFollowedArtists(context, artists)
+        if (artists.isNotEmpty()) cacheFollowedArtists(context, artists, generation)
     }
 
     /** The Podcasts chip was chosen once: a pull-to-refresh reads the shows again too. */
@@ -110,15 +115,22 @@ class LibraryViewModel constructor(
 
     /** Reads the followed shows again; a list already read stays when Spotify does not answer. */
     fun loadFollowedShows() = viewModelScope.launch(Dispatchers.IO) {
+        val generation = LibraryIndex.generation
         showsAsked = true
         if (_followedShows.value !is Response.Success) _followedShows.value = Response.Loading()
         api.followedShows().fold(
-            onSuccess = { _followedShows.value = Response.Success(it); LibraryIndexer.shows(it) },
-            onFailure = { if (_followedShows.value !is Response.Success) _followedShows.value = Response.Error(it.message ?: "error") },
+            onSuccess = {
+                if (generation == LibraryIndex.generation) {
+                    _followedShows.value = Response.Success(it)
+                    LibraryIndexer.shows(it, generation)
+                }
+            },
+            onFailure = { if (generation == LibraryIndex.generation && _followedShows.value !is Response.Success) _followedShows.value = Response.Error(it.message ?: "error") },
         )
     }
 
     private fun loadAccount() = viewModelScope.launch(Dispatchers.IO) {
-        repository.provideAccount().collect { _account.value = it }
+        val generation = LibraryIndex.generation
+        repository.provideAccount().collect { if (generation == LibraryIndex.generation) _account.value = it }
     }
 }

@@ -29,13 +29,21 @@ import com.music.spotui.ui.theme.tone
 @Composable
 fun HiddenSongUndo() {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val host = remember { SnackbarHostState() }
     val hidden = HiddenSongs.justHidden
     LaunchedEffect(hidden) {
         val song = hidden ?: return@LaunchedEffect
+        // The Immersive look says it on its own card, with the same Undo.
+        if (com.music.spotui.ui.feedback.Feedback.cardsOn) {
+            com.music.spotui.ui.feedback.Feedback.show(context, resources.getString(R.string.hidden_song_toast, song.title),
+                action = com.music.spotui.ui.feedback.Feedback.Action(resources.getString(R.string.undo)) { HiddenSongs.show(context, song.id) })
+            HiddenSongs.justHidden = null
+            return@LaunchedEffect
+        }
         val chosen = host.showSnackbar(
-            message = context.getString(R.string.hidden_song_toast, song.title),
-            actionLabel = context.getString(R.string.undo),
+            message = resources.getString(R.string.hidden_song_toast, song.title),
+            actionLabel = resources.getString(R.string.undo),
             duration = SnackbarDuration.Long,
         )
         if (chosen == SnackbarResult.ActionPerformed) HiddenSongs.show(context, song.id)

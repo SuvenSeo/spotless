@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">全部</string>
+    <string name="liked_filter_recent_short">最近喜欢</string>
+    <string name="liked_filter_recent">过去 30 天内喜欢</string>
+    <string name="liked_filter_downloaded">已下载</string>
+    <string name="liked_filter_explicit">标记为露骨内容</string>
+    <string name="liked_filter_played">在此设备上播放过</string>
+    <string name="liked_filter_recent_plays">过去 30 天内在此设备上播放过</string>
+    <string name="liked_filter_short">少于 3 分钟</string>
+    <string name="liked_filter_medium">3 分钟至不足 5 分钟</string>
+    <string name="liked_filter_long">5 分钟或以上</string>
+    <string name="liked_filter_group_saved">喜欢日期</string>
+    <string name="liked_filter_group_download">下载</string>
+    <string name="liked_filter_group_tag">你的标签</string>
+    <string name="liked_filter_group_artist">署名艺人</string>
+    <string name="liked_filter_group_album">专辑</string>
+    <string name="liked_filter_group_year">发行年份</string>
+    <string name="liked_filter_group_length">歌曲时长</string>
+    <string name="liked_filter_group_content">内容</string>
+    <string name="liked_filter_group_history">收听记录</string>
+    <string name="liked_filter_choose">筛选喜欢的歌曲</string>
+    <string name="liked_filter_search">查找筛选条件</string>
+    <string name="liked_filter_explanation">歌曲需匹配每个选定分组中的至少一项条件。</string>
+    <string name="liked_filter_no_choices">找不到匹配的筛选条件。</string>
+    <string name="liked_filter_no_songs">没有喜欢的歌曲符合这些筛选条件。</string>
+    <string name="liked_filter_clear">清除筛选条件</string>
+    <string name="liked_filter_apply">应用</string>
+    <string name="liked_recent_covers_a11y">最近喜欢的歌曲封面</string>
+    <string name="liked_recent_covers_pause">暂停封面滚动</string>
+    <string name="liked_recent_covers_resume">继续封面滚动</string>
+</resources>

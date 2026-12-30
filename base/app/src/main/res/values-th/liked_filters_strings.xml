@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liked_filter_all">ทั้งหมด</string>
+    <string name="liked_filter_recent_short">เพิ่งถูกใจ</string>
+    <string name="liked_filter_recent">ถูกใจในช่วง 30 วันที่ผ่านมา</string>
+    <string name="liked_filter_downloaded">ดาวน์โหลดแล้ว</string>
+    <string name="liked_filter_explicit">ระบุว่ามีเนื้อหาโจ่งแจ้ง</string>
+    <string name="liked_filter_played">เคยเล่นบนอุปกรณ์นี้</string>
+    <string name="liked_filter_recent_plays">เล่นบนอุปกรณ์นี้ในช่วง 30 วันที่ผ่านมา</string>
+    <string name="liked_filter_short">ต่ำกว่า 3 นาที</string>
+    <string name="liked_filter_medium">ตั้งแต่ 3 นาทีแต่ไม่ถึง 5 นาที</string>
+    <string name="liked_filter_long">5 นาทีขึ้นไป</string>
+    <string name="liked_filter_group_saved">วันที่กดถูกใจ</string>
+    <string name="liked_filter_group_download">รายการดาวน์โหลด</string>
+    <string name="liked_filter_group_tag">แท็กของคุณ</string>
+    <string name="liked_filter_group_artist">รายชื่อศิลปินในเครดิต</string>
+    <string name="liked_filter_group_album">อัลบั้ม</string>
+    <string name="liked_filter_group_year">ปีที่เผยแพร่</string>
+    <string name="liked_filter_group_length">ความยาวเพลง</string>
+    <string name="liked_filter_group_content">เนื้อหา</string>
+    <string name="liked_filter_group_history">ประวัติการฟัง</string>
+    <string name="liked_filter_choose">กรองเพลงที่ถูกใจ</string>
+    <string name="liked_filter_search">ค้นหาตัวกรอง</string>
+    <string name="liked_filter_explanation">เพลงต้องตรงกับอย่างน้อยหนึ่งตัวเลือกในทุกกลุ่มที่คุณเลือก</string>
+    <string name="liked_filter_no_choices">ไม่พบตัวกรองที่ตรงกับการค้นหา</string>
+    <string name="liked_filter_no_songs">ไม่มีเพลงที่ถูกใจตรงกับตัวกรองเหล่านี้</string>
+    <string name="liked_filter_clear">ล้างตัวกรอง</string>
+    <string name="liked_filter_apply">ใช้ตัวกรอง</string>
+    <string name="liked_recent_covers_a11y">ปกอัลบั้มของเพลงที่เพิ่งถูกใจ</string>
+    <string name="liked_recent_covers_pause">หยุดการเคลื่อนไหวของปกชั่วคราว</string>
+    <string name="liked_recent_covers_resume">เล่นการเคลื่อนไหวของปกต่อ</string>
+</resources>

@@ -5,5 +5,5 @@
     <string name="settings_appearance_dark">Dark</string>
     <string name="settings_appearance_light">Light</string>
     <string name="settings_appearance_system">System</string>
-    <string name="settings_appearance_detail">Light gives the Immersive look a white page. System follows your phone\'s dark theme. Dark is the look as it has always been.</string>
+    <string name="settings_appearance_detail">Light, Dark, or System to follow your phone\'s dark theme.</string>
 </resources>

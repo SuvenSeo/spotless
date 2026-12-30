@@ -30,6 +30,15 @@ class OutcomeTest {
         assertEquals(Outcome.MAX_DETAIL, (Outcome.parse(Hook.LYRICS, """{"outcome":"sign-in","detail":"${"x".repeat(500)}"}""") as Outcome.SignIn).detail!!.length)
     }
 
+    @Test fun legacyUnverifiedAudioIsDistinctFromNetworkFailure() {
+        val result = Outcome.parse(Hook.AUDIO_SOURCE, """{"outcome":"network","detail":"Unverified: no playable response"}""")
+        assertTrue(result is Outcome.Unverified)
+        assertTrue(result!!.silent)
+        assertFalse(result.counts)
+        assertEquals("network", Outcome.parse(Hook.AUDIO_SOURCE, """{"outcome":"network","detail":"DNS error"}""")!!.key)
+        assertEquals("unverified", Outcome.parse(Hook.AUDIO_SOURCE, """{"outcome":"unverified"}""")!!.key)
+    }
+
     @Test fun silentIsNotNothingToOffer() {
         listOf(Outcome.Skipped(), Outcome.Network(), Outcome.RateLimited(), Outcome.ServerDown(), Outcome.SignIn()).forEach { assertTrue(it.key, it.silent) }
         listOf(Outcome.Found, Outcome.NotFound, Outcome.QualityUnavailable(), Outcome.Bug("x")).forEach { assertFalse(it.key, it.silent) }
@@ -85,6 +94,25 @@ class SourceCooldownTest {
         assertNull(c.note("a", Outcome.NotFound))
         assertNull(c.reason("a"))
         assertNull(c.note("a", Outcome.Network()))
+    }
+
+    @Test fun pageWarmupDoesNotStopForegroundPlaybackAfterThreeShortFailures() {
+        repeat(3) { assertNull(c.note("flac", Outcome.Network("timeout: 5000 ms"), speculative = true)) }
+        assertNull(c.reason("flac"))
+        repeat(3) { assertNull(c.note("flac", Outcome.Unverified("no playable response"))) }
+        assertNull(c.reason("flac"))
+        assertNull(c.note("flac", Outcome.Found))
+        assertNull(c.reason("flac"))
+    }
+
+    @Test fun speculativeRateLimitIsHonoredEvenWhenAnotherCallFinishes() {
+        assertEquals(90_000L, c.note("flac", Outcome.RateLimited(90_000), speculative = true))
+        c.note("flac", Outcome.Found)
+        repeat(3) { c.note("flac", Outcome.Network()) }
+        assertEquals(now + 90_000L, c.until("flac"))
+        assertTrue(c.reason("flac")!!.startsWith("rate-limited,"))
+        now += 90_001L
+        assertNull(c.reason("flac"))
     }
 
     @Test fun bugsAndSkipsChangeNothing() {

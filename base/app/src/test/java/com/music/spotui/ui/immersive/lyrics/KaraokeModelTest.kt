@@ -72,6 +72,24 @@ class KaraokeModelTest {
     }
 
     @Test
+    fun progressBarReusesHighlightSampleWithoutWalkingWordsAgain() {
+        val source = karaokeLines(synced(LyricLine(0, "a repeated repeated line"), LyricLine(4_000, "next"))).first()
+        var reads = 0
+        val tracked = object : AbstractList<KaraokeWord>() {
+            override val size: Int get() = source.words.size
+            override fun get(index: Int): KaraokeWord { reads++; return source.words[index] }
+        }
+        val line = source.copy(words = tracked)
+        for (ms in -10L..4_100L step 7) {
+            val sung = line.sungCharsAt(ms)
+            val beforeBar = reads
+            assertEquals(source.progressAt(ms).toBits(), line.progressForSungChars(sung).toBits())
+            assertEquals(beforeBar, reads)
+        }
+        assertTrue(reads > 0)
+    }
+
+    @Test
     fun activeWordFollowsThePlayhead() {
         val line = karaokeLines(synced(LyricLine(0, "one two three"), LyricLine(3_000, "next")))[0]
         assertEquals(-1, line.activeWordAt(-1))

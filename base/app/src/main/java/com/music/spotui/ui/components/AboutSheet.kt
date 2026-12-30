@@ -3,8 +3,6 @@ package com.music.spotui.ui.components
 import com.music.spotui.ui.theme.LookText
 import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.tone
-import com.music.spotui.ui.theme.AppText
-import com.music.spotui.ui.theme.AppMuted
 
 import android.content.Context
 import android.content.Intent
@@ -22,6 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +31,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +44,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +63,16 @@ import com.music.spotui.data.api.SupportReminder
 import com.music.spotui.data.api.rememberUpdateCheckState
 import com.music.spotui.ui.theme.AppAccent
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.heightIn
+import com.music.spotui.data.api.UpdateChecker
+import com.music.spotui.data.api.UpdateCheckState
+import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetDivider
+import com.music.spotui.ui.immersive.sheets.InstalledReleaseSheet
+import kotlinx.coroutines.CoroutineScope
+import com.music.spotui.ui.immersive.sheets.OpenSourceNotices
+import com.music.spotui.ui.navigation.isImmersive
+import com.music.spotui.updateRelease
 
 private fun openUrl(context: Context, url: String) {
     runCatching {
@@ -66,15 +85,52 @@ private fun openUrl(context: Context, url: String) {
 @Composable
 fun AboutSheet(onDismiss: () -> Unit) {
     com.music.spotui.extensions.ProtectedSurfaceEffect(app.myspoti.extensions.ProtectedSurface.ABOUT)
+    // Swap the two modal windows rather than stacking them. Keep an in-progress check
+    // alive, along with its timestamp, the scroll position and any expanded notices.
+    val scope = rememberCoroutineScope()
+    val check = rememberUpdateCheckState(LocalContext.current, openCard = false)
+    val stateHolder = rememberSaveableStateHolder()
+    val context = LocalContext.current
+    val notes = remember { UpdateChecker.cleanNotes(BuildConfig.INSTALLED_RELEASE_NOTES) }
+    val history = remember(context, notes) {
+        com.music.spotui.data.api.ReleaseHistory.view(
+            BuildConfig.VERSION_NAME, notes,
+            com.music.spotui.data.api.InstalledReleaseHistory.previous(context),
+            BuildConfig.INSTALLED_RELEASE_HISTORY,
+        )
+    }
+    val hasNotes = isImmersive() && notes.isNotBlank()
+    var reading by rememberSaveable { mutableStateOf(false) }
+    if (reading && hasNotes) {
+        InstalledReleaseSheet(notes, history = history) { reading = false }
+        return
+    }
     LookSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = tone(0xFF282828),
-    ) { AboutContent() }
+    ) {
+        stateHolder.SaveableStateProvider("about") {
+            AboutContent(
+                check = check, scope = scope,
+                onWhatsNew = if (hasNotes) ({ reading = true }) else null,
+                onReviewUpdate = { release ->
+                    // Only an available update goes to the root prompt and its installer.
+                    onDismiss()
+                    updateRelease.value = release
+                },
+            )
+        }
+    }
 }
 
 @Composable
-internal fun AboutContent() {
+internal fun AboutContent(
+    onReviewUpdate: (UpdateChecker.Release) -> Unit,
+    onWhatsNew: (() -> Unit)? = null,
+    check: UpdateCheckState = rememberUpdateCheckState(LocalContext.current, openCard = false),
+    scope: CoroutineScope = rememberCoroutineScope(),
+) {
     Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp)) {
             Image(
@@ -89,41 +145,71 @@ internal fun AboutContent() {
         }
         Text(stringResource(R.string.about_free), color = LookMuted, fontSize = 13.sp,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp))
-        // GPL-3.0: the origin, the licence and where the source is, in the app itself.
-        Text(stringResource(R.string.about_provenance), color = LookMuted, fontSize = 12.sp,
-            modifier = Modifier.padding(horizontal = 20.dp))
-        val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-        Text(stringResource(R.string.about_source), color = LookText, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(8.dp))
-                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-                    runCatching { uriHandler.openUri("https://github.com/SuvenSeo/Myspoti") }
+        if (isImmersive()) {
+            OpenSourceNotices()
+            if (onWhatsNew != null) InstalledReleaseRow(onWhatsNew)
+        } else {
+            // GPL-3.0: the origin, the licence and where the source is, in the app itself.
+            Text(stringResource(R.string.about_provenance), color = LookMuted, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 20.dp))
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            Text(stringResource(R.string.about_source), color = LookText, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(8.dp))
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                        runCatching { uriHandler.openUri("https://github.com/SuvenSeo/Myspoti") }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 12.dp))
+        }
+        UpdateSection(check, scope, onReviewUpdate = if (isImmersive()) onReviewUpdate else null)
+    }
+}
+
+@Composable
+private fun InstalledReleaseRow(open: () -> Unit) {
+    val installed = stringResource(R.string.spotless_update_installed)
+    val title = stringResource(R.string.spotless_update_title)
+    val version = BuildConfig.VERSION_NAME
+    Column(Modifier.padding(horizontal = 20.dp)) {
+        ImmersiveSheetDivider()
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable(0.98f, onClick = open)
+                .semantics { stateDescription = installed }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (LocalDensity.current.fontScale > 1.4f) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = Immersive.BodyStrong, color = Immersive.Text)
+                    Text(version, style = Immersive.Caption, color = Immersive.TextSecondary)
                 }
-                .padding(horizontal = 8.dp, vertical = 12.dp))
-        UpdateSection()
+            } else {
+                Text(title, style = Immersive.BodyStrong, color = Immersive.Text, modifier = Modifier.weight(1f))
+                Text(version, style = Immersive.Caption, color = Immersive.TextSecondary,
+                    modifier = Modifier.padding(horizontal = 8.dp))
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Immersive.TextSecondary)
+        }
+        ImmersiveSheetDivider()
     }
 }
 
 /**
  * The version's update check, under the name: "Check for updates" asks GitHub now and says what
- * happened; a newer release is a card with its version, what changed and one Install action that
- * downloads the APK and hands it to the system installer. Android's "Install unknown apps" switch
- * is a detour the card names and offers when it is off.
+ * happened. Immersive hands the release to the shared update popup. Classic keeps its inline card
+ * and its own permission handoff.
  */
 @Composable
-private fun UpdateSection() {
+private fun UpdateSection(check: UpdateCheckState, scope: CoroutineScope, onReviewUpdate: ((UpdateChecker.Release) -> Unit)?) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val check = rememberUpdateCheckState(context, openCard = false)
     val updater = AppUpdater
     val state by updater.state.collectAsState()
     val release = check.release
     // Back from the "Install unknown apps" page with the switch on: carry on by itself.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, release?.version) {
+    if (onReviewUpdate == null) DisposableEffect(lifecycle, release?.version) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && release != null &&
                 updater.state.value == AppUpdater.State.NeedsPermission && updater.canInstall(context)) {
-                scope.launch { updater.update(context, release) }
+                updater.update(context, release)
             }
         }
         lifecycle.addObserver(observer)
@@ -147,7 +233,23 @@ private fun UpdateSection() {
                 ) { Text(stringResource(R.string.updates_check), color = LookText, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
         }
-        if (release != null) UpdateCard(release, state) { scope.launch { updater.update(context, release) } }
+        if (release != null) {
+            if (onReviewUpdate == null) {
+                UpdateCard(release, state) { updater.update(context, release) }
+            } else {
+                Box(
+                    modifier = Modifier.padding(top = 10.dp).fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, LookText.copy(alpha = 0.35f), RoundedCornerShape(50))
+                        .pressable(0.96f) { onReviewUpdate(release) }
+                        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.updates_available, release.version), color = LookText,
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 
@@ -155,14 +257,8 @@ private fun UpdateSection() {
 @Composable
 private fun UpdateCard(release: com.music.spotui.data.api.UpdateChecker.Release, state: AppUpdater.State, install: () -> Unit) {
     val context = LocalContext.current
-    val busy = state is AppUpdater.State.Downloading || state == AppUpdater.State.Installing
-    val status = when (state) {
-        is AppUpdater.State.Downloading -> context.getString(R.string.update_downloading, (state.progress.coerceIn(0f, 1f) * 100).toInt())
-        AppUpdater.State.Installing -> context.getString(R.string.update_installing)
-        AppUpdater.State.NeedsPermission -> context.getString(R.string.update_needs_permission)
-        is AppUpdater.State.Failed -> context.getString(R.string.update_failed, state.message)
-        AppUpdater.State.Idle -> null
-    }
+    val busy = state.busy
+    val status = AppUpdater.statusText(context, state)
     Column(
         Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp))
             .background(tone(0xFF1E1E1E)).padding(16.dp),
@@ -178,9 +274,15 @@ private fun UpdateCard(release: com.music.spotui.data.api.UpdateChecker.Release,
             Text(it, color = if (state is AppUpdater.State.Failed) MaterialTheme.colorScheme.error else LookMuted,
                 fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
+        UpdateTransferDetails(release, state, LookMuted, centered = false)
+        state.indicator?.let { progress ->
+            val bar = Modifier.padding(top = 8.dp).fillMaxWidth()
+            if (progress < 0) androidx.compose.material3.LinearProgressIndicator(modifier = bar)
+            else androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = bar)
+        }
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50))
+            modifier = Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(50))
                 .background(if (busy) AppAccent.copy(alpha = 0.4f) else AppAccent)
                 .pressable(0.96f, enabled = !busy) {
                     when {
@@ -196,6 +298,8 @@ private fun UpdateCard(release: com.music.spotui.data.api.UpdateChecker.Release,
                 stringResource(
                     when {
                         state == AppUpdater.State.NeedsPermission && !AppUpdater.canInstall(context) -> R.string.update_allow
+                        state is AppUpdater.State.ConfirmFull -> R.string.update_use_full
+                        state == AppUpdater.State.Paused -> R.string.updater_resume
                         state is AppUpdater.State.Failed -> R.string.update_retry
                         release.apkUrl.isBlank() -> R.string.updates_open_page
                         else -> R.string.updates_install

@@ -53,6 +53,8 @@ import com.music.spotui.ui.screens.ActionRow
 import com.music.spotui.ui.screens.ExtIcon
 import com.music.spotui.ui.screens.ExtPill
 import com.music.spotui.ui.screens.InstallPrompt
+import com.music.spotui.ui.screens.KnownSources
+import com.music.spotui.ui.screens.offerKnownSource
 import com.music.spotui.ui.screens.RateButtons
 import com.music.spotui.ui.screens.RatingLine
 import com.music.spotui.ui.screens.RefusedNeedsOk
@@ -92,7 +94,7 @@ private fun ExtHeader(id: String, name: String, author: String, repo: String?, v
             Text(authorLine(author, repo), style = Immersive.Subhead, maxLines = 2)
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 VersionPill(version)
-                ExtPill(stringResource(categoryLabel(category)), Immersive.Accent, Immersive.Accent.copy(alpha = 0.15f))
+                ExtPill(stringResource(categoryLabel(category)), Immersive.AccentInk, Immersive.Accent.copy(alpha = 0.15f))
             }
         }
     }
@@ -229,6 +231,7 @@ fun ImmersiveExtensionScreen(navController: NavController, id: String) {
     val pkg = remember(id, e?.sha256) { Extensions.pkg(id) }
     val m = pkg?.manifest
     val pickFile = rememberPackagePicker()
+    var downloadingOfficial by remember(id) { mutableStateOf(false) }
     var uninstall by remember { mutableStateOf(false) }
     val enable = rememberEnabler()
     val lines = remember(id, logTick) { Extensions.logLines(id) }
@@ -264,7 +267,9 @@ fun ImmersiveExtensionScreen(navController: NavController, id: String) {
 
         // An update in a repository: its button right here.
         val listed = Store.newest(ExtensionStore.read())[id]
-        if (listed != null && listed.second.versionCode > e.versionCode && e.pendingUpdate == null && e.origin == null) item(key = "ext:update") {
+        val officialUpdate = KnownSources.firstOrNull { it.offersUpdate(e) }
+            ?.takeIf { e.pendingUpdate == null && e.enabled && refused.isEmpty() }
+        if (officialUpdate == null && listed != null && listed.second.versionCode > e.versionCode && e.pendingUpdate == null && e.origin == null) item(key = "ext:update") {
             val (repo, entry) = listed
             val action = Store.action(entry, e.versionCode, appVersion)
             TintedCard(Immersive.Accent) {
@@ -326,11 +331,25 @@ fun ImmersiveExtensionScreen(navController: NavController, id: String) {
             row { DetailRow(R.string.extension_detail_sha, e.sha256.take(16) + "…", mono = true) }
         }
         immersiveGroup("manage") {
+            if (officialUpdate != null) row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.sources_action_update), enabled = !downloadingOfficial, chevron = true,
+                    onClick = {
+                        if (!downloadingOfficial) {
+                            downloadingOfficial = true
+                            scope.launch {
+                                try { offerKnownSource(ctx, officialUpdate, updating = true) }
+                                finally { downloadingOfficial = false }
+                            }
+                        }
+                    },
+                )
+            }
             if (e.origin != null) row {
                 ImmersiveGroupRow(stringResource(R.string.extension_check_updates), enabled = id !in checking, chevron = true, onClick = {
                     scope.launch {
                         val r = ExtensionUpdates.check(id, manual = true)
-                        android.widget.Toast.makeText(ctx, ctx.getString(checkResult(r)), android.widget.Toast.LENGTH_SHORT).show()
+                        com.music.spotui.ui.feedback.Feedback.show(ctx, ctx.getString(checkResult(r)))
                     }
                 })
             }
@@ -339,7 +358,7 @@ fun ImmersiveExtensionScreen(navController: NavController, id: String) {
                     ImmersiveGroupRow(stringResource(R.string.extension_revert, prev.version), chevron = true, onClick = {
                         scope.launch {
                             runCatching { ExtensionUpdates.revert(id) }
-                                .onSuccess { android.widget.Toast.makeText(ctx, ctx.getString(R.string.extension_reverted, prev.version), android.widget.Toast.LENGTH_SHORT).show() }
+                                .onSuccess { com.music.spotui.ui.feedback.Feedback.show(ctx, ctx.getString(R.string.extension_reverted, prev.version)) }
                                 .onFailure { toastError(ctx, it) }
                         }
                     })

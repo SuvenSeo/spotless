@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_adaptive_liquid_glass_title">லிக்விட் கிளாஸ்</string>
+    <string name="settings_adaptive_liquid_glass_detail">மிதக்கும் கட்டுப்பாடுகளின் நிறமும் விளிம்புகளும் பின்னணிக்கு ஏற்ப மாறும். அணைத்தால் அசல் கண்ணாடி பாணி தொடரும்.</string>
+    <string name="settings_adaptive_liquid_glass_needs_glass">இந்த விளைவுக்கு மேலே கண்ணாடி என்பதைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="settings_adaptive_liquid_glass_legacy_look">Spotless 13 தோற்றம் அசல் கண்ணாடி பாணியை வைத்திருக்கும்.</string>
+    <string name="settings_adaptive_liquid_glass_unsupported">புதிய கண்ணாடி விளைவுக்கு Android 13 அல்லது அதற்குப் பிந்தைய பதிப்பு தேவை.</string>
+</resources>

@@ -217,6 +217,29 @@ internal fun InstallPrompt() {
     val askRisk = plan !is InstallPlan.NotNewer && (!silentUpdate || m.id !in registry.noticeAccepted)
     val dismiss = { pending.value = null }
 
+    if (com.music.spotui.ui.navigation.isImmersive()) {
+        com.music.spotui.ui.immersive.sheets.ImmersiveInstallSheet(
+            p = p,
+            asks = m.asksShown().filter { plan !is InstallPlan.Update || it.key in newKeys || it.key in plan.refused }.sortedByDescending { it.critical },
+            newKeys = newKeys,
+            silentUpdate = silentUpdate,
+            clashes = clashes,
+            keepNew = keepNew,
+            askRisk = askRisk,
+            risk = risk,
+            onRisk = { risk = it },
+            onInstall = {
+                pending.value = null
+                val choice = keepNew.toMap()
+                installScope.launch {
+                    runCatching { Extensions.install(p.zip, p.pkg, Grants.keys(m), p.source, clashes, { choice[it] != false }, noticeAccepted = true, origin = p.origin) }.onFailure { toastError(ctx, it) }
+                }
+            },
+            onDismiss = dismiss,
+        )
+        return
+    }
+
     com.music.spotui.ui.components.LookAlertDialog(
         onDismissRequest = dismiss,
         containerColor = tone(0xFF282828),

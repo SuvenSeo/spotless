@@ -315,14 +315,14 @@ def reports(args):
 def allowed_assets(names, version):
     declared_apks = {f"Spotless-{version}-{variant}.apk" for variant in VARIANTS}
     require(declared_apks <= set(names), "Missing signed APK")
-    require({"SHA256SUMS.txt", "Lossless-FLAC-1.2.7.zip"} <= set(names), "Missing signed hashes or FLAC extension")
+    require({"SHA256SUMS.txt", "Lossless-FLAC-1.2.8.zip"} <= set(names), "Missing signed hashes or FLAC extension")
     require({name + ".xz" for name in declared_apks} <= set(names), "Missing whole-APK transport")
     spec = reference(version)
     deltas = {f"Spotless-{version}-{variant}.apk.from-{digest}.spdelta.xz"
               for variant, digest in spec["baseline_digests"].items()}
     require(f"Spotless-{version}-ARMv8.apk.from-{spec['baseline_digests']['ARMv8']}.spdelta.xz" in names,
             "Missing expected ARMv8 delta")
-    extra = set(names) - declared_apks - {"SHA256SUMS.txt", "Lossless-FLAC-1.2.7.zip"}
+    extra = set(names) - declared_apks - {"SHA256SUMS.txt", "Lossless-FLAC-1.2.8.zip"}
     require(extra <= deltas | {name + ".xz" for name in declared_apks}, "Unexpected release asset")
     return declared_apks
 
@@ -356,9 +356,9 @@ def seal(args):
             not pointer["totals"]["failure"] and not pointer["totals"]["error"],
             "Pointer test evidence does not match this revision")
     require(args.smoke.read_text().strip() == head, "Signed upgrade did not verify this exact candidate")
-    require(sha256(files["Lossless-FLAC-1.2.7.zip"]) ==
-            "4f52cfe11290d828cec1b6cd22bbfde3b73a14e165e9d65cc6f0d307775ba822",
-            "Lossless extension no longer matches its reviewed unchanged version")
+    require(sha256(files["Lossless-FLAC-1.2.8.zip"]) ==
+            "019d1c09d4e86ce27d04a01021745edcbf334633a1ad4d38e350bc861b5e722c",
+            "Lossless extension no longer matches its reviewed 1.2.8 version")
     manifest = {"schema": 1, "tag": f"v{args.version}", "target_commit": head,
                 "previous": f"v{spec['previous']}", "package": PACKAGE, "version_code": spec["version_code"],
                 "ci_run_id": os.environ["GITHUB_RUN_ID"], "usertest_required": spec["manual_gates"],

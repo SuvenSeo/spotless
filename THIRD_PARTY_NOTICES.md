@@ -63,7 +63,6 @@ No BitChord fonts, icons, images or brand are included.
 
 Spotless 17.0.0 additionally adapts ideas and patterns from **TeamBitChord/BitChord**
 (https://github.com/TeamBitChord/BitChord, commit `7709344`, v1.12, GPL-3.0):
-- `base/app/src/main/java/com/music/spotui/ui/immersive/lyrics/LyricClock.kt` (monotonic steered lyric clock with outlier rejection, learned playback rate, and smoothstep seek glide)
 - `base/app/src/main/java/com/music/spotui/di/LocalPlayer.kt` (skipping Samsung `c2.sec.flac.decoder` in codec selection)
 - `base/app/src/main/java/com/music/spotui/ui/look/MeshGradient.kt` (neutral-artwork saturation guard keeping monochrome sleeves neutral)
 

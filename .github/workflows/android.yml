@@ -154,13 +154,17 @@ jobs:
           set -euo pipefail
           ./gradlew --version >/dev/null
           url=$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | sed 's/\\:/:/')
-          zip=$(find ~/.gradle/wrapper/dists -name "$(basename "$url")" | head -1)
+          pinned=$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)
           published=$(curl -fsSL "$url.sha256" | awk '{print $1}')
-          test -n "$zip"
-          local_sum=$(sha256sum "$zip" | awk '{print $1}')
           echo "WRAPPER_PUBLISHED=$published"
-          echo "WRAPPER_LOCAL=$local_sum"
-          test "$published" = "$local_sum"
+          echo "WRAPPER_PINNED=$pinned"
+          test -n "$published" && test "$published" = "$pinned"
+          zip=$(find ~/.gradle/wrapper/dists -name "$(basename "$url")" | head -1 || true)
+          if [ -n "$zip" ]; then
+            local_sum=$(sha256sum "$zip" | awk '{print $1}')
+            echo "WRAPPER_LOCAL=$local_sum"
+            test "$published" = "$local_sum"
+          fi
 
   # References that are recorded, not written by hand: the screenshot goldens
   # (base/app/src/test/screenshots) and the lint baseline (base/app/lint-baseline.xml). Whichever is missing

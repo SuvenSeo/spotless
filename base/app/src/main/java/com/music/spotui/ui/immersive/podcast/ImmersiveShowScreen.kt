@@ -157,7 +157,7 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
                                 .immersiveClickable(onClick = { oldestFirst = !oldestFirst }, pressedScale = 0.96f)
                                 .padding(vertical = 12.dp),
                         ) {
-                            Icon(Icons.Rounded.SwapVert, contentDescription = null, tint = Immersive.Accent, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.SwapVert, contentDescription = null, tint = Immersive.AccentInk, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = stringResource(

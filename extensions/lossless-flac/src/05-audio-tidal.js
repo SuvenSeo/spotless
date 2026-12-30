@@ -84,6 +84,7 @@
 
   function refreshTidalToken(refreshToken, flow) {
     if (!refreshToken || !hasTime(2500)) return null;
+    if (isCooledDown('tidal.refresh')) return null;
     var isPkce = flow !== 'oauth';
     var form = myspoti.query({
       client_id: tidalClientId(),
@@ -95,7 +96,11 @@
     var r = httpPost(TIDAL_TOKEN_ENDPOINT, form, {
       'Content-Type': 'application/x-www-form-urlencoded'
     }, 4500);
-    if (!r.ok || !r.json || !r.json.access_token) return null;
+    if (!r.ok || !r.json || !r.json.access_token) {
+      markCooldown('tidal.refresh', HARD_COOLDOWN_MS, 'HTTP ' + (r ? r.status : 0));
+      return null;
+    }
+    clearCooldown('tidal.refresh');
     var user = r.json.user || {};
     return {
       accessToken: r.json.access_token,
@@ -405,6 +410,7 @@
     if (!token || !hasTime(2000)) return null;
     var qualities = tidalQualityOrder(wantTier);
     var wantHiRes = qualities[0] === 'HI_RES_LOSSLESS';
+    var authFailure = null;
     for (var i = 0; i < qualities.length; i++) {
       if (!hasTime(1600)) break;
       var q = qualities[i];
@@ -412,12 +418,18 @@
         '/playbackinfopostpaywall?audioquality=' + enc(q) +
         '&playbackmode=STREAM&assetpresentation=FULL';
       var r = httpGet(url, { 'Authorization': 'Bearer ' + token }, 3500);
-      if (r.status === 401 || r.status === 403) return { authFailed: true, status: r.status };
+      if (r.status === 401) return { authFailed: true, status: r.status };
+      if (r.status === 403) {
+        authFailure = { authFailed: true, status: r.status };
+        // A 403 on HI_RES_LOSSLESS can be plan/track tier gating; degrade to LOSSLESS/HIGH once.
+        if (q === 'HI_RES_LOSSLESS' && i < qualities.length - 1) continue;
+        return authFailure;
+      }
       if (!r.ok || !r.json) continue;
       var parsed = parseTidalPlaybackPayload(r.json, label, wantHiRes, isrcMatched);
       if (parsed) return parsed;
     }
-    return null;
+    return authFailure;
   }
 
   function resolveTidalFromInstances(tidalId, track, wantTier, isrcMatched) {

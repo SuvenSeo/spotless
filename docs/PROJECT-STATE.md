@@ -1,12 +1,12 @@
 # State of the project
 
-Updated 11 December 2026, during the 13.5.0 work. Update it when something here stops being true.
+Updated 30 December 2026, for Spotless 17.0.0. Update it when something here stops being true.
 
 ## What this is
 
-Spotless (`SuvenSeo/Myspoti`) is a GPL-3.0 fork of Myspoti, a Spotify client for Android that plays through a hidden,
-CDP-driven Web Player page. The stable package id is `app.myspoti.stable`; betas are `app.myspoti`; debug builds
-add `.dev`. The default look is **Immersive**, and new design work goes there only.
+Spotless (`SuvenSeo/spotless`) is a GPL-3.0 fork of Myspoti, a Spotify client for Android that plays through a hidden,
+CDP-driven Web Player page. The stable package id is `app.spotless.music`; betas are `app.spotless.music.beta`;
+debug builds add `.dev`. The default look is **Immersive**, and new design work goes there only.
 
 ## Build and test
 
@@ -16,13 +16,15 @@ minor-versioned package).
 
 ## Releases
 
-- Made only by the **Release** workflow (`.github/workflows/release.yml`), run by hand from `main` with the version
-  and the previous tag. It runs every module's unit tests, builds and signs the APKs, checks the certificate,
-  package and ABIs, installs the new ARMv8 APK over the previous release on an emulator, and creates a **draft**
-  release from the version's `CHANGELOG.md` section. A maintainer publishes the draft.
+- Stable Spotless releases are gated by `.github/workflows/publish-spotless-<version>.yml` calling
+  `.github/workflows/spotless-android-stable-quality.yml` from `release/spotless-<version>`. It runs every module's
+  unit tests, release lint, builds and signs the APKs, checks the certificate, package, ABIs and update transports,
+  upgrades from the previous release on an API 30 emulator, and stages a **draft** release from `CHANGELOG.md`.
+  Pushing `approve/spotless-<version>` publishes the verified draft.
 - versionCode is MAJOR*1000 + MINOR*100 + PATCH. Android refuses an update with a lower code.
-- Asset names keep the `V5-Sonnet-<version>-ARMv8.apk` / `-ARMv7` / `-universal` / `-TV` shape: the in-app updater
-  matches them. It reads `/releases/latest`, so a release must not stay a draft or be a prerelease.
+- Asset names use the `Spotless-<version>-ARMv8.apk` / `-ARMv7` / `-universal` / `-TV` shape (plus `.apk.xz` and
+  `.spdelta.xz` update transports). The in-app updater reads `/releases/latest`, so a release must not stay a draft
+  or be a prerelease.
 - Every stable release carries signing certificate SHA-256
   `b934b20ce8147214e0652117414b18d4dbfb3c55d54490459071502adba0511d`. A different key can never update an installed
   copy. The key lives only in the repository's release secrets and the owner's offline copies; never in the

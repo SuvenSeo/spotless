@@ -104,7 +104,7 @@ internal val KnownSources = listOf(
             }
         },
         legacyUrl = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
-        packageSha256 = "686c13f6ab07b42208132b625872eebb38f9e95516d252fdb0d7a0a83bdb226b",
+        packageSha256 = "019d1c09d4e86ce27d04a01021745edcbf334633a1ad4d38e350bc861b5e722c",
     ),
 )
 

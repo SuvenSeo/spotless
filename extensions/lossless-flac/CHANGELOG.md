@@ -4,7 +4,7 @@
 
 - Parse raw FLAC STREAMINFO bytes via `http.bodyBase64` when supported by the host, with legacy fallback kept for older hosts.
 - Preserve Latin Extended, Greek, Hebrew, Arabic and Thai scripts when normalizing track titles for matching.
-- Verify Amazon candidate metadata when ISRC did not match, accept `audio/x-flac` in parallel races, add MPEG/WebM header checks, and delegate `randomHex` to host `SecureRandom` when available.
+- Verify Amazon candidate metadata when ISRC did not match, accept `audio/x-flac` in parallel races, add MPEG/WebM header checks, degrade `HI_RES_LOSSLESS` on Tidal `403`, cool down failed Tidal token refreshes, and delegate `randomHex` to host `SecureRandom` when available.
 
 ## 1.2.7
 

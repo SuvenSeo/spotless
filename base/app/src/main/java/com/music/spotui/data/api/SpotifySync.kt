@@ -77,6 +77,40 @@ object SpotifySync {
     }
 
     /**
+     * Undoes [removeRowFromPlaylist]: the song goes back in (Spotify adds at the bottom), then up to
+     * its old place, just before the first of [followingUids] (the rows that stood after it, nearest
+     * first) still in the playlist. A refused move leaves the song at the bottom, still restored.
+     */
+    fun restoreRowInPlaylist(context: Context, playlistId: String, trackId: String, followingUids: List<String>, onDone: (Boolean) -> Unit = {}) {
+        if (playlistId.isBlank() || trackId.isBlank()) { onDone(false); return }
+        val generation = LibraryIndex.generation
+        scope.launch {
+            if (generation != LibraryIndex.generation) { onDone(false); return@launch }
+            val uri = "spotify:playlist:$playlistId"
+            val ok = runCatching { api.playlists.addTracks(uri, listOf("spotify:track:$trackId")) }
+                .onFailure { Log.w(TAG, "restore $trackId to $playlistId failed: ${it.message}") }.isSuccess
+            if (ok && followingUids.isNotEmpty()) runCatching {
+                val rows = allTracks(uri)
+                val back = checkNotNull(rows.lastOrNull { it.uri == "spotify:track:$trackId" }?.uid) { "restored row not found" }
+                val before = restorePlace(followingUids, rows.mapNotNull { it.uid }, back)
+                if (before != null) api.playlists.moveTracks(uri, listOf(back), before)
+            }.onFailure { Log.w(TAG, "restored $trackId stays at the bottom of $playlistId: ${it.message}") }
+            if (generation != LibraryIndex.generation) { onDone(false); return@launch }
+            if (ok) {
+                membershipCache.invalidate(playlistId); Api.invalidatePlaylist(playlistId)
+                com.music.spotui.data.offline.OfflineCollections.refreshOne(context.applicationContext, uri)
+            }
+            onDone(ok)
+        }
+    }
+
+    /** The row [restored] goes back just before: the nearest one that stood after it and is still there; null: the bottom. */
+    internal fun restorePlace(followingUids: List<String>, present: List<String>, restored: String): String? {
+        val there = present.toHashSet()
+        return followingUids.firstOrNull { it.isNotBlank() && it != restored && it in there }
+    }
+
+    /**
      * Removes every occurrence of a track from one of the user's playlists: the "Saved in"
      * sheet's switch means "this song is not in that playlist any more".
      */

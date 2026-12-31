@@ -497,19 +497,25 @@ private fun ImmersiveContextContent(
             androidx.compose.material3.TextButton(onClick = { leaveAsk = false }) { Text(stringResource(R.string.cancel), color = Immersive.Text) }
         },
     )
-    // The row goes at once, then the removal is written. The app's one Undo, at the root, keeps
-    // the mistake reversible: it adds the track back and the page is read again.
+    // The row goes at once, then the removal is written: this row alone, also when the same song is
+    // in the playlist twice. The app's one Undo, at the root, puts it back where it was.
     fun removeFromThisPlaylist(song: SongsModel) {
         val playlistId = p.uri.substringAfterLast(':')
+        val at = p.tracks.indexOfFirst { if (song.rowUid.isNotBlank()) it.rowUid == song.rowUid else it.id == song.id }
+        val following = if (at < 0) emptyList() else p.tracks.drop(at + 1).map { it.rowUid }
+        val refused = { com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.playlist_change_refused)) }
         vm.dropTrack(song)
-        com.music.spotui.data.api.SpotifySync.removeTrackFromPlaylist(context, playlistId, song.spotifyTrackId) { ok ->
+        com.music.spotui.data.api.SpotifySync.removeRowFromPlaylist(context, playlistId, song.spotifyTrackId, song.rowUid) { ok ->
+            val said = context.getString(R.string.removed_from, p.name)
             if (!ok) {
                 vm.reload()
-                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.playlist_change_refused))
-            } else com.music.spotui.ui.components.QueueUndo.post(context.getString(R.string.removed_from, p.name)) {
-                com.music.spotui.data.api.SpotifySync.addTrackToPlaylist(context, playlistId, song.spotifyTrackId) { back ->
-                    if (back) vm.reload()
-                    else com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.playlist_change_refused))
+                refused()
+            } else if (song.spotifyTrackId.isBlank()) {
+                // A phone file's row has no Spotify id to add it back by.
+                com.music.spotui.ui.feedback.Feedback.show(context, said)
+            } else com.music.spotui.ui.components.QueueUndo.post(said) {
+                com.music.spotui.data.api.SpotifySync.restoreRowInPlaylist(context, playlistId, song.spotifyTrackId, following) { back ->
+                    if (back) vm.reload() else refused()
                 }
             }
         }

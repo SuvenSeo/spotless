@@ -155,6 +155,8 @@ internal object SettingsSearch {
             route = com.music.spotui.ui.navigation.TasteMatchRoute.route),
         SettingsEntry(R.string.outside_actions_title, R.string.outside_actions_detail, "Playback",
             route = com.music.spotui.ui.navigation.QuickActionsRoute.route),
+        SettingsEntry(R.string.outside_run_title, R.string.outside_run_detail, "Playback",
+            route = com.music.spotui.ui.navigation.LiveRunRoute.route),
         SettingsEntry(R.string.transfer_title, 0, "Root", route = transferRoute("import")),
         if (app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_ENABLED) SettingsEntry(
             R.string.curated_title, R.string.curated_marketplace_entry_detail, "Root", route = Routes.Marketplace.route,

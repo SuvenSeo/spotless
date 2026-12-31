@@ -55,4 +55,53 @@
     <string name="outside_action_no_last_night">Nothing was played on this phone last night.</string>
     <string name="outside_action_no_album">Couldn\'t find a saved album to play. Check your connection and try again.</string>
     <string name="outside_action_not_ready">The player isn\'t ready yet. Check your connection and try again.</string>
+    <!-- Live run: the next song follows your steps. -->
+    <string name="outside_run_title">Live run</string>
+    <string name="outside_run_detail">The next song follows your steps, from songs whose tempo is known.</string>
+    <string name="outside_run_intro">Spotless reads your steps and puts the song that fits them next. Songs play as they are, never faster or slower.</string>
+    <string name="outside_run_no_sensor">This phone has no step detector, so live run can\'t work here.</string>
+    <string name="outside_run_start">Start live run</string>
+    <string name="outside_run_stop">Stop live run</string>
+    <string name="outside_run_skip">Next matching song</string>
+    <plurals name="outside_run_cadence">
+        <item quantity="one">%1$d step a minute</item>
+        <item quantity="other">%1$d steps a minute</item>
+    </plurals>
+    <string name="outside_run_waiting">Start moving</string>
+    <string name="outside_run_waiting_detail">Your pace shows after a few steps. Keep the phone on you, in a pocket or on your arm.</string>
+    <string name="outside_run_next">Next: %1$s</string>
+    <string name="outside_run_choosing">The next song is chosen shortly before this one ends.</string>
+    <string name="outside_run_no_match">No song fits this pace yet, so what was playing goes on.</string>
+    <string name="outside_run_permission">To read your steps, Android needs you to allow physical activity for Spotless. Steps are read only during a live run and never kept.</string>
+    <string name="outside_run_permission_open">Open app settings</string>
+    <string name="outside_run_songs">Songs with a tempo</string>
+    <string name="outside_run_songs_footer">Spotify doesn\'t share the tempo of its songs. A song counts once its file has a BPM tag or you tap its beat here.</string>
+    <string name="outside_run_reading">Reading your files\' tags</string>
+    <plurals name="outside_run_from_files">
+        <item quantity="one">%1$d from your phone files</item>
+        <item quantity="other">%1$d from your phone files</item>
+    </plurals>
+    <plurals name="outside_run_from_taps">
+        <item quantity="one">%1$d tapped in by you</item>
+        <item quantity="other">%1$d tapped in by you</item>
+    </plurals>
+    <string name="outside_run_none">No song has a tempo yet, so there is nothing to choose from. Play a song and tap its beat, or allow phone files that have BPM tags.</string>
+    <plurals name="outside_run_few">
+        <item quantity="one">Only %1$d song has a tempo. It will repeat, and most paces won\'t have a match. Tap in a few more.</item>
+        <item quantity="other">Only %1$d songs have a tempo. They will repeat, and some paces won\'t have a match. Tap in a few more.</item>
+    </plurals>
+    <string name="outside_run_tap_row">Tap the beat of this song</string>
+    <string name="outside_run_tap_nothing">Play a song first, then tap its beat here</string>
+    <string name="outside_run_allow_files">Allow phone files</string>
+    <string name="outside_run_allow_files_detail">Reads the BPM tags in music files on this phone.</string>
+    <string name="outside_run_tapped_header">Tapped in by you</string>
+    <string name="outside_run_bpm">%1$d BPM</string>
+    <string name="outside_run_forget">Remove the tempo of %1$s</string>
+    <string name="outside_run_tap_pad">Tap here on every beat</string>
+    <plurals name="outside_run_tap_more">
+        <item quantity="one">%1$d more tap</item>
+        <item quantity="other">%1$d more taps</item>
+    </plurals>
+    <string name="outside_run_tap_save">Save this tempo</string>
+    <string name="outside_run_tap_again">Start over</string>
 </resources>

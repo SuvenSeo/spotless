@@ -28,6 +28,8 @@
     <!-- Bit-perfect USB asks Android to hand a USB DAC the song as the file holds it (a normal permission, granted at install). -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Live run: the pace of the steps. Asked for only when a run is started; the steps are not kept. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- An album or playlist link on an NFC sticker (granted at install); no phone needs NFC for the app. -->
     <uses-permission android:name="android.permission.NFC" />
     <uses-permission
@@ -42,6 +44,7 @@
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.stepdetector" android:required="false" />
 
     <application
         android:name="app.myspoti.MyspotiApplication"

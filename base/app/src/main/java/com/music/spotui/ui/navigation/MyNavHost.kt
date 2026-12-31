@@ -153,6 +153,7 @@ private fun MyNavHostContent(
 
         page(TasteMatchRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveTasteMatchScreen(navHostController) }
         page(QuickActionsRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveQuickActionsScreen(navHostController) }
+        page(LiveRunRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveLiveRunScreen(navHostController) }
 
         page(Routes.Downloads.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveDownloadsScreen(navHostController) else com.music.spotui.ui.screens.DownloadsScreen(navHostController)

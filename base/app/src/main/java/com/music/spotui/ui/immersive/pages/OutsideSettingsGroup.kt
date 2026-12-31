@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import app.myspoti.engine.R
+import com.music.spotui.ui.navigation.LiveRunRoute
 import com.music.spotui.ui.navigation.QuickActionsRoute
 import com.music.spotui.ui.navigation.TasteMatchRoute
 
@@ -25,6 +26,14 @@ internal fun LazyListScope.outsideSettingsGroup(navController: NavController) {
                 detail = stringResource(R.string.outside_actions_detail),
                 chevron = true,
                 onClick = { navController.navigate(QuickActionsRoute.route) },
+            )
+        }
+        row {
+            ImmersiveGroupRow(
+                stringResource(R.string.outside_run_title),
+                detail = stringResource(R.string.outside_run_detail),
+                chevron = true,
+                onClick = { navController.navigate(LiveRunRoute.route) },
             )
         }
     }

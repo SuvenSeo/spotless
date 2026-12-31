@@ -85,8 +85,8 @@ class NowPlayingWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.widget_previous, action(ACTION_PREVIOUS, 1))
                 setOnClickPendingIntent(R.id.widget_play, action(ACTION_TOGGLE, 2))
                 setOnClickPendingIntent(R.id.widget_next, action(ACTION_NEXT, 3))
-                setOnClickPendingIntent(R.id.widget_cover, WidgetKit.openPlayer(context))
-                setOnClickPendingIntent(R.id.widget_root, WidgetKit.openApp(context))
+                // Anywhere but a button opens the player. The artwork is given it too: it is a tap target of its own.
+                for (part in intArrayOf(R.id.widget_cover, R.id.widget_root)) setOnClickPendingIntent(part, WidgetKit.openCard(context, idle))
             }
             manager.updateAppWidget(ids, views)
         }

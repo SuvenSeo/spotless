@@ -145,9 +145,8 @@ class QueueWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.widget_queue_previous, action(ACTION_PREVIOUS, 1))
                 setOnClickPendingIntent(R.id.widget_queue_play, action(ACTION_TOGGLE, 2))
                 setOnClickPendingIntent(R.id.widget_queue_next, action(ACTION_NEXT, 3))
-                // The artwork opens the player; the rest of the card opens the app.
-                setOnClickPendingIntent(R.id.widget_queue_cover, WidgetKit.openPlayer(context))
-                setOnClickPendingIntent(R.id.widget_queue_root, WidgetKit.openApp(context))
+                // Anywhere but a button opens the player. The artwork is given it too: it is a tap target of its own.
+                for (part in intArrayOf(R.id.widget_queue_cover, R.id.widget_queue_root)) setOnClickPendingIntent(part, WidgetKit.openCard(context, card.idle))
             }
             manager.updateAppWidget(ids, views)
         }

@@ -18,13 +18,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.myspoti.engine.R
 import com.music.spotui.data.offline.OfflineStatus
 
-private val Green: Color get() = com.music.spotui.ui.theme.AppAccent
+/** The look's one accent: Classic's green, or the accent Immersive uses everywhere else. */
+private val Green: Color
+    @Composable get() = if (com.music.spotui.ui.navigation.isImmersive()) com.music.spotui.ui.immersive.Immersive.AccentInk
+        else com.music.spotui.ui.theme.AppAccent
 
 /** A track's download state, as the official app draws it next to the title. Nothing when not downloaded. */
 @Composable
@@ -36,7 +40,7 @@ fun DownloadBadge(status: OfflineStatus?, size: Dp = 16.dp, modifier: Modifier =
             modifier = modifier.size(size).clip(CircleShape).background(Green),
         ) {
             Icon(Icons.Default.ArrowDownward, stringResource(R.string.download_badge_downloaded_content_description),
-                tint = Color.Black, modifier = Modifier.size(size * 0.7f))
+                tint = if (Green.luminance() > .18f) Color.Black else Color.White, modifier = Modifier.size(size * 0.7f))
         }
         OfflineStatus.Queued -> Icon(Icons.Outlined.ArrowCircleDown,
             stringResource(R.string.download_badge_downloading_content_description),

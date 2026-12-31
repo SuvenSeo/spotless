@@ -71,8 +71,6 @@ import com.music.spotui.data.entity.SongsModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val SpotifyGreen: Color get() = com.music.spotui.ui.theme.AppAccent
-
 /**
  * Spotify's "Saved in" sheet: Liked Songs plus every user playlist, each row
  * toggling the track in/out of it (mirrored to the real Spotify account), and a
@@ -128,16 +126,22 @@ fun SavedInSheet(
                     .padding(20.dp, 4.dp, 20.dp, 12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f, fill = false)) {
-                    if (folder != null) Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = LookText,
-                        modifier = Modifier.padding(end = 12.dp).size(24.dp).clickable { folders.removeAt(folders.lastIndex) },
-                    )
+                    if (folder != null) {
+                        if (com.music.spotui.ui.navigation.isImmersive()) Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.immersive_shell_back), tint = LookText,
+                            modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                .clickable { folders.removeAt(folders.lastIndex) }.padding(12.dp),
+                        ) else Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = LookText,
+                            modifier = Modifier.padding(end = 12.dp).size(24.dp).clickable { folders.removeAt(folders.lastIndex) },
+                        )
+                    }
                     Text(folder?.second ?: stringResource(R.string.add_to_playlist_saved_in_section_header), color = LookText,
                         fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
                     stringResource(R.string.add_to_playlist_new_playlist_button_text),
-                    color = SpotifyGreen,
+                    color = PickerAccent,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable(
@@ -152,15 +156,15 @@ fun SavedInSheet(
                     value = newName,
                     onValueChange = { newName = it },
                     singleLine = true,
-                    placeholder = { Text(stringResource(R.string.playlist_name), color = Color.Gray) },
+                    placeholder = { Text(stringResource(R.string.playlist_name), color = PickerQuiet) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { createNow() }),
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = tone(0xFF2A2A2A),
-                        unfocusedContainerColor = tone(0xFF2A2A2A),
+                        focusedContainerColor = PickerPlate,
+                        unfocusedContainerColor = PickerPlate,
                         focusedTextColor = LookText,
                         unfocusedTextColor = LookText,
-                        cursorColor = SpotifyGreen,
+                        cursorColor = PickerAccent,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
                     ),
@@ -172,7 +176,7 @@ fun SavedInSheet(
                 Row(modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp)) {
                     Text(
                         stringResource(R.string.create_playlist_create_button),
-                        color = SpotifyGreen,
+                        color = PickerAccent,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable(
@@ -183,7 +187,7 @@ fun SavedInSheet(
                     Spacer(Modifier.width(24.dp))
                     Text(
                         stringResource(R.string.add_to_playlist_button_cancel),
-                        color = Color.Gray,
+                        color = PickerQuiet,
                         fontSize = 14.sp,
                         modifier = Modifier.clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -203,12 +207,13 @@ fun SavedInSheet(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(PickerCover)
                             .background(
-                                Brush.linearGradient(listOf(Color(0xFF4A39EA), Color(0xFF868AE1)))
+                                if (com.music.spotui.ui.navigation.isImmersive()) com.music.spotui.ui.immersive.ImmersiveIdentity.LikedSleeve
+                                else Brush.linearGradient(listOf(Color(0xFF4A39EA), Color(0xFF868AE1)))
                             ),
                     ) {
-                        Icon(Icons.Default.Favorite, contentDescription = null, tint = LookText, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                 },
             ) {
@@ -217,7 +222,7 @@ fun SavedInSheet(
             }
 
             when (val list = playlists) {
-                null -> Text(stringResource(R.string.loading_playlists), color = Color.Gray, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp))
+                null -> Text(stringResource(R.string.loading_playlists), color = PickerQuiet, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp))
                 else -> LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                     // Keyed by the playlist's own id, and typed per row kind: the folder rows and the
                     // playlist rows then reuse their composition across a typed search instead of
@@ -260,7 +265,7 @@ fun SavedInSheet(
                                     transition = CrossFade,
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
+                                        .clip(PickerCover),
                                     model = pl.imageUrl,
                                     contentScale = ContentScale.Crop,
                                     failure = placeholder(R.drawable.placeholder),
@@ -301,8 +306,8 @@ fun SavedInSheet(
             Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
                 Text(
                     stringResource(R.string.done),
-                    color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(SpotifyGreen)
+                    color = PickerOnFill, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(PickerFill)
                         .clickable(onClick = onDismiss).padding(horizontal = 36.dp, vertical = 12.dp),
                 )
             }
@@ -318,7 +323,7 @@ private fun FolderRow(name: String, subtitle: String, onOpen: () -> Unit) {
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).background(tone(0xFF333333)),
+            modifier = Modifier.size(48.dp).clip(PickerCover).background(if (com.music.spotui.ui.navigation.isImmersive()) PickerPlate else tone(0xFF333333)),
         ) {
             Icon(Icons.Outlined.Folder, contentDescription = null, tint = LookMuted, modifier = Modifier.size(24.dp))
         }
@@ -362,12 +367,12 @@ private fun SavedInRow(
         ) {
             Text(name, color = LookText, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotBlank()) {
-                Text(subtitle, color = Color.Gray, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(subtitle, color = PickerQuiet, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
         when {
             saved == true -> Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.curation_button_saved_text),
-                tint = SpotifyGreen, modifier = Modifier.size(26.dp))
+                tint = PickerAccent, modifier = Modifier.size(26.dp))
             saved == false -> Icon(Icons.Default.Add, contentDescription = stringResource(R.string.context_menu_add_to_playlist),
                 tint = LookMuted, modifier = Modifier.size(26.dp))
             retry -> Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LookMuted, modifier = Modifier.size(26.dp))

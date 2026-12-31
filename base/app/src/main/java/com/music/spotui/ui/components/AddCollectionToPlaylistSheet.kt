@@ -149,9 +149,21 @@ fun AddCollectionToPlaylistSheet(sourceUri: String, title: String, onDismiss: ()
 /** The ⋯ menu of an album page (or Liked Songs): play it next, queue it, and the album's "Add to playlist". */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlbumOptionsSheet(albumUri: String, name: String, known: com.music.spotui.data.entity.ContextPageModel? = null, onDismiss: () -> Unit) {
+internal fun AlbumOptionsSheet(
+    albumUri: String,
+    name: String,
+    known: com.music.spotui.data.entity.ContextPageModel? = null,
+    /** An open Immersive page's own tools (find, sort, download): its one menu holds them all. */
+    tools: com.music.spotui.ui.immersive.sheets.CollectionTools? = null,
+    coverUri: String = known?.coverUri.orEmpty(),
+    onDismiss: () -> Unit,
+) {
     var adding by remember { mutableStateOf(false) }
     if (adding) { AddCollectionToPlaylistSheet(albumUri, name, onDismiss); return }
+    if (com.music.spotui.ui.navigation.isImmersive()) {
+        ImmersiveAlbumMenu(albumUri, name, coverUri, known, tools, onAdd = { adding = true }, onDismiss = onDismiss)
+        return
+    }
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(name, color = LookText, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -165,4 +177,29 @@ fun AlbumOptionsSheet(albumUri: String, name: String, known: com.music.spotui.da
             }
         }
     }
+}
+
+/** The same menu in the Immersive look: cover, four quick actions, then listening and arranging. */
+@Composable
+private fun ImmersiveAlbumMenu(
+    uri: String,
+    name: String,
+    coverUri: String,
+    known: com.music.spotui.data.entity.ContextPageModel?,
+    tools: com.music.spotui.ui.immersive.sheets.CollectionTools?,
+    onAdd: () -> Unit,
+    onDismiss: () -> Unit,
+) = com.music.spotui.ui.immersive.sheets.ImmersiveSheet(onDismiss = onDismiss, imageUrl = coverUri) {
+    val album = uri.startsWith("spotify:album:")
+    if (album) com.music.spotui.ui.immersive.sheets.ImmersiveSheetHeader(title = name, subtitle = known?.ownerName, coverUrl = coverUri)
+    else com.music.spotui.ui.immersive.sheets.ImmersiveSheetTitle(name)
+    com.music.spotui.ui.immersive.sheets.CollectionQuickActions(
+        uri = uri, name = name, owner = known?.ownerName.orEmpty(), coverUri = coverUri, known = known, tools = tools,
+        // Liked Songs has no playlist to copy from: only the albums.
+        onAdd = if (album) onAdd else null, onDismiss = onDismiss,
+    )
+    com.music.spotui.ui.immersive.sheets.CollectionUseGroup(uri, known, tools, onDismiss)
+    com.music.spotui.ui.immersive.sheets.CollectionArrangeGroup(tools, onDismiss)
+    if (album) com.music.spotui.extensions.ExtensionMenuEntries(app.myspoti.extensions.Surface.ALBUM_MENU, uri, name, known?.ownerName.orEmpty(), onDone = onDismiss)
+    Spacer(Modifier.height(12.dp))
 }

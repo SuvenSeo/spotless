@@ -134,12 +134,13 @@ private suspend fun collectionForHome(tap: PlayRequest, offline: Boolean, strict
     return HomeQueue(page, playable, fresh.takeIf { warm != null })
 }
 
-/** Only album artwork gets a shared element. Playback, a playlist, an empty
- * cover or reduced motion must never arm a later, unrelated album visit. */
+/** The card's cover travels into the page the card opens. Playback, an empty cover
+ * or reduced motion must never arm a later, unrelated visit. */
 @Composable
 internal fun HomeEdition.albumCover(item: HomeItem?): ImmersiveHomeAlbumCover? {
-    if (reduced || item !is HomeItem.Album) return null
-    return rememberImmersiveHomeAlbumCover(item.id, item.imageUrl)
+    if (reduced || item == null) return null
+    return if (item is HomeItem.Album) rememberImmersiveHomeAlbumCover(item.id, item.imageUrl)
+    else com.music.spotui.ui.immersive.motion.rememberImmersiveHomeCover(item.imageUrl)
 }
 
 internal class HomeEditionActions(
@@ -209,7 +210,8 @@ internal fun rememberHomeEditionActions(nav: NavController, playing: State<Strin
             request = null
             if (cover != null && item is HomeItem.Album) {
                 cover.navigate(nav, albumRoute(item.name, item.artists.ifBlank { item.subtitle }, item.id))
-            } else onHomeItemClick(nav, item)
+            } else if (cover != null) cover.open { onHomeItemClick(nav, item) }
+            else onHomeItemClick(nav, item)
         },
         play = { item ->
             Haptics.click()

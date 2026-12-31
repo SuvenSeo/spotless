@@ -1072,6 +1072,8 @@ class Api constructor(
             metaLine = listOf(type, dateLabel(album.releaseDate)).filter { it.isNotBlank() }.joinToString(" • "),
             explicit = songs.any { it.explicit },
             tracks = songs,
+            releaseDate = album.releaseDate.orEmpty(),
+            label = album.label.orEmpty(),
             syncSession = generation,
             freshForSync = CollectionIntegrity.authoritative(true, false, album.trackCount, songs.size),
         )

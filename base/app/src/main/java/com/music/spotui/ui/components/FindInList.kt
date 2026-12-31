@@ -1,6 +1,8 @@
 package com.music.spotui.ui.components
 
 import com.music.spotui.ui.theme.AppText
+import com.music.spotui.ui.theme.LookMuted
+import com.music.spotui.ui.theme.LookText
 import com.music.spotui.ui.theme.AppMuted
 
 import androidx.compose.foundation.background
@@ -93,25 +95,25 @@ fun FindInListField(query: String, onQuery: (String) -> Unit, hint: String, modi
     val focus = remember { FocusRequester() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 12.dp),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (com.music.spotui.ui.navigation.isImmersive()) com.music.spotui.ui.immersive.Immersive.PressedFill else Color(0x33FFFFFF)).padding(horizontal = 12.dp),
     ) {
-        Icon(Icons.Default.Search, contentDescription = null, tint = AppText, modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.Search, contentDescription = null, tint = LookText, modifier = Modifier.size(18.dp))
         BasicTextField(
             value = query,
             onValueChange = onQuery,
             singleLine = true,
-            textStyle = TextStyle(color = AppText, fontSize = 15.sp),
-            cursorBrush = SolidColor(AppText),
+            textStyle = TextStyle(color = LookText, fontSize = 15.sp),
+            cursorBrush = SolidColor(LookText),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             modifier = Modifier.weight(1f).padding(8.dp, 10.dp).focusRequester(focus),
             decorationBox = { inner ->
                 Box {
-                    if (query.isEmpty()) Text(hint, color = AppMuted, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (query.isEmpty()) Text(hint, color = LookMuted, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     inner()
                 }
             },
         )
-        if (query.isNotEmpty()) SearchClearButton(focus, AppMuted) { onQuery("") }
+        if (query.isNotEmpty()) SearchClearButton(focus, LookMuted) { onQuery("") }
     }
 }
 

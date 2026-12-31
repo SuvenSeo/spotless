@@ -61,6 +61,9 @@ import com.music.spotui.ui.immersive.screens.ImmersiveChipRow
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.immersive.motion.rememberImmersiveDestinationCover
+import com.music.spotui.ui.navigation.LocalPageSettled
 import com.music.spotui.ui.navigation.episodeRoute
 import com.music.spotui.ui.viewmodel.ShowViewModel
 
@@ -84,7 +87,11 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
     val audiobook = page?.audiobook == true
     val items = page?.items.orEmpty()
     val displayName = show?.name?.takeIf { it.isNotBlank() } ?: showName
-    val cover = page?.coverUri.orEmpty()
+    // The card's own picture until the page has come to rest, then the page's.
+    val shared = rememberImmersiveDestinationCover()
+    val settled by LocalPageSettled.current
+    val cover = if (shared != null && !settled) shared.coverUrl
+        else page?.coverUri.orEmpty().ifBlank { shared?.coverUrl.orEmpty() }
 
     var tab by remember { mutableStateOf(0) }
     var oldestFirst by remember { mutableStateOf(false) }
@@ -129,6 +136,7 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
                         show = show,
                         name = displayName,
                         cover = cover,
+                        coverModifier = shared?.artworkModifier(CoverCorners(14.dp)) ?: Modifier,
                         following = vm.following.value,
                         onFollow = { on ->
                             vm.setFollow(showId, on)
@@ -203,16 +211,20 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
                 }
                 if (tab == 0) items(rows, key = { it.url }, contentType = { "episode" }) { ep ->
                     // The player, read in the row that shows it: a track change redraws one row.
-                    val playing = SongPlayer.nowPlaying.value.uri == "spotify:episode:${ep.url.removePrefix("episode:")}" &&
-                        SongPlayer.isPlaying()
+                    val current = SongPlayer.nowPlaying.value.uri == "spotify:episode:${ep.url.removePrefix("episode:")}"
+                    val playing = current && SongPlayer.isPlaying()
                     ImmersiveEpisodeRow(
                         episode = ep,
                         playing = playing,
                         finished = vm.isFinished(ep),
                         isNew = vm.isNew(ep),
                         onPlay = {
-                            val index = items.indexOfFirst { it.url == ep.url }
-                            if (index >= 0) playAt(index)
+                            when {
+                                playing -> SongPlayer.pause()
+                                // Paused here: it goes on from where it stopped.
+                                current -> SongPlayer.play()
+                                else -> items.indexOfFirst { it.url == ep.url }.let { if (it >= 0) playAt(it) }
+                            }
                         },
                         onOpen = { navController.navigate(episodeRoute(ep.url.removePrefix("episode:"), ep.title)) },
                         onMenu = { menuSong = ep },
@@ -234,16 +246,18 @@ private fun ShowHeader(
     show: com.music.spotui.data.entity.PodcastModel?,
     name: String,
     cover: String,
+    coverModifier: Modifier,
     following: Boolean,
     onFollow: (Boolean) -> Unit,
 ) {
+    val glow = rememberHeaderGlow(cover)
     Box(Modifier.fillMaxWidth()) {
-        CoverGlow(cover, height = 420.dp)
+        CoverGlow(glow, height = 420.dp)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth().padding(top = immersiveTopContentPadding() + 8.dp, bottom = 8.dp),
         ) {
-            ImmersiveCover(cover, Modifier.size(ShowCover), Immersive.CoverLarge, placeholderIcon = Icons.Rounded.Podcasts)
+            ImmersiveCover(cover, Modifier.size(ShowCover).then(coverModifier), Immersive.CoverLarge, placeholderIcon = Icons.Rounded.Podcasts)
             Spacer(Modifier.height(20.dp))
             Text(
                 text = name,
@@ -263,7 +277,7 @@ private fun ShowHeader(
             if (byline.isNotBlank()) {
                 Text(
                     text = byline,
-                    style = Immersive.Subhead.copy(color = Immersive.AccentInk),
+                    style = Immersive.Subhead.copy(color = glow.accent),
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -273,7 +287,7 @@ private fun ShowHeader(
             if (narrators.isNotBlank()) {
                 Text(
                     text = stringResource(R.string.show_narrators, narrators),
-                    style = Immersive.Caption,
+                    style = Immersive.Caption.copy(color = glow.secondary),
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -283,9 +297,9 @@ private fun ShowHeader(
             val rating = show?.rating ?: 0.0
             if (rating > 0.0) {
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Star, contentDescription = null, tint = Immersive.TextSecondary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Star, contentDescription = null, tint = glow.secondary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(String.format(java.util.Locale.getDefault(), "%.1f", rating), style = Immersive.Subhead)
+                    Text(String.format(java.util.Locale.getDefault(), "%.1f", rating), style = Immersive.Subhead.copy(color = glow.secondary))
                 }
             }
             Spacer(Modifier.height(16.dp))

@@ -23,6 +23,7 @@ import com.music.spotui.ui.components.SkeletonKind
 import com.music.spotui.ui.components.animatedRow
 import com.music.spotui.ui.components.pressable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -1597,8 +1598,14 @@ internal fun MembersSheet(
     onDismiss: () -> Unit,
 ) {
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            Text(stringResource(R.string.playlist_members_title), color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+        // Everyone in a long list can be reached: the glass sheet leaves scrolling to its content.
+        val immersive = com.music.spotui.ui.navigation.isImmersive()
+        Column(
+            Modifier.navigationBarsPadding()
+                .then(if (immersive) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier)
+                .padding(bottom = 12.dp),
+        ) {
+            Text(stringResource(R.string.playlist_members_title), color = com.music.spotui.ui.theme.LookText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 12.dp))
             members.forEach { m ->
                 Row(
@@ -1609,23 +1616,23 @@ internal fun MembersSheet(
                 ) {
                     com.music.spotui.ui.components.ProfileAvatar(m.imageUrl, m.name, 44.dp)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(m.name, color = AppText, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(m.name, color = com.music.spotui.ui.theme.LookText, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(stringResource(when {
                             m.isOwner -> R.string.playlist_member_owner
                             m.isCollaborator -> R.string.playlist_member_collab
                             else -> R.string.playlist_member_listener
-                        }), color = AppMuted, fontSize = 13.sp)
+                        }), color = com.music.spotui.ui.theme.LookMuted, fontSize = 13.sp)
                     }
                     // As the Web Player's "Shared with": the owner's menu per member, "Leave playlist" on a guest's own row.
                     val ownRow = canLeave && me != null && m.username == me
                     if (!m.isOwner && (ownPlaylist || ownRow)) {
                         var open by remember { mutableStateOf(false) }
                         Box {
-                            Icon(Icons.Default.MoreVert, contentDescription = null, tint = AppText,
-                                modifier = Modifier.size(40.dp).clip(CircleShape).clickable { open = true }.padding(8.dp))
-                            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = tone(0xFF282828)) {
+                            Icon(Icons.Default.MoreVert, contentDescription = if (immersive) stringResource(R.string.collection_more_options, m.name) else null, tint = com.music.spotui.ui.theme.LookText,
+                                modifier = Modifier.size(if (immersive) 48.dp else 40.dp).clip(CircleShape).clickable { open = true }.padding(if (immersive) 12.dp else 8.dp))
+                            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = if (immersive) com.music.spotui.ui.immersive.Immersive.Raised else tone(0xFF282828)) {
                                 @Composable fun item(label: Int, action: () -> Unit) = androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(label), color = AppText) },
+                                    text = { Text(stringResource(label), color = com.music.spotui.ui.theme.LookText) },
                                     onClick = { open = false; action() })
                                 if (ownPlaylist) {
                                     if (m.isCollaborator) item(R.string.playlist_member_remove_collab) { onChange(m, false) }

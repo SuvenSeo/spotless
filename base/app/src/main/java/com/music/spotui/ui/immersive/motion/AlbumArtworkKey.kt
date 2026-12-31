@@ -1,5 +1,7 @@
 package com.music.spotui.ui.immersive.motion
 
+import androidx.compose.ui.unit.dp
+
 /** Per-card token keeps two visible copies of the same album from matching one another. */
 internal data class AlbumArtworkKey(val albumUri: String, val homeEntry: String, val cardToken: String)
 
@@ -7,6 +9,8 @@ internal data class AlbumArtworkVisit(
     val key: AlbumArtworkKey,
     val coverUrl: String,
     val albumEntry: String,
+    /** The corners of the card it left. */
+    val corners: CoverCorners = CoverCorners(10.dp),
 ) {
     fun matches(albumUri: String?, entry: String): Boolean =
         albumUri != null && albumUri == key.albumUri && albumEntry == entry

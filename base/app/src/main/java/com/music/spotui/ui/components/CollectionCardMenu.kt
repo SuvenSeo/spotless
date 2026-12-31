@@ -80,6 +80,6 @@ fun CollectionOptionsSheet(card: CollectionMenu, onDismiss: () -> Unit) {
             onProfile = {},
         )
     } else {
-        AlbumOptionsSheet(albumUri = card.uri, name = card.name, onDismiss = onDismiss)
+        AlbumOptionsSheet(albumUri = card.uri, name = card.name, coverUri = card.coverUri, onDismiss = onDismiss)
     }
 }

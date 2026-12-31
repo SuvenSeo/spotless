@@ -277,7 +277,7 @@ fun ImmersiveMessageState(
     ) {
         Text(
             text = message,
-            style = Immersive.Body.copy(color = Immersive.TextSecondary),
+            style = Immersive.Body.copy(color = LocalPageInk.current?.secondary ?: Immersive.TextSecondary),
             textAlign = TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {

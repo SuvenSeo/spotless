@@ -31,6 +31,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GroupRemove
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.Public
+import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.sheets.CollectionArrangeGroup
+import com.music.spotui.ui.immersive.sheets.CollectionQuickActions
+import com.music.spotui.ui.immersive.sheets.CollectionUseGroup
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheet
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetGroup
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetHeader
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetRow
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
@@ -89,7 +107,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(ExperimentalMaterial3Api::class, com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi::class)
 @Composable
-fun PlaylistOptionsSheet(
+internal fun PlaylistOptionsSheet(
     page: ContextPageModel,
     onDismiss: () -> Unit,
     onChanged: () -> Unit,
@@ -99,6 +117,8 @@ fun PlaylistOptionsSheet(
     onProfile: (String) -> Unit,
     /** "Add to this playlist" (search and suggestions), on your own playlists. */
     onAddSongs: (() -> Unit)? = null,
+    /** An open Immersive page's own tools (find, sort, move, download): its one menu holds them all. */
+    tools: com.music.spotui.ui.immersive.sheets.CollectionTools? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -148,7 +168,43 @@ fun PlaylistOptionsSheet(
         com.music.spotui.data.api.SpotifySync.setPlaylistPublished(page.uri, on) { ok -> if (!ok) restore() }
     }
 
-    com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
+    fun inviteToBlend() {
+        scope.launch {
+            val link = BlendInfo.recent[page.uri]?.group?.link
+                ?: runCatching { MyspotiRuntime.api.blends.group(page.uri).link }.getOrNull()
+            if (link == null) com.music.spotui.ui.feedback.Feedback.show(context, R.string.blend_failed)
+            else { BlendInfo.share(context, link); onDismiss() }
+        }
+    }
+
+    // Collaborative is not enough: only those who open its invitation link can add songs
+    // (a plain link only shows it). Inviting makes it collaborative, as in the official app.
+    fun inviteCollaborators() {
+        if (access != PlaylistAccess.COLLABORATIVE) setAccess(PlaylistAccess.COLLABORATIVE)
+        scope.launch {
+            val link = runCatching { MyspotiRuntime.api.playlists.collaboratorInvite(page.uri) }.getOrNull()
+            if (link == null) { com.music.spotui.ui.feedback.Feedback.show(context, R.string.playlist_invite_failed); return@launch }
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_TEXT, context.getString(R.string.playlist_invite_message, page.name, link))
+            context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            onDismiss()
+        }
+    }
+
+    if (com.music.spotui.ui.navigation.isImmersive()) ImmersivePlaylistMenu(
+        page = page, tools = tools, mine = mine, access = access, published = published, onDismiss = onDismiss,
+        onAddSongs = onAddSongs, onMerge = { mergingInto = true }, onEdit = { editing = true },
+        onInvite = ::inviteCollaborators,
+        onAccess = { target, said -> setAccess(target); com.music.spotui.ui.feedback.Feedback.show(context, said) },
+        onStopCollab = { stoppingCollab = true },
+        onPublished = { on ->
+            setPublished(on)
+            com.music.spotui.ui.feedback.Feedback.show(context, if (on) R.string.playlist_now_on_profile else R.string.playlist_now_off_profile)
+        },
+        onDelete = { deleting = true }, onLeave = { leavingPlaylist = true },
+        onRenameBlend = { renamingBlend = true }, onInviteBlend = ::inviteToBlend, onLeaveBlend = { leavingBlend = true },
+        onProfile = onProfile,
+    ) else com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             // As the official app: the playlist itself on top (cover, name, owner), then one action a row.
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(20.dp, 0.dp, 20.dp, 12.dp)) {
@@ -173,30 +229,13 @@ fun PlaylistOptionsSheet(
                 // A Blend is Spotify's: renamed, shared and left through its own service.
                 OptionRow(Icons.Outlined.Edit, stringResource(R.string.blend_rename)) { renamingBlend = true }
                 OptionRow(Icons.Outlined.Share, stringResource(R.string.blend_invite_more)) {
-                    scope.launch {
-                        val link = BlendInfo.recent[page.uri]?.group?.link
-                            ?: runCatching { MyspotiRuntime.api.blends.group(page.uri).link }.getOrNull()
-                        if (link == null) com.music.spotui.ui.feedback.Feedback.show(context, R.string.blend_failed)
-                        else { BlendInfo.share(context, link); onDismiss() }
-                    }
+                    inviteToBlend()
                 }
                 OptionRow(Icons.AutoMirrored.Outlined.Logout, stringResource(R.string.blend_leave)) { leavingBlend = true }
             } else if (mine) {
                 onAddSongs?.let { add -> OptionRow(Icons.Outlined.AddCircleOutline, stringResource(R.string.add_songs_title)) { onDismiss(); add() } }
                 OptionRow(Icons.Outlined.Edit, stringResource(R.string.playlist_edit_details)) { editing = true }
-                // Collaborative is not enough: only those who open its invitation link can add songs
-                // (a plain link only shows it). Inviting makes it collaborative, as in the official app.
-                OptionRow(Icons.Outlined.PersonAdd, stringResource(R.string.playlist_invite_collaborators)) {
-                    if (access != PlaylistAccess.COLLABORATIVE) setAccess(PlaylistAccess.COLLABORATIVE)
-                    scope.launch {
-                        val link = runCatching { MyspotiRuntime.api.playlists.collaboratorInvite(page.uri) }.getOrNull()
-                        if (link == null) { com.music.spotui.ui.feedback.Feedback.show(context, R.string.playlist_invite_failed); return@launch }
-                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                            .putExtra(android.content.Intent.EXTRA_TEXT, context.getString(R.string.playlist_invite_message, page.name, link))
-                        context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                        onDismiss()
-                    }
-                }
+                OptionRow(Icons.Outlined.PersonAdd, stringResource(R.string.playlist_invite_collaborators)) { inviteCollaborators() }
                 OptionRow(Icons.Outlined.QrCode2, stringResource(R.string.context_menu_share), onClick = share)
                 // Who sees it: one action naming what it does next (not three choices to read).
                 val a = access
@@ -344,6 +383,91 @@ fun PlaylistOptionsSheet(
         },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel), color = LookText) } },
     )
+}
+
+/**
+ * The playlist menu of the Immersive look: its cover and name, four quick actions, then what to do
+ * with it, how it is arranged and how it is looked after. It scrolls, whatever the text size.
+ */
+@Composable
+private fun ImmersivePlaylistMenu(
+    page: ContextPageModel,
+    tools: com.music.spotui.ui.immersive.sheets.CollectionTools?,
+    mine: Boolean,
+    access: PlaylistAccess?,
+    published: Boolean?,
+    onDismiss: () -> Unit,
+    onAddSongs: (() -> Unit)?,
+    onMerge: () -> Unit,
+    onEdit: () -> Unit,
+    onInvite: () -> Unit,
+    onAccess: (PlaylistAccess, Int) -> Unit,
+    onStopCollab: () -> Unit,
+    onPublished: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+    onLeave: () -> Unit,
+    onRenameBlend: () -> Unit,
+    onInviteBlend: () -> Unit,
+    onLeaveBlend: () -> Unit,
+    onProfile: (String) -> Unit,
+) = ImmersiveSheet(onDismiss = onDismiss, imageUrl = page.coverUri) {
+    ImmersiveSheetHeader(
+        title = page.name,
+        subtitle = if (page.ownerName.isNotBlank()) stringResource(R.string.playlist_by, page.ownerName) else null,
+        coverUrl = page.coverUri,
+    )
+    CollectionQuickActions(
+        uri = page.uri, name = page.name, owner = page.ownerName, coverUri = page.coverUri, known = page, tools = tools,
+        // Every song of this playlist into another one of yours.
+        onAdd = if (page.uri.startsWith("spotify:playlist:")) onMerge else null, onDismiss = onDismiss,
+    )
+    CollectionUseGroup(page.uri, page, tools, onDismiss)
+    CollectionArrangeGroup(tools, onDismiss)
+    val profile = !mine && !page.isBlend && page.ownerUri.startsWith("spotify:user:")
+    if (page.isBlend || mine || onAddSongs != null || page.canLeave || profile) ImmersiveSheetGroup(stringResource(R.string.sheet_group_manage)) {
+        if (!page.isBlend) onAddSongs?.let { add ->
+            ImmersiveSheetRow(Icons.Rounded.AddCircleOutline, stringResource(R.string.collection_add_songs)) { onDismiss(); add() }
+        }
+        when {
+            page.isBlend -> {
+                // A Blend is Spotify's: renamed, shared and left through its own service.
+                ImmersiveSheetRow(Icons.Rounded.Edit, stringResource(R.string.blend_rename), onClick = onRenameBlend)
+                ImmersiveSheetRow(Icons.Rounded.PersonAdd, stringResource(R.string.blend_invite_more), onClick = onInviteBlend)
+                ImmersiveSheetRow(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.blend_leave), tint = Immersive.Destructive, onClick = onLeaveBlend)
+            }
+            mine -> {
+                ImmersiveSheetRow(Icons.Rounded.Edit, stringResource(R.string.playlist_edit_details), onClick = onEdit)
+                ImmersiveSheetRow(Icons.Rounded.PersonAdd, stringResource(R.string.playlist_invite_collaborators), onClick = onInvite)
+                when (access) {
+                    null -> ImmersiveSheetRow(Icons.Rounded.Lock, stringResource(R.string.playlist_access_title), enabled = false) {}
+                    PlaylistAccess.PRIVATE -> ImmersiveSheetRow(Icons.Rounded.Public, stringResource(R.string.playlist_make_public)) {
+                        onAccess(PlaylistAccess.PUBLIC, R.string.playlist_now_public)
+                    }
+                    PlaylistAccess.COLLABORATIVE -> ImmersiveSheetRow(Icons.Rounded.GroupRemove, stringResource(R.string.playlist_stop_collab), onClick = onStopCollab)
+                    else -> ImmersiveSheetRow(Icons.Rounded.Lock, stringResource(R.string.playlist_make_private)) {
+                        onAccess(PlaylistAccess.PRIVATE, R.string.playlist_now_private)
+                    }
+                }
+                // Only a playlist others may see can be listed on the profile.
+                if (access != null && access != PlaylistAccess.PRIVATE && published != null) ImmersiveSheetRow(
+                    if (published) Icons.Rounded.PersonRemove else Icons.Rounded.Person,
+                    stringResource(if (published) R.string.playlist_remove_profile else R.string.playlist_add_profile),
+                ) { onPublished(!published) }
+                ImmersiveSheetRow(Icons.Rounded.DeleteOutline, stringResource(R.string.local_delete_playlist), tint = Immersive.Destructive, onClick = onDelete)
+            }
+            // Offered only where canCancelMembership is true (a collaborator, not the owner).
+            page.canLeave -> ImmersiveSheetRow(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.playlist_leave), tint = Immersive.Destructive, onClick = onLeave)
+        }
+        if (profile) ImmersiveSheetRow(Icons.Rounded.Person, stringResource(R.string.go_to_profile)) {
+            onDismiss(); onProfile(page.ownerUri.substringAfterLast(':'))
+        }
+    }
+    // Entries from extensions (menu.items), after the app's own.
+    com.music.spotui.extensions.ExtensionMenuEntries(
+        if (page.type == "album") app.myspoti.extensions.Surface.ALBUM_MENU else app.myspoti.extensions.Surface.PLAYLIST_MENU,
+        page.uri, page.name, page.ownerName, onDone = onDismiss,
+    )
+    Spacer(Modifier.height(12.dp))
 }
 
 private sealed interface CoverChange {

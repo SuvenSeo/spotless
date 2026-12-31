@@ -111,27 +111,27 @@ fun ImmersiveArtistReleasesScreen(navController: NavController, artistName: Stri
                 items(6, key = { "skeleton:release:$it" }) { index -> ImmersiveSongRowSkeleton(index) }
             }
             when (filter) {
-                "albums" -> releaseRows(albums, ::openAlbum)
-                "singles" -> releaseRows(singles, ::openAlbum)
-                "featured" -> releaseRows(featuredOn, ::openAlbum)
+                "albums" -> releaseRows("albums", albums, ::openAlbum)
+                "singles" -> releaseRows("singles", singles, ::openAlbum)
+                "featured" -> releaseRows("featured", featuredOn, ::openAlbum)
                 else -> {
                     latest?.let {
                         item(key = "latest-header") { SectionHeader(stringResource(R.string.latest_release_title)) }
-                        releaseRows(listOf(it), ::openAlbum)
+                        releaseRows("latest", listOf(it), ::openAlbum)
                     }
                     if (albums.isNotEmpty()) {
                         item(key = "albums-header") { SectionHeader(stringResource(R.string.artist_releases_albums)) }
-                        releaseRows(albums, ::openAlbum)
+                        releaseRows("albums", albums, ::openAlbum)
                     }
                     if (singles.isNotEmpty()) {
                         item(key = "singles-header") { SectionHeader(stringResource(R.string.artist_releases_singles)) }
-                        releaseRows(singles, ::openAlbum)
+                        releaseRows("singles", singles, ::openAlbum)
                     }
                     if (untyped.isNotEmpty()) {
                         if (albums.isEmpty() && singles.isEmpty()) {
                             item(key = "untyped-header") { SectionHeader(stringResource(R.string.popular_releases_section_title)) }
                         }
-                        releaseRows(untyped, ::openAlbum)
+                        releaseRows("other", untyped, ::openAlbum)
                     }
                 }
             }
@@ -144,12 +144,17 @@ fun ImmersiveArtistReleasesScreen(navController: NavController, artistName: Stri
     }
 }
 
-/** One [ImmersiveListRow] per release. */
+/** A release's row key within one [section]: the latest release is also in the list of its own kind. */
+internal fun releaseRowKey(section: String, album: AlbumsModel): String =
+    "release:$section:" + album.spotifyId.ifBlank { album.name }
+
+/** One [ImmersiveListRow] per release; [section] keeps a release listed in two sections apart. */
 private fun androidx.compose.foundation.lazy.LazyListScope.releaseRows(
+    section: String,
     releases: List<AlbumsModel>,
     onOpen: (AlbumsModel) -> Unit,
 ) {
-    items(releases, key = { "release:" + it.spotifyId.ifBlank { it.name } }, contentType = { "release" }) { album ->
+    items(releases.distinctBy { releaseRowKey(section, it) }, key = { releaseRowKey(section, it) }, contentType = { "release" }) { album ->
         ReleaseRow(album) { onOpen(album) }
     }
 }

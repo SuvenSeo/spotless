@@ -2,7 +2,6 @@ package com.music.spotui.ui.components
 
 import com.music.spotui.ui.theme.LookText
 import com.music.spotui.ui.theme.tone
-import com.music.spotui.ui.theme.AppText
 
 import android.content.Context
 import android.content.Intent
@@ -43,6 +42,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowCircleDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.PlayArrow
+import com.music.spotui.ui.immersive.sheets.ImmersiveQuickAction
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheet
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetGroup
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetHeader
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetQuickActions
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetRow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -121,6 +137,10 @@ fun EpisodeOptionsSheet(
     // The + / ✓ follows Spotify's library: ask once for this episode's saved state.
     androidx.compose.runtime.LaunchedEffect(song.url) { SongPlayer.requestSaved(song.spotifyUri) }
     val saved = SongPlayer.library[song.spotifyUri] == true
+    if (com.music.spotui.ui.navigation.isImmersive()) {
+        ImmersiveEpisodeMenu(song, finished, saved, status, onPlay, onMarkFinished, onOpen, onOpenQueue, onDismiss)
+        return
+    }
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = Sheet) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(20.dp, 4.dp, 20.dp, 16.dp)) {
@@ -200,6 +220,70 @@ fun EpisodeOptionsSheet(
     }
 }
 
+/** The same menu in the Immersive look: cover, four quick actions, then the episode's own marks and pages. */
+@Composable
+private fun ImmersiveEpisodeMenu(
+    song: SongsModel,
+    finished: Boolean,
+    saved: Boolean,
+    status: OfflineStatus?,
+    onPlay: () -> Unit,
+    onMarkFinished: (Boolean) -> Unit,
+    onOpen: (() -> Unit)?,
+    onOpenQueue: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) = ImmersiveSheet(onDismiss = onDismiss, imageUrl = song.coverUri) {
+    val context = LocalContext.current
+    val key = song.episodeKey
+    fun say(text: Int) = com.music.spotui.ui.feedback.Feedback.show(context, text)
+    ImmersiveSheetHeader(title = song.title, subtitle = song.singer, coverUrl = song.coverUri)
+    ImmersiveSheetQuickActions(listOf(
+        ImmersiveQuickAction(Icons.Rounded.PlayArrow, stringResource(R.string.episode_play)) { onDismiss(); onPlay() },
+        ImmersiveQuickAction(
+            if (saved) Icons.Rounded.Check else Icons.Rounded.Add,
+            stringResource(if (saved) R.string.sheet_quick_saved else R.string.sheet_quick_save), on = saved,
+        ) { SongPlayer.setSaved(song.spotifyUri, !saved); onDismiss() },
+        ImmersiveQuickAction(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.sheet_quick_queue)) {
+            SongPlayer.addEpisodeToQueue(song.url)
+            onDismiss()
+        },
+        ImmersiveQuickAction(Icons.Rounded.IosShare, stringResource(R.string.sheet_quick_share)) { onDismiss(); shareEpisode(context, song) },
+    ))
+    ImmersiveSheetGroup(null) {
+        when {
+            status == OfflineStatus.Done -> ImmersiveSheetRow(Icons.Rounded.DeleteOutline, stringResource(R.string.episode_download_remove)) {
+                key?.let { PodcastDownloader.remove(it) }
+                say(R.string.toast_undownload)
+                onDismiss()
+            }
+            status == OfflineStatus.Queued || status is OfflineStatus.Downloading ->
+                ImmersiveSheetRow(Icons.Rounded.ArrowCircleDown, stringResource(R.string.download_cancel)) {
+                    key?.let { PodcastDownloader.cancel(it) }
+                    onDismiss()
+                }
+            else -> ImmersiveSheetRow(Icons.Rounded.ArrowCircleDown, stringResource(R.string.episode_download)) {
+                PodcastDownloader.enqueue(song)
+                onDismiss()
+            }
+        }
+        ImmersiveSheetRow(
+            if (finished) Icons.AutoMirrored.Rounded.Undo else Icons.Rounded.Done,
+            stringResource(if (finished) R.string.episode_mark_unplayed else R.string.episode_mark_played),
+        ) {
+            onMarkFinished(!finished)
+            say(if (finished) R.string.episode_marked_unplayed else R.string.episode_marked_played)
+            onDismiss()
+        }
+    }
+    val queue = onOpenQueue.takeIf { !com.music.spotui.data.preferences.PlayerButtonsPref.on }
+    if (onOpen != null || queue != null) ImmersiveSheetGroup(stringResource(R.string.sheet_group_go)) {
+        // The player's queue glyph is turned off: its sheet is here instead.
+        if (queue != null) ImmersiveSheetRow(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.player_menu_up_next)) { onDismiss(); queue() }
+        if (onOpen != null) ImmersiveSheetRow(Icons.Rounded.Info, stringResource(R.string.episode_open)) { onDismiss(); onOpen() }
+    }
+    Spacer(Modifier.height(12.dp))
+}
+
 @Composable
 private fun SheetAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
@@ -256,6 +340,9 @@ fun speedLabel(speed: Double): String =
 @Composable
 fun PodcastSpeedSheet(onDismiss: () -> Unit) {
     val current = SongPlayer.speed.value
+    // The chosen speed is a solid pill of the sheet's ink with the ground's colour on it, in light too.
+    val fill = LookText
+    val onFill = if (fill.luminance() > .5f) Color.Black else Color.White
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = Sheet) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)) {
             Text(
@@ -265,7 +352,7 @@ fun PodcastSpeedSheet(onDismiss: () -> Unit) {
             )
             Text(
                 text = stringResource(R.string.player_speed_chip, speedLabel(current)),
-                color = Accent, fontSize = 40.sp, fontWeight = FontWeight.Bold,
+                color = if (com.music.spotui.ui.navigation.isImmersive()) com.music.spotui.ui.immersive.Immersive.AccentInk else Accent, fontSize = 40.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
@@ -282,7 +369,7 @@ fun PodcastSpeedSheet(onDismiss: () -> Unit) {
                             .weight(1f)
                             .height(44.dp)
                             .clip(CircleShape)
-                            .background(if (selected) AppText else AppText.copy(alpha = 0.12f))
+                            .background(if (selected) fill else fill.copy(alpha = 0.12f))
                             .clickable {
                                 SongPlayer.setSpeed(speed)
                                 onDismiss()
@@ -290,7 +377,7 @@ fun PodcastSpeedSheet(onDismiss: () -> Unit) {
                     ) {
                         Text(
                             text = speedLabel(speed),
-                            color = if (selected) Color.Black else AppText,
+                            color = if (selected) onFill else fill,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                         )

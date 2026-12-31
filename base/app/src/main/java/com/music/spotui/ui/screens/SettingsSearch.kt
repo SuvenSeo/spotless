@@ -58,6 +58,8 @@ internal object SettingsSearch {
         SettingsEntry(R.string.hidden_songs_title, R.string.hidden_songs_detail, "Playback"),
         SettingsEntry(R.string.ask_library_settings_title, R.string.ask_library_settings_detail, "Playback"),
         SettingsEntry(R.string.playlist_doctor_settings_title, R.string.playlist_doctor_settings_detail, "Playback"),
+        SettingsEntry(R.string.home_arrange_title, R.string.home_arrange_settings_detail, "Playback"),
+        SettingsEntry(R.string.mix_title, R.string.mix_intro, "Playback"),
         SettingsEntry(R.string.immersive_setting_spoken_intros, R.string.settings_dj_detail, "Playback"),
         SettingsEntry(R.string.lyrics_word_sync_title, 0, "Lyrics"),
         SettingsEntry(R.string.lyrics_extra_title, 0, "Lyrics"),

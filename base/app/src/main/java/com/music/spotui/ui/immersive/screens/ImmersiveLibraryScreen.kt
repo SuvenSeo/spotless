@@ -51,6 +51,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
@@ -187,6 +188,15 @@ fun ImmersiveLibraryScreen(navController: NavController) {
         if (top.isNotEmpty()) ContextViewModel.prefetchSoon(top)
     }
 
+    // The colour wall's covers are read ahead, one at a time while the phone is idle (see WallColours).
+    LaunchedEffect((entries as? Response.Success)?.data) {
+        val covers = wallAlbums((entries as? Response.Success)?.data.orEmpty()).map { it.coverUri }
+        if (covers.isNotEmpty()) {
+            kotlinx.coroutines.delay(2_500)
+            WallColours.prepare(context, covers, idle = true)
+        }
+    }
+
     var showAccount by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
@@ -269,6 +279,7 @@ fun ImmersiveLibraryScreen(navController: NavController) {
                 setLibraryGridView(context, gridView)
             },
             onSort = { sorting = true },
+            onWall = { navController.navigate(com.music.spotui.ui.navigation.ColourWallRoute.route) { launchSingleTop = true } },
             searchActive = searchActive,
             focusSearch = focusSearch,
             onFocusHandled = { focusSearch = false },
@@ -479,6 +490,7 @@ private fun LibraryHeader(
     gridView: Boolean,
     onToggleGrid: () -> Unit,
     onSort: () -> Unit,
+    onWall: () -> Unit,
     searchActive: Boolean,
     focusSearch: Boolean,
     onFocusHandled: () -> Unit,
@@ -510,6 +522,13 @@ private fun LibraryHeader(
                 )
             }
             Spacer(Modifier.weight(1f))
+            Icon(
+                Icons.Rounded.Palette,
+                contentDescription = stringResource(R.string.wall_title),
+                tint = Immersive.Text,
+                modifier = Modifier.size(48.dp).clip(CircleShape)
+                    .immersiveClickable(onClick = onWall).padding(14.dp),
+            )
             Icon(
                 painter = painterResource(if (gridView) R.drawable.ic_view_list else R.drawable.ic_view_grid),
                 contentDescription = stringResource(if (gridView) R.string.list_view else R.string.grid_view),

@@ -166,6 +166,10 @@ private fun AskLibraryContent(navController: NavController) {
                         item(key = "ask:count", contentType = "section-header") {
                             SectionHeader(stringResource(R.string.ask_library_results_count, results.size))
                         }
+                        // The question kept as a shelf that answers itself again every day.
+                        item(key = "ask:keep", contentType = "ask:keep") {
+                            KeepAsMixRow { openMixFor(navController, text) }
+                        }
                         items(results, key = { "ask:${it.key}" }, contentType = { "ask:row" }) { track ->
                             val song = remember(track) { track.toSong() }
                             val current = song.id == currentId
@@ -256,7 +260,7 @@ private fun IndexNote(status: AskLibrary.Status, songs: Int, onRebuild: () -> Un
 }
 
 /** The question read back in the app's own words, clause by clause. */
-private fun describeQuery(context: android.content.Context, query: AskQuery): String {
+internal fun describeQuery(context: android.content.Context, query: AskQuery): String {
     fun clause(c: AskClause): String = when (c) {
         is AskClause.Artist -> context.getString(R.string.ask_library_clause_artist, c.text)
         is AskClause.Year -> context.getString(R.string.ask_library_clause_year, c.year)

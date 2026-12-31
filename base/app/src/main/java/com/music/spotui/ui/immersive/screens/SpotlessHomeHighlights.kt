@@ -95,22 +95,46 @@ internal data class HomeHighlights(
     val front: List<HomeItem>,
     val albums: List<HomeItem.Album>,
     val remaining: List<HomeSection>,
+    /** The keys of the shelves [front] and [albums] were made from, when they came from one. */
+    val frontKey: String = "",
+    val albumsKey: String = "",
+)
+
+/**
+ * What an arranged Home asks of [homeHighlights]: which shelves Front Row and Albums for you were
+ * made from ([front], [albums]), which ones have a place of their own and should keep it ([placed]),
+ * and whether either row was put away.
+ */
+internal data class HighlightRule(
+    val front: String = "",
+    val albums: String = "",
+    val placed: Set<String> = emptySet(),
+    val showFront: Boolean = true,
+    val showAlbums: Boolean = true,
 )
 
 /**
  * Promote real feed entries without doing a second fetch or changing any item ID or artwork.
  * An artists-only feed stays an artist shelf; the podcasts facet never gets a synthetic album row.
  */
-internal fun homeHighlights(sections: List<HomeSection>): HomeHighlights {
-    val lead = sections.indexOfFirst { s -> s.items.any { it !is HomeItem.Artist } }
+internal fun homeHighlights(sections: List<HomeSection>, rule: HighlightRule = HighlightRule()): HomeHighlights {
+    // The shelf used before, else the first one without a place of its own.
+    fun pick(known: String, fits: (Int) -> Boolean): Int? =
+        sections.indices.firstOrNull { known.isNotEmpty() && sections[it].uri == known && fits(it) }
+            ?: sections.indices.firstOrNull { sections[it].uri !in rule.placed && fits(it) }
+    val leads: (Int) -> Boolean = { i -> sections[i].items.any { it !is HomeItem.Artist } }
+    // Front Row always has something to show, if only the first shelf that will do.
+    val lead = if (!rule.showFront) -1 else pick(rule.front, leads) ?: sections.indices.firstOrNull(leads) ?: -1
     val front = sections.getOrNull(lead)?.items.orEmpty().filterNot { it is HomeItem.Artist }
-    val albumSection = sections.indices.firstOrNull { i ->
+    val albumSection = if (!rule.showAlbums) -1 else pick(rule.albums) { i ->
         i != lead && sections[i].items.isNotEmpty() && sections[i].items.all { it is HomeItem.Album }
     } ?: -1
+    // An album shelf with a place of its own keeps its albums.
+    fun keepsAlbums(section: HomeSection) = section.uri in rule.placed && section.items.all { it is HomeItem.Album }
     fun HomeItem.Album.identity() = contextUri().ifEmpty { name + imageUrl }
     val frontAlbumIds = front.filterIsInstance<HomeItem.Album>().mapTo(hashSetOf()) { it.identity() }
-    val albums = (sections.getOrNull(albumSection)?.items?.asSequence()
-        ?: sections.asSequence().flatMap { it.items.asSequence() })
+    val albums = if (!rule.showAlbums) emptyList() else (sections.getOrNull(albumSection)?.items?.asSequence()
+        ?: sections.asSequence().filterNot(::keepsAlbums).flatMap { it.items.asSequence() })
         .filterIsInstance<HomeItem.Album>()
         .distinctBy { it.identity() }
         .filterNot { it.identity() in frontAlbumIds }
@@ -122,13 +146,14 @@ internal fun homeHighlights(sections: List<HomeSection>): HomeHighlights {
         // albums. Match by identity even when two feeds use different cover URLs.
         val rest = when {
             index == lead -> section.items.filterIsInstance<HomeItem.Artist>()
-            index == albumSection || albumSection < 0 ->
+            index == albumSection || albumSection < 0 && !keepsAlbums(section) ->
                 section.items.filterNot { it is HomeItem.Album && it.identity() in promoted }
             else -> section.items
         }
         if (rest.isEmpty()) null else if (rest.size == section.items.size) section else section.copy(items = rest)
     }
-    return HomeHighlights(front, albums, remaining)
+    return HomeHighlights(front, albums, remaining,
+        sections.getOrNull(lead)?.uri.orEmpty(), sections.getOrNull(albumSection)?.uri.orEmpty())
 }
 
 @Composable

@@ -785,6 +785,22 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                     onClick = { navController.navigate(com.music.spotui.ui.navigation.PlaylistDoctorRoute.route) },
                 )
             }
+            row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.home_arrange_title),
+                    detail = stringResource(R.string.home_arrange_settings_detail),
+                    chevron = true,
+                    onClick = { navController.navigate(com.music.spotui.ui.navigation.ArrangeHomeRoute.route) },
+                )
+            }
+            row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.mix_title),
+                    detail = stringResource(R.string.mix_intro),
+                    chevron = true,
+                    onClick = { navController.navigate(com.music.spotui.ui.navigation.LivingMixesRoute.route) },
+                )
+            }
             // Live Radio: adds the pinned Library row under Local Files (see com.music.spotui.radio).
             row {
                 ImmersiveSwitchRow(

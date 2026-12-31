@@ -33,6 +33,8 @@ object HomeSubChips {
 data class HomeSection(
     val title: String,
     val items: List<HomeItem>,
+    /** Spotify's own id of the shelf, which stays when the shelf is renamed; empty when it sent none. */
+    val uri: String = "",
 )
 
 /** The shelves without Spotify's DJ (a playlist card named "DJ"); a shelf left empty goes. */

@@ -102,6 +102,9 @@ import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import com.music.spotui.data.entity.withoutDj
+import com.music.spotui.data.home.HomeArrangement
+import com.music.spotui.data.home.HomeArrangementPref
+import com.music.spotui.data.home.HomeShelfRef
 import com.music.spotui.data.preferences.getRecentItems
 import com.music.spotui.di.Graph
 import com.music.spotui.di.SongPlayer
@@ -132,6 +135,7 @@ import com.music.spotui.ui.immersive.shell.barControlWidth
 import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveHeaderContentPadding
 import com.music.spotui.ui.immersive.shell.rememberTopBarCollapse
+import com.music.spotui.ui.navigation.ArrangeHomeRoute
 import com.music.spotui.ui.navigation.PlayerSheet
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.TabReselect
@@ -209,9 +213,11 @@ internal fun ImmersiveHomeContent(
     val feed = (home as? Response.Success)?.data
     // All Home renderers share the live feed, account, filters, retry and navigation.
     val hideDj = com.music.spotui.data.preferences.HideDjPref.hidden
-    val sections = remember(feed, hideDj) {
+    val arrangement = HomeArrangementPref.current
+    // The person's own order first (see HomeArrangement), so every layout draws from the shelves they kept.
+    val sections = remember(feed, hideDj, arrangement) {
         val visible = feed?.let { visibleSections(it) }.orEmpty()
-        if (hideDj) visible.withoutDj() else visible
+        arrangement.arranged(if (hideDj) visible.withoutDj() else visible)
     }
     if (studioHomeActive()) {
         StudioHome(navController, home, sections, facet, selectFacet, retry, frontSession)
@@ -295,7 +301,7 @@ internal fun ImmersiveHomeContent(
 
     // Only the untitled section the web home starts with is a shortcut grid; a titled lead
     // section is a carousel like any other.
-    val gridSection = sections.firstOrNull()?.takeIf { it.title.isBlank() }
+    val gridSection = sections.firstOrNull()?.takeIf { it.uri == HomeArrangement.SHORTCUT_BLOCK }
     val carousels = if (gridSection != null) sections.drop(1) else sections
     // Liked Songs leads the shortcuts when Spotify's grid does not carry it.
     val likedName = stringResource(R.string.collection_liked_songs_title)
@@ -321,32 +327,51 @@ internal fun ImmersiveHomeContent(
     // The full-bleed Aperture already records the real printed cover in its pager.
     // Do not prepare a second, cache-only background that the layout will never use.
     val stageFrost = rememberFrontRowFrost(stageCover?.takeIf { artReady.value && edition?.plan?.fullBleed != true })
-    val highlights = remember(carousels, previous, edition?.plan) {
+    val highlights = remember(carousels, previous, edition?.plan, arrangement) {
         when {
             edition != null -> HomeHighlights(emptyList(), emptyList(),
                 if (layout == HomeLayout.PRISM) edition.plan.remaining.drop(1) else edition.plan.remaining)
             previous -> HomeHighlights(emptyList(), emptyList(), carousels)
-            else -> homeHighlights(carousels)
+            else -> homeHighlights(carousels, HighlightRule(
+                front = arrangement.front, albums = arrangement.albums,
+                placed = arrangement.placed(carousels.map { HomeShelfRef(it.uri, it.title) }),
+                showFront = !arrangement.isHidden(FRONT_ROW_HERO_KEY), showAlbums = !arrangement.isHidden(HOME_ALBUMS_KEY),
+            ))
         }
     }
+    // The living mixes kept on Home (see LivingMixes): music, so not on the podcast and book filters.
+    val mixes = if (facetParent.isEmpty() || facetParent == "music-chip") rememberHomeMixes() else emptyList()
     val shortcutTargets = remember(renderedShortcuts) { homePrefetchTargets(renderedShortcuts.orEmpty()) }
     val prefetchAllowed = if (previous) !DataSaver.active else !frontRowForFacet(true, facet) || !DataSaver.active
     LaunchedEffect(shortcutTargets, prefetchAllowed) {
         if (prefetchAllowed && shortcutTargets.isNotEmpty()) ContextViewModel.prefetchSoon(shortcutTargets)
     }
 
-    val usableRows = remember(previous, frontSession != null, frontRecents.isNotEmpty(), renderedShortcuts, highlights, edition != null) {
+    val usableRows = remember(previous, frontSession != null, frontRecents.isNotEmpty(), renderedShortcuts, highlights, edition != null, mixes) {
         buildSet {
             if (edition != null) add(EDITION_KEY)
             if (!previous && (frontSession != null || highlights.front.isNotEmpty())) add(FRONT_ROW_HERO_KEY)
             if (!previous && frontRecents.isNotEmpty()) add(FRONT_ROW_RECENTS_KEY)
             if (!renderedShortcuts.isNullOrEmpty()) add("home:shortcuts")
             if (highlights.albums.isNotEmpty()) add("home:albums")
-            highlights.remaining.forEachIndexed { i, section ->
-                if (section.items.isNotEmpty()) add("home:section:$i:${section.title}")
+            highlights.remaining.forEach { section ->
+                if (section.items.isNotEmpty()) add("home:section:${section.uri}")
             }
+            mixes.forEach { add(it.mix.shelfKey) }
         }
     }
+    // Once Home is arranged, a shelf seen for the first time gets a place at the foot and keeps it.
+    LaunchedEffect(arrangement.active, highlights) {
+        if (arrangement.active) HomeShelfBoard.shelves.collect { board ->
+            HomeArrangementPref.set(context, HomeArrangementPref.current.learn(
+                board.map { it.ref }, front = highlights.frontKey, albums = highlights.albumsKey))
+        }
+    }
+    val shortcutsTitle = stringResource(R.string.spotless_home_shortcuts)
+    val frontTitle = stringResource(R.string.spotless_home_front_row)
+    val albumsTitle = stringResource(R.string.spotless_home_albums)
+    val recentsTitle = stringResource(R.string.immersive_search_recently_opened)
+    val untitledShelf = stringResource(R.string.home_arrange_untitled)
     ReportUsableImmersiveHome(context, listState, usableRows)
 
     // The header's own collapse, shared by its glass and the facets bar's so the two fade in together.
@@ -419,7 +444,7 @@ internal fun ImmersiveHomeContent(
                                 "sonnet_home_scroll" else "sonnet_home_usable"
                             Modifier.semantics { testTagsAsResourceId = true }.testTag(tag)
                         } else Modifier),
-                ) {
+                ) { arrangedHome(arrangement) {
                     // Offline: what plays from the phone comes first, the feed (if any was kept) after it.
                     if (offline && hasDownloads) {
                         item(key = "home:downloads", contentType = "home:downloads") {
@@ -431,7 +456,7 @@ internal fun ImmersiveHomeContent(
                     if (edition != null) {
                         homeEditionRows(edition, navController, artworkTop)
                     } else if (!renderedShortcuts.isNullOrEmpty()) {
-                        item(key = "home:shortcuts", contentType = "home:shortcuts") {
+                        homeShelf("home:shortcuts", shortcutsTitle, previewCovers(renderedShortcuts)) {
                             if (!previous) HomeShortcutRail(navController, renderedShortcuts, playingContext)
                             else Box(arrivingRow().testTag("home-v13-shortcuts")) {
                                 HomeCardGlass(atmosphere) { ShortcutGrid(navController, renderedShortcuts, playingContext) }
@@ -439,7 +464,8 @@ internal fun ImmersiveHomeContent(
                         }
                     }
                     if (edition == null && !previous && (frontSession != null || highlights.front.isNotEmpty())) {
-                        item(key = FRONT_ROW_HERO_KEY, contentType = FRONT_ROW_HERO_KEY) {
+                        homeShelf(FRONT_ROW_HERO_KEY, frontTitle,
+                            (listOfNotNull(frontSession?.cover) + previewCovers(highlights.front)).filter { it.isNotBlank() }.distinct().take(3)) {
                             val session = frontSession
                             val open = { if (session != null && currentFrontRowSession()?.uri == session.uri) PlayerSheet.show() }
                             val toggle = { if (session != null) toggleFrontRowSession(session) }
@@ -451,7 +477,7 @@ internal fun ImmersiveHomeContent(
                         }
                     }
                     if (highlights.albums.isNotEmpty()) {
-                        item(key = "home:albums", contentType = "home:section") {
+                        homeShelf(HOME_ALBUMS_KEY, albumsTitle, previewCovers(highlights.albums), contentType = "home:section") {
                             ShelfSection(
                                 navController,
                                 HomeSection(stringResource(R.string.spotless_home_albums), highlights.albums),
@@ -460,14 +486,20 @@ internal fun ImmersiveHomeContent(
                         }
                     }
                     if (!previous && frontRecents.isNotEmpty()) {
-                        item(key = FRONT_ROW_RECENTS_KEY, contentType = FRONT_ROW_RECENTS_KEY) {
+                        homeShelf(FRONT_ROW_RECENTS_KEY, recentsTitle, previewCovers(frontRecents)) {
                             FrontRowRecents(navController, frontRecents) { onHomeItemClick(navController, it) }
+                        }
+                    }
+                    mixes.forEach { shown ->
+                        homeShelf(shown.mix.shelfKey, shown.mix.name, shown.covers, contentType = "home:mix") {
+                            Box(arrivingRow()) { LivingMixShelf(navController, shown) }
                         }
                     }
                     when {
                         feed != null && feed.sections.isNotEmpty() -> {
                             highlights.remaining.forEachIndexed { index, section ->
-                                item(key = "home:section:$index:${section.title}", contentType = "home:section") {
+                                homeShelf(section.uri, section.title.ifBlank { untitledShelf }, previewCovers(section.items),
+                                    itemKey = "home:section:${section.uri}", contentType = "home:section") {
                                     // A single lead-shelf dissolve is enough for the retro feed. Avoid
                                     // alpha layers on every shelf while the original glass is drawing.
                                     Box(if (!previous || index == 0) arrivingRow() else Modifier) {
@@ -487,6 +519,9 @@ internal fun ImmersiveHomeContent(
                             item(key = "home:extensions", contentType = "home:extensions") {
                                 com.music.spotui.extensions.ExtensionBlocks(app.myspoti.extensions.Hook.HOME, app.myspoti.extensions.Surface.HOME, "{}")
                             }
+                            item(key = "home:arrange", contentType = "home:arrange") {
+                                com.music.spotui.ui.immersive.pages.ArrangeHomeEntry { navController.navigate(ArrangeHomeRoute.route) { launchSingleTop = true } }
+                            }
                         }
                         offline -> item(key = "home:message", contentType = "home:message") {
                             ImmersiveMessageState(
@@ -505,7 +540,7 @@ internal fun ImmersiveHomeContent(
                             )
                         }
                     }
-                }
+                } }
             } }
         }
         val measureHeader = if (edition?.plan?.fullBleed == true) Modifier.testTag("home_aperture_header")

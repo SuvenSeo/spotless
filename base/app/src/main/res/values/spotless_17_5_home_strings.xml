@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spotless 17.5.0: arranging Home, the living mixes and the colour wall. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- Arrange Home -->
+    <string name="home_arrange_title">Arrange Home</string>
+    <string name="home_arrange_note">Your order stays put when Home refreshes.</string>
+    <!-- %1$s: the Home layout in use, as named in Settings -->
+    <string name="home_arrange_note_layout">%1$s keeps its opening at the top. The shelves under it follow this order.</string>
+    <string name="home_arrange_settings_detail">Move Home\'s shelves, put some away and bring them back.</string>
+    <string name="home_arrange_hide">Put away %1$s</string>
+    <string name="home_arrange_show">Bring back %1$s</string>
+    <string name="home_arrange_away">Put away</string>
+    <string name="home_arrange_reset">Back to Spotify\'s order</string>
+    <string name="home_arrange_undo">Undo, use my order</string>
+    <string name="home_arrange_empty">Your shelves show here once Home has loaded.</string>
+    <string name="home_arrange_open_home">Go back</string>
+    <string name="home_arrange_untitled">Untitled shelf</string>
+
+    <!-- Living mixes -->
+    <string name="mix_title">Living mixes</string>
+    <string name="mix_intro">Shelves that follow a rule and change with your listening.</string>
+    <string name="mix_new">New mix</string>
+    <string name="mix_edit">Edit mix</string>
+    <string name="mix_save">Save mix</string>
+    <string name="mix_name">Name</string>
+    <string name="mix_unnamed">My mix</string>
+    <string name="mix_make_a_shelf">Make a shelf of your own</string>
+    <string name="mix_keep_question">Keep as a living mix</string>
+    <string name="mix_play">Play %1$s</string>
+    <string name="mix_presets">Start from one of these</string>
+    <string name="mix_preset_unheard">Been a while</string>
+    <string name="mix_preset_fresh">Just liked</string>
+    <string name="mix_preset_unplayed">Not played here yet</string>
+    <string name="mix_preset_long">Settle in</string>
+    <string name="mix_preset_most">Worn-in favourites</string>
+    <string name="mix_line_from">Songs from</string>
+    <string name="mix_line_only">Only</string>
+    <string name="mix_line_order">In this order</string>
+    <string name="mix_line_limit">Up to</string>
+    <string name="mix_source_note">Mixes use the songs this phone already knows, with no connection needed.</string>
+    <string name="mix_source_everything">Everything I know</string>
+    <string name="mix_source_downloads">Downloads</string>
+    <string name="mix_source_played">Songs played on this phone</string>
+    <string name="mix_source_unplayed">Songs not played on this phone</string>
+    <string name="mix_filter_none">All of them</string>
+    <string name="mix_filter_3_months">Not played for 3 months</string>
+    <string name="mix_filter_year">Not played for a year</string>
+    <string name="mix_filter_long">Longer than 6 minutes</string>
+    <string name="mix_filter_short">Shorter than 3 minutes</string>
+    <string name="mix_own_words">Or in your own words</string>
+    <string name="mix_own_words_hint">By Radiohead, from 2003…</string>
+    <string name="mix_use_words">Use this</string>
+    <string name="mix_sort_daily">A new pick every day</string>
+    <string name="mix_sort_newest">Newest added first</string>
+    <string name="mix_sort_oldest">Oldest added first</string>
+    <string name="mix_sort_most">Most played first</string>
+    <string name="mix_sort_least">Least played first</string>
+    <string name="mix_sort_unheard">Longest unplayed first</string>
+    <plurals name="mix_limit">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <plurals name="mix_songs_now">
+        <item quantity="one">%d song right now</item>
+        <item quantity="other">%d songs right now</item>
+    </plurals>
+    <!-- %1$s: "12 songs right now" -->
+    <string name="mix_off_home">%1$s · not on Home</string>
+    <string name="mix_reading">Finding your songs…</string>
+    <string name="mix_none">No song fits this rule right now.</string>
+    <string name="mix_on_home">Show on Home</string>
+    <string name="mix_on_home_detail">Off, it stays in Living mixes.</string>
+    <string name="mix_delete">Delete mix</string>
+    <string name="mix_delete_title">Delete “%1$s”?</string>
+    <string name="mix_delete_detail">Only the rule goes. Your songs stay where they are.</string>
+    <string name="mix_leave_title">Save your changes?</string>
+    <string name="mix_leave_detail">The mix keeps its old rule if you leave without saving.</string>
+    <string name="mix_leave">Leave</string>
+
+    <!-- Colour wall -->
+    <string name="wall_title">Colour wall</string>
+    <string name="wall_by_colour">By colour</string>
+    <string name="wall_neglected">Neglected first</string>
+    <!-- TalkBack: the strip of colours that moves the wall -->
+    <string name="wall_scrubber">Move along the wall</string>
+    <!-- %1$s: album, %2$s: artist -->
+    <string name="wall_album">%1$s, %2$s</string>
+    <string name="wall_reading">Reading covers, %1$d of %2$d</string>
+    <string name="wall_never">Not played on this phone</string>
+    <!-- %1$s: "3 months ago" -->
+    <string name="wall_last">Last played %1$s</string>
+    <string name="wall_empty">Save a few albums and their covers hang here, sorted by colour.</string>
+    <string name="wall_loading">Hanging your albums…</string>
+</resources>

@@ -153,6 +153,13 @@ private fun MyNavHostContent(
 
         // The commute mix, shuffle by album, career walks and the taste tuner (see com.music.spotui.queue).
         queuePages(navHostController)
+        // Home's own tools: its shelves, the living mixes, and the Library's colour wall.
+        page(ArrangeHomeRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveArrangeHomeScreen(navHostController) }
+        page(LivingMixesRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveLivingMixesScreen(navHostController) }
+        page("${LivingMixRoute.route}/{id}", arguments = listOf(navArgument("id") { defaultValue = LivingMixRoute.NEW })) { entry ->
+            com.music.spotui.ui.immersive.pages.ImmersiveLivingMixScreen(navHostController, entry.arguments?.getString("id") ?: LivingMixRoute.NEW)
+        }
+        page(ColourWallRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveColourWallScreen(navHostController) }
 
         page(Routes.Downloads.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveDownloadsScreen(navHostController) else com.music.spotui.ui.screens.DownloadsScreen(navHostController)

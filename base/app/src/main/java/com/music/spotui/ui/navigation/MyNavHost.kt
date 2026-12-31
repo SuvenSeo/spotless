@@ -151,6 +151,9 @@ private fun MyNavHostContent(
             com.music.spotui.ui.immersive.pages.ImmersivePlaylistDoctorScreen(navHostController)
         }
 
+        // The commute mix, shuffle by album, career walks and the taste tuner (see com.music.spotui.queue).
+        queuePages(navHostController)
+
         page(Routes.Downloads.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveDownloadsScreen(navHostController) else com.music.spotui.ui.screens.DownloadsScreen(navHostController)
         }

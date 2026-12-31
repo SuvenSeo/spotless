@@ -84,6 +84,7 @@ object SessionActions {
         if (forget) {
             val removed = com.music.spotui.data.local.ListenHistory.clear(expectedOwner = key)
             val parked = key?.let { com.music.spotui.data.local.ListenHistory.forget(it) } ?: true
+            com.music.spotui.queue.QueueStore.forget(key)
             if (!removed || !parked) Logbook.log("history: account removal could not finish clearing local history")
         } else com.music.spotui.data.local.ListenHistory.park(key)
         AutoBrowser.clearSession()
@@ -158,6 +159,7 @@ object SessionActions {
             Logbook.log("account: removing an account kept on the phone")
             com.music.spotui.data.api.ScreenCache.forget(gone.key)
             gone.key?.let { com.music.spotui.data.local.ListenHistory.forget(it) }
+            com.music.spotui.queue.QueueStore.forget(gone.key)
         }
         host.removeProfile(profile)
     }

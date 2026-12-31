@@ -56,6 +56,7 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_download_sync_title, R.string.settings_download_sync_detail, "Playback"),
         SettingsEntry(R.string.live_radio_settings_title, R.string.live_radio_settings_detail, "Playback"),
         SettingsEntry(R.string.hidden_songs_title, R.string.hidden_songs_detail, "Playback"),
+        SettingsEntry(R.string.queue_ways_title, R.string.queue_ways_detail, "Playback"),
         SettingsEntry(R.string.ask_library_settings_title, R.string.ask_library_settings_detail, "Playback"),
         SettingsEntry(R.string.playlist_doctor_settings_title, R.string.playlist_doctor_settings_detail, "Playback"),
         SettingsEntry(R.string.immersive_setting_spoken_intros, R.string.settings_dj_detail, "Playback"),

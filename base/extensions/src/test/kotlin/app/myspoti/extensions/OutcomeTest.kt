@@ -84,8 +84,7 @@ class SourceCooldownTest {
     }
 
     @Test fun networkErrorsInARowSetASourceAside() {
-        assertNull(c.note("a", Outcome.Network()))
-        assertNull(c.note("a", Outcome.Network()))
+        repeat(4) { assertNull(c.note("a", Outcome.Network())) }
         assertEquals(SourceCooldown.MIN_MS, c.note("a", Outcome.Network()))
         assertEquals(2 * SourceCooldown.MIN_MS, c.note("a", Outcome.Network()))
         repeat(20) { c.note("a", Outcome.Network()) }

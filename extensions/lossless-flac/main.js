@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var EXT_VERSION = '1.2.8';
+  var EXT_VERSION = '1.3.0';
   var DEFAULT_UA = 'LosslessFLAC-Myspoti/' + EXT_VERSION + ' (Android; Myspoti Extension API/1)';
   var STREAM_CACHE_MS = 180000;
 
@@ -198,10 +198,26 @@
   }
 
   function markCooldown(key, durationMs, reason) {
+    if (aheadMode) return;
     var m = getCooldownMap();
     m[key] = {
       until: Date.now() + Math.max(15000, Math.min(durationMs || SOFT_COOLDOWN_MS, 900000)),
       reason: String(reason || 'cooldown').substring(0, 80)
+    };
+    saveCooldownMap(m);
+  }
+
+  function markTransientCooldown(key, reason) {
+    if (aheadMode) return;
+    var m = getCooldownMap();
+    var prev = m[key];
+    var strikes = (prev && prev.strikes ? prev.strikes : 0) + 1;
+    var steps = [15000, 45000, 120000];
+    var wait = steps[Math.min(strikes - 1, steps.length - 1)];
+    m[key] = {
+      until: Date.now() + wait,
+      strikes: strikes,
+      reason: String(reason || 'transient').substring(0, 80)
     };
     saveCooldownMap(m);
   }
@@ -259,6 +275,7 @@
         text: '',
         json: null,
         headers: {},
+        finalUrl: '',
         error: r ? String(r.error) : 'request failed',
         retryAfter: 0
       };
@@ -279,6 +296,7 @@
       ok: !!r.ok,
       text: r.body || '',
       bodyBase64: r.bodyBase64 || '',
+      finalUrl: r.finalUrl || '',
       json: parsed,
       headers: r.headers || {},
       error: null,
@@ -290,7 +308,7 @@
     var want = requestedMs || 5000;
     var left = timeLeft();
     if (left < 1100) return 0;
-    var maxSafe = Math.max(800, Math.floor((left - 350) / 2));
+    var maxSafe = Math.max(800, left - 350);
     return Math.min(want, maxSafe);
   }
 
@@ -309,21 +327,25 @@
     return h;
   }
 
-  function httpCall(method, url, body, headers, timeoutMs, prefixBytes) {
+  function httpCall(method, url, body, headers, timeoutMs, prefixBytes, maxRedirects) {
     var wait = clampTimeout(timeoutMs || 5000);
     if (!wait) {
       noteLookupSignal('budget-exhausted');
-      return { status: 0, ok: false, text: '', json: null, headers: {}, error: 'budget exhausted', retryAfter: 0 };
+      return { status: 0, ok: false, text: '', json: null, headers: {}, finalUrl: '', error: 'budget exhausted', retryAfter: 0 };
     }
     try {
-      var resp = myspoti.http.request({
+      var req = {
         url: url,
         method: method || 'GET',
         headers: buildHeaders(headers),
         body: body === undefined || body === null ? undefined : body,
         timeout: wait,
         responsePrefixBytes: prefixBytes
-      });
+      };
+      if (maxRedirects > 0 && hostHas('http.maxRedirects')) {
+        req.maxRedirects = Math.min(3, maxRedirects);
+      }
+      var resp = myspoti.http.request(req);
       var reply = shapeHttpReply(resp);
       if (lookupSignals) {
         var status = Number(reply.status);
@@ -348,14 +370,15 @@
         text: '',
         json: null,
         headers: {},
+        finalUrl: '',
         error: String(e && e.message ? e.message : e),
         retryAfter: 0
       };
     }
   }
 
-  function httpGet(url, headers, timeoutMs, prefixBytes) {
-    return httpCall('GET', url, undefined, headers, timeoutMs, prefixBytes);
+  function httpGet(url, headers, timeoutMs, prefixBytes, maxRedirects) {
+    return httpCall('GET', url, undefined, headers, timeoutMs, prefixBytes, maxRedirects);
   }
 
   function httpPost(url, body, headers, timeoutMs) {
@@ -921,8 +944,12 @@
   }
 
   function normalizeMatchText(s) {
-    var lower = foldAccents(stripFeaturing(s).toLowerCase());
-    // Rhino-compatible ranges: keep combining marks, vowel signs and viramas;
+    var lower = stripFeaturing(s).toLowerCase();
+    if (typeof lower.normalize === 'function') {
+      lower = lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+    lower = foldAccents(lower);
+    // Rhino-compatible ranges: keep script vowel signs and viramas;
     // do not transliterate or strip an entire title down to its Latin suffix.
     if (typeof lower.normalize === 'function') lower = lower.normalize('NFC');
     return lower
@@ -1009,7 +1036,7 @@
     var isRemix = QUAL_REMIX_RE.test(qualStr) || (checkAlbum && QUAL_REMIX_RE.test(albumStr));
     var remixName = quals.filter(function (q) { return QUAL_REMIX_RE.test(q); })[0] || '';
     var version = qualStr.match(/\b(cover|reprise|radio\s+(?:edit|version|mix)|male|female|instrumental|sped\s+up|slowed|nightcore|acapella|a\s+cappella|extended\s+version|demo)\b/i);
-    var film = qualStr.match(/(?:^|\|\s*)from\s+(?:the\s+film\s+)?([^|]+)/i);
+    var film = qualStr.match(/(?:^|\|\s*)from\s+(?:the\s+(?:motion\s+picture|film|movie|original\s+soundtrack)\s+)?([^|]+)/i);
     var language = qualStr.match(/\b(tamil|hindi|malayalam|telugu|kannada|sinhala|english)(?:\s+version)?\b/i);
     var isKaraoke = !!(QUAL_KARAOKE_RE.test(qualStr) || (checkAlbum && QUAL_KARAOKE_RE.test(albumStr)));
     var isInstrumental = !!(QUAL_INSTRUMENTAL_RE.test(qualStr) || (checkAlbum && QUAL_INSTRUMENTAL_RE.test(albumStr)));
@@ -1024,7 +1051,7 @@
       unplugged: isUnplugged,
       acoustic: isAcoustic,
       remix: isRemix,
-      mixName: normalizeMatchText(remixName.replace(/\b(?:remix|rmx)\b/ig, ' ')),
+      mixName: normalizeMatchText(remixName.replace(/\b(?:remix|rmx|mix|extended|club|dub|vip)\b/ig, ' ')),
       version: version ? normalizeMatchText(version[1]) : '',
       film: film ? normalizeMatchText(film[1]) : '',
       language: language ? language[1] : '',
@@ -1039,7 +1066,12 @@
   function editionsCompatible(expEd, candEd) {
     if (expEd.karaoke !== candEd.karaoke) return false;
     if (expEd.instrumental !== candEd.instrumental) return false;
-    if (expEd.remix !== candEd.remix || expEd.mixName !== candEd.mixName) return false;
+    if (expEd.remix !== candEd.remix) return false;
+    if (expEd.mixName && candEd.mixName && expEd.mixName !== candEd.mixName) {
+      var mA = ' ' + expEd.mixName + ' ';
+      var mB = ' ' + candEd.mixName + ' ';
+      if (mA.indexOf(mB) < 0 && mB.indexOf(mA) < 0) return false;
+    }
     if (expEd.version !== candEd.version) return false;
     if ((expEd.clean && candEd.explicit) || (expEd.explicit && candEd.clean)) return false;
     if (expEd.language && candEd.language && expEd.language !== candEd.language) return false;
@@ -1147,6 +1179,7 @@
   function coreTitleSimilarity(expCore, candCore) {
     if (!expCore || !candCore) return 0.0;
     if (expCore === candCore) return 1.0;
+    if (expCore.replace(/\s+/g, '') === candCore.replace(/\s+/g, '')) return 0.96;
 
     // CJK unspaced title fallback
     if (hasCjkChars(expCore) || hasCjkChars(candCore)) {
@@ -1192,10 +1225,28 @@
   }
 
   function splitArtistNames(raw) {
-    return String(raw || '')
-      .split(/\s*(?:,|;|&|\/|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\bx\b)\s*/i)
-      .map(function (s) { return normalizeMatchText(s); })
+    var text = String(raw || '').trim();
+    if (!text) return [];
+    var parts = text
+      .split(/\s*(?:,|;|&|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\bx\b)\s*/i)
+      .map(function (s) { return s.trim(); })
       .filter(Boolean);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      var normWhole = normalizeMatchText(p);
+      // Preserve short slash bands like AC/DC and K/DA as whole normalized names too.
+      if (p.indexOf('/') >= 0) {
+        if (normWhole) out.push(normWhole);
+        p.split(/\s*\/\s*/).forEach(function (sub) {
+          var ns = normalizeMatchText(sub);
+          if (ns && ns !== normWhole) out.push(ns);
+        });
+      } else if (normWhole) {
+        out.push(normWhole);
+      }
+    }
+    return out;
   }
 
   function artistSimilarity(track, candArtist) {
@@ -1209,39 +1260,55 @@
       return 0.0;
     }
 
-    var expList = (track.artists && track.artists.length ? track.artists : splitArtistNames(track.artist))
-      .map(function (a) { return normalizeMatchText(a); })
-      .filter(Boolean);
+    var expList = [];
+    if (track.artists && track.artists.length) {
+      for (var ei = 0; ei < track.artists.length; ei++) {
+        splitArtistNames(track.artists[ei]).forEach(function (a) {
+          if (expList.indexOf(a) < 0) expList.push(a);
+        });
+      }
+    } else {
+      expList = splitArtistNames(track.artist);
+    }
     var candList = splitArtistNames(rawCand);
     if (!expList.length || !candList.length) return 0.0;
+
+    function scorePair(exp, ca) {
+      if (ca === exp) return 1.0;
+      if (ca.length >= 5 && exp.length >= 5) {
+        var paddedCa = ' ' + ca + ' ';
+        var paddedExp = ' ' + exp + ' ';
+        if (paddedCa.indexOf(paddedExp) >= 0 || paddedExp.indexOf(paddedCa) >= 0) {
+          return 0.94;
+        }
+      }
+      var jw = jaroWinkler(exp, ca);
+      return jw >= 0.90 ? jw : 0;
+    }
 
     var primaryExp = expList[0];
     var bestPrimary = 0;
     for (var i = 0; i < candList.length; i++) {
-      var ca = candList[i];
-      if (ca === primaryExp) {
-        bestPrimary = 1.0;
-        break;
-      }
-      // Whole-token containment only when artist name has >= 2 words or >= 5 chars (never 1-char substring!)
-      if (ca.length >= 5 && primaryExp.length >= 5) {
-        var paddedCa = ' ' + ca + ' ';
-        var paddedExp = ' ' + primaryExp + ' ';
-        if (paddedCa.indexOf(paddedExp) >= 0 || paddedExp.indexOf(paddedCa) >= 0) {
-          if (0.94 > bestPrimary) bestPrimary = 0.94;
-          continue;
+      var ps = scorePair(primaryExp, candList[i]);
+      if (ps > bestPrimary) bestPrimary = ps;
+      if (bestPrimary === 1.0) break;
+    }
+
+    // Allow secondary billed artist match (e.g. collaborator listed first on another catalog) with a small penalty.
+    if (bestPrimary < (strict ? 0.85 : 0.72) && expList.length > 1) {
+      var secondaryBest = 0;
+      for (var se = 1; se < expList.length; se++) {
+        for (var sc = 0; sc < candList.length; sc++) {
+          var ss = scorePair(expList[se], candList[sc]);
+          if (ss > secondaryBest) secondaryBest = ss;
         }
       }
-      var jw = jaroWinkler(primaryExp, ca);
-      if (jw >= 0.90 && jw > bestPrimary) {
-        bestPrimary = jw;
-      }
+      if (secondaryBest >= 0.90) bestPrimary = secondaryBest - 0.12;
     }
 
     if (bestPrimary < (strict ? 0.85 : 0.72)) return 0.0;
 
-    // Penalize unrequested extra collaborators (e.g. "Ligabue, Luciano Pavarotti" vs solo "Ligabue")
-    // so solo recordings always outrank surprise duet versions while still allowing genuine features.
+    // Penalize unrequested extra collaborators so solo recordings always outrank duet versions.
     if (candList.length > expList.length) {
       var extraCount = 0;
       for (var c = 0; c < candList.length; c++) {
@@ -1271,6 +1338,7 @@
     var ed = classifyEdition(track.title, track.album);
     var core = ed.coreDisplay || track.title || '';
     var artist = String(track.artist || '').replace(/['’`´]/g, ' ').replace(/\s+/g, ' ').trim();
+    var firstArtist = artist.split(/\s*(?:,|;|&|\bfeat\.?\b|\bft\.?\b)\s*/i)[0].trim();
     var cleanCore = core.replace(/['’`´]/g, ' ').replace(/\s+/g, ' ').trim();
 
     var queries = [];
@@ -1286,17 +1354,28 @@
     if (ed.remix) {
       addQ((track.title + ' ' + artist).trim());
       addQ((artist + ' ' + cleanCore).trim());
+      addQ((cleanCore + ' ' + firstArtist).trim());
     } else if (ed.live) {
       addQ((cleanCore + ' Live ' + artist).trim());
       addQ((cleanCore + ' ' + artist).trim());
+      addQ((cleanCore + ' ' + firstArtist).trim());
     } else if (ed.acoustic) {
       addQ((cleanCore + ' Acoustic ' + artist).trim());
       addQ((cleanCore + ' ' + artist).trim());
+      addQ((cleanCore + ' ' + firstArtist).trim());
     } else {
       addQ((cleanCore + ' ' + artist).trim());
       addQ((artist + ' ' + cleanCore).trim());
+      addQ((cleanCore + ' ' + firstArtist).trim());
     }
     return queries;
+  }
+
+  function matchLengthToleranceSec(strict, isLive) {
+    if (isLive) return strict ? 22 : 30;
+    var raw = parseInt(settingStr('match_length_tolerance_sec', '10'), 10);
+    var configured = isNaN(raw) ? 10 : Math.max(2, Math.min(30, raw));
+    return strict ? configured : Math.max(configured, 18);
   }
 
   /**
@@ -1304,7 +1383,7 @@
    * Returns `<= 0` when rejected by core-title overlap, live/studio edition gate, artist gate, or duration gate.
    */
   function differentScripts(a, b) {
-    var nonLatin = /[\u0400-\u04ff\u0900-\u0dff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/;
+    var nonLatin = /[\u0370-\u03ff\u0400-\u04ff\u0590-\u05ff\u0600-\u06ff\u0900-\u0dff\u0e00-\u0e7f\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/;
     return !!a && !!b && nonLatin.test(a) !== nonLatin.test(b);
   }
 
@@ -1328,14 +1407,14 @@
     });
 
     // Duration gate: Myspoti OfflineDownloader enforces [-5s, +15s] on downloads;
-    // tighter +/-13s on studio tracks, +/-22s on live recordings.
+    // configurable tolerance (default 10s) on studio streams, 22s/30s on live recordings.
+    var maxTol = matchLengthToleranceSec(strict, expEd.live);
     if (expDurSec > 0 && candDurSec > 0) {
       var diff = candDurSec - expDurSec;
       if (forDownload) {
         if (diff < -4.8 || diff > 14.5) return reject('duration');
-      } else {
-        var maxTol = expEd.live ? (strict ? 22 : 30) : (strict ? 13 : 20);
-        if (Math.abs(diff) > maxTol) return reject('duration');
+      } else if (Math.abs(diff) > (expEd.live ? maxTol : Math.max(maxTol, strict ? 10 : 18))) {
+        return reject('duration');
       }
     }
 
@@ -1363,10 +1442,10 @@
     var aSim = artistSimilarity(track, cand.artist || '');
     if (aSim <= 0) return reject('artist');
 
-    if (aliasHit && (!track.artist || !expDurSec || !candDurSec || Math.abs(expDurSec - candDurSec) > 3)) return reject('duration');
-    // No corroborating identifier: don't let the same title and artist admit a much shorter edit.
+    if (aliasHit && (!track.artist || !expDurSec || !candDurSec || Math.abs(expDurSec - candDurSec) > Math.max(3, Math.min(6, maxTol)))) return reject('duration');
+    // Without ISRC, honor the configured track length tolerance instead of a hidden 4-8s cap.
     if (strict && !expEd.live && expDurSec > 0 && candDurSec > 0 &&
-        Math.abs(expDurSec - candDurSec) > Math.max(4, Math.min(8, expDurSec * 0.03))) return reject('duration');
+        Math.abs(expDurSec - candDurSec) > maxTol) return reject('duration');
     var tSim = aliasHit ? 1.0 : coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm);
     var minTitle = strict ? 0.82 : 0.72;
     if (tSim < minTitle) return reject('title');
@@ -1523,7 +1602,7 @@
       });
       chosen = flacReps[0];
     } else if (reps.length === 1 && !xmlAttr(reps[0].attrs, 'codecs') &&
-        /<AdaptationSet\b[^>]*\bcodecs=["']flac["']/i.test(xml)) {
+        /<AdaptationSet\b[^>]*(?:\bcodecs=["']flac["']|\bmimeType=["']audio\/(?:x-)?flac["'])/i.test(xml)) {
       chosen = reps[0];
     } else {
       return null;
@@ -1653,12 +1732,12 @@
         if (Object.prototype.hasOwnProperty.call(extraHeaders, k)) h[k] = extraHeaders[k];
       }
     }
-    var r = httpGet(url, h, timeoutMs || 4500, 42);
-    var canonicalUrl = '';
-    if (r.status === 308 && knownMigrationTarget && headerValue(r.headers, 'location') === knownMigrationTarget) {
+    var r = httpGet(url, h, timeoutMs || 4500, 42, 3);
+    var canonicalUrl = (r.finalUrl && r.finalUrl !== url) ? r.finalUrl : '';
+    if (!canonicalUrl && r.status === 308 && knownMigrationTarget && headerValue(r.headers, 'location') === knownMigrationTarget) {
       if (!hasTime(2200)) return null;
-      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500, 42);
-      canonicalUrl = knownMigrationTarget;
+      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500, 42, 3);
+      canonicalUrl = (r.finalUrl && r.finalUrl !== url) ? r.finalUrl : knownMigrationTarget;
     }
     if (r.status !== 200 && r.status !== 206) return null;
     var ct = headerValue(r.headers, 'content-type').toLowerCase();
@@ -1692,13 +1771,20 @@
       : body.indexOf('ID3') === 0;
     var hasMpegSync = rawBytes && rawBytes.length >= 2 && rawBytes[0] === 0xff && (rawBytes[1] & 0xe0) === 0xe0;
     if (hasId3 || hasMpegSync || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) {
-      return { format: 'mp3', totalBytes: totalBytes };
+      return { format: 'mp3', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
     }
     var hasFtyp = rawBytes && rawBytes.length >= 8
       ? (rawBytes[4] === 0x66 && rawBytes[5] === 0x74 && rawBytes[6] === 0x79 && rawBytes[7] === 0x70)
       : (body.length >= 8 && body.substring(4, 8) === 'ftyp');
-    if (hasFtyp || ct.indexOf('mp4') >= 0 || ct.indexOf('m4a') >= 0 || ct.indexOf('aac') >= 0) {
-      return { format: 'm4a', totalBytes: totalBytes };
+    if (hasFtyp) {
+      var textProbe = rawBytes ? bytesToAscii(rawBytes) : body;
+      if (textProbe.indexOf('dfLa') >= 0 || textProbe.indexOf('fLaC') >= 0) {
+        return { format: 'flac', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
+      }
+      return { format: 'm4a', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
+    }
+    if (ct.indexOf('mp4') >= 0 || ct.indexOf('m4a') >= 0 || ct.indexOf('aac') >= 0) {
+      return { format: 'm4a', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
     }
     var hasOgg = rawBytes && rawBytes.length >= 4
       ? (rawBytes[0] === 0x4f && rawBytes[1] === 0x67 && rawBytes[2] === 0x67 && rawBytes[3] === 0x53)
@@ -1706,9 +1792,18 @@
     var hasEbml = rawBytes && rawBytes.length >= 4 &&
       rawBytes[0] === 0x1a && rawBytes[1] === 0x45 && rawBytes[2] === 0xdf && rawBytes[3] === 0xa3;
     if (hasOgg || hasEbml || ct.indexOf('webm') >= 0 || ct.indexOf('opus') >= 0 || ct.indexOf('ogg') >= 0) {
-      return { format: 'webm', totalBytes: totalBytes };
+      return { format: 'webm', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
     }
     return null;
+  }
+
+  function bytesToAscii(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) {
+      var c = bytes[i];
+      s += (c >= 32 && c <= 126) ? String.fromCharCode(c) : ' ';
+    }
+    return s;
   }
 
   var FORBIDDEN_MEDIA_HEADERS = {
@@ -2396,12 +2491,16 @@
 
     var catalog = monochromeCatalogBase(base);
     var lookupMs = track.patientFlac && !forDownload ? 8500 : 2200;
-    var monoUrl = catalog + '/search/tracks?q=' + enc(rawQuery) + '&limit=10';
+    var monoUrl = catalog + '/search/tracks?q=' + enc(rawQuery) + '&limit=12';
     var monoResp = httpGet(monoUrl, { 'Accept': 'application/json' }, lookupMs);
 
     if (!monoResp || !monoResp.ok || !monoResp.json) {
       if (!monoResp || monoResp.status === 0 || monoResp.status >= 500 || monoResp.status === 429) {
-        markCooldown(coolKey, 300000, 'HTTP ' + (monoResp ? monoResp.status : 0));
+        if (!aheadMode) {
+          var retryWait = monoResp && monoResp.status === 429 ? Math.max(30000, monoResp.retryAfter || 60000) : 0;
+          if (retryWait) markCooldown(coolKey, retryWait, 'HTTP 429');
+          else markTransientCooldown(coolKey, 'HTTP ' + (monoResp ? monoResp.status : 0));
+        }
       }
       return null;
     }
@@ -2409,54 +2508,78 @@
     var rawList = Array.isArray(monoResp.json.tracks)
       ? monoResp.json.tracks
       : (Array.isArray(monoResp.json.items) ? monoResp.json.items : []);
-    var picked = pickBestCandidate(track, rawList, mapMonochromeItem, forDownload);
+    var candidates = typeof rankTopCandidates === 'function'
+      ? rankTopCandidates(track, rawList, mapMonochromeItem, forDownload, 2)
+      : (function () { var p = pickBestCandidate(track, rawList, mapMonochromeItem, forDownload); return p ? [p] : []; })();
 
-    if (!picked && queries[1] && hasTime(2600)) {
-      var altResp = httpGet(catalog + '/search/tracks?q=' + enc(queries[1]) + '&limit=10', { 'Accept': 'application/json' }, Math.min(lookupMs, 3500));
+    var altResp = null;
+    if (!candidates.length && queries[1] && hasTime(2600)) {
+      altResp = httpGet(catalog + '/search/tracks?q=' + enc(queries[1]) + '&limit=12', { 'Accept': 'application/json' }, Math.min(lookupMs, 4000));
       if (altResp.ok && altResp.json) {
         var altList = Array.isArray(altResp.json.tracks) ? altResp.json.tracks :
           (Array.isArray(altResp.json.items) ? altResp.json.items : []);
-        picked = pickBestCandidate(track, altList, mapMonochromeItem, forDownload);
+        candidates = typeof rankTopCandidates === 'function'
+          ? rankTopCandidates(track, altList, mapMonochromeItem, forDownload, 2)
+          : (function () { var p = pickBestCandidate(track, altList, mapMonochromeItem, forDownload); return p ? [p] : []; })();
+      }
+    }
+    if (!candidates.length && queries[2] && hasTime(2400)) {
+      var altResp2 = httpGet(catalog + '/search/tracks?q=' + enc(queries[2]) + '&limit=12', { 'Accept': 'application/json' }, Math.min(lookupMs, 3500));
+      if (altResp2.ok && altResp2.json) {
+        var altList2 = Array.isArray(altResp2.json.tracks) ? altResp2.json.tracks :
+          (Array.isArray(altResp2.json.items) ? altResp2.json.items : []);
+        candidates = typeof rankTopCandidates === 'function'
+          ? rankTopCandidates(track, altList2, mapMonochromeItem, forDownload, 2)
+          : (function () { var p = pickBestCandidate(track, altList2, mapMonochromeItem, forDownload); return p ? [p] : []; })();
       }
     }
 
-    if (!picked) {
+    if (!candidates.length) {
       if (emptyMonochromeSearch(monoResp) && (!queries[1] || emptyMonochromeSearch(altResp))) {
         return { outcome: 'not-found' };
       }
       noteLookupSignal('catalog-no-verified-match');
       return null;
     }
-    if (!track.isrc && picked.isrc) {
-      track.isrc = picked.isrc;
-      memCatalogCache[isrcCacheKey] = picked.isrc;
+
+    for (var ci = 0; ci < candidates.length; ci++) {
+      var picked = candidates[ci];
+      if (!track.isrc && picked.isrc) {
+        track.isrc = picked.isrc;
+        memCatalogCache[isrcCacheKey] = picked.isrc;
+      }
+
+      var directRedirect = hostHas('http.maxRedirects');
+      var streamUrl = (directRedirect && catalog !== base ? catalog : base) + '/track/' + enc(picked.id);
+      if (!hasTime(1800)) return null;
+      var probeWait = Math.min(4500, Math.max(2000, timeLeft() - 300));
+      // On legacy hosts without http.maxRedirects, resolve only the exact migrated track route.
+      // On newer hosts, probe the catalog URL directly and let BasicHttp follow safe HTTPS redirects.
+      var migrationTarget = !directRedirect && catalog !== base ? catalog + '/track/' + enc(picked.id) : '';
+      var probed = probeAudioStream(streamUrl, null, probeWait, migrationTarget);
+      if (probed && probed.canonicalUrl) streamUrl = probed.canonicalUrl;
+      if (!probed) {
+        noteLookupSignal('media-probe-failed');
+        continue;
+      }
+
+      clearCooldown(coolKey);
+      var durSec = picked.durationSec || Math.round((track.durationMs || 0) / 1000) || 200;
+      var kbps = (probed.totalBytes && durSec > 0) ? Math.round((probed.totalBytes * 8) / (durSec * 1000)) : 0;
+      return {
+        format: probed.format,
+        url: streamUrl,
+        bitDepth: probed.bitDepth,
+        sampleRate: probed.sampleRate,
+        kbps: kbps || undefined,
+        sizeHint: probed.totalBytes || undefined,
+        durationMs: picked.durationMs || track.durationMs || undefined,
+        provider: 'Tidal / Monochrome',
+        matchedTrack: picked.artist + ' - ' + picked.title,
+        isrcMatched: matchesRequestedIsrc(track, picked.isrc)
+      };
     }
-
-    var streamUrl = base + '/track/' + enc(picked.id);
-    if (!hasTime(2200)) return null;
-    var probeWait = Math.min(4500, Math.max(2000, timeLeft() - 300));
-    // Resolve only the exact equivalent track route on the known same service, and only
-    // if its old endpoint explicitly sends that redirect. 401/403 and other hosts stay denied.
-    var migrationTarget = catalog !== base ? catalog + '/track/' + enc(picked.id) : '';
-    var probed = probeAudioStream(streamUrl, null, probeWait, migrationTarget);
-    if (probed && probed.canonicalUrl) streamUrl = probed.canonicalUrl;
-    if (!probed) { noteLookupSignal('media-probe-failed'); return null; }
-
-    clearCooldown(coolKey);
-    var durSec = picked.durationSec || Math.round((track.durationMs || 0) / 1000) || 200;
-    var kbps = (probed.totalBytes && durSec > 0) ? Math.round((probed.totalBytes * 8) / (durSec * 1000)) : 0;
-    return {
-      format: probed.format,
-      url: streamUrl,
-      bitDepth: probed.bitDepth,
-      sampleRate: probed.sampleRate,
-      kbps: kbps || undefined,
-      sizeHint: probed.totalBytes || undefined,
-      durationMs: picked.durationMs || track.durationMs || undefined,
-      provider: 'Tidal / Monochrome',
-      matchedTrack: picked.artist + ' - ' + picked.title,
-      isrcMatched: matchesRequestedIsrc(track, picked.isrc)
-    };
+    return null;
   }
 
   function parseTidalPlaybackPayload(data, providerLabel, wantHiRes, isrcMatched) {
@@ -2977,7 +3100,7 @@
         if (!hasTime(1600)) break;
         var target = candidates[c];
         // First inspect with small Range request: instance may return direct audio bytes OR JSON `{ url }`
-        var r = httpGet(target, { 'Range': 'bytes=0-511' }, 3400);
+        var r = httpGet(target, { 'Range': 'bytes=0-511' }, 3400, 512, 3);
         if (!r.ok && r.status !== 206) continue;
         var ct = headerValue(r.headers, 'content-type').toLowerCase();
 
@@ -2993,7 +3116,7 @@
               clearCooldown('deezer_inst:' + base.toLowerCase());
               return {
                 format: probedIndirect.format,
-                url: String(indirectUrl),
+                url: probedIndirect.canonicalUrl || String(indirectUrl),
                 bitDepth: probedIndirect.bitDepth,
                 sampleRate: probedIndirect.sampleRate,
                 provider: 'Deezer',
@@ -3004,16 +3127,18 @@
           continue;
         }
 
+        var rawBytes = r.bodyBase64 ? base64ToBytes(r.bodyBase64) : null;
         var body = r.text || '';
         var fmt = '';
-        var streamInfo = flacStreamInfo(body);
+        var streamInfo = rawBytes ? flacStreamInfoBytes(rawBytes) : flacStreamInfo(body);
         if (streamInfo) fmt = 'flac';
-        else if (body.indexOf('ID3') === 0 || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) fmt = 'mp3';
+        else if ((rawBytes && rawBytes.length >= 3 && rawBytes[0] === 0x49 && rawBytes[1] === 0x44 && rawBytes[2] === 0x33) ||
+          body.indexOf('ID3') === 0 || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) fmt = 'mp3';
         if (fmt) {
           clearCooldown('deezer_inst:' + base.toLowerCase());
           return {
             format: fmt,
-            url: target,
+            url: r.finalUrl || target,
             bitDepth: streamInfo ? streamInfo.bitDepth : undefined,
             sampleRate: streamInfo ? streamInfo.sampleRate : undefined,
             provider: 'Deezer',
@@ -3184,7 +3309,7 @@
         (songPage.total == null || songPage.total === 0) && !songPage.hasMore && !songPage.next) {
       return { outcome: 'not-found' };
     }
-    var picked = pickBestCandidate(track, songList, function (it) {
+    var qqPick = function (it) {
       if (!it || !it.mid) return null;
       var singers = Array.isArray(it.singer)
         ? it.singer.map(function (s) { return s && s.name; }).filter(Boolean).join(', ')
@@ -3198,7 +3323,19 @@
         album: (it.album && (it.album.title || it.album.name)) ? String(it.album.title || it.album.name) : '',
         durationSec: Number(it.interval || 0)
       };
-    }, forDownload);
+    };
+    var picked = pickBestCandidate(track, songList, qqPick, forDownload);
+    if (!picked && queries[1] && hasTime(2600)) {
+      searchPayload.req.param.query = queries[1];
+      var srAlt = httpPost(QQ_MUSICU_URL, searchPayload, {
+        'Referer': 'https://y.qq.com/',
+        'Origin': 'https://y.qq.com'
+      }, 3200);
+      var altList = (srAlt.ok && srAlt.json && srAlt.json.req && srAlt.json.req.data &&
+        srAlt.json.req.data.body && srAlt.json.req.data.body.song &&
+        Array.isArray(srAlt.json.req.data.body.song.list)) ? srAlt.json.req.data.body.song.list : [];
+      picked = pickBestCandidate(track, altList, qqPick, forDownload);
+    }
 
     if (!picked || !hasTime(1800)) return null;
 
@@ -3696,7 +3833,7 @@
       track.isrc = memCatalogCache[isrcCacheKey];
     }
 
-    var searchUrl = NETEASE_SEARCH_URL + '?s=' + enc(primaryQ) + '&type=1&limit=12&offset=0';
+    var searchUrl = NETEASE_SEARCH_URL + '?s=' + enc(primaryQ) + '&type=1&limit=15&offset=0';
     var sr = null;
     if (forDownload && !track.isrc) {
       var dzUrl = 'https://api.deezer.com/search/track?q=' + enc(primaryQ) + '&limit=6';
@@ -3726,39 +3863,41 @@
     } else {
       // Real catalog replies can take 4+ seconds. Preserve the short prefetch/download
       // budgets; a foreground FLAC request explicitly opts in to waiting.
-      sr = httpGet(searchUrl, { 'Accept': 'application/json' }, track.patientFlac && !forDownload ? 9500 : 2800);
+      sr = httpGet(searchUrl, { 'Accept': 'application/json' }, track.patientFlac && !forDownload ? 9500 : 4200);
     }
 
-    if (sr && (sr.status === 401 || sr.status === 403 || sr.status === 429)) return null;
-    var rawSongs = (sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs))
+    var neteaseDenied = sr && (sr.status === 401 || sr.status === 403 || sr.status === 429);
+    var rawSongs = (!neteaseDenied && sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs))
       ? sr.json.result.songs : [];
-    var topCandidates = rankTopCandidates(track, rawSongs, mapNeteaseCloudItem, forDownload, 2);
+    var topCandidates = rankTopCandidates(track, rawSongs, mapNeteaseCloudItem, forDownload, 4);
 
     // Secondary query fallback (e.g. `<core> <artist>` when `<core> Live <artist>` only tagged live in album)
-    if (!topCandidates.length && queries[1] && hasTime(3000)) {
-      var sr2 = httpGet(NETEASE_SEARCH_URL + '?s=' + enc(queries[1]) + '&type=1&limit=12&offset=0', {
+    var sr2 = null;
+    if (!topCandidates.length && !neteaseDenied && queries[1] && hasTime(2600)) {
+      sr2 = httpGet(NETEASE_SEARCH_URL + '?s=' + enc(queries[1]) + '&type=1&limit=15&offset=0', {
         'Accept': 'application/json'
-      }, 2600);
-      if (sr2.status === 401 || sr2.status === 403 || sr2.status === 429) return null;
-      var altSongs = (sr2.ok && sr2.json && sr2.json.result && Array.isArray(sr2.json.result.songs))
-        ? sr2.json.result.songs : [];
-      topCandidates = rankTopCandidates(track, altSongs, mapNeteaseCloudItem, forDownload, 2);
+      }, 3600);
+      if (sr2.status !== 401 && sr2.status !== 403 && sr2.status !== 429) {
+        var altSongs = (sr2.ok && sr2.json && sr2.json.result && Array.isArray(sr2.json.result.songs))
+          ? sr2.json.result.songs : [];
+        topCandidates = rankTopCandidates(track, altSongs, mapNeteaseCloudItem, forDownload, 4);
+      }
     }
 
-    // A transport failure is distinct from a denial or a rate limit.
-    if (!topCandidates.length && (!sr || !sr.ok) && hasTime(3000)) {
+    // Fall back to GDStudio search only when NetEase transport failed or denied/rate-limited.
+    if (!topCandidates.length && (!sr || !sr.ok) && hasTime(2400)) {
       var gdsSearch = httpGet(
-        GDSTUDIO_API_URL + '?types=search&source=netease&name=' + enc(primaryQ) + '&count=10&pages=1',
+        GDSTUDIO_API_URL + '?types=search&source=netease&name=' + enc(primaryQ) + '&count=12&pages=1',
         { 'Accept': 'application/json' },
-        2800
+        3600
       );
       if (gdsSearch.ok && Array.isArray(gdsSearch.json)) {
-        topCandidates = rankTopCandidates(track, gdsSearch.json, mapNeteaseCloudItem, forDownload, 2);
+        topCandidates = rankTopCandidates(track, gdsSearch.json, mapNeteaseCloudItem, forDownload, 4);
       }
     }
 
     if (!topCandidates.length) {
-      if (emptyNeteaseSearch(sr) && (!queries[1] || emptyNeteaseSearch(sr2))) {
+      if (!neteaseDenied && emptyNeteaseSearch(sr) && (!queries[1] || emptyNeteaseSearch(sr2))) {
         return { outcome: 'not-found' };
       }
       if (sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs)) {
@@ -3771,12 +3910,15 @@
     var brParam = wantLossy ? '320' : '999';
 
     for (var cIdx = 0; cIdx < topCandidates.length; cIdx++) {
-      if (!hasTime(2000)) break;
+      if (!hasTime(1800)) break;
       var cand = topCandidates[cIdx];
       var ur = fetchGdStudioNeteaseUrl(cand.id, brParam);
       if (!ur || !ur.ok || !ur.json) {
         if (ur && (ur.status === 401 || ur.status === 403 || ur.status === 429)) {
-          markCooldown('provider:netease_gd', SOFT_COOLDOWN_MS, 'HTTP ' + ur.status);
+          if (!aheadMode) {
+            if (ur.status === 429) markCooldown('provider:netease_gd', Math.max(30000, ur.retryAfter || 60000), 'HTTP 429');
+            else markTransientCooldown('provider:netease_gd', 'HTTP ' + ur.status);
+          }
           break;
         }
         continue;
@@ -3788,8 +3930,11 @@
       var brKbps = Number(ur.json.br || 0);
       var byteSize = Number(ur.json.size || 0);
 
-      // Guard against 30-second VIP trial clips AND audio files whose true length mismatches track duration
-      if (byteSize > 0 && brKbps > 0) {
+      // Guard against 30-second VIP trial clips.
+      // GDStudio echoes `br: 999` (or `741`) as a tier sentinel for FLAC rather than the actual
+      // average bitrate, so only run exact estSec upper-bound checks on lossy measured bitrates.
+      var isFlacSentinel = brKbps === 999 || brKbps === 741 || brKbps > 400;
+      if (byteSize > 0 && brKbps > 0 && !isFlacSentinel) {
         var estSec = (byteSize * 8) / (brKbps * 1000);
         if (track.durationSec >= 65 && estSec > 0 && estSec < 48) {
           continue;
@@ -3802,11 +3947,15 @@
             continue;
           }
         }
-      } else if (byteSize > 0 && track.durationSec >= 75 && byteSize < 1400000) {
-        continue;
+      } else if (byteSize > 0 && track.durationSec >= 65) {
+        // Lossless floor check (200 kbps): catches 30s VIP previews without dropping Hi-Res or quiet FLACs.
+        var maxSecAtFloor = (byteSize * 8) / (200 * 1000);
+        if (maxSecAtFloor < Math.max(48, track.durationSec - 15)) {
+          continue;
+        }
       }
 
-      var probed = probeAudioStream(streamUrl, null, 2800);
+      var probed = probeAudioStream(streamUrl, null, 3000);
       if (!probed) {
         noteLookupSignal('media-probe-failed');
         if (lookupSignals && lookupSignals.some(function (s) {
@@ -3821,13 +3970,18 @@
       if (track.requireFlac && fmt !== 'flac') { noteLookupSignal('lossy-only'); continue; }
 
       clearCooldown('provider:netease_gd');
+      var effBytes = byteSize || probed.totalBytes || 0;
+      var effDurSec = cand.durationMs ? (cand.durationMs / 1000) : (track.durationSec || 0);
+      var realKbps = (isFlacSentinel && effBytes > 0 && effDurSec > 0)
+        ? Math.round((effBytes * 8) / (effDurSec * 1000))
+        : (brKbps || undefined);
       return {
         format: fmt,
-        url: streamUrl,
+        url: probed.canonicalUrl || streamUrl,
         bitDepth: probed.bitDepth,
         sampleRate: probed.sampleRate,
-        kbps: brKbps || undefined,
-        sizeHint: byteSize || probed.totalBytes || undefined,
+        kbps: realKbps,
+        sizeHint: effBytes || undefined,
         durationMs: cand.durationMs || track.durationMs || undefined,
         provider: 'NetEase',
         matchedTrack: cand.artist + ' - ' + cand.title + (cand.album ? (' [' + cand.album + ']') : ''),
@@ -4123,7 +4277,7 @@
         delete memStreamCache[cacheKey];
       }
 
-      var parallel = patient && !isRetry && input.parallelFlac === true && hostHas('sources.race');
+      var parallel = requireFlac && !isAhead && !isRetry && input.parallelFlac === true && hostHas('sources.race');
       if (parallel) {
         var order = effectiveAudioOrder().filter(function (code, index, list) {
           // These two only provide lossy audio. Never race them for a strict FLAC request.
@@ -4471,7 +4625,7 @@
       '<div class="card">' +
       '<div class="row"><b>Streaming &amp; Download Lossless</b>' +
       '<span class="badge ok">' + (st.zeroConfigFlac ? 'FLAC 24-bit/16-bit Attivo' : 'Fonti Standard Attive') + '</span></div>' +
-      '<p>Attive subito senza account n&eacute; chiavi: <b>NetEase Lossless / Hi-Res (FLAC 24-bit &amp; 16-bit)</b>, <b>JioSaavn (320 kbps AAC)</b>, <b>QQ Music</b>, <b>YouTube Music (InnerTube)</b> + failover rapido automatico da Monochrome.</p>' +
+      '<p>Zero-config FLAC sources: <b>NetEase Lossless / Hi-Res (FLAC)</b> and <b>Tidal / Monochrome</b>. Optional credentials unlock Qobuz, Tidal OAuth, Deezer, Amazon, QQ Music, or a Cloud Pool. <b>JioSaavn</b> and <b>YouTube Music</b> are lossy-only and skipped in FLAC mode.</p>' +
       '</div>' +
 
       '<h2>1. Test Rapido Stream Audio / Download</h2>' +

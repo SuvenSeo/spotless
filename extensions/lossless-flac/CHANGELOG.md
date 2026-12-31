@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- Enable parallel zero-config racing for standard `requireFlac` foreground plays (when `parallelFlac` is true).
+- Fix GDStudio `br=999` Hi-Res FLAC false rejections by replacing upper-bound `estSec` checks on FLAC sentinels with a 200 kbps preview floor check.
+- Replace the hidden ±4–8 s non-ISRC studio duration cap with configurable `match_length_tolerance_sec` (default 10 s), fix NFD accent folding, add Greek/Hebrew/Arabic/Thai to `differentScripts`, fix slash-band (`AC/DC`) and secondary artist matching, and add a 3rd search query variant.
+- Try top 4 NetEase candidates and top 2 Monochrome candidates, skip Monochrome's extra `308` hop when `http.maxRedirects` is supported, fall back to GDStudio search on NetEase denial/error, add `queries[1]` on QQ Music, and use `flacStreamInfoBytes` on Deezer.
+- Avoid writing persistent cooldowns during background prefetch, use progressive foreground backoff (15 s → 45 s → 120 s), pass bounded `maxRedirects: 3` on stream probes, detect `dfLa` MP4-FLAC, add `*.dzcdn.net`, `*.akamaized.net`, `*.cloudfront.net`, and `*.vercel.app` hosts, and correct Control Center copy.
+
 ## 1.2.8
 
 - Parse raw FLAC STREAMINFO bytes via `http.bodyBase64` when supported by the host, with legacy fallback kept for older hosts.

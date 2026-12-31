@@ -107,6 +107,8 @@ object Extensions {
      * is asked again for the next songs; one timing out several times in a row is set aside a while.
      */
     const val PICK_AUDIO_MS = 5_000L
+    /** Foreground FLAC lookup budget across parallel zero-config lanes (netease + monochrome). */
+    const val PICK_FLAC_MS = 12_000L
     /** A download-source hook call (an extension may try several places). */
     const val DOWNLOAD_MS = HookBudgets.DOWNLOAD
     private const val TRACK_MS = HookBudgets.TRACK
@@ -784,6 +786,7 @@ object Extensions {
         providedState.value
         // A Jam member's songs play on the host's device, sent there by Spotify: none through an extension here.
         if (app.myspoti.host.android.MyspotiRuntime.isStarted && app.myspoti.host.android.MyspotiRuntime.spotify.jam.member) return false
+        if (com.music.spotui.extensions.opensources.OpenSourceStore.hasEnabledSources()) return true
         return isReady && (providing(Hook.AUDIO_SOURCE).isNotEmpty() || startingAudioSource())
     }
 
@@ -966,7 +969,7 @@ object Extensions {
             Logbook.log("audio: audio sources not loaded yet, waited ${System.currentTimeMillis() - t0} ms${if (loaded) "" else " (still loading)"}")
         }
         // The same song as a download asks with: its ISRC, which an extension matches recordings by.
-        val withIsrc = withIsrc(track)
+        val withIsrc = withIsrc(track, fastTap = !ahead)
         attempts.update(attempt) { it.copy(catalog = diagnosticCatalog(withIsrc)) }
         val missingCatalog = withIsrc.isrc.isNullOrBlank() && !app.myspoti.host.android.MyspotiRuntime.api.ready.value
         // Without it the sources would say "not found" (they match by it): not a miss of the song,
@@ -984,27 +987,51 @@ object Extensions {
                 skipped += PlayAttempt.Ask(it.id, Outcome.Skipped().key, 0, why)
             }
         val asked = LosslessRoutePolicy.alternatives(available(Hook.AUDIO_SOURCE, skipped), excludedProviders)
-        if (asked.isEmpty()) {
+        val hasOpenSources = com.music.spotui.extensions.opensources.OpenSourceStore.hasEnabledSources()
+        if (asked.isEmpty() && !hasOpenSources) {
             attempts.update(attempt) { it.copy(asked = skipped.toList(), fallback = "$fallback: no source to ask") }
             return unavailable(SourceFailure.aggregate(skipped.map { SourceFailure.fromKey(it.outcome, it.detail ?: it.skippedReason) }))
         }
         val label = "${track.title}${if (ahead) " (ahead)" else ""}"
-        Logbook.log("audio: asked ${asked.joinToString { it.first }} for $label")
+        Logbook.log("audio: asked ${asked.joinToString { it.first }}${if (hasOpenSources) " + open sources" else ""} for $label")
         val t0 = System.currentTimeMillis()
         val answers = ConcurrentHashMap<String, PlayAttempt.Ask>()
-        // All asked at once; a slow source above one that answered is waited for briefly, not to its limit.
-        val found = HookDispatch.firstInOrderWithin(asked, AUDIO_GRACE_MS) { (id, rt) ->
-            val requireFlac = LosslessRoutePolicy.requiresFlac(strict, id)
-            val budget = if (strict && !ahead && timeoutMs >= AUDIO_MS) HookBudgets.PATIENT_FLAC_AUDIO else timeoutMs
-            val input = AudioQuery.toJson(withIsrc, ahead, again = refreshRefusedUrl, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS,
-                parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn,
-                diagnosticAttempt = attempt.takeIf { LosslessRoutePolicy.isCanonical(id) && !ahead })
-            val a = ask(id, rt, Hook.AUDIO_SOURCE, input, budget, speculative = ahead, parse = AudioStream::parse)
-            val accepted = a.value?.takeIf { LosslessRoutePolicy.accept(LosslessRoutePolicy.requiresFlac(strict, id), it) }
-            val rejected = a.value != null && accepted == null
-            answers[id] = PlayAttempt.Ask(id, if (rejected) "skipped" else a.outcome.key, a.ms,
-                detail = if (rejected) "FLAC not declared; availability unverified" else a.outcome.detail)
-            accepted
+        val (openHit, found) = kotlinx.coroutines.coroutineScope {
+            val openJob = if (hasOpenSources) {
+                async(Dispatchers.IO) {
+                    com.music.spotui.extensions.opensources.OpenSourceResolver.resolve(
+                        withIsrc, requireFlac = strict, timeoutMs = timeoutMs.coerceAtMost(PICK_FLAC_MS),
+                    )
+                }
+            } else null
+            val extFound = if (asked.isEmpty()) null else HookDispatch.firstInOrderWithin(asked, AUDIO_GRACE_MS) { (id, rt) ->
+                val requireFlac = LosslessRoutePolicy.requiresFlac(strict, id)
+                val budget = if (strict && !ahead && timeoutMs >= AUDIO_MS) HookBudgets.PATIENT_FLAC_AUDIO else timeoutMs
+                val patient = !ahead && (budget > AUDIO_MS || (LosslessRoutePolicy.isCanonical(id) && timeoutMs >= PICK_FLAC_MS))
+                val input = AudioQuery.toJson(withIsrc, ahead, again = refreshRefusedUrl, requireFlac = requireFlac, patientFlac = patient,
+                    parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn,
+                    diagnosticAttempt = attempt.takeIf { LosslessRoutePolicy.isCanonical(id) && !ahead })
+                val a = ask(id, rt, Hook.AUDIO_SOURCE, input, budget, speculative = ahead, parse = AudioStream::parse)
+                val accepted = a.value?.takeIf { LosslessRoutePolicy.accept(LosslessRoutePolicy.requiresFlac(strict, id), it) }
+                val rejected = a.value != null && accepted == null
+                answers[id] = PlayAttempt.Ask(id, if (rejected) "skipped" else a.outcome.key, a.ms,
+                    detail = if (rejected) "FLAC not declared; availability unverified" else a.outcome.detail)
+                accepted
+            }
+            val openRes = if (extFound == null) openJob?.await() else {
+                val ready = if (openJob != null && openJob.isCompleted) openJob.await() else null
+                openJob?.cancel()
+                ready
+            }
+            openRes to extFound
+        }
+        if (openHit != null) {
+            val srcId = openHit.providerId ?: "open-source"
+            answers[srcId] = PlayAttempt.Ask(srcId, "found", System.currentTimeMillis() - t0, detail = openHit.source)
+            val all = skipped + answers.values.toList()
+            misses.forget(track.id)
+            attempts.update(attempt) { it.copy(asked = all, chosen = openHit.providerId, announced = openHit.qualityLabel(), sourceQuality = openHit.source) }
+            return openHit
         }
         val ms = System.currentTimeMillis() - t0
         // A source cut short because one above it answered was not needed.
@@ -1120,14 +1147,15 @@ object Extensions {
         track.title, track.artist, track.durationMs,
     )
 
-    private suspend fun withIsrc(track: TrackInfo): TrackInfo {
+    private suspend fun withIsrc(track: TrackInfo, fastTap: Boolean = false): TrackInfo {
         if (!track.isrc.isNullOrBlank() || track.id.isBlank()) return track
-        // Kept on disk: right after a relaunch Spotify's page is not ready for a second or two, the
-        // ISRC lookup failed, and an extension that matches by ISRC (the Tidal pool) said "not found"
-        // at once: the resume went to Spotify (reported, again and again). A song never seen waits
-        // for Spotify to be ready instead.
+        val isrcWait = when {
+            !hasRecordingMetadata(track) -> ISRC_WAIT_MS
+            fastTap -> 900L
+            else -> 1_800L
+        }
         val known = isrcs[track.id] ?: savedIsrc(track.id)?.also { isrcs[track.id] = it } ?: try {
-            kotlinx.coroutines.withTimeoutOrNull(if (hasRecordingMetadata(track)) 1_800L else ISRC_WAIT_MS) {
+            kotlinx.coroutines.withTimeoutOrNull(isrcWait) {
                 val api = app.myspoti.host.android.MyspotiRuntime.api
                 api.ready.first { it }
                 api.catalog.isrc("spotify:track:${track.id}")

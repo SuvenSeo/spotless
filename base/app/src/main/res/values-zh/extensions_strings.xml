@@ -244,4 +244,23 @@
     <string name="why_source_skipped">已跳过：%1$s</string>
     <string name="why_source_title">为什么是这个来源？</string>
     <string name="extensions_guide">如何安装扩展</string>
+    <string name="why_source_lanes">已尝试的子来源</string>
+    <string name="why_source_lane_row">%1$s · %2$d 毫秒 · %3$s</string>
+    <string name="open_sources_parallel_title">并行请求来源</string>
+    <string name="open_sources_parallel_detail">同时请求 NetEase、Monochrome 与已添加来源，优先播放最快匹配。</string>
+    <string name="open_sources_tolerance_title">时长容差</string>
+    <string name="open_sources_tolerance_detail">无 ISRC 匹配时允许的时长差异。</string>
+    <string name="open_sources_tolerance_sec">%1$d 秒</string>
+    <string name="open_sources_title">自定义插件与模块索引</string>
+    <string name="open_sources_detail">添加兼容 BitChord 的 HTTPS 插件服务器或 JS 模块索引 URL。</string>
+    <string name="open_sources_add">添加 URL</string>
+    <string name="open_sources_dialog_title">添加来源 URL</string>
+    <string name="open_sources_dialog_hint">https://example.com 或 index.json</string>
+    <string name="open_sources_checking">正在检查…</string>
+    <string name="open_sources_cancel">取消</string>
+    <string name="open_sources_save">添加</string>
+    <string name="open_sources_remove">移除</string>
+    <string name="open_sources_kind_addon">插件</string>
+    <string name="open_sources_kind_module">模块索引</string>
+    <string name="open_sources_auth_unsupported">需要 BitChord 应用验证</string>
 </resources>

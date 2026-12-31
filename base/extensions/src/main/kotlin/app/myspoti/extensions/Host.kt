@@ -167,65 +167,139 @@ data class HttpRequest(
     val timeout: Int = 15_000,
     /** Only for a matching initial GET range. Read at most this prefix if the server sends more. */
     val responsePrefixBytes: Int? = null,
+    /** Opt-in bounded redirect count (0..3). Defaults to 0 so existing scripts keep raw 3xx handling. */
+    val maxRedirects: Int = 0,
 )
 
 @Serializable
-data class HttpResponse(val status: Int, val headers: Map<String, String>, val body: String, val bodyBase64: String? = null)
+data class HttpResponse(
+    val status: Int,
+    val headers: Map<String, String>,
+    val body: String,
+    val bodyBase64: String? = null,
+    val finalUrl: String? = null,
+)
 
 /**
- * Plain HTTP for extensions (OkHttp): no cookies, no cache, no redirect followed (the script sees
- * the 3xx), a size cap, and never a connection to a local address: the names are resolved and
- * checked by [SafeNet.SafeDns] when the connection is made, IP literals by an interceptor.
+ * Plain HTTP for extensions (OkHttp): no cookies, no cache, bounded opt-in redirects (each hop
+ * checked with [SafeNet.checkUrlHost], HTTPS-downgrade blocked, cross-origin auth stripped, and
+ * caller's [redirectGuard] consulted), a size cap, and never a connection to a local address.
  */
 object BasicHttp {
     const val MAX_BODY = 5 * 1024 * 1024
     private val METHODS = setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
     /** Set by the transport itself: an extension cannot pretend to be another client this way. */
     private val FORBIDDEN_HEADERS = setOf("host", "content-length", "connection", "cookie", "transfer-encoding", "proxy-authorization", "upgrade")
+    private val CROSS_ORIGIN_DROP = setOf("authorization", "proxy-authorization", "cookie")
+    private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+    private val activeCalls = java.util.concurrent.ConcurrentHashMap<Long, okhttp3.Call>()
+    private val redirectGuard = ThreadLocal<((String) -> Boolean)?>()
 
-    fun send(request: HttpRequest, userAgent: String, client: okhttp3.OkHttpClient = SafeNet.client): HttpResponse {
-        val method = request.method.uppercase()
+    fun <T> withRedirectGuard(guard: (String) -> Boolean, block: () -> T): T {
+        val prev = redirectGuard.get()
+        redirectGuard.set(guard)
+        return try { block() } finally { redirectGuard.set(prev) }
+    }
+
+    fun cancelForThread(thread: Thread?) {
+        val t = thread ?: return
+        activeCalls[t.id]?.cancel()
+    }
+
+    fun send(
+        request: HttpRequest,
+        userAgent: String,
+        client: okhttp3.OkHttpClient = SafeNet.client,
+        allowRedirect: ((String) -> Boolean)? = redirectGuard.get(),
+    ): HttpResponse {
+        var method = request.method.uppercase()
         require(method in METHODS) { "method $method is not allowed" }
-        val url = request.url.toHttpUrlOrNull() ?: throw IllegalArgumentException("not a URL: ${request.url}")
-        SafeNet.checkUrlHost(url.host)
+        var currentUrl = request.url.toHttpUrlOrNull() ?: throw IllegalArgumentException("not a URL: ${request.url}")
+        SafeNet.checkUrlHost(currentUrl.host)
         val timeout = request.timeout.coerceIn(1_000, 20_000).toLong()
-        val headers = okhttp3.Headers.Builder().add("User-Agent", userAgent)
+        val deadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout * 2)
+        val maxHops = request.maxRedirects.coerceIn(0, 3)
+
+        var headerMap = linkedMapOf<String, String>()
         var contentType: String? = null
         request.headers.forEach { (k, v) ->
             if (k.lowercase() in FORBIDDEN_HEADERS) return@forEach
             if (k.equals("Content-Type", true)) contentType = v
-            headers.set(k, v)
+            headerMap[k] = v
         }
-        val body = when {
+        var currentBodyBytes: ByteArray? = when {
             method == "GET" || method == "HEAD" -> null
-            request.body != null -> request.body.toByteArray().toRequestBody((contentType ?: "application/x-www-form-urlencoded").toMediaTypeOrNull())
+            request.body != null -> request.body.toByteArray()
             method == "DELETE" -> null
-            else -> ByteArray(0).toRequestBody(null)
+            else -> ByteArray(0)
         }
-        val prefix = request.responsePrefixBytes?.takeIf {
-            it in 1..4096 && method == "GET" && headers["Range"] == "bytes=0-${it - 1}"
+        val origPrefix = request.responsePrefixBytes?.takeIf {
+            it in 1..4096 && method == "GET" && headerMap.entries.any { e -> e.key.equals("Range", true) && e.value == "bytes=0-${it - 1}" }
         }
-        val call = client.newBuilder()
-            .connectTimeout(timeout, TimeUnit.MILLISECONDS).readTimeout(timeout, TimeUnit.MILLISECONDS).callTimeout(timeout * 2, TimeUnit.MILLISECONDS)
+        val tid = Thread.currentThread().id
+        val httpClient = client.newBuilder()
+            .connectTimeout(timeout, TimeUnit.MILLISECONDS)
+            .readTimeout(timeout, TimeUnit.MILLISECONDS)
+            .callTimeout(timeout * 2, TimeUnit.MILLISECONDS)
             .build()
-            .newCall(okhttp3.Request.Builder().url(url).headers(headers.build()).method(method, body).build())
-        call.execute().use { r ->
-            val out = ByteArrayOutputStream()
-            val limit = prefix.takeIf { r.code == 200 || r.code == 206 }
-            r.body.source().let { src ->
-                val buf = ByteArray(16 * 1024)
-                while (limit == null || out.size() < limit) {
-                    val wanted = if (limit == null) buf.size else minOf(buf.size, limit - out.size())
-                    val n = src.read(buf, 0, wanted)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    if (out.size() > MAX_BODY) throw IllegalStateException("response larger than ${MAX_BODY / 1024 / 1024} MB")
+
+        var hops = 0
+        while (true) {
+            val headers = okhttp3.Headers.Builder().add("User-Agent", userAgent)
+            headerMap.forEach { (k, v) -> headers.set(k, v) }
+            val body = currentBodyBytes?.toRequestBody((contentType ?: "application/x-www-form-urlencoded").toMediaTypeOrNull())
+            val req = okhttp3.Request.Builder().url(currentUrl).headers(headers.build()).method(method, body).build()
+            val call = httpClient.newCall(req)
+            activeCalls[tid] = call
+            try {
+                if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("cancelled")
+                call.execute().use { r ->
+                    if (r.code in REDIRECT_CODES && hops < maxHops && System.nanoTime() < deadlineNs) {
+                        val location = r.header("Location")?.trim()?.takeIf { it.isNotEmpty() }
+                        val nextUrl = location?.let { currentUrl.resolve(it) }
+                        if (nextUrl != null) {
+                            val downgrade = currentUrl.scheme.equals("https", true) && !nextUrl.scheme.equals("https", true)
+                            val schemeOk = nextUrl.scheme.equals("https", true) || nextUrl.scheme.equals("http", true)
+                            val safe = schemeOk && !downgrade &&
+                                runCatching { SafeNet.checkUrlHost(nextUrl.host); true }.getOrDefault(false) &&
+                                (allowRedirect?.invoke(nextUrl.toString()) != false)
+                            if (safe) {
+                                val crossOrigin = !currentUrl.host.equals(nextUrl.host, true) ||
+                                    currentUrl.port != nextUrl.port || !currentUrl.scheme.equals(nextUrl.scheme, true)
+                                if (crossOrigin) {
+                                    headerMap = headerMap.filterKeys { it.lowercase() !in CROSS_ORIGIN_DROP }.toMutableMap() as LinkedHashMap<String, String>
+                                }
+                                if (r.code == 303 && method != "GET" && method != "HEAD") {
+                                    method = "GET"
+                                    currentBodyBytes = null
+                                }
+                                currentUrl = nextUrl
+                                hops++
+                                return@use
+                            }
+                        }
+                    }
+                    val out = ByteArrayOutputStream()
+                    val limit = origPrefix.takeIf { method == "GET" && (r.code == 200 || r.code == 206) }
+                    r.body.source().let { src ->
+                        val buf = ByteArray(16 * 1024)
+                        while (limit == null || out.size() < limit) {
+                            val wanted = if (limit == null) buf.size else minOf(buf.size, limit - out.size())
+                            val n = src.read(buf, 0, wanted)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            if (out.size() > MAX_BODY) throw IllegalStateException("response larger than ${MAX_BODY / 1024 / 1024} MB")
+                        }
+                    }
+                    val rawBytes = out.toByteArray()
+                    val responseHeaders = r.headers.names().associate { it.lowercase() to r.headers.values(it).joinToString(", ") }
+                    val b64 = if (limit != null) java.util.Base64.getEncoder().encodeToString(rawBytes) else null
+                    val final = currentUrl.toString().takeIf { hops > 0 }
+                    return HttpResponse(r.code, responseHeaders, String(rawBytes, Charsets.UTF_8), bodyBase64 = b64, finalUrl = final)
                 }
+            } finally {
+                activeCalls.remove(tid, call)
             }
-            val rawBytes = out.toByteArray()
-            val responseHeaders = r.headers.names().associate { it.lowercase() to r.headers.values(it).joinToString(", ") }
-            val b64 = if (limit != null) java.util.Base64.getEncoder().encodeToString(rawBytes) else null
-            return HttpResponse(r.code, responseHeaders, String(rawBytes, Charsets.UTF_8), bodyBase64 = b64)
         }
     }
 }

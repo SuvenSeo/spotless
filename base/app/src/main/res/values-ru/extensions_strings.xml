@@ -244,4 +244,23 @@
     <string name="why_source_skipped">пропущено: %1$s</string>
     <string name="why_source_title">Почему этот источник?</string>
     <string name="extensions_guide">Как установить расширения</string>
+    <string name="why_source_lanes">Проверенные подисточники</string>
+    <string name="why_source_lane_row">%1$s · %2$d мс · %3$s</string>
+    <string name="open_sources_parallel_title">Параллельный опрос источников</string>
+    <string name="open_sources_parallel_detail">Опрашивает NetEase, Monochrome и добавленные источники одновременно.</string>
+    <string name="open_sources_tolerance_title">Допуск длительности трека</string>
+    <string name="open_sources_tolerance_detail">Допустимая разница длительности при поиске без ISRC.</string>
+    <string name="open_sources_tolerance_sec">%1$d с</string>
+    <string name="open_sources_title">Свои аддоны и индексы модулей</string>
+    <string name="open_sources_detail">Добавьте HTTPS-аддон (совместимый с BitChord) или индекс JS-модулей.</string>
+    <string name="open_sources_add">Добавить URL</string>
+    <string name="open_sources_dialog_title">Добавить URL источника</string>
+    <string name="open_sources_dialog_hint">https://example.com или index.json</string>
+    <string name="open_sources_checking">Проверка…</string>
+    <string name="open_sources_cancel">Отмена</string>
+    <string name="open_sources_save">Добавить</string>
+    <string name="open_sources_remove">Удалить</string>
+    <string name="open_sources_kind_addon">Аддон</string>
+    <string name="open_sources_kind_module">Индекс модулей</string>
+    <string name="open_sources_auth_unsupported">Требуется проверка приложения BitChord</string>
 </resources>

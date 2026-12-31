@@ -64,7 +64,7 @@ test('normalizeMatchText preserves Latin Extended, Greek, Hebrew, Arabic, and Th
   const { normalizeMatchText } = loadHelpers();
   assert.equal(normalizeMatchText('Café Résumé'), 'cafe resume');
   assert.equal(normalizeMatchText('Straße Ø'), 'strasse o');
-  assert.match(normalizeMatchText('Μουσική'), /μουσική/i);
+  assert.match(normalizeMatchText('Μουσική'), /μουσικη/i);
   assert.match(normalizeMatchText('שלום'), /שלום/);
   assert.match(normalizeMatchText('موسيقى'), /موسيقى/);
   assert.match(normalizeMatchText('เพลง'), /เพลง/);

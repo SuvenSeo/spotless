@@ -82,7 +82,7 @@
       });
       chosen = flacReps[0];
     } else if (reps.length === 1 && !xmlAttr(reps[0].attrs, 'codecs') &&
-        /<AdaptationSet\b[^>]*\bcodecs=["']flac["']/i.test(xml)) {
+        /<AdaptationSet\b[^>]*(?:\bcodecs=["']flac["']|\bmimeType=["']audio\/(?:x-)?flac["'])/i.test(xml)) {
       chosen = reps[0];
     } else {
       return null;
@@ -212,12 +212,12 @@
         if (Object.prototype.hasOwnProperty.call(extraHeaders, k)) h[k] = extraHeaders[k];
       }
     }
-    var r = httpGet(url, h, timeoutMs || 4500, 42);
-    var canonicalUrl = '';
-    if (r.status === 308 && knownMigrationTarget && headerValue(r.headers, 'location') === knownMigrationTarget) {
+    var r = httpGet(url, h, timeoutMs || 4500, 42, 3);
+    var canonicalUrl = (r.finalUrl && r.finalUrl !== url) ? r.finalUrl : '';
+    if (!canonicalUrl && r.status === 308 && knownMigrationTarget && headerValue(r.headers, 'location') === knownMigrationTarget) {
       if (!hasTime(2200)) return null;
-      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500, 42);
-      canonicalUrl = knownMigrationTarget;
+      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500, 42, 3);
+      canonicalUrl = (r.finalUrl && r.finalUrl !== url) ? r.finalUrl : knownMigrationTarget;
     }
     if (r.status !== 200 && r.status !== 206) return null;
     var ct = headerValue(r.headers, 'content-type').toLowerCase();
@@ -251,13 +251,20 @@
       : body.indexOf('ID3') === 0;
     var hasMpegSync = rawBytes && rawBytes.length >= 2 && rawBytes[0] === 0xff && (rawBytes[1] & 0xe0) === 0xe0;
     if (hasId3 || hasMpegSync || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) {
-      return { format: 'mp3', totalBytes: totalBytes };
+      return { format: 'mp3', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
     }
     var hasFtyp = rawBytes && rawBytes.length >= 8
       ? (rawBytes[4] === 0x66 && rawBytes[5] === 0x74 && rawBytes[6] === 0x79 && rawBytes[7] === 0x70)
       : (body.length >= 8 && body.substring(4, 8) === 'ftyp');
-    if (hasFtyp || ct.indexOf('mp4') >= 0 || ct.indexOf('m4a') >= 0 || ct.indexOf('aac') >= 0) {
-      return { format: 'm4a', totalBytes: totalBytes };
+    if (hasFtyp) {
+      var textProbe = rawBytes ? bytesToAscii(rawBytes) : body;
+      if (textProbe.indexOf('dfLa') >= 0 || textProbe.indexOf('fLaC') >= 0) {
+        return { format: 'flac', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
+      }
+      return { format: 'm4a', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
+    }
+    if (ct.indexOf('mp4') >= 0 || ct.indexOf('m4a') >= 0 || ct.indexOf('aac') >= 0) {
+      return { format: 'm4a', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
     }
     var hasOgg = rawBytes && rawBytes.length >= 4
       ? (rawBytes[0] === 0x4f && rawBytes[1] === 0x67 && rawBytes[2] === 0x67 && rawBytes[3] === 0x53)
@@ -265,9 +272,18 @@
     var hasEbml = rawBytes && rawBytes.length >= 4 &&
       rawBytes[0] === 0x1a && rawBytes[1] === 0x45 && rawBytes[2] === 0xdf && rawBytes[3] === 0xa3;
     if (hasOgg || hasEbml || ct.indexOf('webm') >= 0 || ct.indexOf('opus') >= 0 || ct.indexOf('ogg') >= 0) {
-      return { format: 'webm', totalBytes: totalBytes };
+      return { format: 'webm', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
     }
     return null;
+  }
+
+  function bytesToAscii(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) {
+      var c = bytes[i];
+      s += (c >= 32 && c <= 126) ? String.fromCharCode(c) : ' ';
+    }
+    return s;
   }
 
   var FORBIDDEN_MEDIA_HEADERS = {

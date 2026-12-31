@@ -283,7 +283,7 @@
         delete memStreamCache[cacheKey];
       }
 
-      var parallel = patient && !isRetry && input.parallelFlac === true && hostHas('sources.race');
+      var parallel = requireFlac && !isAhead && !isRetry && input.parallelFlac === true && hostHas('sources.race');
       if (parallel) {
         var order = effectiveAudioOrder().filter(function (code, index, list) {
           // These two only provide lossy audio. Never race them for a strict FLAC request.
@@ -631,7 +631,7 @@
       '<div class="card">' +
       '<div class="row"><b>Streaming &amp; Download Lossless</b>' +
       '<span class="badge ok">' + (st.zeroConfigFlac ? 'FLAC 24-bit/16-bit Attivo' : 'Fonti Standard Attive') + '</span></div>' +
-      '<p>Attive subito senza account n&eacute; chiavi: <b>NetEase Lossless / Hi-Res (FLAC 24-bit &amp; 16-bit)</b>, <b>JioSaavn (320 kbps AAC)</b>, <b>QQ Music</b>, <b>YouTube Music (InnerTube)</b> + failover rapido automatico da Monochrome.</p>' +
+      '<p>Zero-config FLAC sources: <b>NetEase Lossless / Hi-Res (FLAC)</b> and <b>Tidal / Monochrome</b>. Optional credentials unlock Qobuz, Tidal OAuth, Deezer, Amazon, QQ Music, or a Cloud Pool. <b>JioSaavn</b> and <b>YouTube Music</b> are lossy-only and skipped in FLAC mode.</p>' +
       '</div>' +
 
       '<h2>1. Test Rapido Stream Audio / Download</h2>' +

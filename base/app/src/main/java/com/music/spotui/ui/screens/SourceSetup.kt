@@ -78,21 +78,22 @@ internal val KnownSources = listOf(
         id = "audio.lossless.flac",
         name = R.string.sources_flac_name,
         detail = R.string.sources_flac_detail,
-        url = "https://raw.githubusercontent.com/SuvenSeo/spotless/v17.0.0/extensions/lossless-flac/lossless-flac.zip",
-        versionCode = 11,
+        url = "https://raw.githubusercontent.com/SuvenSeo/spotless/v17.1.0/extensions/lossless-flac/lossless-flac.zip",
+        versionCode = 12,
         // Exact published paths, or an exact byte match for a previously published archive.
         // An unknown package with the same name, ID or version remains user-managed.
         officialFileHashes = mapOf(
             8 to "587ce1fe2ca5023c1967b969747f339e11df707aa406a83b28ec80a5f09d9cd0",
             9 to "709d49bc2e770c2ac0b6520ce51c2f2a2ce15de2ca13b9a74799e5f2f51d4a41",
             10 to "4f52cfe11290d828cec1b6cd22bbfde3b73a14e165e9d65cc6f0d307775ba822",
+            11 to "019d1c09d4e86ce27d04a01021745edcbf334633a1ad4d38e350bc861b5e722c",
         ),
         priorPinnedUrls = buildSet {
             for (tag in listOf("v14.1.4", "v14.1.5")) {
                 add("https://github.com/SuvenSeo/spotless/releases/download/$tag/Lossless-FLAC-1.2.6.zip")
             }
             for (repo in listOf("Myspoti", "spotless")) {
-                for (tag in listOf("main", "v12.0.1", "v12.1.3", "v12.1.4", "v14.0.7", "v14.1.0", "v14.1.1", "v14.1.4", "v14.1.6")) {
+                for (tag in listOf("main", "v12.0.1", "v12.1.3", "v12.1.4", "v14.0.7", "v14.1.0", "v14.1.1", "v14.1.4", "v14.1.6", "v17.0.0")) {
                     add("https://raw.githubusercontent.com/SuvenSeo/$repo/$tag/extensions/lossless-flac/lossless-flac.zip")
                 }
                 for (tag in listOf("v14.0.7", "v14.1.0")) {
@@ -104,7 +105,7 @@ internal val KnownSources = listOf(
             }
         },
         legacyUrl = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
-        packageSha256 = "019d1c09d4e86ce27d04a01021745edcbf334633a1ad4d38e350bc861b5e722c",
+        packageSha256 = "8429d95f2cc6a734f92c803f9d7cf29e0c87f221612e1d4568508e73fc4a1b11",
     ),
 )
 
@@ -189,6 +190,9 @@ internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpen
             }
         }
         Text(stringResource(R.string.sources_setup_footer), style = look.line, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        if (com.music.spotui.ui.navigation.isImmersive()) {
+            com.music.spotui.ui.immersive.pages.OpenSourcesSection()
+        }
     }
     // Extensions.install handles firstOnInstall. Rendering Settings, re-enabling a source
     // or updating its ZIP must not move it ahead of the user's preferred source.

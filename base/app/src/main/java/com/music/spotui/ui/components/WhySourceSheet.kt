@@ -65,6 +65,13 @@ fun WhySourceSheet(trackId: String, detected: String?, onDismiss: () -> Unit) {
             a.announced?.let { Line(stringResource(R.string.why_source_announced, it)) }
             a.sourceQuality?.let { q -> a.chosen?.let { Line(stringResource(R.string.why_source_ext_quality, q, nameOf(it))) } }
             (detected ?: a.detected)?.let { Line(stringResource(R.string.why_source_detected, it)) }
+            if (a.lanes.isNotEmpty()) {
+                Head(stringResource(R.string.why_source_lanes))
+                a.lanes.forEach { lane ->
+                    val flags = lane.reasons.joinToString(", ").ifBlank { "unclassified" }
+                    Line(stringResource(R.string.why_source_lane_row, lane.provider, lane.elapsedMs, PlayAttempt.maskText(flags)), muted = true)
+                }
+            }
             a.fallback?.let { Line(stringResource(R.string.why_source_fallback, PlayAttempt.maskText(it)), muted = true) }
             a.error?.let { Line(stringResource(R.string.why_source_error, PlayAttempt.maskText(it)), muted = true) }
         }

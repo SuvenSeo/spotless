@@ -97,7 +97,7 @@ class SourceCooldown(private val clock: () -> Long = System::currentTimeMillis) 
                 if (speculative) return null
                 val n = networkInARow.merge(id, 1, Int::plus) ?: 1
                 if (n < NETWORK_IN_A_ROW) return null
-                bounded(MIN_MS shl (n - NETWORK_IN_A_ROW).coerceAtMost(5))
+                bounded(MIN_MS shl (n - NETWORK_IN_A_ROW).coerceAtMost(6))
             }
             is Outcome.Unverified, is Outcome.Skipped, is Outcome.Bug -> return null
             else -> {
@@ -135,14 +135,14 @@ class SourceCooldown(private val clock: () -> Long = System::currentTimeMillis) 
     fun forget(id: String) { entries.remove(id); networkInARow.remove(id) }
 
     companion object {
-        const val MIN_MS = 30_000L
+        const val MIN_MS = 15_000L
         const val MAX_MS = 15 * 60_000L
         /** A rate limit without a delay. */
         const val RATE_LIMITED_MS = 60_000L
         /** A server down without an end. */
         const val SERVER_DOWN_MS = 5 * 60_000L
-        /** Network failures in a row before a source is set aside (then 30 s, doubling up to [MAX_MS]). */
-        const val NETWORK_IN_A_ROW = 3
+        /** Network failures in a row before a source is set aside (then 15 s, doubling up to [MAX_MS]). */
+        const val NETWORK_IN_A_ROW = 5
 
         fun bounded(ms: Long): Long = ms.coerceIn(MIN_MS, MAX_MS)
     }

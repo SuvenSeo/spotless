@@ -2,13 +2,9 @@
 package com.music.spotui.ui.immersive.player
 
 import android.graphics.drawable.Drawable
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.ScrollState
@@ -21,12 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,12 +34,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -60,12 +52,14 @@ import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import com.bumptech.glide.integration.compose.RequestBuilderTransform
 import com.bumptech.glide.integration.compose.placeholder
+import com.music.spotui.data.art.Artwork
 import com.music.spotui.ui.components.SongBlendCover
 import com.music.spotui.ui.look.rememberArtworkColors
-import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private const val STUDIO_ART_PX = 1024
-private val PeekRequest: RequestBuilderTransform<Drawable> = { it.override(420) }
+private val PeekRequest: RequestBuilderTransform<Drawable> = { it.override(640) }
 private val BlendRequest: RequestBuilderTransform<Drawable> = { it.override(STUDIO_ART_PX) }
 private val SleeveShape = RoundedCornerShape(14.dp)
 private val Graphite = Color(0xFF171019)
@@ -79,43 +73,17 @@ internal fun StudioSleeves(
     left: Dp,
     artTop: Dp,
     scroll: ScrollState,
-    reduce: Boolean,
     dock: FluidPlayerDock?,
+    swipe: TrackSwipe,
+    /** The tap on the front sleeve: the cover alone, and back. */
+    onCover: Modifier = Modifier,
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val direction = if (rtl) -1 else 1
-    val settle = remember(state.occurrenceKey) { Animatable(0f) }
-    var dragged by remember(state.occurrenceKey) { mutableFloatStateOf(0f) }
-    val scope = rememberCoroutineScope()
-    val latest by rememberUpdatedState(actions)
-    fun settleToRest() {
-        val take = dragged
-        dragged = 0f
-        if (!reduce) scope.launch {
-            settle.snapTo(take)
-            settle.animateTo(0f, spring(dampingRatio = .86f, stiffness = 480f))
-        }
-    }
-    val gesture = Modifier.pointerInput(state.occurrenceKey, reduce, direction) {
-        val threshold = 72.dp.toPx()
-        val travel = size.width * .34f
-        detectHorizontalDragGestures(
-            onDragCancel = ::settleToRest,
-            onDragEnd = {
-                val move = studioSwipeDirection(dragged, threshold) * direction
-                when {
-                    move > 0 -> latest.next()
-                    move < 0 -> latest.previous()
-                }
-                settleToRest()
-            },
-            onHorizontalDrag = { change, dx ->
-                change.consume()
-                dragged = (dragged + dx).coerceIn(-travel, travel)
-            },
-        )
-    }
-    val pan = { if (reduce) 0f else dragged + settle.value }
+    // From the middle of this sleeve to the middle of the next one: a landed pull goes exactly there.
+    val step = side * SLEEVE_STEP
+    val stepPx = with(LocalDensity.current) { step.toPx() }
+    swipe.stageWidth = stepPx.roundToInt()
     val frontInset = side * .14444f
     val sleeveWidth = side - frontInset * 2f
     val playableArtwork = state.coverUrl.ifBlank { state.fallbackCoverUrl }.takeIf(String::isNotBlank)
@@ -124,15 +92,18 @@ internal fun StudioSleeves(
     val artLabel = stringResource(R.string.fullbleed_artwork_description)
     val bodyPalette = rememberStudioSleevePalette(playableArtwork)
     val artwork = Modifier.size(sleeveWidth)
-    // The gesture moves both sleeves as one. It never triggers multiple next calls and never
-    // pretends the next song is playing before the engine has switched.
-    Box(Modifier.fillMaxWidth().height(side).then(gesture).testTag("studio_sleeves")) {
+    // The finger carries this sleeve away and the neighbour's into its place (see [TrackSwipe]).
+    Box(
+        Modifier.fillMaxWidth().height(side)
+            .swipeToChangeTrack(enabled = true, actions = actions, swipe = swipe, direction = direction)
+            .testTag("studio_sleeves"),
+    ) {
         val deckWidth = side / .6923f
         val physicalLeft = if (rtl) (deckWidth - left - side).coerceAtLeast(0.dp) else left
         Box(
             Modifier.offset(x = left, y = 0.dp).size(side).graphicsLayer {
-                translationX = pan()
-            },
+                translationX = swipe.offset * direction
+            }.then(onCover),
         ) {
             val discPeek = side * .078f
             StudioVinyl(
@@ -176,41 +147,61 @@ internal fun StudioSleeves(
                 )
             }
         }
+        val nextPalette = rememberStudioSleevePalette(nextArtwork.ifBlank { null })
         if (nextArtwork.isNotBlank()) {
             val nextLabel = stringResource(R.string.immersive_player_next)
-            val peekSize = side * .808f
             // Only the beginning of the next card is seen. A careful tap uses the same Next
             // action as the transport. When nothing is queued there's no fictional artwork.
-            val subLeft = left + side * 1.1815f
-            val palette = rememberStudioSleevePalette(nextArtwork)
-            Box(
-                Modifier.offset(x = subLeft, y = (side - peekSize) / 2f)
-                    .size(peekSize)
-                    .graphicsLayer {
-                        translationX = pan()
-                        val stretch = (-pan() * direction / side.toPx()).coerceIn(0f, .4f)
-                        scaleX = 1f + stretch * .16f
-                        scaleY = scaleX
-                    }.studioFade(dock)
+            StudioNeighbour(
+                nextArtwork, nextPalette, side,
+                Modifier.offset(x = left).graphicsLayer {
+                    translationX = (stepPx + swipe.offset) * direction
+                    val near = (-swipe.offset / stepPx).coerceIn(0f, 1f)
+                    scaleX = NEXT_SLEEVE_SCALE + (1f - NEXT_SLEEVE_SCALE) * near
+                    scaleY = scaleX
+                    // Once a pull has landed this is the song after it: it comes up as that cover settles.
+                    alpha = if (swipe.side != 0 && swipe.peek != null && swipe.peekOffset() == 0f) 1f - swipe.peekAlpha() else 1f
+                }.studioFade(dock)
                     .clickable(role = Role.Button, onClickLabel = nextLabel, onClick = actions.next),
-            ) {
-                StudioJacket(Modifier.fillMaxSize(), palette, small = true)
-                val inset = peekSize * .14444f
-                StudioCover(
-                    nextArtwork, Modifier.offset(x = inset, y = inset).size(peekSize - inset * 2f)
-                        .border(1.dp, Color.White.copy(alpha = .8f)),
-                    null, PeekRequest,
-                )
-            }
+            )
+        }
+        val peek = swipe.peek
+        if (swipe.side != 0 && peek != null) {
+            val url = peek.coverUri.takeIf(String::isNotBlank)?.let { Artwork.cover(null, it) }
+            // The next sleeve is already on the table: its paper is known, and must not change colour in the hand.
+            val known = remember(peek) { nextPalette.takeIf { url == nextArtwork } }
+            StudioNeighbour(
+                url, known ?: rememberStudioSleevePalette(url), side,
+                Modifier.offset(x = left).graphicsLayer {
+                    val apart = swipe.peekOffset()
+                    translationX = apart * direction
+                    scaleX = 1f - (1f - NEXT_SLEEVE_SCALE) * (abs(apart) / stepPx).coerceIn(0f, 1f)
+                    scaleY = scaleX
+                    alpha = swipe.peekAlpha()
+                }.studioFade(dock).clearAndSetSemantics {},
+            )
         }
     }
 }
 
-internal fun studioSwipeDirection(delta: Float, threshold: Float): Int = when {
-    !delta.isFinite() || threshold <= 0f -> 0
-    delta <= -threshold -> 1
-    delta >= threshold -> -1
-    else -> 0
+/** From this sleeve's middle to the next one's, in sleeves. */
+private const val SLEEVE_STEP = 1.0855f
+
+/** How big the next sleeve lies beside this one. */
+private const val NEXT_SLEEVE_SCALE = .808f
+
+/** Another song's sleeve, drawn at this one's size and scaled by whoever places it. */
+@Composable
+private fun StudioNeighbour(url: String?, palette: SleevePalette, side: Dp, modifier: Modifier) {
+    Box(modifier.size(side)) {
+        StudioJacket(Modifier.fillMaxSize(), palette, small = true)
+        val inset = side * .14444f
+        StudioCover(
+            url, Modifier.offset(x = inset, y = inset).size(side - inset * 2f)
+                .border(1.dp, Color.White.copy(alpha = .8f)),
+            null, PeekRequest,
+        )
+    }
 }
 
 private data class SleevePalette(val highlight: Color, val middle: Color, val low: Color)

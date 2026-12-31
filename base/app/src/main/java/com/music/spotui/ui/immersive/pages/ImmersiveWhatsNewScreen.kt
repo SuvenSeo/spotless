@@ -13,6 +13,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.screens.WhatsNewOptionsSheet
 import com.music.spotui.ui.screens.togglePlay
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,6 +50,7 @@ import app.myspoti.api.WhatsNewItem
 import app.myspoti.engine.R
 import com.music.spotui.ui.components.FastScrollbar
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.components.ErrorCopy
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.ImmersiveRowDividerInset
@@ -103,7 +107,7 @@ fun ImmersiveWhatsNewScreen(navController: NavController) {
             when {
                 sections == null && feed.failure != null -> item(key = "whatsnew:failed") {
                     ImmersiveMessageState(
-                        message = stringResource(R.string.whats_new_failed, feed.failure.orEmpty()),
+                        message = ErrorCopy.of(feed.failure.orEmpty()),
                         actionLabel = stringResource(R.string.home_retry),
                         onAction = { attempt++ },
                     )
@@ -159,35 +163,41 @@ private fun WhatsNewRow(item: WhatsNewItem, onClick: () -> Unit) {
             Text(whatsNewSubtitle(item), style = Immersive.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val date = whatsNewDate(item)
             if (date.isNotEmpty()) Text(date, style = Immersive.Caption, maxLines = 1)
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                Icon(
+            // 48 dp each, the glyphs lined up with the text above and the row's end.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                RowAction(
                     if (saved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = stringResource(if (saved) R.string.immersive_detail_unsave else R.string.immersive_detail_save),
-                    tint = if (saved) Immersive.AccentInk else Immersive.TextSecondary,
-                    modifier = Modifier.clip(CircleShape).immersiveClickable(onClick = { SongPlayer.setSaved(item.uri, !saved) }, pressedScale = 0.9f)
-                        .padding(6.dp).size(22.dp),
-                )
-                Icon(
-                    Icons.Rounded.MoreHoriz,
-                    contentDescription = stringResource(R.string.immersive_shell_more),
-                    tint = Immersive.TextSecondary,
-                    modifier = Modifier.padding(start = 8.dp).clip(CircleShape).immersiveClickable(onClick = { menu = true }, pressedScale = 0.9f)
-                        .padding(6.dp).size(22.dp),
-                )
+                    stringResource(if (saved) R.string.immersive_detail_unsave else R.string.immersive_detail_save),
+                    if (saved) Immersive.AccentInk else Immersive.TextSecondary,
+                    Modifier.offset(x = (-13).dp),
+                ) { SongPlayer.setSaved(item.uri, !saved) }
+                RowAction(Icons.Rounded.MoreHoriz, stringResource(R.string.immersive_shell_more), Immersive.TextSecondary,
+                    Modifier.offset(x = (-13).dp)) { menu = true }
                 Spacer(Modifier.weight(1f))
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(38.dp).clip(CircleShape).background(Immersive.Text)
+                    modifier = Modifier.offset(x = 5.dp).size(48.dp)
                         .immersiveClickable(onClick = { item.togglePlay(playback) }, pressedScale = 0.9f),
                 ) {
-                    Icon(
-                        if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(if (playback.playing) R.string.immersive_player_pause else R.string.immersive_player_play),
-                        tint = Immersive.Page,
-                        modifier = Modifier.size(24.dp),
-                    )
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(Immersive.Text), contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(if (playback.playing) R.string.immersive_player_pause else R.string.immersive_player_play),
+                            tint = Immersive.Page,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/** A glyph of the row with a 48 dp target around it. */
+@Composable
+private fun RowAction(icon: ImageVector, label: String, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.size(48.dp).clip(CircleShape).immersiveClickable(onClick = onClick, pressedScale = 0.9f),
+    ) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp)) }
 }

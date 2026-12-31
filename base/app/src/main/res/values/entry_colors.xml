@@ -9,5 +9,4 @@
     <color name="widget_card">#F2FFFFFF</color>
     <color name="widget_text">#FF0B0B0C</color>
     <color name="widget_text_secondary">#FF56565C</color>
-    <color name="widget_hairline">#1F000000</color>
 </resources>

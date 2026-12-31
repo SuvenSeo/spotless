@@ -1,6 +1,5 @@
 package com.music.spotui.widget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -13,7 +12,6 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.view.View
 import android.widget.RemoteViews
-import androidx.compose.ui.graphics.toArgb
 import app.myspoti.engine.R
 import com.music.spotui.di.SongPlayer
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +27,7 @@ import kotlinx.coroutines.launch
  */
 class VinylWidget : AppWidgetProvider() {
 
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = render(context, manager, ids)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context.applicationContext, manager, ids)
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
@@ -49,54 +47,55 @@ class VinylWidget : AppWidgetProvider() {
 
         private data class Shown(val title: String, val artist: String, val coverUrl: String?, val playing: Boolean)
 
-        @Volatile private var shown = Shown("", "", null, false)
+        /** What the widget shows: null until this process was told, or read the saved song. */
+        @Volatile private var shown: Shown? = null
         @Volatile private var label: Bitmap? = null
         @Volatile private var labelUrl: String? = null
         private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         /** The track on screen changed (or its play state): turn or stop the record, and redraw. */
         fun show(context: Context, title: String, artist: String, coverUrl: String?, playing: Boolean) {
-            val next = Shown(title, artist, coverUrl, playing)
+            val next = Shown(title, artist, coverUrl?.takeIf { it.isNotBlank() }, playing)
             if (next == shown) return
             shown = next
             val app = context.applicationContext
             val manager = AppWidgetManager.getInstance(app)
             val ids = manager.getAppWidgetIds(ComponentName(app, VinylWidget::class.java))
-            if (ids.isEmpty()) return
-            render(app, manager, ids)
-            if (coverUrl != null && coverUrl != labelUrl) io.launch {
-                val bitmap = runCatching {
-                    com.bumptech.glide.Glide.with(app).asBitmap().load(coverUrl).submit(LABEL_PX, LABEL_PX).get()
-                }.getOrNull() ?: return@launch
+            if (ids.isNotEmpty()) draw(app, manager, ids)
+        }
+
+        private fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
+            val s = shown ?: WidgetKit.saved(context).let { Shown(it.title, it.artist, it.coverUrl, false) }.also { shown = it }
+            render(context, manager, ids, s)
+            val url = s.coverUrl ?: return
+            if (url != labelUrl) io.launch {
+                val bitmap = WidgetKit.cover(context, url, LABEL_PX) ?: return@launch
                 // A later track may have replaced it meanwhile.
-                if (shown.coverUrl != coverUrl) return@launch
+                val now = shown?.takeIf { it.coverUrl == url } ?: return@launch
                 label = round(bitmap)
-                labelUrl = coverUrl
-                render(app, manager, ids)
+                labelUrl = url
+                render(context, manager, ids, now)
             }
         }
 
-        private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        private fun render(context: Context, manager: AppWidgetManager, ids: IntArray, s: Shown) {
             val animations = android.provider.Settings.Global.getFloat(context.contentResolver,
                 android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
-            val content = VinylContent.of(shown.title, shown.artist, shown.coverUrl, shown.playing, animations)
-            val accent = com.music.spotui.data.api.SupportReminder.accentColor.toArgb()
+            val content = VinylContent.of(s.title, s.artist, s.coverUrl, s.playing, animations)
+            val idle = content.title.isBlank()
+            fun action(name: String, code: Int) = WidgetKit.action(context, VinylWidget::class.java, name, code, idle)
             val views = RemoteViews(context.packageName, R.layout.widget_vinyl).apply {
-                setTextViewText(R.id.widget_vinyl_title, content.title.ifBlank { context.getString(R.string.app_name) })
-                setTextViewText(R.id.widget_vinyl_artist, content.artist)
+                WidgetKit.titles(this, context, R.id.widget_vinyl_title, R.id.widget_vinyl_artist, content.title, content.artist)
                 setViewVisibility(R.id.widget_vinyl_spin, if (content.spinning) View.VISIBLE else View.GONE)
-                val art = label.takeIf { labelUrl == shown.coverUrl }
+                val art = label.takeIf { s.coverUrl != null && labelUrl == s.coverUrl }
                 if (art != null) setImageViewBitmap(R.id.widget_vinyl_label, art)
                 else setImageViewResource(R.id.widget_vinyl_label, R.mipmap.ic_launcher)
-                setImageViewResource(R.id.widget_vinyl_play,
-                    if (content.playing) app.myspoti.host.android.R.drawable.msp_ic_pause else app.myspoti.host.android.R.drawable.msp_ic_play)
-                setInt(R.id.widget_vinyl_play, "setColorFilter", accent)
-                setOnClickPendingIntent(R.id.widget_vinyl_previous, action(context, ACTION_PREVIOUS, 1))
-                setOnClickPendingIntent(R.id.widget_vinyl_play, action(context, ACTION_TOGGLE, 2))
-                setOnClickPendingIntent(R.id.widget_vinyl_next, action(context, ACTION_NEXT, 3))
-                val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                if (open != null) setOnClickPendingIntent(R.id.widget_vinyl_root,
-                    PendingIntent.getActivity(context, 4, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                WidgetKit.playButton(this, context, R.id.widget_vinyl_play_disc, R.id.widget_vinyl_play, content.playing)
+                setOnClickPendingIntent(R.id.widget_vinyl_previous, action(ACTION_PREVIOUS, 1))
+                setOnClickPendingIntent(R.id.widget_vinyl_play, action(ACTION_TOGGLE, 2))
+                setOnClickPendingIntent(R.id.widget_vinyl_next, action(ACTION_NEXT, 3))
+                setOnClickPendingIntent(R.id.widget_vinyl_record, WidgetKit.openPlayer(context))
+                setOnClickPendingIntent(R.id.widget_vinyl_root, WidgetKit.openApp(context))
             }
             manager.updateAppWidget(ids, views)
         }
@@ -115,10 +114,5 @@ class VinylWidget : AppWidgetProvider() {
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = 0xFF111111.toInt() })
             return out
         }
-
-        private fun action(context: Context, action: String, code: Int) = PendingIntent.getBroadcast(
-            context, code, Intent(context, VinylWidget::class.java).setAction(action),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
     }
 }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The card of the three widgets: light, or dark with the phone (values-night). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#E6181818" />
-    <corners android:radius="16dp" />
+    <solid android:color="@color/widget_card" />
+    <corners android:radius="20dp" />
 </shape>

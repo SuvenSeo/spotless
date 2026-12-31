@@ -51,9 +51,8 @@
     <string name="outside_action_last_night">Last night\'s music</string>
     <string name="outside_action_last_night_detail">The songs you played between 6 pm and 5 am, in order.</string>
     <string name="outside_action_random_album">Shuffle my albums</string>
-    <string name="outside_action_random_album_detail">Picks one of your saved albums and plays it whole.</string>
+    <string name="outside_action_random_album_detail">Your saved albums in a random order, each one played whole.</string>
     <string name="outside_action_no_last_night">Nothing was played on this phone last night.</string>
-    <string name="outside_action_no_album">Couldn\'t find a saved album to play. Check your connection and try again.</string>
     <string name="outside_action_not_ready">The player isn\'t ready yet. Check your connection and try again.</string>
     <!-- Live run: the next song follows your steps. -->
     <string name="outside_run_title">Live run</string>

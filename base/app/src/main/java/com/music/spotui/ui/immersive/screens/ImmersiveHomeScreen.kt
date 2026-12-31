@@ -321,6 +321,7 @@ internal fun ImmersiveHomeContent(
     val edition = rememberHomeEdition(layout, facetParent, navController, renderedShortcuts.orEmpty(),
         carousels, frontSession, playingContext, editionLibrary)
     val lostFavourites = if (facetParent.isEmpty() || facetParent == "music-chip") rememberLostFavourites() else emptyList()
+    val lostTitle = stringResource(R.string.history_lost_title)
     val stageCover = if (edition != null) edition.light.value
         else frontSession?.cover?.takeIf { homeGlass && it.isNotBlank() }
     val artReady = remember(stageCover, layout) { mutableStateOf(edition != null) }
@@ -512,8 +513,12 @@ internal fun ImmersiveHomeContent(
                                 }
                             }
                             // Songs once played a lot and long left, out of the phone's own record.
-                            if (lostFavourites.isNotEmpty()) item(key = "home:lost-favourites", contentType = "home:section") {
-                                LostFavouritesShelf(navController, lostFavourites)
+                            if (lostFavourites.isNotEmpty()) {
+                                homeShelf("home:lost-favourites", lostTitle,
+                                    lostFavourites.map { it.listen.cover }.filter { it.isNotBlank() }.distinct().take(3),
+                                    contentType = "home:section") {
+                                    LostFavouritesShelf(navController, lostFavourites)
+                                }
                             }
                             // Sections from extensions (home.sections), after Spotify's own.
                             item(key = "home:extensions", contentType = "home:extensions") {

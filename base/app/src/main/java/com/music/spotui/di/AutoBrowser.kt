@@ -321,17 +321,6 @@ object AutoBrowser {
         return true
     }
 
-    /** One of the account's saved albums, picked at random and played from its first song. False: none could be read. */
-    suspend fun playRandomAlbum(): Boolean {
-        if (!awaitPlayer()) return false
-        val album = firstResult { Graph.api.getLibrary() }?.filter { it.uri.startsWith("spotify:album:") }?.randomOrNull() ?: return false
-        val page = firstResult { Graph.api.getAlbumPage(album.spotifyId) } ?: return false
-        val first = page.tracks.firstOrNull { it.playable } ?: return false
-        pages[page.uri] = page
-        play("t|${page.uri}|${first.url}")
-        return true
-    }
-
     /** [MyspotiRuntime.api.ready], waited for (bounded) — the page loads after the car connects. */
     private suspend fun awaitPlayer(): Boolean =
         MyspotiRuntime.api.ready.value ||

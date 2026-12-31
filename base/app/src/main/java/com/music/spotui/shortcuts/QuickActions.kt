@@ -13,10 +13,10 @@ import app.myspoti.engine.R
 import app.myspoti.host.android.MyspotiRuntime
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.local.ListenHistory
-import com.music.spotui.di.AutoBrowser
 import com.music.spotui.di.Graph
 import com.music.spotui.di.LocalPlayer
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.queue.SavedAlbums
 import com.music.spotui.ui.feedback.Feedback
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -68,11 +68,20 @@ object QuickActions {
     /** True once something was asked to play. */
     suspend fun perform(action: QuickAction): Boolean = when (action) {
         QuickAction.LAST_NIGHT -> playLastNight()
-        QuickAction.RANDOM_ALBUM -> AutoBrowser.playRandomAlbum().also { if (!it) say(R.string.outside_action_no_album) }
+        QuickAction.RANDOM_ALBUM -> shuffleAlbums()
     }
 
     /** Last night's songs exist: the shortcut is offered only then. */
     fun hasLastNight(): Boolean = LastNight.songs(ListenHistory.all(), System.currentTimeMillis()).isNotEmpty()
+
+    /** Shuffle by album, once the player can play. It says itself when there is no album to play. */
+    private suspend fun shuffleAlbums(): Boolean {
+        if (withTimeoutOrNull(READY_MS) { MyspotiRuntime.api.ready.first { it } } == null) {
+            say(R.string.outside_action_not_ready); return false
+        }
+        withContext(Dispatchers.Main.immediate) { SavedAlbums.shuffle() }
+        return true
+    }
 
     private suspend fun playLastNight(): Boolean {
         val songs = withContext(Dispatchers.IO) { LastNight.songs(ListenHistory.all(), System.currentTimeMillis()) }.map(::songOf)

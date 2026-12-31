@@ -127,7 +127,6 @@ import com.music.spotui.ui.immersive.shell.rememberImmersiveBackdrop
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.immersive.shell.immersiveAlbumShelfSurface
-import com.music.spotui.ui.immersive.shell.immersiveCardSurface
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.LocalBarControlSize
@@ -679,7 +678,7 @@ private val HomeFacetsBarShape = RoundedCornerShape(22.dp)
 private val HomeFacetsChipInset = 12.dp
 
 /** How far a card's artwork sits inside its glass plate. */
-private val HomeCardInset = 8.dp
+internal val HomeCardInset = 8.dp
 
 /**
  * Home Glass shares the browsing chrome material with the mini-player and bottom tabs.
@@ -902,9 +901,9 @@ private fun HeroSection(navController: NavController, section: HomeSection, play
                             else onHomeItemClick(navController, item)
                         },
                         artworkModifier = continuity?.artworkModifier() ?: Modifier,
-                        // The one card set apart on the page: a plain plate, its artwork inset.
+                        // The same plate as a shelf card, its artwork inset as theirs is.
                         modifier = Modifier.width(cardWidth).pressHint(hint)
-                            .immersiveCardSurface(Immersive.Card)
+                            .immersiveGlassSurface(Immersive.Card)
                             .padding(HomeCardInset),
                         playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value,
                     )
@@ -929,10 +928,8 @@ internal fun ShelfSection(
             val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
             val away = rememberAway(item)
             val card = Modifier.width(if (compact) 112.dp else com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth).pressHint(hint)
-            // Artwork and words straight on the page: glass is for what floats over it, and a plate
-            // per card competed with the bars. The 13.0.1 layout keeps its own plates.
-            val plate = if (!previousLayout) card else if (item is HomeItem.Album) card.immersiveAlbumShelfSurface(Immersive.Card)
-                else card.immersiveCardSurface(Immersive.Card)
+            val plate = if (compact) card else if (item is HomeItem.Album) card.immersiveAlbumShelfSurface(Immersive.Card)
+                else card.immersiveGlassSurface(Immersive.Card)
             ImmersiveShelfCard(
                 title = item.name,
                 subtitle = item.cardSubtitle(),
@@ -944,7 +941,7 @@ internal fun ShelfSection(
                 },
                 artworkModifier = (continuity?.artworkModifier() ?: Modifier).dimmedArt(away),
                 // Album shelves can opt into a lighter plate; keep the inset and gesture target.
-                modifier = (if (!previousLayout) plate else plate.padding(HomeCardInset)).saidAway(away),
+                modifier = (if (compact) plate else plate.padding(HomeCardInset)).saidAway(away),
                 textFont = if (previousLayout) null else HomeTextFont,
                 titleFont = if (previousLayout) null else HomeDisplayFont,
                 round = item is HomeItem.Artist,
@@ -1001,7 +998,7 @@ private fun ShortcutTile(
     // Keep the old sizing, gesture and glass order when the edition is off.
     val target = modifier.heightIn(min = if (compact) 48.dp else 56.dp).pressHint(hint)
     val plate = if (compact) target.clip(Immersive.CoverMedium).background(Immersive.Raised.copy(alpha = 0.78f))
-        else target.immersiveCardSurface(Immersive.CoverMedium)
+        else target.immersiveGlassSurface(Immersive.CoverMedium)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = plate.saidAway(away).immersiveClickable(onClick = {
@@ -1098,7 +1095,7 @@ private fun OfflineDownloadsShelf(navController: NavController) {
                 textFont = HomeTextFont,
                 titleFont = HomeDisplayFont,
                 onClick = { navController.navigate(Routes.Downloads.route) },
-                modifier = card,
+                modifier = card.immersiveGlassSurface(Immersive.Card).padding(HomeCardInset),
             )
         }
         items(lists.size, key = { lists[it].first.uri }) { i ->
@@ -1117,7 +1114,7 @@ private fun OfflineDownloadsShelf(navController: NavController) {
                         else -> playlistRoute(id, c.name)
                     })
                 },
-                modifier = card,
+                modifier = card.immersiveGlassSurface(Immersive.Card).padding(HomeCardInset),
             )
         }
     }

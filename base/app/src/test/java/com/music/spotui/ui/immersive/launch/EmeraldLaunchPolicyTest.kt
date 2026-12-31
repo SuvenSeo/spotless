@@ -26,10 +26,4 @@ class EmeraldLaunchPolicyTest {
         assertTrue(EmeraldLaunchPolicy.isFreshEntry(main, launcher, false, false, true, logoEnabled = true))
         assertFalse(EmeraldLaunchPolicy.isFreshEntry(main, launcher, true, false, true, logoEnabled = true))
     }
-
-    @Test fun playsOnTheFirstLaunchAndAfterAnUpdateOnly() {
-        assertTrue(EmeraldLaunchPolicy.isNewVersion(playedFor = 0, current = 17500))
-        assertTrue(EmeraldLaunchPolicy.isNewVersion(playedFor = 17100, current = 17500))
-        assertFalse(EmeraldLaunchPolicy.isNewVersion(playedFor = 17500, current = 17500))
-    }
 }

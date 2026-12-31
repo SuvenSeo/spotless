@@ -50,20 +50,22 @@ object Immersive {
     // At 0.38 it measured 3.4:1 on black. In light 0.55 of near-black measured 4.30:1 on the page
     // (a Settings footer), so light takes 0.58: 4.7:1 on the page, 4.9:1 on white.
     val TextTertiary: Color get() = if (light) Color(0xFF0B0B0C).copy(alpha = 0.58f) else Color.White.copy(alpha = 0.50f)
+    /** The look's own accent while none is chosen in Settings. */
+    val DefaultAccent = Color(0xFFFF4F7B)
     /**
-     * The Spotless green Home and the launch use until an Immersive accent colour is chosen in Settings,
-     * then that colour (links, the selected tab, toggles). On the light page a colour too pale to be
-     * seen as a glyph (the green measures 1.7:1 on white) is taken deeper until it clears 3.2:1, which
-     * black words on it still read on.
+     * The look's own pink until an Immersive accent colour is chosen in Settings, then that colour
+     * (links, the selected tab, toggles). On the light page a colour too pale to be seen as a glyph
+     * (a chosen green measures 1.7:1 on white) is taken deeper until it clears 3.1:1, which black
+     * words on it still read on; the pink clears it as it is.
      */
     val Accent: Color get() {
         val chosen = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.ACCENT, light = light)
-            ?: com.music.spotui.data.api.SupportReminder.run { if (immersiveAccentChosen) immersiveAccent.color else com.music.spotui.ui.immersive.screens.SpotlessHomeGreen }
-        return if (light) deepen(chosen, Raised, 3.2f) else chosen
+            ?: com.music.spotui.data.api.SupportReminder.run { if (immersiveAccentChosen) immersiveAccent.color else DefaultAccent }
+        return if (light) deepen(chosen, Raised, 3.1f) else chosen
     }
     /**
-     * What sits on the accent: black, not white. White on the accent measures 1.7:1 on the default
-     * green and 3.15:1 on the pink a user can pick, under the 4.5:1 body text needs; black on those
+     * What sits on the accent: black, not white. White on the accent measures 3.15:1 on the default
+     * pink and 1.7:1 on the green a user can pick, under the 4.5:1 body text needs; black on those
      * same accents is 6.16–10.94:1, which is why the explicit badge and the play pill already use it.
      */
     //
@@ -76,13 +78,14 @@ object Immersive {
         return if (onBlack >= 4.5f || onBlack >= onWhite) Color.Black else Color.White
     }
     /**
-     * A label on an accent fill (the selected segment, a chosen filter, an install button): the
-     * accent's readable ink in both appearances.
+     * A label on an accent fill (the selected segment, a chosen filter, an install button): white in
+     * dark on an accent as deep as the look's own pink; on a paler one (a chosen green, where white is
+     * 1.7:1) and in light, [OnAccent].
      */
-    val OnAccentLabel: Color get() = OnAccent
+    val OnAccentLabel: Color get() = if (!light && 1.05f / (Accent.luminance() + 0.05f) >= 3f) Color.White else OnAccent
     /**
      * The accent as ink on the page (a link, a playing title, the Play and Shuffle words). The accent
-     * is a fill colour: on the light page the green measures 1.7:1, far under
+     * is a fill colour: on the light page the pink measures 3.15:1 and a chosen green 1.7:1, under
      * the 4.5:1 body text needs, so in light it is the same hue taken deeper until it clears 5:1 on
      * [Raised] — headroom that keeps it at 4.7:1 and up over the page and the glass plates too.
      * Dark is the accent exactly, as it always was.

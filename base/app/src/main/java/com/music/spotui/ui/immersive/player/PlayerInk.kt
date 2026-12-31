@@ -22,9 +22,9 @@ internal val LocalPlayerQuiet = compositionLocalOf { 0.72f }
 
 /** Small text needs 4.5:1; a little over it, since a cover is never one flat colour. */
 private const val QUIET_CONTRAST = 4.6f
-private const val TINT_CONTRAST = 5.2f
-private const val TITLE_CONTRAST = 5.6f
-private const val FAINTEST = 0.60f
+private const val TINT_CONTRAST = 4.7f
+private const val TITLE_CONTRAST = 4.7f
+private const val FAINTEST = 0.55f
 private const val HEAVIEST_VEIL = 0.60f
 
 internal fun contrastOf(a: Color, b: Color): Float {

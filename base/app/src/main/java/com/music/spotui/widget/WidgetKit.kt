@@ -18,7 +18,8 @@ import com.music.spotui.data.api.SupportReminder
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.data.preferences.LookPref
 import com.music.spotui.shortcuts.HomeShortcuts
-import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.screens.HomeAccent
+import com.music.spotui.ui.immersive.screens.HomeOnAccent
 import com.music.spotui.ui.navigation.Routes
 
 /**
@@ -63,11 +64,11 @@ internal object WidgetKit {
         return out
     }
 
-    /** The play button: a disc in the app's accent, its glyph, and what a tap does now, for TalkBack. */
+    /** The play button: a disc in Home's green or the accent chosen, its glyph, and what a tap does now, for TalkBack. */
     fun playButton(views: RemoteViews, context: Context, disc: Int, button: Int, playing: Boolean) {
         val immersive = LookPref.look == Look.IMMERSIVE
-        views.setInt(disc, "setColorFilter", (if (immersive) Immersive.Accent else SupportReminder.accentColor).toArgb())
-        views.setInt(button, "setColorFilter", (if (immersive) Immersive.OnAccent else Color.Black).toArgb())
+        views.setInt(disc, "setColorFilter", (if (immersive) HomeAccent else SupportReminder.accentColor).toArgb())
+        views.setInt(button, "setColorFilter", (if (immersive) HomeOnAccent else Color.Black).toArgb())
         views.setImageViewResource(button,
             if (playing) app.myspoti.host.android.R.drawable.msp_ic_pause else app.myspoti.host.android.R.drawable.msp_ic_play)
         views.setContentDescription(button, context.getString(

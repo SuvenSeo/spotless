@@ -82,6 +82,9 @@ object AppFontPref {
      */
     private var picked by mutableStateOf(read(prefs(com.music.spotui.di.Graph.app)))
 
+    /** Whether a font was picked, so that nothing draws in a typeface of its own any more. */
+    val isPicked: Boolean get() = picked != null
+
     internal fun read(p: android.content.SharedPreferences): AppFont? {
         p.getString(KEY, null)?.let { name -> return AppFont.entries.firstOrNull { it.name == name } }
         val legacy = legacyOrder.getOrNull(p.getInt(LEGACY_KEY, UNSET)) ?: return null

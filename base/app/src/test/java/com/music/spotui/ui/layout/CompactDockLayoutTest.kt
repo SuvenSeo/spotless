@@ -38,6 +38,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import app.myspoti.engine.R
+import com.music.spotui.data.preferences.KeepTabsPref
 import com.music.spotui.data.preferences.RadioTabPref
 import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.data.preferences.StudioLayoutPref
@@ -129,7 +130,8 @@ class CompactDockLayoutTest {
         assertEquals(start.height + pixels(12.dp), end.height, 1f)
         assertEquals("Search height matches the original icon bar", originalSearch.height, end.height, 0f)
         assertEquals("Search width matches the original icon bar", originalSearch.width, end.width, 0f)
-        assertEquals(pixels(8.dp), end.top - miniBounds.bottom, 1f)
+        // One dock: the mini player sits right on the tabs, with no gap between two pieces of glass.
+        assertEquals(0f, end.top - miniBounds.bottom, 1f)
         listOf(home, library, search).forEach { it.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp) }
         return miniBounds
     }
@@ -156,13 +158,53 @@ class CompactDockLayoutTest {
         val pill = fold.bounds()
         val inline = mini.bounds()
         assertEquals(expanded.left, pill.left, 1f)
-        assertEquals(expanded.right, inline.right, 1f)
+        // Parted: the current tab, the mini player and Search share the row, out to the same edges.
+        val searchButton = search.bounds()
+        assertEquals(expanded.right, searchButton.right, 1f)
+        assertEquals(pixels(56.dp), searchButton.width, 1f)
+        assertEquals(pixels(8.dp), searchButton.left - inline.right, 1f)
+        assertEquals(inline.bottom, searchButton.bottom, 1f)
         assertEquals(pixels(56.dp), pill.width, 1f)
         assertEquals(pixels(56.dp), pill.height, 1f)
         assertEquals(pixels(8.dp), inline.left - pill.right, 1f)
         assertEquals(inline.bottom, pill.bottom, 1f)
         fold.performClick()
         assertEquals(expanded, assertSharedEdges())
+    }
+
+    @Test fun partedSearchOpensSearchAndTheDockRejoins() {
+        mount()
+        rule.runOnIdle { chrome.minimize() }
+        search.performClick()
+        rule.onNodeWithText("destination: ${Routes.Search.route}").assertIsDisplayed()
+        assertSharedEdges()
+        // On Search the current tab's button already is Search, so the mini player has that room.
+        rule.runOnIdle { chrome.minimize() }
+        val right = rule.onRoot().bounds().right - pixels(14.dp)
+        assertEquals(right, mini.bounds().right, 1f)
+    }
+
+    @Test fun keepTabsVisibleKeepsTheDockJoined() {
+        mount()
+        rule.runOnIdle { KeepTabsPref.set(rule.activity.applicationContext, true) }
+        try {
+            rule.runOnIdle { chrome.minimize() }
+            assertSharedEdges()
+        } finally {
+            rule.runOnIdle { KeepTabsPref.set(rule.activity.applicationContext, false) }
+        }
+    }
+
+    @Test fun spotless13KeepsTheMiniPlayerAndTheTabsApart() {
+        mount()
+        rule.runOnIdle { Spotless13LookPref.set(rule.activity.applicationContext, true) }
+        try {
+            assertEquals(pixels(8.dp), search.bounds().top - mini.bounds().bottom, 1f)
+            rule.runOnIdle { chrome.minimize() }
+            assertEquals(rule.onRoot().bounds().right - pixels(14.dp), mini.bounds().right, 1f)
+        } finally {
+            rule.runOnIdle { Spotless13LookPref.set(rule.activity.applicationContext, false) }
+        }
     }
 
     @Test

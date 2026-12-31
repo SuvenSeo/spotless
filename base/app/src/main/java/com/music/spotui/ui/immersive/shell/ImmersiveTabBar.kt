@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
@@ -50,6 +51,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import app.myspoti.engine.R
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.look.ImmersiveSans
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.Routes
@@ -211,6 +213,9 @@ internal fun tabItems(): List<Routes> =
  * a large "Display size" or text scale, a long translation), the labels step aside and the bar
  * keeps the glyphs alone, each still named for TalkBack. That is the same width behaviour as the
  * minimised chrome: the bar folds to what fits rather than shrinking the type or cutting words.
+ *
+ * @param dockGlass set when the bar sits in the phone's one dock: the dock draws the glass (and
+ * records it here for the selection lens), so the pill and the Search circle draw none.
  */
 @Composable
 internal fun TabBarContent(
@@ -218,6 +223,7 @@ internal fun TabBarContent(
     onTabClick: (Routes) -> Unit,
     modifier: Modifier,
     useCompactGlyphs: Boolean = false,
+    dockGlass: LayerBackdrop? = null,
 ) {
     // Held for the same reason the content lambda below is keyed: it is captured once per key.
     val currentOnTabClick by androidx.compose.runtime.rememberUpdatedState(onTabClick)
@@ -229,7 +235,13 @@ internal fun TabBarContent(
     val labels = pillTabs.map { barLabel(it) }
 
     // A factory, not a value: each of the surfaces gets its own glass modifier.
-    val glassSurface: @Composable () -> Modifier = { Modifier.immersiveBrowsingChromeSurface(pillShape) }
+    val glassSurface: @Composable () -> Modifier =
+        if (dockGlass != null) ({ Modifier }) else ({ Modifier.immersiveBrowsingChromeSurface(pillShape) })
+    // In the dock Search has no circle of glass, so being on it shows as it does on the other tabs.
+    val searchFill = if (selectedTab == Routes.Search.route) Immersive.PressedFill else Color.Transparent
+    val searchSurface: @Composable () -> Modifier = if (dockGlass == null) glassSurface else ({
+        Modifier.drawBehind { drawCircle(searchFill, radius = (size.minDimension / 2f - PILL_INSET.toPx()).coerceAtLeast(0f)) }
+    })
 
     BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.BottomCenter) {
         val showLabels = rememberShowTabLabels(labels)
@@ -237,6 +249,8 @@ internal fun TabBarContent(
             selectedTabKey = selectedTab,
             modifier = Modifier.fillMaxWidth(),
             tabBarContentModifier = glassSurface,
+            standaloneTabModifier = searchSurface,
+            sharedGlass = dockGlass,
             colors = FloatingTabBarDefaults.colors(
                 backgroundColor = Color.Transparent,
                 indicatorColor = Immersive.PressedFill,

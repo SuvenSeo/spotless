@@ -8,4 +8,9 @@
     <string name="browse_search_loading">Searching</string>
     <string name="browse_open">Open</string>
     <string name="browse_tiles_failed">Couldn\'t load the categories.</string>
+    <!-- Library -->
+    <string name="browse_library_nothing_downloaded">Nothing downloaded yet. Playlists and albums you download show here.</string>
+    <string name="browse_library_search_songs">Search your songs</string>
+    <string name="browse_ask_failed">Your songs couldn\'t be read. Try again.</string>
+    <string name="browse_delete_phone_playlist">Delete “%1$s”? It is only on this phone. The songs stay.</string>
 </resources>

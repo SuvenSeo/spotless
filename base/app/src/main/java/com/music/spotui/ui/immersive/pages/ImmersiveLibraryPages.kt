@@ -74,10 +74,12 @@ fun ImmersiveFolderScreen(navController: NavController, uri: String, initialName
     var itemMenu by remember { mutableStateOf<LibraryEntry?>(null) }
     var generation by remember { mutableStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
+    // Never read, which is not the same as an empty folder.
+    var failed by remember { mutableStateOf(false) }
     LaunchedEffect(uri, generation) {
         withContext(Dispatchers.IO) {
             Graph.repository.provideLibraryFolder(uri).collect { r ->
-                if (r is Response.Success) server = r.data else if (r is Response.Error && server == null) server = emptyList()
+                if (r is Response.Success) { server = r.data; failed = false } else if (r is Response.Error && server == null) { server = emptyList(); failed = true }
             }
         }
         refreshing = false
@@ -151,8 +153,8 @@ fun ImmersiveFolderScreen(navController: NavController, uri: String, initialName
                 loading = entries == null,
                 entries = arranged,
                 artists = emptyList(),
-                loadFailed = false,
-                onRetry = { generation++ },
+                loadFailed = failed,
+                onRetry = { server = null; failed = false; generation++ },
                 navController = navController,
                 reorderLevel = uri,
                 pinned = 0,
@@ -175,6 +177,7 @@ fun ImmersiveLocalPlaylistScreen(navController: NavController, id: String) {
     val playlist = LocalPlaylists.playlists[id]
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     if (playlist == null) {
         LaunchedEffect(Unit) { navController.navigateUp() }
         return
@@ -183,9 +186,24 @@ fun ImmersiveLocalPlaylistScreen(navController: NavController, id: String) {
         ImmersiveSheetRow(Icons.Rounded.Edit, stringResource(R.string.local_rename), onClick = { menu = false; renaming = true })
         ImmersiveSheetRow(Icons.Rounded.DeleteOutline, stringResource(R.string.local_delete_playlist), destructive = true, onClick = {
             menu = false
-            LocalPlaylists.delete(id)
+            deleting = true
         })
     }
+    // This playlist exists nowhere but on this phone: asked first, as a Spotify folder is.
+    if (deleting) ImmersiveAlertDialog(
+        onDismissRequest = { deleting = false },
+        text = { Text(stringResource(R.string.browse_delete_phone_playlist, playlist.name), style = Immersive.Body) },
+        confirmButton = {
+            TextButton(onClick = { deleting = false; LocalPlaylists.delete(id) }) {
+                Text(stringResource(R.string.actions_picker_delete), style = Immersive.BodyStrong.copy(color = Immersive.Destructive))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { deleting = false }) {
+                Text(stringResource(R.string.cancel), style = Immersive.BodyStrong.copy(color = Immersive.AccentInk))
+            }
+        },
+    )
     if (renaming) ImmersiveNameDialog(
         stringResource(R.string.local_rename), playlist.name, stringResource(R.string.local_rename),
         onDismiss = { renaming = false },

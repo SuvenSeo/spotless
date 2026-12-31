@@ -55,6 +55,9 @@ import com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Words carried over from the Library's own search, taken once when the page opens. */
+internal var askLibrarySeed: String = ""
+
 /**
  * "Ask your library": questions about the songs this phone already holds — by artist, a year, a
  * length, what has not been played for a while, or a half-remembered lyric — answered from the
@@ -76,7 +79,7 @@ private fun AskLibraryContent(navController: NavController) {
     val status by AskLibrary.status.collectAsState()
     val index by AskLibrary.tracks.collectAsState()
     val liveHistory by com.music.spotui.data.index.LibraryIndex.items.collectAsState()
-    var text by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf(askLibrarySeed.also { askLibrarySeed = "" }) }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
 
     LaunchedEffect(Unit) { AskLibrary.ensureBuilt() }
@@ -234,7 +237,7 @@ private fun IndexProgress(status: AskLibrary.Status) {
 @Composable
 private fun IndexNote(status: AskLibrary.Status, songs: Int, onRebuild: () -> Unit) {
     val line = when {
-        status.phase == AskLibrary.Phase.FAILED -> stringResource(R.string.ask_library_index_failed, status.error.orEmpty())
+        status.phase == AskLibrary.Phase.FAILED -> stringResource(R.string.browse_ask_failed)
         status.running -> stringResource(R.string.ask_library_index_reading)
         songs == 0 -> stringResource(R.string.ask_library_index_empty)
         else -> stringResource(R.string.ask_library_index_summary, songs, status.lyrics)

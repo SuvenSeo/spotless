@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -99,7 +100,10 @@ import com.music.spotui.data.entity.LibraryEntry
 import com.music.spotui.data.local.LibraryOrder
 import com.music.spotui.data.preferences.isLibraryGridView
 import com.music.spotui.data.preferences.setLibraryGridView
+import com.music.spotui.data.offline.OfflineStatus
+import com.music.spotui.ui.components.DownloadBadge
 import com.music.spotui.ui.components.FastScrollbar
+import com.music.spotui.ui.components.FindQuery
 import com.music.spotui.ui.components.pressHint
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
@@ -107,7 +111,10 @@ import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.ImmersiveMoreButton
 import com.music.spotui.ui.immersive.components.ImmersiveSearchField
 import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
+import com.music.spotui.ui.immersive.components.OnThisPhone
 import com.music.spotui.ui.immersive.components.SectionHeader
+import com.music.spotui.ui.immersive.components.dimmedAway
+import com.music.spotui.ui.immersive.components.rememberAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveLibrarySkeleton
 import com.music.spotui.ui.immersive.components.immersiveThumbnailBorder
@@ -144,6 +151,7 @@ private val LibraryChipLabels = listOf(
     LibraryChip.ALBUMS to R.string.library_chip_albums,
     LibraryChip.PODCASTS to R.string.library_chip_podcasts,
     LibraryChip.SONGS to R.string.library_chip_songs,
+    LibraryChip.DOWNLOADED to R.string.collection_downloaded,
 )
 
 /**
@@ -209,15 +217,18 @@ fun ImmersiveLibraryScreen(navController: NavController) {
     // Read through the name, which redraws the screen once the account is known.
     val myId = ProfileCache.name?.let { ProfileCache.id }
     val artistSort = LibraryOrder.sort
+    // Read only for the chip that needs it: a download landing must not filter the library again.
+    val onPhone = if (kind == LibraryChip.DOWNLOADED) OnThisPhone.lists else emptySet()
     val sortedArtists = remember(followedArtists, artistSort) { LibraryOrder.arrangeArtists(followedArtists, artistSort) }
-    val (shownEntries, shownArtists) = remember(kind, allEntries, sortedArtists, followedShows, searchQuery, myId) {
+    val (shownEntries, shownArtists) = remember(kind, allEntries, sortedArtists, followedShows, searchQuery, myId, onPhone) {
         val (byKind, artists) = LibraryChips.apply(
             kind, allEntries, sortedArtists, LIBRARY_SONG_IDS, myId, followedShows, setOf(Api.HomeCache.EPISODES_ID),
+            onPhone = { OnThisPhone.holds(it) },
         )
-        if (searchQuery.isBlank()) byKind to artists
-        else byKind.filter {
-            it.name.contains(searchQuery, ignoreCase = true) || it.subtitle.contains(searchQuery, ignoreCase = true)
-        } to artists.filter { it.name.contains(searchQuery, ignoreCase = true) }
+        // The forgiving match of every "Find in" field: any word order, no accents ("beyonce" finds "Beyoncé").
+        val find = FindQuery.compile(searchQuery)
+        if (find.isEmpty) byKind to artists
+        else byKind.filter { find.matches(it.name, it.subtitle, it.artists) } to artists.filter { find.matches(it.name) }
     }
     // Only the whole library, unfiltered, can be put in a new order.
     val reorderLevel = if (kind == LibraryChip.ALL && searchQuery.isBlank()) LibraryOrder.ROOT else null
@@ -230,8 +241,15 @@ fun ImmersiveLibraryScreen(navController: NavController) {
             stringResource(R.string.assisted_curation_search_empty_view_no_result_title, searchQuery.trim())
         podcasts && showsLoad is Response.Success && followedShows.isEmpty() && searchQuery.isBlank() ->
             stringResource(R.string.library_podcasts_empty)
+        kind == LibraryChip.DOWNLOADED && shownEntries.isEmpty() && searchQuery.isBlank() ->
+            stringResource(R.string.browse_library_nothing_downloaded)
         else -> null
     }
+    // The library holds lists, not songs: a search that finds none can go on among the songs.
+    val searchSongs: (() -> Unit)? = if (searchQuery.isBlank()) null else ({
+        com.music.spotui.ui.immersive.pages.askLibrarySeed = searchQuery.trim()
+        navController.navigate(com.music.spotui.ui.navigation.AskLibraryRoute.route) { launchSingleTop = true }
+    })
     val chipError = if (showsFailed) stringResource(R.string.library_podcasts_error) else null
     val retry: () -> Unit = { if (showsFailed) vm.loadFollowedShows(); if (entries !is Response.Success) vm.load() }
 
@@ -254,7 +272,12 @@ fun ImmersiveLibraryScreen(navController: NavController) {
             query = searchQuery,
             onQuery = { searchQuery = it },
             kind = kind,
-            onKind = { kind = LibraryChips.toggle(kind, it) },
+            onKind = {
+                kind = LibraryChips.toggle(kind, it)
+                // Another list: from its top, not wherever the last one was scrolled to.
+                if (listState.firstVisibleItemIndex > 0) listState.requestScrollToItem(0)
+                if (gridState.firstVisibleItemIndex > 0) gridState.requestScrollToItem(0)
+            },
         )
     }
     val avatar = (account as? Response.Success)?.data
@@ -281,6 +304,7 @@ fun ImmersiveLibraryScreen(navController: NavController) {
                 onMenu = { itemMenu = it },
                 emptyText = chipEmpty,
                 errorText = chipError,
+                onSearchSongs = searchSongs,
             )
         } else {
             // The placeholders share one sweep while the library loads (see ImmersiveSkeletonSweep).
@@ -299,6 +323,7 @@ fun ImmersiveLibraryScreen(navController: NavController) {
                     onMenu = { itemMenu = it },
                     emptyText = chipEmpty,
                     errorText = chipError,
+                    onSearchSongs = searchSongs,
                 )
             }
         }
@@ -465,11 +490,11 @@ private fun LibraryHeader(
         ) { ImmersiveLargeTitle(title) }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(bottom = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = Immersive.Gutter, end = Immersive.Gutter - 15.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.immersiveClickable(onClick = onSort).padding(vertical = 6.dp),
+                modifier = Modifier.immersiveClickable(onClick = onSort).heightIn(min = 48.dp).padding(end = 12.dp),
             ) {
                 Icon(Icons.Rounded.SwapVert, contentDescription = null, tint = Immersive.Text, modifier = Modifier.size(18.dp))
                 Text(
@@ -484,10 +509,10 @@ private fun LibraryHeader(
                 contentDescription = stringResource(if (gridView) R.string.list_view else R.string.grid_view),
                 tint = Immersive.Text,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onToggleGrid)
-                    .padding(7.dp),
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleGrid)
+                    .padding(15.dp),
             )
         }
         AnimatedVisibility(
@@ -512,8 +537,11 @@ private fun LibraryHeader(
                 }
             }
         }
+        // Offline, what plays now is the first thing to ask for.
+        val chips = if (com.music.spotui.data.Connection.offline) LibraryChipLabels.sortedByDescending { it.first == LibraryChip.DOWNLOADED }
+            else LibraryChipLabels
         ImmersiveChipRow {
-            LibraryChipLabels.forEach { (k, label) ->
+            chips.forEach { (k, label) ->
                 ImmersiveChip(stringResource(label), selected = k == kind) { onKind(k) }
             }
         }
@@ -569,6 +597,8 @@ internal fun LibraryList(
     onMenu: (LibraryEntry) -> Unit,
     emptyText: String? = null,
     errorText: String? = null,
+    /** Goes on looking among the songs when a search found no list. */
+    onSearchSongs: (() -> Unit)? = null,
 ) {
     val haptic = rememberSpotlessHapticFeedback()
     val density = LocalDensity.current
@@ -682,7 +712,12 @@ internal fun LibraryList(
                         .background(if (dragged) Immersive.Raised else androidx.compose.ui.graphics.Color.Transparent, Immersive.CoverMedium)
                         .libraryMoveActions(moves, index, key, dragKey != null)
                         .pressHint { prefetchLibraryEntry(entry) }
-                        .immersiveClickable(onClick = { openLibraryEntry(entry, navController) }, pressedScale = 0.98f)
+                        .immersiveClickable(
+                            onClick = { openLibraryEntry(entry, navController) },
+                            // A row that can be dragged opens its menu when the hold ends (below).
+                            onLongClick = if (!movable && entry.uri.isNotBlank()) ({ onMenu(entry) }) else null,
+                            pressedScale = 0.98f,
+                        )
                         // Inside the clickable, so a long press that ends without moving opens nothing.
                         .then(
                             if (!movable) Modifier else Modifier.pointerInput(key, moves) {
@@ -695,7 +730,12 @@ internal fun LibraryList(
                                             dragOffset = 0f
                                         },
                                         onDrag = { change, amount -> change.consume(); dragOffset += amount.y; follow() },
-                                        onDragEnd = { finish(completed = true) },
+                                        onDragEnd = {
+                                            // Held and let go where it was: the item's menu, as anywhere else.
+                                            val still = dragOffset == 0f
+                                            finish(completed = true)
+                                            if (still && entry.uri.isNotBlank()) onMenu(entry)
+                                        },
                                         onDragCancel = { finish() },
                                     )
                                 } finally {
@@ -730,7 +770,13 @@ internal fun LibraryList(
                 }
             }
             // A chip with nothing of its own (no show followed) says so under the rows it keeps.
-            if (emptyText != null && !loadFailed) item(key = "library:chip-empty") { ImmersiveMessageState(emptyText) }
+            if (emptyText != null && !loadFailed) item(key = "library:chip-empty") {
+                ImmersiveMessageState(
+                    emptyText,
+                    actionLabel = if (onSearchSongs != null) stringResource(R.string.browse_library_search_songs) else null,
+                    onAction = onSearchSongs,
+                )
+            }
             if (loadFailed) {
                 item(key = "library:error") {
                     ImmersiveMessageState(
@@ -748,9 +794,12 @@ internal fun LibraryList(
 /** One row of the library: a cover, the name, the creator or kind, a pin mark and the menu. */
 @Composable
 private fun LibraryEntryRow(entry: LibraryEntry, onMenu: () -> Unit, modifier: Modifier = Modifier) {
+    val away = rememberAway(entry)
+    val downloaded by remember(entry) { derivedStateOf { OnThisPhone.isDownloaded(entry) } }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
+            .dimmedAway(away)
             .fillMaxWidth()
             .padding(horizontal = Immersive.Gutter, vertical = 4.dp),
     ) {
@@ -773,7 +822,11 @@ private fun LibraryEntryRow(entry: LibraryEntry, onMenu: () -> Unit, modifier: M
                         modifier = Modifier.padding(end = 4.dp).size(12.dp),
                     )
                 }
-                Text(text = entry.subtitle, style = Immersive.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (downloaded) DownloadBadge(OfflineStatus.Done, size = 14.dp, modifier = Modifier.padding(end = 6.dp))
+                Text(
+                    text = if (away) stringResource(R.string.immersive_offline_needs_connection) else entry.subtitle,
+                    style = Immersive.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         if (entry.uri.isNotBlank()) ImmersiveMoreButton(onClick = onMenu)
@@ -796,6 +849,8 @@ internal fun LibraryGrid(
     onMenu: (LibraryEntry) -> Unit,
     emptyText: String? = null,
     errorText: String? = null,
+    /** Goes on looking among the songs when a search found no list. */
+    onSearchSongs: (() -> Unit)? = null,
 ) {
     val haptic = rememberSpotlessHapticFeedback()
     val density = LocalDensity.current
@@ -921,7 +976,11 @@ internal fun LibraryGrid(
                     }
                     .libraryMoveActions(moves, index, key, dragKey != null)
                     .pressHint { prefetchLibraryEntry(entry) }
-                    .immersiveClickable(onClick = { openLibraryEntry(entry, navController) })
+                    .immersiveClickable(
+                        onClick = { openLibraryEntry(entry, navController) },
+                        onLongClick = if (!movable && entry.uri.isNotBlank()) ({ onMenu(entry) }) else null,
+                    )
+                    .dimmedAway(rememberAway(entry))
                     .then(
                         if (!movable) Modifier else Modifier.pointerInput(key, moves) {
                             try {
@@ -933,7 +992,11 @@ internal fun LibraryGrid(
                                         dragOffset = Offset.Zero
                                     },
                                     onDrag = { change, amount -> change.consume(); dragOffset += amount; follow() },
-                                    onDragEnd = { finish(completed = true) },
+                                    onDragEnd = {
+                                        val still = dragOffset == Offset.Zero
+                                        finish(completed = true)
+                                        if (still && entry.uri.isNotBlank()) onMenu(entry)
+                                    },
                                     onDragCancel = { finish() },
                                 )
                             } finally {
@@ -989,7 +1052,13 @@ internal fun LibraryGrid(
             }
         }
         if (emptyText != null && !loadFailed) {
-            item(key = "library:chip-empty", span = { GridItemSpan(maxLineSpan) }) { ImmersiveMessageState(emptyText) }
+            item(key = "library:chip-empty", span = { GridItemSpan(maxLineSpan) }) {
+                ImmersiveMessageState(
+                    emptyText,
+                    actionLabel = if (onSearchSongs != null) stringResource(R.string.browse_library_search_songs) else null,
+                    onAction = onSearchSongs,
+                )
+            }
         }
         if (loadFailed) {
             item(key = "library:error", span = { GridItemSpan(maxLineSpan) }) {

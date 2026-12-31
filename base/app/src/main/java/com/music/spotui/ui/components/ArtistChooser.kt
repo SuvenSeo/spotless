@@ -10,11 +10,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +48,11 @@ import app.myspoti.host.android.MyspotiRuntime
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import app.myspoti.engine.R
+import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.components.ImmersiveCover
+import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheet
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetTitle
 import com.music.spotui.ui.navigation.artistRoute
 import kotlinx.coroutines.launch
 
@@ -102,23 +112,39 @@ fun ArtistChooserHost() {
     val artists = ArtistChooser.artists
     if (artists.isEmpty()) return
     val dismiss = { ArtistChooser.artists = emptyList() }
+    val pick = { a: ArtistRef ->
+        val go = ArtistChooser.open
+        dismiss()
+        go(ArtistChooser.routeOf(a))
+    }
+    if (com.music.spotui.ui.navigation.isImmersive()) {
+        ImmersiveSheet(onDismiss = dismiss) {
+            ImmersiveSheetTitle(stringResource(R.string.choose_artist))
+            artists.forEach { a ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                        .immersiveClickable(onClick = { pick(a) }, pressedScale = 0.98f)
+                        .padding(horizontal = 22.dp, vertical = 8.dp),
+                ) {
+                    ImmersiveCover(artistPicture(a), Modifier.size(48.dp), CircleShape, placeholderIcon = Icons.Rounded.Person)
+                    Spacer(Modifier.width(14.dp))
+                    Text(a.name, style = Immersive.Body.copy(color = Immersive.Text), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        return
+    }
     com.music.spotui.ui.components.LookSheet(onDismissRequest = dismiss, containerColor = tone(0xFF282828)) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             Text(stringResource(R.string.choose_artist), color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 12.dp))
             artists.forEach { a ->
-                // The picture comes in after the name: the sheet opens at once.
-                val picture by produceState<String?>(null, a.uri) {
-                    value = if (a.uri.isBlank()) null
-                        else runCatching { MyspotiRuntime.api.catalog.artist(a.uri).images.minByOrNull { it.width ?: Int.MAX_VALUE }?.url }.getOrNull()
-                }
+                val picture = artistPicture(a)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        val go = ArtistChooser.open
-                        dismiss()
-                        go(ArtistChooser.routeOf(a))
-                    }.padding(horizontal = 20.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { pick(a) }.padding(horizontal = 20.dp, vertical = 8.dp),
                 ) {
                     Box(Modifier.size(48.dp).clip(CircleShape).background(tone(0xFF3E3E3E))) {
                         if (picture != null) GlideImage(model = picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp))
@@ -129,6 +155,16 @@ fun ArtistChooserHost() {
             }
         }
     }
+}
+
+/** The smallest picture of [a]. It comes in after the name: the sheet opens at once. */
+@Composable
+private fun artistPicture(a: ArtistRef): String? {
+    val picture by produceState<String?>(null, a.uri) {
+        value = if (a.uri.isBlank()) null
+            else runCatching { MyspotiRuntime.api.catalog.artist(a.uri).images.minByOrNull { it.width ?: Int.MAX_VALUE }?.url }.getOrNull()
+    }
+    return picture
 }
 
 /**

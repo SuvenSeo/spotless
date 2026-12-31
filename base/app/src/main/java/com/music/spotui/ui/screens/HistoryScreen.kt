@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -218,7 +219,7 @@ private fun ScrobblingTab() {
             if (lastFmUser == null) LastFmConnect { refresh++ } else {
                 OptionRow(
                     label = stringResource(R.string.history_lastfm_user, lastFmUser),
-                    detail = stringResource(R.string.history_pending, pendingLastFm),
+                    detail = pluralStringResource(R.plurals.sheets_listens_waiting, pendingLastFm, pendingLastFm),
                     checked = ScrobblePref.lastFm,
                     onChecked = { ScrobblePref.setLastFm(context, it); Scrobbler.flushNow(); refresh++ },
                 )
@@ -230,7 +231,7 @@ private fun ScrobblingTab() {
             if (listenBrainzUser == null) ListenBrainzConnect { refresh++ } else {
                 OptionRow(
                     label = stringResource(R.string.history_listenbrainz_user, listenBrainzUser),
-                    detail = stringResource(R.string.history_pending, pendingListenBrainz),
+                    detail = pluralStringResource(R.plurals.sheets_listens_waiting, pendingListenBrainz, pendingListenBrainz),
                     checked = ScrobblePref.listenBrainz,
                     onChecked = { ScrobblePref.setListenBrainz(context, it); Scrobbler.flushNow(); refresh++ },
                 )

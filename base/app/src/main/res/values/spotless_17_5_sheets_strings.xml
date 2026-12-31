@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- The Library's "+" sheet. -->
+    <string name="sheets_create_title">Add to Your Library</string>
+    <string name="sheets_create_from_phone">From this phone</string>
+    <!-- Scrobbling: plays not sent yet. -->
+    <plurals name="sheets_listens_waiting">
+        <item quantity="one">%1$d listen waiting</item>
+        <item quantity="other">%1$d listens waiting</item>
+    </plurals>
+</resources>

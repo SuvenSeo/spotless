@@ -4,6 +4,8 @@ import com.music.spotui.ui.theme.AppDestructive
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
+import com.music.spotui.ui.theme.LookMuted
+import com.music.spotui.ui.theme.LookText
 
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
@@ -33,6 +35,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +44,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
@@ -49,10 +56,32 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.sheets.ImmersiveQuickAction
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheet
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetGroup
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetHeader
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetOnGlass
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetQuickActions
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetRow
+import com.music.spotui.ui.immersive.sheets.ImmersiveSheetTitle
+import com.music.spotui.ui.immersive.sheets.rememberImmersiveSheetAccent
+import com.music.spotui.ui.navigation.isImmersive
 import com.music.spotui.ui.look.rememberFluidMotion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -141,20 +170,32 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
     )
 }
 
+/** One line of this file's menus: the Classic row, or in Immersive the option sheets' own row with room for a [detail]. */
 @Composable
-private fun SheetRow(
-    icon: ImageVector,
-    label: String,
-    detail: String? = null,
-    fluid: Boolean = false,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
+private fun SheetRow(icon: ImageVector, label: String, detail: String? = null, onClick: () -> Unit) {
+    if (isImmersive()) {
+        if (detail == null) ImmersiveSheetRow(icon, label, onClick = onClick)
+        else Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+                .immersiveClickable(onClick = onClick, pressedScale = 0.98f)
+                .padding(horizontal = 22.dp, vertical = 12.dp),
+        ) {
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Immersive.Text, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label, style = Immersive.Body.copy(color = Immersive.Text))
+                Text(detail, style = Immersive.Subhead)
+            }
+        }
+        return
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
-            .then(if (fluid) Modifier.immersiveClickable(onClick = onClick, enabled = enabled)
-                else Modifier.clickable(onClick = onClick))
+            .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
         Icon(icon, null, tint = AppMuted, modifier = Modifier.size(26.dp))
@@ -197,8 +238,11 @@ fun LibraryCreateSheet(navController: NavController, onDismiss: () -> Unit, onLi
             }
         }
         "blend" -> BlendSheet(navController, onDismiss)
-        else -> com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
-            Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        else -> if (isImmersive()) ImmersiveCreateMenu(
+            onDismiss = onDismiss, onAsk = { asking = it },
+            onImport = { onDismiss(); navController.navigate(com.music.spotui.ui.navigation.transferRoute("import")) },
+        ) else com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
+            Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
                 SheetRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.assisted_curation_search_playlist)) { asking = "playlist" }
                 SheetRow(Icons.Outlined.Group, stringResource(R.string.blend_title), stringResource(R.string.blend_detail)) { asking = "blend" }
                 SheetRow(Icons.Outlined.CreateNewFolder, stringResource(R.string.create_menu_item_folder_title)) { asking = "folder" }
@@ -211,6 +255,23 @@ fun LibraryCreateSheet(navController: NavController, onDismiss: () -> Unit, onLi
             }
         }
     }
+}
+
+/** The "+" in the Immersive look: what is made on Spotify as the round actions, then what starts from this phone. */
+@Composable
+private fun ImmersiveCreateMenu(onDismiss: () -> Unit, onAsk: (String) -> Unit, onImport: () -> Unit) = ImmersiveSheet(onDismiss = onDismiss) {
+    ImmersiveSheetTitle(stringResource(R.string.sheets_create_title))
+    ImmersiveSheetQuickActions(listOf(
+        ImmersiveQuickAction(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.assisted_curation_search_playlist)) { onAsk("playlist") },
+        ImmersiveQuickAction(Icons.Rounded.CreateNewFolder, stringResource(R.string.create_menu_item_folder_title)) { onAsk("folder") },
+        ImmersiveQuickAction(Icons.Rounded.Group, stringResource(R.string.blend_title)) { onAsk("blend") },
+    ))
+    ImmersiveSheetGroup(stringResource(R.string.sheets_create_from_phone)) {
+        SheetRow(Icons.Rounded.PhoneAndroid, stringResource(R.string.local_playlist_new), stringResource(R.string.local_add_note)) { onAsk("local") }
+        // A playlist built from a file: the review happens before anything reaches Spotify (transfer/).
+        SheetRow(Icons.Rounded.UploadFile, stringResource(R.string.transfer_import_row_title), stringResource(R.string.transfer_import_row_detail), onClick = onImport)
+    }
+    Spacer(Modifier.height(12.dp))
 }
 
 /**
@@ -249,10 +310,11 @@ private fun BlendSheet(navController: NavController, onDismiss: () -> Unit) {
         }
     }
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            Text(stringResource(R.string.blend_title), color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            if (isImmersive()) ImmersiveSheetTitle(stringResource(R.string.blend_title), subtitle = stringResource(R.string.blend_detail))
+            else Text(stringResource(R.string.blend_title), color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp))
-            if (busy) Text(stringResource(R.string.blend_working), color = AppMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp))
+            if (busy) Text(stringResource(R.string.blend_working), color = LookMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp))
             else {
                 SheetRow(Icons.Outlined.Share, stringResource(R.string.blend_invite)) {
                     busy = true
@@ -300,7 +362,7 @@ fun BlendInviteSheet(link: com.music.spotui.data.api.InviteLinks.BlendLink, navC
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(24.dp, 0.dp, 24.dp, 20.dp),
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp, 0.dp, 24.dp, 20.dp),
         ) {
             val v = invitation
             val inviter = v?.inviter
@@ -314,14 +376,14 @@ fun BlendInviteSheet(link: com.music.spotui.data.api.InviteLinks.BlendLink, navC
                 joinable && inviter != null -> stringResource(R.string.blend_invited_by, inviter.name)
                 else -> v.title ?: stringResource(R.string.blend_title)
             }
-            Text(title, color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(title, color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             val detail = when {
                 v == null && !failed -> stringResource(R.string.blend_working)
                 v == null -> null
                 joinable -> stringResource(R.string.blend_detail)
                 else -> v.subtitle
             }
-            if (detail != null) Text(detail, color = AppMuted, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            if (detail != null) Text(detail, color = LookMuted, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(24.dp))
             if (joinable) androidx.compose.material3.Button(
@@ -353,7 +415,7 @@ fun BlendInviteSheet(link: com.music.spotui.data.api.InviteLinks.BlendLink, navC
                 modifier = Modifier.fillMaxWidth().height(48.dp),
             ) { Text(stringResource(R.string.blend_invite), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
             TextButton(onClick = onDismiss, modifier = Modifier.padding(top = 4.dp)) {
-                Text(stringResource(R.string.blend_later), color = AppText)
+                Text(stringResource(R.string.blend_later), color = LookText)
             }
         }
     }
@@ -405,7 +467,7 @@ fun FolderScreen(navController: NavController, uri: String, initialName: String)
     // A change just written: the folder is read again once Spotify's list has had time to catch up.
     LaunchedEffect(uri) { com.music.spotui.data.api.LibraryEdits.reloads.collect { generation++ } }
     if (menu) com.music.spotui.ui.components.LookSheet(onDismissRequest = { menu = false }, containerColor = SheetColor) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             SheetRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.add_to_playlist_new_playlist_button_text)) { menu = false; newPlaylist = true }
             SheetRow(Icons.Outlined.Edit, stringResource(R.string.context_menu_rename_folder)) { menu = false; renaming = true }
             SheetRow(Icons.Outlined.Delete, stringResource(R.string.folder_delete)) { menu = false; deletingFolder = true }
@@ -501,7 +563,7 @@ fun LocalPlaylistScreen(navController: NavController, id: String) {
         return
     }
     if (menu) com.music.spotui.ui.components.LookSheet(onDismissRequest = { menu = false }, containerColor = SheetColor) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             SheetRow(Icons.Outlined.Edit, stringResource(R.string.local_rename)) { menu = false; renaming = true }
             SheetRow(Icons.Outlined.Delete, stringResource(R.string.local_delete_playlist)) {
                 menu = false
@@ -571,9 +633,9 @@ fun AddLocalToPlaylistSheet(track: LocalTrack, onDismiss: () -> Unit) {
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
         LazyColumn(Modifier.navigationBarsPadding().heightIn(max = 560.dp)) {
             item {
-                Text(stringResource(R.string.context_menu_add_to_playlist), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                Text(stringResource(R.string.context_menu_add_to_playlist), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(20.dp, 4.dp, 20.dp, 4.dp))
-                Text(stringResource(R.string.local_add_note), color = AppMuted, fontSize = 12.sp,
+                Text(stringResource(R.string.local_add_note), color = LookMuted, fontSize = 12.sp,
                     modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp))
                 SheetRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.add_to_playlist_new_playlist_button_text),
                     stringResource(R.string.local_playlist_subtitle)) { creating = true }
@@ -614,8 +676,8 @@ private fun PickRow(name: String, detail: String, cover: String?, onClick: () ->
             loading = placeholder(R.drawable.placeholder), failure = placeholder(R.drawable.placeholder),
             modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)))
         Column(Modifier.padding(start = 12.dp)) {
-            Text(name, color = AppText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, color = AppMuted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(name, color = LookText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = LookMuted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -642,7 +704,9 @@ fun LibraryItemSheet(
     var deleting by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf(false) }
     val fluid = rememberFluidMotion()
-    val sheet = rememberModalBottomSheetState()
+    val immersive = isImmersive()
+    // Straight to full height in Immersive, as its other option sheets open.
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = immersive)
     val scope = rememberCoroutineScope()
     var closing by remember { mutableStateOf(false) }
     // Material already handles swipe/back. On an action, let that same sheet settle
@@ -658,10 +722,6 @@ fun LibraryItemSheet(
             try { sheet.hide() } finally { onDismiss() }
         }
     }
-    @Composable
-    fun ActionRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-        SheetRow(icon, label, fluid = fluid, enabled = !closing) { if (!closing) onClick() }
-    }
     // The change shows in the list at once and is written in the app's own scope (the sheet is
     // closed by then); a refusal puts the list back and says so.
     fun act(edit: LibraryEdits.Edit, block: suspend () -> Unit) {
@@ -669,77 +729,168 @@ fun LibraryItemSheet(
         dismissMenu()
     }
     val api = app.myspoti.host.android.MyspotiRuntime.api
-    com.music.spotui.ui.components.LookSheet(
+    // Pinned on Spotify, or on this phone past Spotify's four: either way the row sits on top.
+    val pinnedNow = entry.pinned || com.music.spotui.data.local.LocalPins.has(entry.uri)
+    fun togglePin() {
+        if (pinnedNow) {
+            if (entry.pinned) act(LibraryEdits.Pin(entry.uri, false)) { api.library.unpin(entry.uri) }
+            else dismissMenu()
+            com.music.spotui.data.local.LocalPins.remove(entry.uri)
+        } else {
+            com.music.spotui.data.local.LocalPins.add(entry.uri)
+            act(LibraryEdits.Pin(entry.uri, true)) { api.library.pin(entry.uri) }
+        }
+    }
+    fun queue(next: Boolean) {
+        com.music.spotui.di.CollectionQueue.queue(entry.uri, next = next)
+        dismissMenu()
+    }
+    fun removeSaved() = act(LibraryEdits.Remove(entry.uri)) {
+        // A playlist leaves the rootlist and stays on the account; an album or a
+        // show leaves what the account saved.
+        if (entry.isPlaylist) api.playlists.unfollow(entry.uri) else api.library.remove(listOf(entry.uri))
+    }
+    fun moveTo(folderUri: String?) = act(LibraryEdits.Move(entry, folderUri)) { api.library.moveToFolder(entry.uri, folderUri) }
+    // A saved playlist or album: its songs can go into the queue or another playlist of yours.
+    val collection = entry.uri.startsWith("spotify:playlist:") || entry.uri.startsWith("spotify:album:")
+    // Tags on a saved album or show: the same local tags a track's menu writes.
+    val taggable = !entry.isFolder && (entry.uri.startsWith("spotify:album:") || entry.uri.startsWith("spotify:show:"))
+    val movable = entry.isPlaylist || entry.isFolder
+    // A menu on its way out takes no second tap.
+    fun once(action: () -> Unit): () -> Unit = { if (!closing) action() }
+    val select = onSelect?.let { pick -> once { dismissMenu(); pick() } }
+    if (immersive) ImmersiveSheetOnGlass(
+        onDismiss = { if (!closing) onDismiss() },
+        accent = rememberImmersiveSheetAccent(entry.coverUri.takeIf { it.isNotBlank() }),
+        maxHeight = com.music.spotui.ui.components.windowSize().heightDp.dp * 0.85f,
+        sheetState = sheet,
+    ) {
+        if (moving) {
+            ImmersiveSheetTitle(stringResource(R.string.library_move_to_folder), subtitle = entry.name)
+            FolderChoices(entry) { folder -> if (!closing) moveTo(folder) }
+        } else ImmersiveLibraryItemMenu(
+            entry = entry,
+            pinned = pinnedNow,
+            onPin = once { togglePin() },
+            onAdd = if (collection) once { merging = true } else null,
+            onPlayNext = if (collection) once { queue(next = true) } else null,
+            onQueue = if (collection) once { queue(next = false) } else null,
+            onShare = if (collection || entry.uri.startsWith("spotify:show:") || entry.uri.startsWith("spotify:artist:")) once {
+                com.music.spotui.ui.components.SpotifyCode.show(
+                    com.music.spotui.ui.components.ShareTarget(entry.uri, entry.name, entry.artists, entry.coverUri),
+                )
+                dismissMenu()
+            } else null,
+            onSelect = select,
+            onTags = if (taggable) once { tagging = true } else null,
+            onMove = if (movable) once { moving = true } else null,
+            onRemove = if (entry.isFolder) null else once { removeSaved() },
+            onDeleteFolder = if (entry.isFolder) once { deleting = true } else null,
+        )
+        Spacer(Modifier.height(12.dp))
+    } else com.music.spotui.ui.components.LookSheet(
         onDismissRequest = { if (!closing) onDismiss() }, sheetState = sheet, containerColor = SheetColor,
     ) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             Text(entry.name, color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp))
             if (!moving) {
                 // Picking several rows at once starts here: this row is the first ticked, the list
                 // turns into its ticks and the title into their bar.
-                if (onSelect != null) ActionRow(Icons.Outlined.Checklist, stringResource(R.string.library_more_select)) { dismissMenu(); onSelect() }
-                // A saved playlist or album: all its songs into the queue (read to the end first).
-                if (entry.uri.startsWith("spotify:playlist:") || entry.uri.startsWith("spotify:album:")) {
-                    ActionRow(Icons.AutoMirrored.Outlined.PlaylistPlay, stringResource(R.string.context_menu_play_next)) {
-                        com.music.spotui.di.CollectionQueue.queue(entry.uri, next = true); dismissMenu()
-                    }
-                    ActionRow(Icons.AutoMirrored.Outlined.QueueMusic, stringResource(R.string.context_menu_add_to_queue)) {
-                        com.music.spotui.di.CollectionQueue.queue(entry.uri, next = false); dismissMenu()
-                    }
+                if (select != null) SheetRow(Icons.Outlined.Checklist, stringResource(R.string.library_more_select), onClick = select)
+                // All its songs into the queue (read to the end first).
+                if (collection) {
+                    SheetRow(Icons.AutoMirrored.Outlined.PlaylistPlay, stringResource(R.string.context_menu_play_next)) { queue(next = true) }
+                    SheetRow(Icons.AutoMirrored.Outlined.QueueMusic, stringResource(R.string.context_menu_add_to_queue)) { queue(next = false) }
                 }
-                // Tags on a saved album or show: the same local tags a track's menu writes.
-                if (!entry.isFolder && (entry.uri.startsWith("spotify:album:") || entry.uri.startsWith("spotify:show:")))
-                    ActionRow(Icons.Outlined.Sell, stringResource(R.string.index_tags_title)) { tagging = true }
-                // Pinned on Spotify, or on this phone past Spotify's four: either way the row sits on top.
-                val pinnedNow = entry.pinned || com.music.spotui.data.local.LocalPins.has(entry.uri)
-                ActionRow(Icons.Outlined.PushPin, stringResource(if (pinnedNow) R.string.library_unpin else R.string.library_pin)) {
-                    if (pinnedNow) {
-                        if (entry.pinned) act(LibraryEdits.Pin(entry.uri, false)) { api.library.unpin(entry.uri) }
-                        else dismissMenu()
-                        com.music.spotui.data.local.LocalPins.remove(entry.uri)
-                    } else {
-                        com.music.spotui.data.local.LocalPins.add(entry.uri)
-                        act(LibraryEdits.Pin(entry.uri, true)) { api.library.pin(entry.uri) }
-                    }
-                }
-                if (entry.isPlaylist || entry.isFolder) ActionRow(Icons.Outlined.DriveFileMove, stringResource(R.string.library_move_to_folder)) { moving = true }
-                // A saved playlist or album: all its songs into another playlist of yours.
-                if (entry.uri.startsWith("spotify:playlist:") || entry.uri.startsWith("spotify:album:"))
-                    ActionRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.context_menu_add_to_playlist)) { merging = true }
-                if (entry.isFolder) ActionRow(Icons.Outlined.Delete, stringResource(R.string.folder_delete)) { deleting = true }
+                if (taggable) SheetRow(Icons.Outlined.Sell, stringResource(R.string.index_tags_title)) { tagging = true }
+                SheetRow(Icons.Outlined.PushPin, stringResource(if (pinnedNow) R.string.library_unpin else R.string.library_pin)) { togglePin() }
+                if (movable) SheetRow(Icons.Outlined.DriveFileMove, stringResource(R.string.library_move_to_folder)) { moving = true }
+                if (collection) SheetRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.context_menu_add_to_playlist)) { merging = true }
+                if (entry.isFolder) SheetRow(Icons.Outlined.Delete, stringResource(R.string.folder_delete)) { deleting = true }
                 // "Delete folder" is a folder's way out of the library (its playlists stay), so only
                 // the rows that are saved on the account have this one.
-                if (!entry.isFolder) ActionRow(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.library_remove_saved)) {
-                    act(LibraryEdits.Remove(entry.uri)) {
-                        // A playlist leaves the rootlist and stays on the account; an album or a
-                        // show leaves what the account saved.
-                        if (entry.isPlaylist) api.playlists.unfollow(entry.uri) else api.library.remove(listOf(entry.uri))
-                    }
-                }
-            } else {
-                val folders by androidx.compose.runtime.produceState<List<app.myspoti.api.LibraryItem>?>(null) {
-                    value = runCatching { api.library.items(folderUri = null, limit = 200).items.filter { it.kind == app.myspoti.api.MediaKind.FOLDER && it.uri != entry.uri } }
-                        .getOrDefault(emptyList())
-                }
-                ActionRow(Icons.Outlined.Home, stringResource(R.string.library_top_level)) { act(LibraryEdits.Move(entry, null)) { api.library.moveToFolder(entry.uri, null) } }
-                folders?.forEach { f ->
-                    ActionRow(Icons.Outlined.Folder, f.name) { act(LibraryEdits.Move(entry, f.uri)) { api.library.moveToFolder(entry.uri, f.uri) } }
-                }
-            }
+                if (!entry.isFolder) SheetRow(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.library_remove_saved)) { removeSaved() }
+            } else FolderChoices(entry) { moveTo(it) }
         }
     }
     if (tagging) com.music.spotui.ui.components.TagSheet(uri = entry.uri, title = entry.name) { tagging = false; dismissMenu() }
     if (merging) com.music.spotui.ui.components.AddCollectionToPlaylistSheet(entry.uri, entry.name) { merging = false; dismissMenu() }
-    if (deleting) androidx.compose.material3.AlertDialog(
+    if (deleting) com.music.spotui.ui.components.LookAlertDialog(
         onDismissRequest = { deleting = false },
         containerColor = SheetColor,
-        text = { Text(stringResource(R.string.folder_delete_confirm, entry.name), color = AppText) },
+        text = { Text(stringResource(R.string.folder_delete_confirm, entry.name), color = LookText) },
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = { deleting = false; act(LibraryEdits.Remove(entry.uri)) { api.library.deleteFolder(entry.uri) } }) {
                 Text(stringResource(R.string.actions_picker_delete), color = AppDestructive)
             }
         },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel), color = AppText) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel), color = LookText) } },
     )
+}
+
+/** Where a playlist or folder can go: the top level, then each folder of the library. */
+@Composable
+private fun FolderChoices(entry: LibraryEntry, onPick: (String?) -> Unit) {
+    val folders by androidx.compose.runtime.produceState<List<app.myspoti.api.LibraryItem>?>(null) {
+        value = runCatching {
+            app.myspoti.host.android.MyspotiRuntime.api.library.items(folderUri = null, limit = 200).items
+                .filter { it.kind == app.myspoti.api.MediaKind.FOLDER && it.uri != entry.uri }
+        }.getOrDefault(emptyList())
+    }
+    SheetRow(Icons.Outlined.Home, stringResource(R.string.library_top_level)) { onPick(null) }
+    folders?.forEach { f -> SheetRow(Icons.Outlined.Folder, f.name) { onPick(f.uri) } }
+}
+
+/**
+ * A library row's menu in the Immersive look: its cover and name, the round actions, then what to
+ * listen to and how it is kept. A null action is not offered.
+ */
+@Composable
+private fun ImmersiveLibraryItemMenu(
+    entry: LibraryEntry,
+    pinned: Boolean,
+    onPin: () -> Unit,
+    onAdd: (() -> Unit)?,
+    onPlayNext: (() -> Unit)?,
+    onQueue: (() -> Unit)?,
+    onShare: (() -> Unit)?,
+    onSelect: (() -> Unit)?,
+    onTags: (() -> Unit)?,
+    onMove: (() -> Unit)?,
+    onRemove: (() -> Unit)?,
+    onDeleteFolder: (() -> Unit)?,
+) {
+    // A folder has no cover of its own.
+    if (entry.isFolder) ImmersiveSheetTitle(entry.name, subtitle = entry.subtitle)
+    else ImmersiveSheetHeader(
+        title = entry.name, subtitle = entry.subtitle, coverUrl = entry.coverUri, round = entry.uri.startsWith("spotify:artist:"),
+    )
+    val pinLabel = stringResource(if (pinned) R.string.library_unpin else R.string.library_pin)
+    val addLabel = stringResource(R.string.sheet_quick_add)
+    val queueLabel = stringResource(R.string.sheet_quick_queue)
+    val shareLabel = stringResource(R.string.sheet_quick_share)
+    val moveLabel = stringResource(R.string.library_move_to_folder)
+    ImmersiveSheetQuickActions(buildList {
+        add(ImmersiveQuickAction(Icons.Rounded.PushPin, pinLabel, on = pinned, onClick = onPin))
+        if (onAdd != null) add(ImmersiveQuickAction(Icons.AutoMirrored.Rounded.PlaylistAdd, addLabel, onClick = onAdd))
+        if (onQueue != null) add(ImmersiveQuickAction(Icons.AutoMirrored.Rounded.QueueMusic, queueLabel, onClick = onQueue))
+        if (onShare != null) add(ImmersiveQuickAction(Icons.Rounded.IosShare, shareLabel, onClick = onShare))
+        // A folder has little else to do: moving it stands with its pin.
+        if (entry.isFolder && onMove != null) add(ImmersiveQuickAction(Icons.Rounded.DriveFileMove, moveLabel, onClick = onMove))
+    })
+    if (onPlayNext != null) ImmersiveSheetGroup(stringResource(R.string.sheet_group_use)) {
+        ImmersiveSheetRow(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(R.string.context_menu_play_next), onClick = onPlayNext)
+    }
+    ImmersiveSheetGroup(stringResource(R.string.sheet_group_manage)) {
+        if (onSelect != null) ImmersiveSheetRow(Icons.Rounded.Checklist, stringResource(R.string.library_more_select), onClick = onSelect)
+        if (onTags != null) ImmersiveSheetRow(Icons.Rounded.Sell, stringResource(R.string.index_tags_title), onClick = onTags)
+        if (!entry.isFolder && onMove != null) ImmersiveSheetRow(Icons.Rounded.DriveFileMove, moveLabel, onClick = onMove)
+        if (onRemove != null) ImmersiveSheetRow(
+            Icons.Rounded.RemoveCircleOutline, stringResource(R.string.library_remove_saved), tint = Immersive.Destructive, onClick = onRemove,
+        )
+        if (onDeleteFolder != null) ImmersiveSheetRow(
+            Icons.Rounded.DeleteOutline, stringResource(R.string.folder_delete), tint = Immersive.Destructive, onClick = onDeleteFolder,
+        )
+    }
 }

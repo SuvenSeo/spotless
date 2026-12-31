@@ -161,6 +161,9 @@ private const val LARGE_DP = 200f
  */
 internal val GlassTint: Color get() = Immersive.GlassGround.copy(alpha = if (Immersive.light) 0.55f else 0.42f)
 
+/** A clear glass plate for a control row on artwork; the readable floor applies to it like any other. */
+internal val GlassClearTint: Color get() = GlassTint.copy(alpha = if (Immersive.light) 0.28f else 0.22f)
+
 /** Alpha of the body on large glass: more opaque, there is text on it. */
 private const val LARGE_TINT_ALPHA = 0.60f
 
@@ -193,8 +196,8 @@ private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
  * The blur, the lens depth and the body's opacity follow the surface's size: a thin bar blurs
  * little and bends hard at its edge, a sheet blurs more and is more opaque. The strength
  * setting scales both the body and the diffusion, and every path keeps the same readable floor:
- * measured pixel by pixel in the lens shader, a heavier body where there is no shader. Use through [immersiveGlassSurface]; this one is for
- * surfaces that need a different tint or no lens (the top bar's strip).
+ * measured pixel by pixel in the lens shader, a heavier body where there is no shader. Use through
+ * [immersiveGlassSurface]; this one is for surfaces that need a different tint or no lens (the top bar's strip).
  *
  * @param press 0..1, how pressed the surface is (read in the draw phase): scales it a little and
  * bulges the lens. Null for a surface that is not touched.

@@ -159,8 +159,9 @@ private val FlatGlassRim: Brush get() = if (Immersive.light) Brush.verticalGradi
 private val FLAT_SHADOW = 18.dp
 
 /**
- * The opaque body: the app's raised fill, the material's own tint laid over it at
- * that tint's weight, and opaque whatever the tint was. It is a known colour, so the text on it has a floor: white is about 15:1 and
+ * The opaque body: the app's raised fill, the material's own tint laid over it at that tint's
+ * weight, and opaque whatever the tint was. It is a known colour, so the text on it has a floor:
+ * white is about 15:1 and
  * [Immersive.TextSecondary] about 7:1, both over the 4.5:1 body text needs. Opaque is the point;
  * this is the contrast floor, not a look.
  */

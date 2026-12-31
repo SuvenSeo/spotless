@@ -20,6 +20,6 @@ internal class LosslessFallbackSession {
     companion object {
         // One foreground lookup window after opting in. A hung provider must not hold up
         // the next item for the full patient FLAC-only timeout (or a second retry).
-        const val START_BUDGET_MS = 6_500L
+        const val START_BUDGET_MS = 12_000L
     }
 }

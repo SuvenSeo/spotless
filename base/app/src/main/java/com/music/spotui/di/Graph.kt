@@ -23,6 +23,7 @@ object Graph {
         com.music.spotui.data.preferences.Spotless13LookPref.init(application)
         com.music.spotui.data.preferences.StudioLayoutPref.init(application)
         com.music.spotui.data.preferences.StrictLosslessPref.init(application)
+        com.music.spotui.extensions.opensources.OpenSourceStore.init(application)
         // The data saver first: on a metered network with it on, nothing may go out, not even the page.
         com.music.spotui.data.DataSaver.init(application)
         // The Immersive look's appearance (dark, light, or the phone's): read before any screen draws.

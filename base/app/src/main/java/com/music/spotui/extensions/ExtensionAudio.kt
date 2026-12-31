@@ -89,7 +89,13 @@ object ExtensionAudio {
     fun streamedBy(t: LocalTrack): String? =
         t.uri.takeIf { it.scheme == SCHEME }?.let { known[it.lastPathSegment.orEmpty()]?.stream?.providerId }?.let(::extensionName)
 
-    private fun extensionName(id: String?): String? = id?.let { Extensions.registry.value.find(it)?.name }
+    private fun extensionName(id: String?): String? = id?.let {
+        Extensions.registry.value.find(it)?.name
+            ?: if (it.startsWith("addon:") || it.startsWith("module:")) {
+                val cfgId = it.substringAfter(':').substringBefore(':')
+                com.music.spotui.extensions.opensources.OpenSourceStore.configs.value.firstOrNull { c -> c.id == cfgId }?.displayName
+            } else null
+    }
 
     /** Bumped with each answer kept: the player's source line reads it to show an answer that came after the song changed. */
     val answers = androidx.compose.runtime.mutableIntStateOf(0)
@@ -130,7 +136,9 @@ object ExtensionAudio {
         if (com.music.spotui.data.preferences.StrictLosslessPref.on) return
         if (!Extensions.hasAudioSource() || com.music.spotui.data.DataSaver.active || !OfflineStore.networkAllowed(com.music.spotui.di.Graph.app)) return
         if (com.music.spotui.di.SongPlayer.activeDevice.value != null) return
-        val count = if (com.music.spotui.data.DataSaver.metered) 1 else 3
+        val hasCanonical = Extensions.registry.value.find("audio.lossless.flac")?.enabled == true
+        val count = if (com.music.spotui.data.DataSaver.metered) (if (hasCanonical) 0 else 1) else (if (hasCanonical) 1 else 3)
+        if (count == 0) return
         songs.asSequence()
             .filter { it.spotifyTrackId.isNotBlank() && it.playable && !playableDownload(it.spotifyTrackId) }
             .filter { known[it.spotifyTrackId]?.fresh != true }
@@ -360,7 +368,7 @@ object ExtensionAudio {
                     is LosslessLookupRecovery.Result.Unavailable -> { reason = answer.reason; null }
                 }
             }
-            val bound = if (strict) STRICT_PICK_MS else Extensions.PICK_AUDIO_MS + 1_000
+            val bound = if (strict) STRICT_PICK_MS else Extensions.PICK_FLAC_MS
             val first = try {
                 (cached ?: withTimeoutOrNull(bound) { lookup() })?.takeIf(::admits)
             } finally { picking.decrementAndGet() } ?: run {

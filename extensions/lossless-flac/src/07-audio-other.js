@@ -71,7 +71,7 @@
         if (!hasTime(1600)) break;
         var target = candidates[c];
         // First inspect with small Range request: instance may return direct audio bytes OR JSON `{ url }`
-        var r = httpGet(target, { 'Range': 'bytes=0-511' }, 3400);
+        var r = httpGet(target, { 'Range': 'bytes=0-511' }, 3400, 512, 3);
         if (!r.ok && r.status !== 206) continue;
         var ct = headerValue(r.headers, 'content-type').toLowerCase();
 
@@ -87,7 +87,7 @@
               clearCooldown('deezer_inst:' + base.toLowerCase());
               return {
                 format: probedIndirect.format,
-                url: String(indirectUrl),
+                url: probedIndirect.canonicalUrl || String(indirectUrl),
                 bitDepth: probedIndirect.bitDepth,
                 sampleRate: probedIndirect.sampleRate,
                 provider: 'Deezer',
@@ -98,16 +98,18 @@
           continue;
         }
 
+        var rawBytes = r.bodyBase64 ? base64ToBytes(r.bodyBase64) : null;
         var body = r.text || '';
         var fmt = '';
-        var streamInfo = flacStreamInfo(body);
+        var streamInfo = rawBytes ? flacStreamInfoBytes(rawBytes) : flacStreamInfo(body);
         if (streamInfo) fmt = 'flac';
-        else if (body.indexOf('ID3') === 0 || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) fmt = 'mp3';
+        else if ((rawBytes && rawBytes.length >= 3 && rawBytes[0] === 0x49 && rawBytes[1] === 0x44 && rawBytes[2] === 0x33) ||
+          body.indexOf('ID3') === 0 || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) fmt = 'mp3';
         if (fmt) {
           clearCooldown('deezer_inst:' + base.toLowerCase());
           return {
             format: fmt,
-            url: target,
+            url: r.finalUrl || target,
             bitDepth: streamInfo ? streamInfo.bitDepth : undefined,
             sampleRate: streamInfo ? streamInfo.sampleRate : undefined,
             provider: 'Deezer',
@@ -278,7 +280,7 @@
         (songPage.total == null || songPage.total === 0) && !songPage.hasMore && !songPage.next) {
       return { outcome: 'not-found' };
     }
-    var picked = pickBestCandidate(track, songList, function (it) {
+    var qqPick = function (it) {
       if (!it || !it.mid) return null;
       var singers = Array.isArray(it.singer)
         ? it.singer.map(function (s) { return s && s.name; }).filter(Boolean).join(', ')
@@ -292,7 +294,19 @@
         album: (it.album && (it.album.title || it.album.name)) ? String(it.album.title || it.album.name) : '',
         durationSec: Number(it.interval || 0)
       };
-    }, forDownload);
+    };
+    var picked = pickBestCandidate(track, songList, qqPick, forDownload);
+    if (!picked && queries[1] && hasTime(2600)) {
+      searchPayload.req.param.query = queries[1];
+      var srAlt = httpPost(QQ_MUSICU_URL, searchPayload, {
+        'Referer': 'https://y.qq.com/',
+        'Origin': 'https://y.qq.com'
+      }, 3200);
+      var altList = (srAlt.ok && srAlt.json && srAlt.json.req && srAlt.json.req.data &&
+        srAlt.json.req.data.body && srAlt.json.req.data.body.song &&
+        Array.isArray(srAlt.json.req.data.body.song.list)) ? srAlt.json.req.data.body.song.list : [];
+      picked = pickBestCandidate(track, altList, qqPick, forDownload);
+    }
 
     if (!picked || !hasTime(1800)) return null;
 
@@ -790,7 +804,7 @@
       track.isrc = memCatalogCache[isrcCacheKey];
     }
 
-    var searchUrl = NETEASE_SEARCH_URL + '?s=' + enc(primaryQ) + '&type=1&limit=12&offset=0';
+    var searchUrl = NETEASE_SEARCH_URL + '?s=' + enc(primaryQ) + '&type=1&limit=15&offset=0';
     var sr = null;
     if (forDownload && !track.isrc) {
       var dzUrl = 'https://api.deezer.com/search/track?q=' + enc(primaryQ) + '&limit=6';
@@ -820,39 +834,41 @@
     } else {
       // Real catalog replies can take 4+ seconds. Preserve the short prefetch/download
       // budgets; a foreground FLAC request explicitly opts in to waiting.
-      sr = httpGet(searchUrl, { 'Accept': 'application/json' }, track.patientFlac && !forDownload ? 9500 : 2800);
+      sr = httpGet(searchUrl, { 'Accept': 'application/json' }, track.patientFlac && !forDownload ? 9500 : 4200);
     }
 
-    if (sr && (sr.status === 401 || sr.status === 403 || sr.status === 429)) return null;
-    var rawSongs = (sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs))
+    var neteaseDenied = sr && (sr.status === 401 || sr.status === 403 || sr.status === 429);
+    var rawSongs = (!neteaseDenied && sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs))
       ? sr.json.result.songs : [];
-    var topCandidates = rankTopCandidates(track, rawSongs, mapNeteaseCloudItem, forDownload, 2);
+    var topCandidates = rankTopCandidates(track, rawSongs, mapNeteaseCloudItem, forDownload, 4);
 
     // Secondary query fallback (e.g. `<core> <artist>` when `<core> Live <artist>` only tagged live in album)
-    if (!topCandidates.length && queries[1] && hasTime(3000)) {
-      var sr2 = httpGet(NETEASE_SEARCH_URL + '?s=' + enc(queries[1]) + '&type=1&limit=12&offset=0', {
+    var sr2 = null;
+    if (!topCandidates.length && !neteaseDenied && queries[1] && hasTime(2600)) {
+      sr2 = httpGet(NETEASE_SEARCH_URL + '?s=' + enc(queries[1]) + '&type=1&limit=15&offset=0', {
         'Accept': 'application/json'
-      }, 2600);
-      if (sr2.status === 401 || sr2.status === 403 || sr2.status === 429) return null;
-      var altSongs = (sr2.ok && sr2.json && sr2.json.result && Array.isArray(sr2.json.result.songs))
-        ? sr2.json.result.songs : [];
-      topCandidates = rankTopCandidates(track, altSongs, mapNeteaseCloudItem, forDownload, 2);
+      }, 3600);
+      if (sr2.status !== 401 && sr2.status !== 403 && sr2.status !== 429) {
+        var altSongs = (sr2.ok && sr2.json && sr2.json.result && Array.isArray(sr2.json.result.songs))
+          ? sr2.json.result.songs : [];
+        topCandidates = rankTopCandidates(track, altSongs, mapNeteaseCloudItem, forDownload, 4);
+      }
     }
 
-    // A transport failure is distinct from a denial or a rate limit.
-    if (!topCandidates.length && (!sr || !sr.ok) && hasTime(3000)) {
+    // Fall back to GDStudio search only when NetEase transport failed or denied/rate-limited.
+    if (!topCandidates.length && (!sr || !sr.ok) && hasTime(2400)) {
       var gdsSearch = httpGet(
-        GDSTUDIO_API_URL + '?types=search&source=netease&name=' + enc(primaryQ) + '&count=10&pages=1',
+        GDSTUDIO_API_URL + '?types=search&source=netease&name=' + enc(primaryQ) + '&count=12&pages=1',
         { 'Accept': 'application/json' },
-        2800
+        3600
       );
       if (gdsSearch.ok && Array.isArray(gdsSearch.json)) {
-        topCandidates = rankTopCandidates(track, gdsSearch.json, mapNeteaseCloudItem, forDownload, 2);
+        topCandidates = rankTopCandidates(track, gdsSearch.json, mapNeteaseCloudItem, forDownload, 4);
       }
     }
 
     if (!topCandidates.length) {
-      if (emptyNeteaseSearch(sr) && (!queries[1] || emptyNeteaseSearch(sr2))) {
+      if (!neteaseDenied && emptyNeteaseSearch(sr) && (!queries[1] || emptyNeteaseSearch(sr2))) {
         return { outcome: 'not-found' };
       }
       if (sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs)) {
@@ -865,12 +881,15 @@
     var brParam = wantLossy ? '320' : '999';
 
     for (var cIdx = 0; cIdx < topCandidates.length; cIdx++) {
-      if (!hasTime(2000)) break;
+      if (!hasTime(1800)) break;
       var cand = topCandidates[cIdx];
       var ur = fetchGdStudioNeteaseUrl(cand.id, brParam);
       if (!ur || !ur.ok || !ur.json) {
         if (ur && (ur.status === 401 || ur.status === 403 || ur.status === 429)) {
-          markCooldown('provider:netease_gd', SOFT_COOLDOWN_MS, 'HTTP ' + ur.status);
+          if (!aheadMode) {
+            if (ur.status === 429) markCooldown('provider:netease_gd', Math.max(30000, ur.retryAfter || 60000), 'HTTP 429');
+            else markTransientCooldown('provider:netease_gd', 'HTTP ' + ur.status);
+          }
           break;
         }
         continue;
@@ -882,8 +901,11 @@
       var brKbps = Number(ur.json.br || 0);
       var byteSize = Number(ur.json.size || 0);
 
-      // Guard against 30-second VIP trial clips AND audio files whose true length mismatches track duration
-      if (byteSize > 0 && brKbps > 0) {
+      // Guard against 30-second VIP trial clips.
+      // GDStudio echoes `br: 999` (or `741`) as a tier sentinel for FLAC rather than the actual
+      // average bitrate, so only run exact estSec upper-bound checks on lossy measured bitrates.
+      var isFlacSentinel = brKbps === 999 || brKbps === 741 || brKbps > 400;
+      if (byteSize > 0 && brKbps > 0 && !isFlacSentinel) {
         var estSec = (byteSize * 8) / (brKbps * 1000);
         if (track.durationSec >= 65 && estSec > 0 && estSec < 48) {
           continue;
@@ -896,11 +918,15 @@
             continue;
           }
         }
-      } else if (byteSize > 0 && track.durationSec >= 75 && byteSize < 1400000) {
-        continue;
+      } else if (byteSize > 0 && track.durationSec >= 65) {
+        // Lossless floor check (200 kbps): catches 30s VIP previews without dropping Hi-Res or quiet FLACs.
+        var maxSecAtFloor = (byteSize * 8) / (200 * 1000);
+        if (maxSecAtFloor < Math.max(48, track.durationSec - 15)) {
+          continue;
+        }
       }
 
-      var probed = probeAudioStream(streamUrl, null, 2800);
+      var probed = probeAudioStream(streamUrl, null, 3000);
       if (!probed) {
         noteLookupSignal('media-probe-failed');
         if (lookupSignals && lookupSignals.some(function (s) {
@@ -915,13 +941,18 @@
       if (track.requireFlac && fmt !== 'flac') { noteLookupSignal('lossy-only'); continue; }
 
       clearCooldown('provider:netease_gd');
+      var effBytes = byteSize || probed.totalBytes || 0;
+      var effDurSec = cand.durationMs ? (cand.durationMs / 1000) : (track.durationSec || 0);
+      var realKbps = (isFlacSentinel && effBytes > 0 && effDurSec > 0)
+        ? Math.round((effBytes * 8) / (effDurSec * 1000))
+        : (brKbps || undefined);
       return {
         format: fmt,
-        url: streamUrl,
+        url: probed.canonicalUrl || streamUrl,
         bitDepth: probed.bitDepth,
         sampleRate: probed.sampleRate,
-        kbps: brKbps || undefined,
-        sizeHint: byteSize || probed.totalBytes || undefined,
+        kbps: realKbps,
+        sizeHint: effBytes || undefined,
         durationMs: cand.durationMs || track.durationMs || undefined,
         provider: 'NetEase',
         matchedTrack: cand.artist + ' - ' + cand.title + (cand.album ? (' [' + cand.album + ']') : ''),

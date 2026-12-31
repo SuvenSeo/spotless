@@ -244,4 +244,23 @@
     <string name="why_source_skipped">παραλείφθηκε: %1$s</string>
     <string name="why_source_title">Γιατί αυτή η πηγή;</string>
     <string name="extensions_guide">Πώς να εγκαταστήσεις επεκτάσεις</string>
+    <string name="why_source_lanes">Υποπηγές που δοκιμάστηκαν</string>
+    <string name="why_source_lane_row">%1$s · %2$d ms · %3$s</string>
+    <string name="open_sources_parallel_title">Παράλληλη αναζήτηση πηγών</string>
+    <string name="open_sources_parallel_detail">Ερώτηση σε NetEase, Monochrome και πρόσθετες πηγές ταυτόχρονα για πιο γρήγορη αναπαραγωγή.</string>
+    <string name="open_sources_tolerance_title">Ανοχή διάρκειας κομματιού</string>
+    <string name="open_sources_tolerance_detail">Επιτρεπτή διαφορά διάρκειας χωρίς ISRC.</string>
+    <string name="open_sources_tolerance_sec">%1$d δ</string>
+    <string name="open_sources_title">Προσαρμοσμένα addons και ευρετήρια module</string>
+    <string name="open_sources_detail">Προσθέστε διακομιστή addon HTTPS (συμβατό με BitChord) ή URL ευρετηρίου JS module.</string>
+    <string name="open_sources_add">Προσθήκη URL</string>
+    <string name="open_sources_dialog_title">Προσθήκη URL πηγής</string>
+    <string name="open_sources_dialog_hint">https://example.com ή index.json</string>
+    <string name="open_sources_checking">Έλεγχος…</string>
+    <string name="open_sources_cancel">Ακύρωση</string>
+    <string name="open_sources_save">Προσθήκη</string>
+    <string name="open_sources_remove">Αφαίρεση</string>
+    <string name="open_sources_kind_addon">Addon</string>
+    <string name="open_sources_kind_module">Ευρετήριο module</string>
+    <string name="open_sources_auth_unsupported">Απαιτεί επαλήθευση εφαρμογής BitChord</string>
 </resources>

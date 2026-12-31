@@ -13,8 +13,8 @@ object StrictLosslessPref {
     private fun prefs(c: Context) = c.getSharedPreferences("myspoti_prefs", Context.MODE_PRIVATE)
 
     private const val PARALLEL_KEY = "experimental_parallel_flac"
-    @Volatile private var parallel = false
-    private var parallelChecked by mutableStateOf(false)
+    @Volatile private var parallel = true
+    private var parallelChecked by mutableStateOf(true)
     val parallelOn: Boolean get() = parallel
     val parallelEnabled: Boolean get() = parallelChecked
 
@@ -43,7 +43,7 @@ object StrictLosslessPref {
         only = prefs(c).getBoolean(ONLY_KEY, false)
         onlyChecked = only
         skipUnavailableEnabled = prefs(c).getBoolean(SKIP_KEY, false)
-        parallel = prefs(c).getBoolean(PARALLEL_KEY, false)
+        parallel = prefs(c).getBoolean(PARALLEL_KEY, true)
         parallelChecked = parallel
     }
 

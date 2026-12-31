@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 17.1.0
+
+- **Higher lossless hit rate out of the box:** Parallel source racing is now on by default across zero-config NetEase and Tidal/Monochrome lookups, with a 12-second foreground lookup budget, shorter 900 ms metadata ISRC wait, immediate OkHttp cancellation when switching songs, reused compiled sandbox bytecode, gentler 5-strike 15 s cooldowns, and a 12 s post-fallback session window.
+- **Lossless FLAC 1.3.0:** Fixed GDStudio `br=999` Hi-Res FLAC false rejections using a 200 kbps floor check, replaced the hidden ±4–8 s duration cap with configurable track length tolerance (default 10 s), fixed NFD accent folding, Greek/Hebrew/Arabic/Thai script handling, slash-band (`AC/DC`) and secondary artist matching, tried up to 4 NetEase candidates and 2 Monochrome candidates, skipped Monochrome's wasted `308` hop on redirect-capable hosts, added bounded safe HTTPS redirects, avoided persistent cooldowns from background prefetch, and fixed Control Center source copy.
+- **BitChord-compatible Addon & Module Index support:** Add your own HTTPS Addon server (`manifest.json`/`search`/`stream`) or JS Module Index (`index.json`) in Immersive Settings → Playback → Audio sources. User-added sources race in parallel with ranged `bytes=0-0` preview checks and clear warnings when an addon requires BitChord app verification (no spoofing or auth bypasses).
+- **Source diagnostics:** "Why this source?" now lists each sub-source tried (`netease`, `tidal`, `qqmusic`) with elapsed time and outcome reasons.
+
 ## 17.0.0
 
 - **Lossless and audio accuracy:** Lossless FLAC 1.2.8 parses raw audio header bytes instead of UTF-8 text, accepts `audio/x-flac`, matches Greek, Hebrew, Arabic, Thai and accented Latin titles, verifies Amazon candidate metadata before selection, degrades `HI_RES_LOSSLESS` on Tidal `403`, and cools down failed Tidal token refreshes. Bit-perfect USB playback skips unnecessary 16-bit probes on high-resolution tracks, synchronizes DAC selection safely, and skips broken Samsung FLAC hardware decoders.

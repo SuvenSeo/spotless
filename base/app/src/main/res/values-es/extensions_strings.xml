@@ -244,4 +244,23 @@
     <string name="why_source_skipped">omitida: %1$s</string>
     <string name="why_source_title">¿Por qué esta fuente?</string>
     <string name="extensions_guide">Cómo instalar extensiones</string>
+    <string name="why_source_lanes">Subfuentes consultadas</string>
+    <string name="why_source_lane_row">%1$s · %2$d ms · %3$s</string>
+    <string name="open_sources_parallel_title">Consultar fuentes en paralelo</string>
+    <string name="open_sources_parallel_detail">Pregunta a NetEase, Monochrome y tus fuentes a la vez para reproducir la coincidencia más rápida.</string>
+    <string name="open_sources_tolerance_title">Tolerancia de duración</string>
+    <string name="open_sources_tolerance_detail">Diferencia permitida al emparejar canciones sin ISRC.</string>
+    <string name="open_sources_tolerance_sec">%1$d s</string>
+    <string name="open_sources_title">Addons e índices de módulos propios</string>
+    <string name="open_sources_detail">Añade tu propio servidor HTTPS compatible con BitChord o un índice de módulos JS.</string>
+    <string name="open_sources_add">Añadir URL</string>
+    <string name="open_sources_dialog_title">Añadir URL de fuente</string>
+    <string name="open_sources_dialog_hint">https://example.com o index.json</string>
+    <string name="open_sources_checking">Comprobando…</string>
+    <string name="open_sources_cancel">Cancelar</string>
+    <string name="open_sources_save">Añadir</string>
+    <string name="open_sources_remove">Quitar</string>
+    <string name="open_sources_kind_addon">Addon</string>
+    <string name="open_sources_kind_module">Índice de módulos</string>
+    <string name="open_sources_auth_unsupported">Requiere verificación de la app BitChord</string>
 </resources>

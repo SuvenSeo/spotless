@@ -285,12 +285,16 @@
 
     var catalog = monochromeCatalogBase(base);
     var lookupMs = track.patientFlac && !forDownload ? 8500 : 2200;
-    var monoUrl = catalog + '/search/tracks?q=' + enc(rawQuery) + '&limit=10';
+    var monoUrl = catalog + '/search/tracks?q=' + enc(rawQuery) + '&limit=12';
     var monoResp = httpGet(monoUrl, { 'Accept': 'application/json' }, lookupMs);
 
     if (!monoResp || !monoResp.ok || !monoResp.json) {
       if (!monoResp || monoResp.status === 0 || monoResp.status >= 500 || monoResp.status === 429) {
-        markCooldown(coolKey, 300000, 'HTTP ' + (monoResp ? monoResp.status : 0));
+        if (!aheadMode) {
+          var retryWait = monoResp && monoResp.status === 429 ? Math.max(30000, monoResp.retryAfter || 60000) : 0;
+          if (retryWait) markCooldown(coolKey, retryWait, 'HTTP 429');
+          else markTransientCooldown(coolKey, 'HTTP ' + (monoResp ? monoResp.status : 0));
+        }
       }
       return null;
     }
@@ -298,54 +302,78 @@
     var rawList = Array.isArray(monoResp.json.tracks)
       ? monoResp.json.tracks
       : (Array.isArray(monoResp.json.items) ? monoResp.json.items : []);
-    var picked = pickBestCandidate(track, rawList, mapMonochromeItem, forDownload);
+    var candidates = typeof rankTopCandidates === 'function'
+      ? rankTopCandidates(track, rawList, mapMonochromeItem, forDownload, 2)
+      : (function () { var p = pickBestCandidate(track, rawList, mapMonochromeItem, forDownload); return p ? [p] : []; })();
 
-    if (!picked && queries[1] && hasTime(2600)) {
-      var altResp = httpGet(catalog + '/search/tracks?q=' + enc(queries[1]) + '&limit=10', { 'Accept': 'application/json' }, Math.min(lookupMs, 3500));
+    var altResp = null;
+    if (!candidates.length && queries[1] && hasTime(2600)) {
+      altResp = httpGet(catalog + '/search/tracks?q=' + enc(queries[1]) + '&limit=12', { 'Accept': 'application/json' }, Math.min(lookupMs, 4000));
       if (altResp.ok && altResp.json) {
         var altList = Array.isArray(altResp.json.tracks) ? altResp.json.tracks :
           (Array.isArray(altResp.json.items) ? altResp.json.items : []);
-        picked = pickBestCandidate(track, altList, mapMonochromeItem, forDownload);
+        candidates = typeof rankTopCandidates === 'function'
+          ? rankTopCandidates(track, altList, mapMonochromeItem, forDownload, 2)
+          : (function () { var p = pickBestCandidate(track, altList, mapMonochromeItem, forDownload); return p ? [p] : []; })();
+      }
+    }
+    if (!candidates.length && queries[2] && hasTime(2400)) {
+      var altResp2 = httpGet(catalog + '/search/tracks?q=' + enc(queries[2]) + '&limit=12', { 'Accept': 'application/json' }, Math.min(lookupMs, 3500));
+      if (altResp2.ok && altResp2.json) {
+        var altList2 = Array.isArray(altResp2.json.tracks) ? altResp2.json.tracks :
+          (Array.isArray(altResp2.json.items) ? altResp2.json.items : []);
+        candidates = typeof rankTopCandidates === 'function'
+          ? rankTopCandidates(track, altList2, mapMonochromeItem, forDownload, 2)
+          : (function () { var p = pickBestCandidate(track, altList2, mapMonochromeItem, forDownload); return p ? [p] : []; })();
       }
     }
 
-    if (!picked) {
+    if (!candidates.length) {
       if (emptyMonochromeSearch(monoResp) && (!queries[1] || emptyMonochromeSearch(altResp))) {
         return { outcome: 'not-found' };
       }
       noteLookupSignal('catalog-no-verified-match');
       return null;
     }
-    if (!track.isrc && picked.isrc) {
-      track.isrc = picked.isrc;
-      memCatalogCache[isrcCacheKey] = picked.isrc;
+
+    for (var ci = 0; ci < candidates.length; ci++) {
+      var picked = candidates[ci];
+      if (!track.isrc && picked.isrc) {
+        track.isrc = picked.isrc;
+        memCatalogCache[isrcCacheKey] = picked.isrc;
+      }
+
+      var directRedirect = hostHas('http.maxRedirects');
+      var streamUrl = (directRedirect && catalog !== base ? catalog : base) + '/track/' + enc(picked.id);
+      if (!hasTime(1800)) return null;
+      var probeWait = Math.min(4500, Math.max(2000, timeLeft() - 300));
+      // On legacy hosts without http.maxRedirects, resolve only the exact migrated track route.
+      // On newer hosts, probe the catalog URL directly and let BasicHttp follow safe HTTPS redirects.
+      var migrationTarget = !directRedirect && catalog !== base ? catalog + '/track/' + enc(picked.id) : '';
+      var probed = probeAudioStream(streamUrl, null, probeWait, migrationTarget);
+      if (probed && probed.canonicalUrl) streamUrl = probed.canonicalUrl;
+      if (!probed) {
+        noteLookupSignal('media-probe-failed');
+        continue;
+      }
+
+      clearCooldown(coolKey);
+      var durSec = picked.durationSec || Math.round((track.durationMs || 0) / 1000) || 200;
+      var kbps = (probed.totalBytes && durSec > 0) ? Math.round((probed.totalBytes * 8) / (durSec * 1000)) : 0;
+      return {
+        format: probed.format,
+        url: streamUrl,
+        bitDepth: probed.bitDepth,
+        sampleRate: probed.sampleRate,
+        kbps: kbps || undefined,
+        sizeHint: probed.totalBytes || undefined,
+        durationMs: picked.durationMs || track.durationMs || undefined,
+        provider: 'Tidal / Monochrome',
+        matchedTrack: picked.artist + ' - ' + picked.title,
+        isrcMatched: matchesRequestedIsrc(track, picked.isrc)
+      };
     }
-
-    var streamUrl = base + '/track/' + enc(picked.id);
-    if (!hasTime(2200)) return null;
-    var probeWait = Math.min(4500, Math.max(2000, timeLeft() - 300));
-    // Resolve only the exact equivalent track route on the known same service, and only
-    // if its old endpoint explicitly sends that redirect. 401/403 and other hosts stay denied.
-    var migrationTarget = catalog !== base ? catalog + '/track/' + enc(picked.id) : '';
-    var probed = probeAudioStream(streamUrl, null, probeWait, migrationTarget);
-    if (probed && probed.canonicalUrl) streamUrl = probed.canonicalUrl;
-    if (!probed) { noteLookupSignal('media-probe-failed'); return null; }
-
-    clearCooldown(coolKey);
-    var durSec = picked.durationSec || Math.round((track.durationMs || 0) / 1000) || 200;
-    var kbps = (probed.totalBytes && durSec > 0) ? Math.round((probed.totalBytes * 8) / (durSec * 1000)) : 0;
-    return {
-      format: probed.format,
-      url: streamUrl,
-      bitDepth: probed.bitDepth,
-      sampleRate: probed.sampleRate,
-      kbps: kbps || undefined,
-      sizeHint: probed.totalBytes || undefined,
-      durationMs: picked.durationMs || track.durationMs || undefined,
-      provider: 'Tidal / Monochrome',
-      matchedTrack: picked.artist + ' - ' + picked.title,
-      isrcMatched: matchesRequestedIsrc(track, picked.isrc)
-    };
+    return null;
   }
 
   function parseTidalPlaybackPayload(data, providerLabel, wantHiRes, isrcMatched) {

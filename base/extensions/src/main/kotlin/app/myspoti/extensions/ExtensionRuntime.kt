@@ -66,9 +66,12 @@ class ExtensionRuntime(
     private val limits: Limits = Limits(),
     private val guard: SurfaceGuard = SurfaceGuard.app,
     private val raceChild: Boolean = false,
+    private val precompiled: Pair<org.mozilla.javascript.Script, org.mozilla.javascript.Script>? = null,
 ) : AutoCloseable {
     private val granted: Set<String> = Action.migrateGranted(grantedKeys)
     private val declared: Set<Action> = manifest.actionSet()
+    @Volatile private var compiledScripts: Pair<org.mozilla.javascript.Script, org.mozilla.javascript.Script>? = precompiled
+    @Volatile private var activeWorker: Thread? = null
 
     /** Whether [a] is in the manifest and granted. */
     fun has(a: Action): Boolean = a in declared && (a.key in granted || (a == Action.NETWORK && Action.NETWORK_ANY in granted))
@@ -114,11 +117,10 @@ class ExtensionRuntime(
 
     /** Loads the script. Throws [ExtensionException] when it does not load. */
     fun start() {
-        // Compiling is not the script's time: on a phone busy starting the app it alone can take
-        // seconds, and an extension was turned off for it. [Limits.loadMs] counts its top level only.
-        val (prelude, main) = run(limits.compileMs) { cx ->
+        // Compiling is not the script's time: reuse immutable interpreted bytecode in race children.
+        val (prelude, main) = compiledScripts ?: run(limits.compileMs) { cx ->
             cx.compileString(PRELUDE, "prelude.js", 1, null) to cx.compileString(script, manifest.main, 1, null)
-        }
+        }.also { compiledScripts = it }
         run(limits.loadMs) { cx ->
             val s = cx.initSafeStandardObjects(null, false)
             ScriptableObject.putProperty(s, "__host", hostObject(cx, s))
@@ -257,6 +259,7 @@ class ExtensionRuntime(
         // looked up for 15 s) has used none of its own time.
         val began = java.util.concurrent.atomic.AtomicLong(0)
         val task = thread.submit<T> {
+            activeWorker = Thread.currentThread()
             began.set(System.nanoTime())
             activePause = pause
             deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
@@ -277,6 +280,7 @@ class ExtensionRuntime(
             } finally {
                 deadline = Long.MAX_VALUE
                 activePause = null
+                activeWorker = null
             }
         }
         val queued = System.nanoTime()
@@ -299,13 +303,12 @@ class ExtensionRuntime(
             }
             await(task, timeoutMs, began.get(), pause)
         } catch (e: InterruptedException) {
-            // The caller gave up (a skip, a newer song): the call is stopped as well, or it kept the
-            // extension's only thread and the next song's lookup waited behind it. Running, it ends
-            // at the instruction observer's next look (it sees the interrupt) or at its next wait.
+            BasicHttp.cancelForThread(activeWorker)
             task.cancel(true)
             Thread.currentThread().interrupt()
             throw e
         } catch (e: TimeoutException) {
+            BasicHttp.cancelForThread(activeWorker)
             task.cancel(true)
             fail("took longer than $timeoutMs ms", e, timeout = true)
         } catch (e: java.util.concurrent.ExecutionException) {
@@ -469,8 +472,11 @@ class ExtensionRuntime(
         val r = runCatching { ExtJson.decodeFromString(HttpRequest.serializer(), json) }.getOrElse { throw error("http: unreadable request") }
         refusal(r)?.let { throw error(it) }
         throttle()
-        val response = runCatching { host.http(id, r.copy(timeout = r.timeout.coerceAtMost(remainingMs()))) }
-            .getOrElse { throw error("http: ${it.message ?: it.javaClass.simpleName}") }
+        val response = runCatching {
+            BasicHttp.withRedirectGuard({ target -> refusal(HttpRequest(url = target)) == null }) {
+                host.http(id, r.copy(timeout = r.timeout.coerceAtMost(remainingMs())))
+            }
+        }.getOrElse { throw error("http: ${it.message ?: it.javaClass.simpleName}") }
         return ExtJson.encodeToString(HttpResponse.serializer(), response)
     }
 
@@ -510,7 +516,11 @@ class ExtensionRuntime(
             val why = refusal(r) ?: if (!allowRequest()) "more than ${limits.requestsPerMinute} requests in a minute" else null
             if (why != null) return@map Result.failure(IllegalArgumentException(why))
             val sent = r.copy(timeout = r.timeout.coerceAtMost(remainingMs()))
-            Result.success(parallel().submit<HttpResponse> { host.http(id, sent) })
+            Result.success(parallel().submit<HttpResponse> {
+                BasicHttp.withRedirectGuard({ target -> refusal(HttpRequest(url = target)) == null }) {
+                    host.http(id, sent)
+                }
+            })
         }
         try {
             val answers = jobs.map { job ->
@@ -548,7 +558,9 @@ class ExtensionRuntime(
             override fun http(extensionId: String, request: HttpRequest): HttpResponse {
                 refusal(request)?.let { throw IllegalArgumentException(it) }
                 if (!allowRequest()) throw IllegalArgumentException("HTTP quota exceeded")
-                return host.http(extensionId, request)
+                return BasicHttp.withRedirectGuard({ target -> refusal(HttpRequest(url = target)) == null }) {
+                    host.http(extensionId, request)
+                }
             }
             override fun notify(extensionId: String, text: String) {
                 if (allowRequest(notifyTimes, MAX_NOTIFY_PER_HOUR, 3_600_000L)) host.notify(extensionId,text)
@@ -558,7 +570,7 @@ class ExtensionRuntime(
         val completion = java.util.concurrent.ExecutorCompletionService<String?>(parallel())
         val keys = granted.intersect(setOf("download.source", "audio.source", "network", "network.any", "storage", "notify"))
         val jobs = lanes.map { lane -> completion.submit(java.util.concurrent.Callable {
-            val child = ExtensionRuntime(manifest,script,sharedHost,keys,limits,guard,raceChild=true)
+            val child = ExtensionRuntime(manifest,script,sharedHost,keys,limits,guard,raceChild=true,precompiled=compiledScripts)
             children.add(child)
             try {
                 if (Thread.currentThread().isInterrupted) return@Callable null
@@ -580,7 +592,7 @@ class ExtensionRuntime(
                         else mime.equals("audio/flac", ignoreCase = true) || mime.equals("audio/x-flac", ignoreCase = true)
                     if (strict && !lossless) null else out
                 }
-            } catch (_: Exception) { null } finally { child.close() }
+            } catch (_: Exception) { null } finally { BasicHttp.cancelForThread(child.activeWorker); child.close() }
         }) }
         try {
             repeat(jobs.size) {
@@ -589,6 +601,7 @@ class ExtensionRuntime(
             }
             return null
         } finally {
+            children.forEach { BasicHttp.cancelForThread(it.activeWorker) }
             jobs.forEach { it.cancel(true) }
             children.forEach { it.close() }
         }

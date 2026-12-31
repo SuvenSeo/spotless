@@ -252,5 +252,24 @@
     <string name="ext_setting_cell">%1$s · Mobile data</string>
     <!-- "Why this source?": the chosen extension's own quality setting; %1$s is "Quality: FLAC", %2$s the extension. -->
     <string name="why_source_ext_quality">Its setting: %1$s (%2$s)</string>
+    <string name="why_source_lanes">Sub-sources tried</string>
+    <string name="why_source_lane_row">%1$s · %2$d ms · %3$s</string>
+    <string name="open_sources_parallel_title">Race sources in parallel</string>
+    <string name="open_sources_parallel_detail">Ask NetEase, Monochrome, and added sources at once so the fastest match plays.</string>
+    <string name="open_sources_tolerance_title">Track length tolerance</string>
+    <string name="open_sources_tolerance_detail">Allowed duration gap when matching songs without an ISRC.</string>
+    <string name="open_sources_tolerance_sec">%1$d s</string>
+    <string name="open_sources_title">Custom addons and module indexes</string>
+    <string name="open_sources_detail">Add your own HTTPS BitChord-compatible addon server or JS module index URL.</string>
+    <string name="open_sources_add">Add URL</string>
+    <string name="open_sources_dialog_title">Add source URL</string>
+    <string name="open_sources_dialog_hint">https://example.com or index.json</string>
+    <string name="open_sources_checking">Checking…</string>
+    <string name="open_sources_cancel">Cancel</string>
+    <string name="open_sources_save">Add</string>
+    <string name="open_sources_remove">Remove</string>
+    <string name="open_sources_kind_addon">Addon</string>
+    <string name="open_sources_kind_module">Module index</string>
+    <string name="open_sources_auth_unsupported">Requires BitChord app verification</string>
     <string name="extensions_guide">How to install extensions</string>
 </resources>

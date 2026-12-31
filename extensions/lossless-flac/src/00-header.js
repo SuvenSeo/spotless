@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var EXT_VERSION = '1.2.8';
+  var EXT_VERSION = '1.3.0';
   var DEFAULT_UA = 'LosslessFLAC-Myspoti/' + EXT_VERSION + ' (Android; Myspoti Extension API/1)';
   var STREAM_CACHE_MS = 180000;
 
@@ -198,10 +198,26 @@
   }
 
   function markCooldown(key, durationMs, reason) {
+    if (aheadMode) return;
     var m = getCooldownMap();
     m[key] = {
       until: Date.now() + Math.max(15000, Math.min(durationMs || SOFT_COOLDOWN_MS, 900000)),
       reason: String(reason || 'cooldown').substring(0, 80)
+    };
+    saveCooldownMap(m);
+  }
+
+  function markTransientCooldown(key, reason) {
+    if (aheadMode) return;
+    var m = getCooldownMap();
+    var prev = m[key];
+    var strikes = (prev && prev.strikes ? prev.strikes : 0) + 1;
+    var steps = [15000, 45000, 120000];
+    var wait = steps[Math.min(strikes - 1, steps.length - 1)];
+    m[key] = {
+      until: Date.now() + wait,
+      strikes: strikes,
+      reason: String(reason || 'transient').substring(0, 80)
     };
     saveCooldownMap(m);
   }
@@ -259,6 +275,7 @@
         text: '',
         json: null,
         headers: {},
+        finalUrl: '',
         error: r ? String(r.error) : 'request failed',
         retryAfter: 0
       };
@@ -279,6 +296,7 @@
       ok: !!r.ok,
       text: r.body || '',
       bodyBase64: r.bodyBase64 || '',
+      finalUrl: r.finalUrl || '',
       json: parsed,
       headers: r.headers || {},
       error: null,
@@ -290,7 +308,7 @@
     var want = requestedMs || 5000;
     var left = timeLeft();
     if (left < 1100) return 0;
-    var maxSafe = Math.max(800, Math.floor((left - 350) / 2));
+    var maxSafe = Math.max(800, left - 350);
     return Math.min(want, maxSafe);
   }
 
@@ -309,21 +327,25 @@
     return h;
   }
 
-  function httpCall(method, url, body, headers, timeoutMs, prefixBytes) {
+  function httpCall(method, url, body, headers, timeoutMs, prefixBytes, maxRedirects) {
     var wait = clampTimeout(timeoutMs || 5000);
     if (!wait) {
       noteLookupSignal('budget-exhausted');
-      return { status: 0, ok: false, text: '', json: null, headers: {}, error: 'budget exhausted', retryAfter: 0 };
+      return { status: 0, ok: false, text: '', json: null, headers: {}, finalUrl: '', error: 'budget exhausted', retryAfter: 0 };
     }
     try {
-      var resp = myspoti.http.request({
+      var req = {
         url: url,
         method: method || 'GET',
         headers: buildHeaders(headers),
         body: body === undefined || body === null ? undefined : body,
         timeout: wait,
         responsePrefixBytes: prefixBytes
-      });
+      };
+      if (maxRedirects > 0 && hostHas('http.maxRedirects')) {
+        req.maxRedirects = Math.min(3, maxRedirects);
+      }
+      var resp = myspoti.http.request(req);
       var reply = shapeHttpReply(resp);
       if (lookupSignals) {
         var status = Number(reply.status);
@@ -348,14 +370,15 @@
         text: '',
         json: null,
         headers: {},
+        finalUrl: '',
         error: String(e && e.message ? e.message : e),
         retryAfter: 0
       };
     }
   }
 
-  function httpGet(url, headers, timeoutMs, prefixBytes) {
-    return httpCall('GET', url, undefined, headers, timeoutMs, prefixBytes);
+  function httpGet(url, headers, timeoutMs, prefixBytes, maxRedirects) {
+    return httpCall('GET', url, undefined, headers, timeoutMs, prefixBytes, maxRedirects);
   }
 
   function httpPost(url, body, headers, timeoutMs) {

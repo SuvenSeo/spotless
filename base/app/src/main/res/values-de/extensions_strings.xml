@@ -244,4 +244,23 @@
     <string name="why_source_skipped">übersprungen: %1$s</string>
     <string name="why_source_title">Warum diese Quelle?</string>
     <string name="extensions_guide">So installierst du Erweiterungen</string>
+    <string name="why_source_lanes">Geprüfte Unterquellen</string>
+    <string name="why_source_lane_row">%1$s · %2$d ms · %3$s</string>
+    <string name="open_sources_parallel_title">Quellen parallel abfragen</string>
+    <string name="open_sources_parallel_detail">NetEase, Monochrome und eigene Quellen gleichzeitig fragen, damit der schnellste Treffer spielt.</string>
+    <string name="open_sources_tolerance_title">Toleranz der Titellänge</string>
+    <string name="open_sources_tolerance_detail">Erlaubter Längenunterschied beim Abgleich ohne ISRC.</string>
+    <string name="open_sources_tolerance_sec">%1$d s</string>
+    <string name="open_sources_title">Eigene Addons und Modul-Indizes</string>
+    <string name="open_sources_detail">Eigenen HTTPS-Addon-Server (BitChord-kompatibel) oder JS-Modul-Index hinzufügen.</string>
+    <string name="open_sources_add">URL hinzufügen</string>
+    <string name="open_sources_dialog_title">Quell-URL hinzufügen</string>
+    <string name="open_sources_dialog_hint">https://example.com oder index.json</string>
+    <string name="open_sources_checking">Wird geprüft…</string>
+    <string name="open_sources_cancel">Abbrechen</string>
+    <string name="open_sources_save">Hinzufügen</string>
+    <string name="open_sources_remove">Entfernen</string>
+    <string name="open_sources_kind_addon">Addon</string>
+    <string name="open_sources_kind_module">Modul-Index</string>
+    <string name="open_sources_auth_unsupported">Erfordert BitChord-App-Verifizierung</string>
 </resources>

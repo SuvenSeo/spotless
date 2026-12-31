@@ -96,8 +96,12 @@
   }
 
   function normalizeMatchText(s) {
-    var lower = foldAccents(stripFeaturing(s).toLowerCase());
-    // Rhino-compatible ranges: keep combining marks, vowel signs and viramas;
+    var lower = stripFeaturing(s).toLowerCase();
+    if (typeof lower.normalize === 'function') {
+      lower = lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+    lower = foldAccents(lower);
+    // Rhino-compatible ranges: keep script vowel signs and viramas;
     // do not transliterate or strip an entire title down to its Latin suffix.
     if (typeof lower.normalize === 'function') lower = lower.normalize('NFC');
     return lower
@@ -184,7 +188,7 @@
     var isRemix = QUAL_REMIX_RE.test(qualStr) || (checkAlbum && QUAL_REMIX_RE.test(albumStr));
     var remixName = quals.filter(function (q) { return QUAL_REMIX_RE.test(q); })[0] || '';
     var version = qualStr.match(/\b(cover|reprise|radio\s+(?:edit|version|mix)|male|female|instrumental|sped\s+up|slowed|nightcore|acapella|a\s+cappella|extended\s+version|demo)\b/i);
-    var film = qualStr.match(/(?:^|\|\s*)from\s+(?:the\s+film\s+)?([^|]+)/i);
+    var film = qualStr.match(/(?:^|\|\s*)from\s+(?:the\s+(?:motion\s+picture|film|movie|original\s+soundtrack)\s+)?([^|]+)/i);
     var language = qualStr.match(/\b(tamil|hindi|malayalam|telugu|kannada|sinhala|english)(?:\s+version)?\b/i);
     var isKaraoke = !!(QUAL_KARAOKE_RE.test(qualStr) || (checkAlbum && QUAL_KARAOKE_RE.test(albumStr)));
     var isInstrumental = !!(QUAL_INSTRUMENTAL_RE.test(qualStr) || (checkAlbum && QUAL_INSTRUMENTAL_RE.test(albumStr)));
@@ -199,7 +203,7 @@
       unplugged: isUnplugged,
       acoustic: isAcoustic,
       remix: isRemix,
-      mixName: normalizeMatchText(remixName.replace(/\b(?:remix|rmx)\b/ig, ' ')),
+      mixName: normalizeMatchText(remixName.replace(/\b(?:remix|rmx|mix|extended|club|dub|vip)\b/ig, ' ')),
       version: version ? normalizeMatchText(version[1]) : '',
       film: film ? normalizeMatchText(film[1]) : '',
       language: language ? language[1] : '',
@@ -214,7 +218,12 @@
   function editionsCompatible(expEd, candEd) {
     if (expEd.karaoke !== candEd.karaoke) return false;
     if (expEd.instrumental !== candEd.instrumental) return false;
-    if (expEd.remix !== candEd.remix || expEd.mixName !== candEd.mixName) return false;
+    if (expEd.remix !== candEd.remix) return false;
+    if (expEd.mixName && candEd.mixName && expEd.mixName !== candEd.mixName) {
+      var mA = ' ' + expEd.mixName + ' ';
+      var mB = ' ' + candEd.mixName + ' ';
+      if (mA.indexOf(mB) < 0 && mB.indexOf(mA) < 0) return false;
+    }
     if (expEd.version !== candEd.version) return false;
     if ((expEd.clean && candEd.explicit) || (expEd.explicit && candEd.clean)) return false;
     if (expEd.language && candEd.language && expEd.language !== candEd.language) return false;
@@ -322,6 +331,7 @@
   function coreTitleSimilarity(expCore, candCore) {
     if (!expCore || !candCore) return 0.0;
     if (expCore === candCore) return 1.0;
+    if (expCore.replace(/\s+/g, '') === candCore.replace(/\s+/g, '')) return 0.96;
 
     // CJK unspaced title fallback
     if (hasCjkChars(expCore) || hasCjkChars(candCore)) {
@@ -367,10 +377,28 @@
   }
 
   function splitArtistNames(raw) {
-    return String(raw || '')
-      .split(/\s*(?:,|;|&|\/|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\bx\b)\s*/i)
-      .map(function (s) { return normalizeMatchText(s); })
+    var text = String(raw || '').trim();
+    if (!text) return [];
+    var parts = text
+      .split(/\s*(?:,|;|&|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\bx\b)\s*/i)
+      .map(function (s) { return s.trim(); })
       .filter(Boolean);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      var normWhole = normalizeMatchText(p);
+      // Preserve short slash bands like AC/DC and K/DA as whole normalized names too.
+      if (p.indexOf('/') >= 0) {
+        if (normWhole) out.push(normWhole);
+        p.split(/\s*\/\s*/).forEach(function (sub) {
+          var ns = normalizeMatchText(sub);
+          if (ns && ns !== normWhole) out.push(ns);
+        });
+      } else if (normWhole) {
+        out.push(normWhole);
+      }
+    }
+    return out;
   }
 
   function artistSimilarity(track, candArtist) {
@@ -384,39 +412,55 @@
       return 0.0;
     }
 
-    var expList = (track.artists && track.artists.length ? track.artists : splitArtistNames(track.artist))
-      .map(function (a) { return normalizeMatchText(a); })
-      .filter(Boolean);
+    var expList = [];
+    if (track.artists && track.artists.length) {
+      for (var ei = 0; ei < track.artists.length; ei++) {
+        splitArtistNames(track.artists[ei]).forEach(function (a) {
+          if (expList.indexOf(a) < 0) expList.push(a);
+        });
+      }
+    } else {
+      expList = splitArtistNames(track.artist);
+    }
     var candList = splitArtistNames(rawCand);
     if (!expList.length || !candList.length) return 0.0;
+
+    function scorePair(exp, ca) {
+      if (ca === exp) return 1.0;
+      if (ca.length >= 5 && exp.length >= 5) {
+        var paddedCa = ' ' + ca + ' ';
+        var paddedExp = ' ' + exp + ' ';
+        if (paddedCa.indexOf(paddedExp) >= 0 || paddedExp.indexOf(paddedCa) >= 0) {
+          return 0.94;
+        }
+      }
+      var jw = jaroWinkler(exp, ca);
+      return jw >= 0.90 ? jw : 0;
+    }
 
     var primaryExp = expList[0];
     var bestPrimary = 0;
     for (var i = 0; i < candList.length; i++) {
-      var ca = candList[i];
-      if (ca === primaryExp) {
-        bestPrimary = 1.0;
-        break;
-      }
-      // Whole-token containment only when artist name has >= 2 words or >= 5 chars (never 1-char substring!)
-      if (ca.length >= 5 && primaryExp.length >= 5) {
-        var paddedCa = ' ' + ca + ' ';
-        var paddedExp = ' ' + primaryExp + ' ';
-        if (paddedCa.indexOf(paddedExp) >= 0 || paddedExp.indexOf(paddedCa) >= 0) {
-          if (0.94 > bestPrimary) bestPrimary = 0.94;
-          continue;
+      var ps = scorePair(primaryExp, candList[i]);
+      if (ps > bestPrimary) bestPrimary = ps;
+      if (bestPrimary === 1.0) break;
+    }
+
+    // Allow secondary billed artist match (e.g. collaborator listed first on another catalog) with a small penalty.
+    if (bestPrimary < (strict ? 0.85 : 0.72) && expList.length > 1) {
+      var secondaryBest = 0;
+      for (var se = 1; se < expList.length; se++) {
+        for (var sc = 0; sc < candList.length; sc++) {
+          var ss = scorePair(expList[se], candList[sc]);
+          if (ss > secondaryBest) secondaryBest = ss;
         }
       }
-      var jw = jaroWinkler(primaryExp, ca);
-      if (jw >= 0.90 && jw > bestPrimary) {
-        bestPrimary = jw;
-      }
+      if (secondaryBest >= 0.90) bestPrimary = secondaryBest - 0.12;
     }
 
     if (bestPrimary < (strict ? 0.85 : 0.72)) return 0.0;
 
-    // Penalize unrequested extra collaborators (e.g. "Ligabue, Luciano Pavarotti" vs solo "Ligabue")
-    // so solo recordings always outrank surprise duet versions while still allowing genuine features.
+    // Penalize unrequested extra collaborators so solo recordings always outrank duet versions.
     if (candList.length > expList.length) {
       var extraCount = 0;
       for (var c = 0; c < candList.length; c++) {
@@ -446,6 +490,7 @@
     var ed = classifyEdition(track.title, track.album);
     var core = ed.coreDisplay || track.title || '';
     var artist = String(track.artist || '').replace(/['’`´]/g, ' ').replace(/\s+/g, ' ').trim();
+    var firstArtist = artist.split(/\s*(?:,|;|&|\bfeat\.?\b|\bft\.?\b)\s*/i)[0].trim();
     var cleanCore = core.replace(/['’`´]/g, ' ').replace(/\s+/g, ' ').trim();
 
     var queries = [];
@@ -461,17 +506,28 @@
     if (ed.remix) {
       addQ((track.title + ' ' + artist).trim());
       addQ((artist + ' ' + cleanCore).trim());
+      addQ((cleanCore + ' ' + firstArtist).trim());
     } else if (ed.live) {
       addQ((cleanCore + ' Live ' + artist).trim());
       addQ((cleanCore + ' ' + artist).trim());
+      addQ((cleanCore + ' ' + firstArtist).trim());
     } else if (ed.acoustic) {
       addQ((cleanCore + ' Acoustic ' + artist).trim());
       addQ((cleanCore + ' ' + artist).trim());
+      addQ((cleanCore + ' ' + firstArtist).trim());
     } else {
       addQ((cleanCore + ' ' + artist).trim());
       addQ((artist + ' ' + cleanCore).trim());
+      addQ((cleanCore + ' ' + firstArtist).trim());
     }
     return queries;
+  }
+
+  function matchLengthToleranceSec(strict, isLive) {
+    if (isLive) return strict ? 22 : 30;
+    var raw = parseInt(settingStr('match_length_tolerance_sec', '10'), 10);
+    var configured = isNaN(raw) ? 10 : Math.max(2, Math.min(30, raw));
+    return strict ? configured : Math.max(configured, 18);
   }
 
   /**
@@ -479,7 +535,7 @@
    * Returns `<= 0` when rejected by core-title overlap, live/studio edition gate, artist gate, or duration gate.
    */
   function differentScripts(a, b) {
-    var nonLatin = /[\u0400-\u04ff\u0900-\u0dff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/;
+    var nonLatin = /[\u0370-\u03ff\u0400-\u04ff\u0590-\u05ff\u0600-\u06ff\u0900-\u0dff\u0e00-\u0e7f\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/;
     return !!a && !!b && nonLatin.test(a) !== nonLatin.test(b);
   }
 
@@ -503,14 +559,14 @@
     });
 
     // Duration gate: Myspoti OfflineDownloader enforces [-5s, +15s] on downloads;
-    // tighter +/-13s on studio tracks, +/-22s on live recordings.
+    // configurable tolerance (default 10s) on studio streams, 22s/30s on live recordings.
+    var maxTol = matchLengthToleranceSec(strict, expEd.live);
     if (expDurSec > 0 && candDurSec > 0) {
       var diff = candDurSec - expDurSec;
       if (forDownload) {
         if (diff < -4.8 || diff > 14.5) return reject('duration');
-      } else {
-        var maxTol = expEd.live ? (strict ? 22 : 30) : (strict ? 13 : 20);
-        if (Math.abs(diff) > maxTol) return reject('duration');
+      } else if (Math.abs(diff) > (expEd.live ? maxTol : Math.max(maxTol, strict ? 10 : 18))) {
+        return reject('duration');
       }
     }
 
@@ -538,10 +594,10 @@
     var aSim = artistSimilarity(track, cand.artist || '');
     if (aSim <= 0) return reject('artist');
 
-    if (aliasHit && (!track.artist || !expDurSec || !candDurSec || Math.abs(expDurSec - candDurSec) > 3)) return reject('duration');
-    // No corroborating identifier: don't let the same title and artist admit a much shorter edit.
+    if (aliasHit && (!track.artist || !expDurSec || !candDurSec || Math.abs(expDurSec - candDurSec) > Math.max(3, Math.min(6, maxTol)))) return reject('duration');
+    // Without ISRC, honor the configured track length tolerance instead of a hidden 4-8s cap.
     if (strict && !expEd.live && expDurSec > 0 && candDurSec > 0 &&
-        Math.abs(expDurSec - candDurSec) > Math.max(4, Math.min(8, expDurSec * 0.03))) return reject('duration');
+        Math.abs(expDurSec - candDurSec) > maxTol) return reject('duration');
     var tSim = aliasHit ? 1.0 : coreTitleSimilarity(expEd.coreNorm, candEd.coreNorm);
     var minTitle = strict ? 0.82 : 0.72;
     if (tSim < minTitle) return reject('title');

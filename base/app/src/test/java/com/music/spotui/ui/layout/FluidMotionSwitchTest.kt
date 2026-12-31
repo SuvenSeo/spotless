@@ -41,20 +41,20 @@ class FluidMotionSwitchTest {
     private val store get() = context.getSharedPreferences("settings_prefs", Context.MODE_PRIVATE)
 
     @After fun clean() {
-        FluidMotionPref.set(context, false)
+        FluidMotionPref.set(context, true)
         store.edit().remove("fluid_motion").commit()
     }
 
-    @Test fun missingAndMalformedPreferencesAreOff() {
+    @Test fun missingAndMalformedPreferencesAreOnAndOffIsKept() {
         store.edit().remove("fluid_motion").commit()
-        assertFalse(FluidMotionPref.read(context))
-        store.edit().putString("fluid_motion", "true").commit()
-        assertFalse(FluidMotionPref.read(context))
-        FluidMotionPref.init(context)
-        assertFalse(FluidMotionPref.on)
-        store.edit().putBoolean("fluid_motion", true).commit()
+        assertTrue(FluidMotionPref.read(context))
+        store.edit().putString("fluid_motion", "false").commit()
+        assertTrue(FluidMotionPref.read(context))
         FluidMotionPref.init(context)
         assertTrue(FluidMotionPref.on)
+        store.edit().putBoolean("fluid_motion", false).commit()
+        FluidMotionPref.init(context)
+        assertFalse(FluidMotionPref.on)
     }
 
     @Test fun displaySwitchChangesLivePolicyAndAndroidReduceMotionOverridesIt() {

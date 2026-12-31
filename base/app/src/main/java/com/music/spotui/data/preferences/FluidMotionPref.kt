@@ -6,16 +6,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** An opt-in presentation policy, not a playback, Home layout or navigation preference. */
+/** A presentation policy, on unless it was turned off; not a playback, Home layout or navigation preference. */
 internal object FluidMotionPref {
     private const val KEY = "fluid_motion"
     private fun store(context: Context) = context.getSharedPreferences("settings_prefs", Context.MODE_PRIVATE)
 
-    var on by mutableStateOf(false)
+    var on by mutableStateOf(true)
         private set
 
-    // Absent or malformed settings (including on upgrade/import) leave the shipped experience alone.
-    internal fun read(context: Context): Boolean = store(context).all[KEY] == true
+    // Absent or malformed settings (including on upgrade/import) get the shipped motion; only a stored "off" turns it off.
+    internal fun read(context: Context): Boolean = store(context).all[KEY] != false
 
     fun init(context: Context) {
         on = read(context)

@@ -76,8 +76,12 @@ import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
+import com.music.spotui.ui.immersive.components.dimmedUnderWords
 import com.music.spotui.ui.immersive.components.formatDuration
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.components.rememberAway
+import com.music.spotui.ui.immersive.components.rememberNeedsConnection
+import com.music.spotui.ui.immersive.components.saidAway
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Date
@@ -90,6 +94,13 @@ internal fun Rewind(edition: HomeEdition) {
     val replay = if (session == null) edition.plays.firstOrNull()?.toHomeSong() else null
     val pick = edition.plan.feature.firstOrNull()
     val continuity = edition.albumCover(pick.takeIf { session == null && replay == null })
+    // What is loaded resumes from where it is; only a replay or a pick may need the network.
+    val away = when {
+        session != null -> false
+        replay != null -> rememberNeedsConnection(replay)
+        pick != null -> rememberAway(pick)
+        else -> false
+    }
     val album = when {
         session != null -> edition.library.album
         replay != null -> replay.album
@@ -114,6 +125,7 @@ internal fun Rewind(edition: HomeEdition) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(bottom = 15.dp)
             .editionArrival(edition, 1).testTag("home_rewind").clip(shape)
             .border(1.dp, Immersive.ArtworkEdge, shape)
+            .saidAway(away)
             .immersiveClickable({
                 when {
                     session != null -> edition.actions.player(session)
@@ -125,7 +137,7 @@ internal fun Rewind(edition: HomeEdition) {
             val point = if (maxWidth < 340.dp || dense) 34 else 44
             val overlay = listOf(scrim.copy(alpha = .87f), scrim.copy(alpha = .61f), scrim.copy(alpha = .07f))
             Box(Modifier.fillMaxWidth().heightIn(min = vertical)) {
-                EditionArtwork(edition, cover, Modifier.matchParentSize().then(continuity?.artworkModifier() ?: Modifier).graphicsLayer {
+                EditionArtwork(edition, cover, Modifier.matchParentSize().dimmedUnderWords(away).then(continuity?.artworkModifier() ?: Modifier).graphicsLayer {
                     if (!edition.reduced) {
                         scaleX = 1f + .06f * (1f - edition.arrival.value)
                         scaleY = scaleX

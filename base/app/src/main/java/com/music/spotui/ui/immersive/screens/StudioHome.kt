@@ -97,8 +97,14 @@ import com.music.spotui.ui.components.pressHint
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
+import com.music.spotui.ui.immersive.components.dimmedArt
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveFeedSkeleton
+import com.music.spotui.ui.immersive.components.rememberAway
+import com.music.spotui.ui.immersive.components.rememberNeedsConnection
+import com.music.spotui.ui.immersive.components.saidAway
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.immersive.motion.rememberTravellingCover
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.rememberTabNavigation
 import com.music.spotui.ui.immersive.sheets.ImmersiveGlassSheet
@@ -327,7 +333,7 @@ internal fun StudioHomeLayout(
                     val art = feature?.imageUrl ?: resume?.cover.orEmpty()
                     val name = feature?.name ?: resume?.title.orEmpty()
                     val open = if (feature != null) { { onOpen(feature) } } else onResumeOpen
-                    StudioHero(art, name, open)
+                    StudioHero(art, name, open, away = feature != null && rememberAway(feature))
                 }
                 if (feed.albums.isNotEmpty()) {
                     item("studio-album-shelf") {
@@ -409,7 +415,8 @@ private fun StudioHomeHeader(title: String, openMenu: () -> Unit, search: () -> 
 }
 
 @Composable
-private fun StudioHero(art: String, title: String, click: () -> Unit) {
+private fun StudioHero(art: String, title: String, click: () -> Unit, away: Boolean) {
+    val travel = rememberTravellingCover(art, CoverCorners(11.dp))
     val context = LocalContext.current
     val allowPalette = !DataSaver.active && !Connection.offline
     val ground by key(art) {
@@ -424,8 +431,8 @@ private fun StudioHero(art: String, title: String, click: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().padding(horizontal = StudioGutter).aspectRatio(2.39f)
             .shadow(8.dp, HeroShape, ambientColor = ground, spotColor = ground)
-            .clip(HeroShape).testTag("studio-home-hero")
-            .immersiveClickable(onClick = click, role = Role.Button)
+            .clip(HeroShape).testTag("studio-home-hero").saidAway(away)
+            .immersiveClickable(onClick = travel?.opening(click) ?: click, role = Role.Button)
             .semantics { contentDescription = title }
             .drawWithCache {
                 val atmosphere = Brush.horizontalGradient(listOf(lerp(HeroStone, ground, .35f),
@@ -442,7 +449,7 @@ private fun StudioHero(art: String, title: String, click: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         ImmersiveCover(art, Modifier.fillMaxHeight(.78f).aspectRatio(1f, matchHeightConstraintsFirst = true)
-            .shadow(11.dp, RoundedCornerShape(11.dp)),
+            .dimmedArt(away).then(travel?.artworkModifier() ?: Modifier).shadow(11.dp, RoundedCornerShape(11.dp)),
             shape = RoundedCornerShape(11.dp), border = false)
     }
 }
@@ -487,14 +494,20 @@ private fun StudioShelf(
                 val item = shelf[i]
                 val subtitle = (item as? HomeItem.Album)?.artists?.ifBlank { item.subtitle } ?: item.cardSubtitle()
                 val longClick = if (item is HomeItem.Album) { { albumMenu(item) } } else null
+                val away = rememberAway(item)
+                val travel = rememberTravellingCover(item.imageUrl,
+                    if (item is HomeItem.Artist) CoverCorners.Circle else CoverCorners(14.dp))
+                val click = { open(item) }
                 Column(
                     Modifier.width(tile)
                         .pressHint(remember(item) { { if (!DataSaver.active) prefetchHomeItem(item) } })
-                        .immersiveClickable(onClick = { open(item) }, onLongClick = longClick, role = Role.Button),
+                        .saidAway(away)
+                        .immersiveClickable(onClick = travel?.opening(click) ?: click, onLongClick = longClick, role = Role.Button),
                 ) {
                     val shape = if (item is HomeItem.Artist) CircleShape else TileShape
                     ImmersiveCover(item.imageUrl,
-                        Modifier.size(tile).shadow(5.dp, shape, ambientColor = Ink.copy(alpha = .32f)),
+                        Modifier.size(tile).dimmedArt(away).then(travel?.artworkModifier() ?: Modifier)
+                            .shadow(5.dp, shape, ambientColor = Ink.copy(alpha = .32f)),
                         shape = shape, border = false)
                     Spacer(Modifier.height(9.dp))
                     StudioSongText(item.name, subtitle, compactType)
@@ -514,18 +527,19 @@ private fun StudioSongText(title: String, subtitle: String, oneLine: Boolean) {
 
 @Composable
 private fun StudioTrackRow(song: SongsModel, play: () -> Unit, menu: () -> Unit) {
+    val away = rememberNeedsConnection(song)
     Row(
         Modifier.fillMaxWidth().padding(start = StudioGutter, end = 24.dp).heightIn(min = 69.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).heightIn(min = 58.dp)
+            Modifier.weight(1f).heightIn(min = 58.dp).saidAway(away)
                 .immersiveClickable(onClick = play, onLongClick = menu, enabled = song.playable, role = Role.Button)
                 .padding(top = 4.dp, end = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            ImmersiveCover(song.coverUri, Modifier.size(50.dp).shadow(5.dp, TileShape),
+            ImmersiveCover(song.coverUri, Modifier.size(50.dp).dimmedArt(away).shadow(5.dp, TileShape),
                 shape = TileShape, border = false)
             Column(Modifier.weight(1f)) {
                 StudioSongText(song.title, song.singer, LocalDensity.current.fontScale <= 1.25f)

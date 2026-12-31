@@ -69,7 +69,11 @@ import app.myspoti.engine.R
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.components.AWAY_ART_ALPHA
+import com.music.spotui.ui.immersive.components.dimmedArt
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.components.rememberAway
+import com.music.spotui.ui.immersive.components.saidAway
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -187,14 +191,16 @@ internal fun Aperture(edition: HomeEdition, header: Dp) {
         ) { i ->
             val item = items[i]
             val continuity = edition.albumCover(item)
+            val away = rememberAway(item)
             val kind = stringResource(if (item is HomeItem.Album) R.string.home_edition_album_pick
                 else R.string.downloads_kind_playlist)
+            val state = if (away) kind + ", " + stringResource(R.string.immersive_offline_needs_connection) else kind
             Box(Modifier.fillMaxWidth().heightIn(min = height).clipToBounds()
                 .immersiveClickable({ edition.actions.open(item, continuity) }, pressedScale = 1f)
-                .semantics { stateDescription = kind }) {
+                .semantics { stateDescription = state }) {
                 // Horizontal perspective still follows the same pager. Pin the
                 // artwork vertically at y=0 at every stage, even before arrival settles.
-                ApertureCover(item.imageUrl, Modifier.matchParentSize(), Modifier.graphicsLayer {
+                ApertureCover(item.imageUrl, Modifier.matchParentSize().dimmedArt(away), Modifier.graphicsLayer {
                     if (!edition.reduced) {
                         val delta = pager.getOffsetDistanceInPages(i).coerceIn(-1f, 1f)
                         transformOrigin = TransformOrigin(.5f, 0f)
@@ -288,17 +294,22 @@ internal fun ListeningRoom(edition: HomeEdition) {
             ) { i ->
                 val item = albums[i] as HomeItem.Album
                 val focused = selected.id == item.id
+                val away = rememberAway(item)
+                // The sleeve and its record dim as one: the record must not show through the sleeve.
+                val strength = if (away) AWAY_ART_ALPHA else 1f
                 Box(Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 27.dp).height(sleeve)
                     .graphicsLayer {
+                        alpha = strength
                         if (!edition.reduced) {
                             val delta = pager.getOffsetDistanceInPages(i).coerceIn(-1f, 1f)
                             scaleX = 1f - .20f * abs(delta)
                             scaleY = scaleX
                             rotationY = (if (rtl) -1 else 1) * delta * 26f
                             cameraDistance = 10f * density
-                            alpha = 1f - abs(delta) * .30f
+                            alpha = strength * (1f - abs(delta) * .30f)
                         }
                     }
+                    .saidAway(away)
                     .immersiveClickable(onClick = {
                         if (focused && !pager.isScrollInProgress) edition.actions.open(item, continuity)
                         else scope.launch {

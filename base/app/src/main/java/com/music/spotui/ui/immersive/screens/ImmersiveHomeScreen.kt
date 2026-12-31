@@ -5,6 +5,7 @@
  */
 package com.music.spotui.ui.immersive.screens
 
+import com.music.spotui.ui.immersive.components.dimmedUnderWords
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.studioHomeActive
 import androidx.compose.foundation.background
@@ -118,7 +119,7 @@ import com.music.spotui.ui.immersive.components.saidAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.rememberAway
 import com.music.spotui.ui.immersive.components.immersiveFeedSkeleton
-import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeAlbumCover
+import com.music.spotui.ui.immersive.motion.CoverCorners
 import com.music.spotui.ui.immersive.shell.ImmersiveFloatingHeader
 import com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage
 import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
@@ -890,20 +891,16 @@ private fun HeroSection(navController: NavController, section: HomeSection, play
                     val item = section.items[i]
                     // One lambda per card, so the press hint's pointer input is not restarted by a recomposition.
                     val hint = remember(item) { { prefetchHomeItem(item) } }
-                    val album = item as? HomeItem.Album
-                    val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
+                    val continuity = rememberHomeItemCover(item, CoverCorners(14.dp))
+                    val away = rememberAway(item)
                     ImmersiveLargeAlbumCard(
                         title = item.name,
                         subtitle = item.cardSubtitle(),
                         imageUrl = item.imageUrl,
-                        onClick = {
-                            if (album != null && continuity != null) continuity.navigate(navController,
-                                albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id))
-                            else onHomeItemClick(navController, item)
-                        },
-                        artworkModifier = continuity?.artworkModifier() ?: Modifier,
+                        onClick = { openHomeItem(navController, item, continuity) },
+                        artworkModifier = Modifier.dimmedUnderWords(away).then(continuity?.artworkModifier() ?: Modifier),
                         // The one card set apart on the page: a plain plate, its artwork inset.
-                        modifier = Modifier.width(cardWidth).pressHint(hint)
+                        modifier = Modifier.width(cardWidth).saidAway(away).pressHint(hint)
                             .immersiveCardSurface(Immersive.Card)
                             .padding(HomeCardInset),
                         playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value,
@@ -925,8 +922,7 @@ internal fun ShelfSection(
         items(section.items.size, key = { keys[it] }, contentType = { section.items[it].cardKind() }) { i ->
             val item = section.items[i]
             val hint = remember(item) { { prefetchHomeItem(item) } }
-            val album = item as? HomeItem.Album
-            val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
+            val continuity = rememberHomeItemCover(item, CoverCorners(10.dp))
             val away = rememberAway(item)
             val card = Modifier.width(if (compact) 112.dp else com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth).pressHint(hint)
             // Artwork and words straight on the page: glass is for what floats over it, and a plate
@@ -937,11 +933,7 @@ internal fun ShelfSection(
                 title = item.name,
                 subtitle = item.cardSubtitle(),
                 imageUrl = item.imageUrl,
-                onClick = {
-                    if (album != null && continuity != null) continuity.navigate(navController,
-                        albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id))
-                    else onHomeItemClick(navController, item)
-                },
+                onClick = { openHomeItem(navController, item, continuity) },
                 artworkModifier = (continuity?.artworkModifier() ?: Modifier).dimmedArt(away),
                 // Album shelves can opt into a lighter plate; keep the inset and gesture target.
                 modifier = (if (!previousLayout) plate else plate.padding(HomeCardInset)).saidAway(away),
@@ -996,19 +988,15 @@ private fun ShortcutTile(
     val playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value
     val away = rememberAway(item)
     val hint = remember(item, compact) { { if (!compact || !DataSaver.active) prefetchHomeItem(item) } }
-    val album = item as? HomeItem.Album
-    val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
+    // These tiles draw every cover, an artist's too, as a small square.
+    val continuity = rememberHomeItemCover(item, CoverCorners(6.dp), round = false)
     // Keep the old sizing, gesture and glass order when the edition is off.
     val target = modifier.heightIn(min = if (compact) 48.dp else 56.dp).pressHint(hint)
     val plate = if (compact) target.clip(Immersive.CoverMedium).background(Immersive.Raised.copy(alpha = 0.78f))
         else target.immersiveCardSurface(Immersive.CoverMedium)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = plate.saidAway(away).immersiveClickable(onClick = {
-                if (album != null && continuity != null) continuity.navigate(navController,
-                    albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id))
-                else onHomeItemClick(navController, item)
-            }),
+        modifier = plate.saidAway(away).immersiveClickable(onClick = { openHomeItem(navController, item, continuity) }),
     ) {
         ImmersiveCover(
             url = item.imageUrl,

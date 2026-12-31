@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -64,7 +65,11 @@ import com.music.spotui.di.Haptics
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
+import com.music.spotui.ui.immersive.components.dimmedArt
+import com.music.spotui.ui.immersive.components.dimmedUnderWords
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.components.rememberAway
+import com.music.spotui.ui.immersive.components.saidAway
 
 private val deskShape = RoundedCornerShape(18.dp)
 private val tileCover = RoundedCornerShape(12.dp)
@@ -177,11 +182,14 @@ internal fun RecordDesk(edition: HomeEdition) {
 private fun DeskLiked(edition: HomeEdition, liked: HomeItem, modifier: Modifier, editing: Boolean) {
     val tracks = edition.library.liked
     val covers = remember(tracks) { likedSleeveCovers(tracks.orEmpty()) }
-    Column(modifier.editionArrival(edition).frontRowGlass(deskShape)
+    val away = rememberAway(liked)
+    Column(modifier.editionArrival(edition).frontRowGlass(deskShape).saidAway(away)
         .immersiveClickable({ edition.actions.open(liked) }, enabled = !editing, pressedScale = if (edition.reduced) 1f else .975f)
         .heightIn(min = 133.dp).padding(horizontal = 10.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
-        Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.TopCenter) {
+        // The fan dims as one stack, on a layer tall enough for the corners that hang below its row.
+        Box(Modifier.fillMaxWidth().height(70.dp).wrapContentHeight(Alignment.Top, unbounded = true)
+            .height(92.dp).dimmedArt(away), contentAlignment = Alignment.TopCenter) {
             if (covers.isEmpty()) LikedSleeve(Modifier.size(61.dp), RoundedCornerShape(9.dp))
             for (i in covers.indices.reversed()) {
                 val direction = when (i) { 1 -> -1f; 2 -> 1f; else -> 0f }
@@ -219,17 +227,19 @@ private fun DeskTile(
         animationSpec = if (edition.reduced) snap() else tween(130), label = "selected shortcut")
     val active = rememberHomeCardPlaying(item.playUri, edition.actions.playing).value
     val shape = deskShape
+    val away = rememberAway(item)
     Box(modifier.editionArrival(edition, (index / 2) + 1)
         .graphicsLayer { scaleX = selectedScale.value; scaleY = selectedScale.value }
         .testTag("home_shortcut_$index")
         .frontRowGlass(shape, selected = picked)
         .then(if (picked) Modifier.border(2.dp, HomeAccent, shape) else Modifier)
         .then(if (editing) Modifier.semantics { selected = picked } else Modifier)
+        .saidAway(away && !editing)
         .immersiveClickable(onClick, pressedScale = if (edition.reduced) 1f else .96f)) {
         Crossfade(item, animationSpec = if (edition.reduced) snap() else tween(200), label = "swap shortcuts") { tile ->
             Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(7.dp),
                 horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                ImmersiveCover(tile.imageUrl, Modifier.size(48.dp).then(if (tile == item) artwork else Modifier), tileCover)
+                ImmersiveCover(tile.imageUrl, Modifier.size(48.dp).dimmedArt(rememberAway(tile)).then(if (tile == item) artwork else Modifier), tileCover)
                 Column(Modifier.weight(1f)) {
                     Text(tile.name, style = Immersive.Body.homeDisplay().copy(fontSize = 14.sp, lineHeight = 18.sp,
                         color = if (active) Immersive.inkOf(HomeAccent) else Immersive.Text),
@@ -281,11 +291,13 @@ internal fun EditionPicks(edition: HomeEdition, portrait: Boolean) {
                     val continuity = edition.albumCover(item)
                     val focused = focusedIndex == index
                     val title = if (portrait) 22 else 18
+                    val away = rememberAway(item)
                     Box(Modifier.width(width).heightIn(min = height)
                         .editionArrival(edition, index + if (portrait) 1 else 4)
                         .clip(shape).background(Immersive.Raised).border(1.dp, Immersive.ArtworkEdge, shape)
+                        .saidAway(away)
                         .immersiveClickable({ edition.actions.open(item, continuity) }, pressedScale = if (edition.reduced) 1f else .965f)) {
-                        val art = Modifier.matchParentSize().then(continuity?.artworkModifier() ?: Modifier)
+                        val art = Modifier.matchParentSize().dimmedUnderWords(away).then(continuity?.artworkModifier() ?: Modifier)
                         EditionArtwork(edition, item.imageUrl, art.graphicsLayer {
                             if (portrait && !edition.reduced) {
                                 scaleX = 1.07f

@@ -50,8 +50,10 @@ import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.SectionHeader
-import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeAlbumCover
-import com.music.spotui.ui.navigation.albumRoute
+import com.music.spotui.ui.immersive.components.dimmedArt
+import com.music.spotui.ui.immersive.components.rememberAway
+import com.music.spotui.ui.immersive.components.saidAway
+import com.music.spotui.ui.immersive.motion.CoverCorners
 
 internal const val FRONT_ROW_HERO_KEY = "home:front-row-continue"
 internal const val FRONT_ROW_RECENTS_KEY = "home:front-row-recents"
@@ -270,18 +272,16 @@ internal fun FrontRowRecents(navController: NavController, recent: List<HomeItem
                     is HomeItem.Show -> "show:${item.id}"
                 }
             }) { item ->
-                val album = item as? HomeItem.Album
-                val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
+                val continuity = rememberHomeItemCover(item, CoverCorners(10.dp))
+                val away = rememberAway(item)
                 Column(
-                    Modifier.width(82.dp).clip(Immersive.CoverMedium)
+                    Modifier.width(82.dp).saidAway(away).clip(Immersive.CoverMedium)
                         .clickable(role = Role.Button, onClick = {
-                            if (album != null && continuity != null) {
-                                continuity.navigate(navController, albumRoute(album.name, album.artists, album.id))
-                            } else onOpen(item)
+                            if (continuity != null) openHomeItem(navController, item, continuity) else onOpen(item)
                         }),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    ImmersiveCover(item.imageUrl, Modifier.size(82.dp).then(continuity?.artworkModifier() ?: Modifier),
+                    ImmersiveCover(item.imageUrl, Modifier.size(82.dp).dimmedArt(away).then(continuity?.artworkModifier() ?: Modifier),
                         shape = if (item is HomeItem.Artist) CircleShape else Immersive.CoverMedium, border = false)
                     Text(item.name, style = Immersive.Subhead, color = Immersive.Text, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)

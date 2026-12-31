@@ -133,11 +133,7 @@ class MainActivity : AppCompatActivity() {
                 logoEnabled = com.music.spotui.data.preferences.LaunchAnimationPref.on,
             ) &&
             com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE &&
-            getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode != true &&
-            com.music.spotui.ui.immersive.launch.EmeraldLaunchPolicy.isNewVersion(
-                com.music.spotui.data.preferences.LaunchAnimationPref.playedFor(this), app.myspoti.engine.BuildConfig.VERSION_CODE,
-            )
-        if (launchIntro) com.music.spotui.data.preferences.LaunchAnimationPref.setPlayedFor(this, app.myspoti.engine.BuildConfig.VERSION_CODE)
+            getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode != true
         root = FrameLayout(this)
         val compose = ComposeView(this).apply {
             setContent {

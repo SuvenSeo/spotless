@@ -19,13 +19,6 @@ internal object LaunchAnimationPref {
         on = store(context).all[KEY] as? Boolean ?: true
     }
 
-    private const val PLAYED_KEY = "spotless_launch_animation_version"
-
-    /** The version the artwork last played for: 0 before the first time. */
-    fun playedFor(context: Context): Int = store(context).all[PLAYED_KEY] as? Int ?: 0
-
-    fun setPlayedFor(context: Context, version: Int) = store(context).edit().putInt(PLAYED_KEY, version).apply()
-
     fun set(context: Context, enabled: Boolean) {
         store(context).edit().putBoolean(KEY, enabled).apply()
         on = enabled

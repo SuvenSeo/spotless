@@ -1443,7 +1443,6 @@ private fun AppleContextHeader(
                     enabled = playbackEnabled,
                     tint = pageControlInk(lit = shuffled),
                     size = if (editorial) 52.dp else 46.dp,
-                    plain = editorial,
                 )
                 ApplePlayPill(playing = thisPlaying, onClick = onPlay, editorial = editorial, enabled = playbackEnabled)
                 if (p.type == "liked") {
@@ -1458,7 +1457,6 @@ private fun AppleContextHeader(
                         onClick = onToggleSaved,
                         tint = pageControlInk(lit = saved),
                         size = if (editorial) 52.dp else 46.dp,
-                        plain = editorial,
                     )
                 }
             }

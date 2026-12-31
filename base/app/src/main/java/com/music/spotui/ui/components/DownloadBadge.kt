@@ -25,9 +25,9 @@ import androidx.compose.ui.unit.dp
 import app.myspoti.engine.R
 import com.music.spotui.data.offline.OfflineStatus
 
-/** The look's one accent: Classic's green, or the accent Immersive uses everywhere else. */
+/** The app's green (or the accent chosen), taken deeper on Immersive's light page, where it is too pale. */
 private val Green: Color
-    @Composable get() = if (com.music.spotui.ui.navigation.isImmersive()) com.music.spotui.ui.immersive.Immersive.AccentInk
+    @Composable get() = if (com.music.spotui.ui.navigation.isImmersive()) com.music.spotui.ui.immersive.Immersive.inkOf(com.music.spotui.ui.theme.AppAccent)
         else com.music.spotui.ui.theme.AppAccent
 
 /** A track's download state, as the official app draws it next to the title. Nothing when not downloaded. */

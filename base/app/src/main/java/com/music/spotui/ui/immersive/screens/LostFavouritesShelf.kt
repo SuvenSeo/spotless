@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.screens
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -30,12 +31,14 @@ import com.music.spotui.di.Haptics
 import com.music.spotui.di.LocalPlayer
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.feedback.Feedback
+import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCard
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth
 import com.music.spotui.ui.immersive.components.dimmedArt
 import com.music.spotui.ui.immersive.components.rememberNeedsConnection
 import com.music.spotui.ui.immersive.components.saidAway
 import com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheet
+import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -121,7 +124,7 @@ internal fun LostFavouritesShelf(navController: NavController, lost: List<Histor
                 textFont = HomeTextFont,
                 titleFont = HomeDisplayFont,
                 artworkModifier = Modifier.dimmedArt(away),
-                modifier = Modifier.width(ImmersiveShelfCardWidth).saidAway(away),
+                modifier = Modifier.width(ImmersiveShelfCardWidth).saidAway(away).immersiveGlassSurface(Immersive.Card).padding(HomeCardInset),
             )
         }
     }

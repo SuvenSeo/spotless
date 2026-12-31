@@ -11,10 +11,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.myspoti.engine.R
 import com.music.spotui.data.api.SupportReminder
+import com.music.spotui.data.preferences.BubblyMotionPref
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.data.preferences.ThemeMode
 import com.music.spotui.data.preferences.ThemeModePref
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.screens.HomeAccent
+import com.music.spotui.ui.immersive.screens.HomeOnAccent
+import com.music.spotui.ui.immersive.screens.SpotlessHomeGreen
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +64,33 @@ class MySpotiGreenAccentTest {
         } finally {
             ThemeModePref.set(app, prior)
         }
+    }
+
+    @Test fun untilAColourIsChosenTheLookIsPinkAndHomeIsGreen() {
+        val prior = previousTheme
+        try {
+            SupportReminder.init(app)
+            ThemeModePref.set(app, ThemeMode.DARK)
+            assertEquals(Color(0xFFFF4F7B), Immersive.Accent)
+            assertEquals(Color.White, Immersive.OnAccentLabel)
+            assertEquals(SpotlessHomeGreen, HomeAccent)
+            ThemeModePref.set(app, ThemeMode.LIGHT)
+            assertEquals(Color(0xFFFF4F7B), Immersive.Accent)
+            assertTrue(contrast(Immersive.AccentInk, Immersive.Raised) >= 5f)
+            assertTrue(contrast(HomeAccent, HomeOnAccent) >= 4.5f)
+
+            ThemeModePref.set(app, ThemeMode.DARK)
+            SupportReminder.setAccent(app, Look.IMMERSIVE, SupportReminder.Accent.MYSPOTI_GREEN)
+            assertEquals(Immersive.Accent, HomeAccent)
+            // White would be 1.7:1 on the green.
+            assertEquals(Color.Black, Immersive.OnAccentLabel)
+        } finally {
+            ThemeModePref.set(app, prior)
+        }
+    }
+
+    @Test fun bouncyMotionIsOnUntilTurnedOff() {
+        assertTrue(BubblyMotionPref.on)
     }
 
     private fun contrast(a: Color, b: Color): Float {

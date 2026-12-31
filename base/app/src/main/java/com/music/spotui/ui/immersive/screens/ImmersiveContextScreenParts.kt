@@ -508,17 +508,12 @@ internal fun AppleGlassCircle(
     size: Dp = 46.dp,
     tint: Color = LocalEditorialArtwork.current?.ink ?: Immersive.Text,
     enabled: Boolean = true,
-    /** A plain disc in the page's own ink instead of glass: for a control that scrolls with the page. */
-    plain: Boolean = false,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
-            .then(
-                if (plain) Modifier.clip(CircleShape).background((LocalEditorialArtwork.current?.ink ?: Immersive.Text).copy(alpha = .13f))
-                else Modifier.immersiveGlassSurface(CircleShape, tint = pageGlassTint()),
-            )
+            .immersiveGlassSurface(CircleShape, tint = pageGlassTint())
             .immersiveClickable(onClick = onClick, enabled = enabled),
     ) {
         GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = .4f), modifier = Modifier.size(size * 0.46f)) }

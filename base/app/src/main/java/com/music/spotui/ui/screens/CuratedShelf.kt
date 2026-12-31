@@ -429,8 +429,8 @@ private fun PaletteFittingRoom(
         ?: when {
             isImmersive && Immersive.light == light -> Immersive.Accent
             !isImmersive && !light -> com.music.spotui.ui.theme.AppAccent
-            light -> Color(0xFF00802C)
-            else -> com.music.spotui.ui.immersive.screens.SpotlessHomeGreen
+            light -> Color(0xFFA91843)
+            else -> Immersive.DefaultAccent
         }
     val accent = if (original) baseSample else Color(palette.accent(light))
     BoxWithConstraints(Modifier.fillMaxSize().background(fill).recordShopChrome(inAppShell).testTag("curatedFittingRoot")) {

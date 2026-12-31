@@ -52,12 +52,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import app.myspoti.engine.R
+import app.myspoti.extensions.UiStyle
 import com.music.spotui.data.DataSaver
 import com.music.spotui.data.api.Api
+import com.music.spotui.data.api.SupportReminder
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import com.music.spotui.data.entity.HomeSubChips
 import com.music.spotui.data.entity.withLikedFirst
+import com.music.spotui.data.preferences.AppFont
+import com.music.spotui.data.preferences.AppFontPref
+import com.music.spotui.extensions.ExtensionLook
 import com.music.spotui.ui.components.pressHint
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
@@ -77,14 +82,22 @@ import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeCover
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.navigation.albumRoute
+import com.music.spotui.ui.theme.SpotlessBodyFont
+import com.music.spotui.ui.theme.families
 
-/** The Spotless brand green, for the brand's own surfaces (the updater, the welcome). */
+/** The Spotless brand green: Home's own colour, and the brand's surfaces (the updater, the welcome). */
 internal val SpotlessHomeGreen = Color(0xFF02E351)
-/** Home follows the look like every other page: the accent and the app font chosen in Settings. */
-internal val HomeAccent: Color get() = Immersive.Accent
-internal val HomeOnAccent: Color get() = Immersive.OnAccent
-internal val HomeTextFont get() = Immersive.Body.fontFamily
-internal val HomeDisplayFont get() = Immersive.Title.fontFamily
+private val SpotlessHomeInk = Color(0xFF092517)
+
+/** Whether an accent was chosen in Settings, or a theme brings one: Home then follows it like every page. */
+private val accentIsChosen: Boolean
+    get() = SupportReminder.immersiveAccentChosen || ExtensionLook.color(UiStyle.ACCENT, light = Immersive.light) != null
+
+/** Home is Spotless green, in Cal Sans, until an accent or an app font is chosen in Settings. */
+internal val HomeAccent: Color get() = if (accentIsChosen) Immersive.Accent else SpotlessHomeGreen
+internal val HomeOnAccent: Color get() = if (accentIsChosen) Immersive.OnAccent else SpotlessHomeInk
+internal val HomeTextFont get() = if (AppFontPref.isPicked) Immersive.Body.fontFamily else SpotlessBodyFont
+internal val HomeDisplayFont get() = if (AppFontPref.isPicked) Immersive.Title.fontFamily else families(AppFont.CAL_SANS).display
 internal fun TextStyle.homeText() = copy(fontFamily = HomeTextFont)
 internal fun TextStyle.homeDisplay() = copy(fontFamily = HomeDisplayFont)
 
@@ -206,7 +219,7 @@ private fun SpotlessHomeFacet(label: String, active: Boolean, click: () -> Unit)
         // The highlight only under dark words: white ones on it would wash out.
         if (onAccent == Color.White) accent else androidx.compose.ui.graphics.lerp(accent, Color.White, 0.44f),
         accent,
-        androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.12f),
+        androidx.compose.ui.graphics.lerp(accent, Color.Black, if (accent == SpotlessHomeGreen) 0.17f else 0.12f),
     )) }
     Box(
         Modifier.heightIn(min = 48.dp).semantics { selected = active }
@@ -317,7 +330,7 @@ internal fun HomeShortcutRail(navController: NavController, shortcuts: List<Home
                         if (active) ImmersivePlayingBars(Modifier.align(Alignment.Center))
                     }
                     Text(item.name,
-                        style = Immersive.Caption.homeDisplay().copy(color = if (active) Immersive.AccentInk else Immersive.Text),
+                        style = Immersive.Caption.homeDisplay().copy(color = if (active) Immersive.inkOf(HomeAccent) else Immersive.Text),
                         textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -365,8 +378,7 @@ internal fun HomeFrontRow(
                 HomePortraitCard(
                     title = pick.name,
                     caption = pick.cardSubtitle(),
-                    // The caption already names the artist.
-                    badge = null,
+                    badge = album?.artists?.takeIf { it.isNotBlank() },
                     cover = pick.imageUrl,
                     width = width,
                     onOpen = { openHomeItem(navController, pick, continuity) },

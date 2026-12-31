@@ -113,7 +113,8 @@ import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCard
 import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
-import com.music.spotui.ui.immersive.components.dimmedAway
+import com.music.spotui.ui.immersive.components.dimmedArt
+import com.music.spotui.ui.immersive.components.saidAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.rememberAway
 import com.music.spotui.ui.immersive.components.immersiveFeedSkeleton
@@ -926,6 +927,7 @@ internal fun ShelfSection(
             val hint = remember(item) { { prefetchHomeItem(item) } }
             val album = item as? HomeItem.Album
             val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
+            val away = rememberAway(item)
             val card = Modifier.width(if (compact) 112.dp else com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth).pressHint(hint)
             // Artwork and words straight on the page: glass is for what floats over it, and a plate
             // per card competed with the bars. The 13.0.1 layout keeps its own plates.
@@ -940,9 +942,9 @@ internal fun ShelfSection(
                         albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id))
                     else onHomeItemClick(navController, item)
                 },
-                artworkModifier = continuity?.artworkModifier() ?: Modifier,
+                artworkModifier = (continuity?.artworkModifier() ?: Modifier).dimmedArt(away),
                 // Album shelves can opt into a lighter plate; keep the inset and gesture target.
-                modifier = (if (!previousLayout) plate else plate.padding(HomeCardInset)).dimmedAway(rememberAway(item)),
+                modifier = (if (!previousLayout) plate else plate.padding(HomeCardInset)).saidAway(away),
                 textFont = if (previousLayout) null else HomeTextFont,
                 titleFont = if (previousLayout) null else HomeDisplayFont,
                 round = item is HomeItem.Artist,
@@ -992,6 +994,7 @@ private fun ShortcutTile(
     modifier: Modifier, compact: Boolean, narrow: Boolean,
 ) {
     val playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value
+    val away = rememberAway(item)
     val hint = remember(item, compact) { { if (!compact || !DataSaver.active) prefetchHomeItem(item) } }
     val album = item as? HomeItem.Album
     val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
@@ -1001,7 +1004,7 @@ private fun ShortcutTile(
         else target.immersiveCardSurface(Immersive.CoverMedium)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = plate.dimmedAway(rememberAway(item)).immersiveClickable(onClick = {
+        modifier = plate.saidAway(away).immersiveClickable(onClick = {
                 if (album != null && continuity != null) continuity.navigate(navController,
                     albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id))
                 else onHomeItemClick(navController, item)
@@ -1012,7 +1015,7 @@ private fun ShortcutTile(
             // Inset, so the plate's rim runs all the way round it instead of
             // vanishing under the cover at the tile's own edge.
             modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).size(if (compact) 38.dp else if (narrow) 40.dp else 48.dp)
-                .then(continuity?.artworkModifier() ?: Modifier),
+                .dimmedArt(away).then(continuity?.artworkModifier() ?: Modifier),
             shape = Immersive.CoverSmall,
             border = false,
         )

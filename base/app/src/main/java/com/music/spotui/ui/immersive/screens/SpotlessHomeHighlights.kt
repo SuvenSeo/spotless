@@ -63,7 +63,8 @@ import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
-import com.music.spotui.ui.immersive.components.dimmedAway
+import com.music.spotui.ui.immersive.components.dimmedArt
+import com.music.spotui.ui.immersive.components.saidAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.rememberAway
 import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeAlbumCover
@@ -271,8 +272,9 @@ internal fun HomeShortcutRail(navController: NavController, shortcuts: List<Home
                 val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
                 val hint = remember(item) { { if (!DataSaver.active) prefetchHomeItem(item) } }
                 val active = rememberHomeCardPlaying(item.contextUri(), playing).value
+                val away = rememberAway(item)
                 Column(
-                    Modifier.width(cell).dimmedAway(rememberAway(item)).pressHint(hint).immersiveClickable(onClick = {
+                    Modifier.width(cell).saidAway(away).pressHint(hint).immersiveClickable(onClick = {
                         if (album != null && continuity != null) continuity.navigate(
                             navController, albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id),
                         ) else onHomeItemClick(navController, item)
@@ -282,7 +284,7 @@ internal fun HomeShortcutRail(navController: NavController, shortcuts: List<Home
                 ) {
                     Box {
                         ImmersiveCover(item.imageUrl,
-                            Modifier.size(cell).then(continuity?.artworkModifier() ?: Modifier),
+                            Modifier.size(cell).dimmedArt(away).then(continuity?.artworkModifier() ?: Modifier),
                             // Artists are circles here as everywhere else.
                             if (item is HomeItem.Artist) CircleShape else RoundedCornerShape(15.dp),
                         )
@@ -334,6 +336,7 @@ internal fun HomeFrontRow(
                 val album = pick as? HomeItem.Album
                 val continuity = rememberImmersiveHomeAlbumCover(album?.id, pick.imageUrl)
                 val hint = remember(pick) { { if (!DataSaver.active) prefetchHomeItem(pick) } }
+                val away = rememberAway(pick)
                 HomePortraitCard(
                     title = pick.name,
                     caption = pick.cardSubtitle(),
@@ -346,8 +349,8 @@ internal fun HomeFrontRow(
                             navController, albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id),
                         ) else onHomeItemClick(navController, pick)
                     },
-                    modifier = Modifier.dimmedAway(rememberAway(pick)).pressHint(hint),
-                    artworkModifier = continuity?.artworkModifier() ?: Modifier,
+                    modifier = Modifier.saidAway(away).pressHint(hint),
+                    artworkModifier = (continuity?.artworkModifier() ?: Modifier).dimmedArt(away),
                     contextPlaying = rememberHomeCardPlaying(pick.contextUri(), playingContext).value,
                 )
             }

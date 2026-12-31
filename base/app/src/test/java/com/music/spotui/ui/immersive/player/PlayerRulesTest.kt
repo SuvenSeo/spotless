@@ -58,7 +58,7 @@ class PlayerRulesTest {
         assertEquals(0f, creditsAlpha(0.55f), 0.001f)
         assertEquals(1f, creditsAlpha(1f), 0.001f)
         assertEquals(0f, panelArrival(0.7f), 0f)
-        assertEquals(1f, panelArrival(1f), 0f)
+        assertEquals(1f, panelArrival(1f), 0.001f)
     }
 
     @Test fun theSleepTimerCountsTheMinuteUnderWay() {

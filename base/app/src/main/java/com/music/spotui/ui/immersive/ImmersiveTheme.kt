@@ -50,9 +50,17 @@ object Immersive {
     // At 0.38 it measured 3.4:1 on black. In light 0.55 of near-black measured 4.30:1 on the page
     // (a Settings footer), so light takes 0.58: 4.7:1 on the page, 4.9:1 on white.
     val TextTertiary: Color get() = if (light) Color(0xFF0B0B0C).copy(alpha = 0.58f) else Color.White.copy(alpha = 0.50f)
-    /** The Spotless green Home and the launch use until an Immersive accent colour is chosen in Settings, then that colour (links, the selected tab, toggles). */
-    val Accent: Color get() = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.ACCENT, light = light)
-        ?: com.music.spotui.data.api.SupportReminder.run { if (immersiveAccentChosen) immersiveAccent.color else com.music.spotui.ui.immersive.screens.SpotlessHomeGreen }
+    /**
+     * The Spotless green Home and the launch use until an Immersive accent colour is chosen in Settings,
+     * then that colour (links, the selected tab, toggles). On the light page a colour too pale to be
+     * seen as a glyph (the green measures 1.7:1 on white) is taken deeper until it clears 3.2:1, which
+     * black words on it still read on.
+     */
+    val Accent: Color get() {
+        val chosen = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.ACCENT, light = light)
+            ?: com.music.spotui.data.api.SupportReminder.run { if (immersiveAccentChosen) immersiveAccent.color else com.music.spotui.ui.immersive.screens.SpotlessHomeGreen }
+        return if (light) deepen(chosen, Raised, 3.2f) else chosen
+    }
     /**
      * What sits on the accent: black, not white. White on the accent measures 1.7:1 on the default
      * green and 3.15:1 on the pink a user can pick, under the 4.5:1 body text needs; black on those

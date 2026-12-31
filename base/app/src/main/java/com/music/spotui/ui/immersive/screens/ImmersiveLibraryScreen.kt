@@ -116,7 +116,8 @@ import com.music.spotui.ui.immersive.components.ImmersiveSearchField
 import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
 import com.music.spotui.ui.immersive.components.OnThisPhone
 import com.music.spotui.ui.immersive.components.SectionHeader
-import com.music.spotui.ui.immersive.components.dimmedAway
+import com.music.spotui.ui.immersive.components.dimmedArt
+import com.music.spotui.ui.immersive.components.saidAway
 import com.music.spotui.ui.immersive.components.rememberAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveLibrarySkeleton
@@ -828,14 +829,14 @@ private fun LibraryEntryRow(entry: LibraryEntry, onMenu: () -> Unit, modifier: M
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .dimmedAway(away)
+            .saidAway(away)
             .fillMaxWidth()
             .padding(horizontal = Immersive.Gutter, vertical = 4.dp),
     ) {
         val shape = Immersive.CoverSmall
         LibraryEntryCover(
             entry,
-            Modifier.size(52.dp).then(coverModifier).clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape),
+            Modifier.size(52.dp).dimmedArt(away).then(coverModifier).clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape),
         )
         Column(modifier = Modifier.padding(start = 14.dp).weight(1f)) {
             Text(
@@ -984,6 +985,7 @@ internal fun LibraryGrid(
             val movable = reorderLevel != null && index >= pinned
             val shape = Immersive.CoverMedium
             val travel = rememberTravellingCover(entry.coverUri, CoverCorners(10.dp))
+            val away = rememberAway(entry)
             Column(
                 modifier = Modifier
                     // Same modifier chain while dragging (see the list view).
@@ -1010,7 +1012,7 @@ internal fun LibraryGrid(
                         onClick = { openLibraryEntry(entry, navController) }.let { travel?.opening(it) ?: it },
                         onLongClick = if (!movable && entry.uri.isNotBlank()) ({ onMenu(entry) }) else null,
                     )
-                    .dimmedAway(rememberAway(entry))
+                    .saidAway(away)
                     .then(
                         if (!movable) Modifier else Modifier.pointerInput(key, moves) {
                             try {
@@ -1037,7 +1039,7 @@ internal fun LibraryGrid(
             ) {
                 LibraryEntryCover(
                     entry,
-                    Modifier.fillMaxWidth().aspectRatio(1f).then(travel?.artworkModifier() ?: Modifier)
+                    Modifier.fillMaxWidth().aspectRatio(1f).dimmedArt(away).then(travel?.artworkModifier() ?: Modifier)
                         .clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape),
                 )
                 Spacer(Modifier.height(6.dp))

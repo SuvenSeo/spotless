@@ -118,7 +118,12 @@ class PageLayoutCheckTest {
     }
 
     @Test fun playlistMoreOpensAndSortRemainsReachable() {
-        rule.setContent { LayoutChecks.host { Playlist() } }
+        // The one menu is the Immersive look's, which the app provides at its root.
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.music.spotui.ui.look.LocalLook provides com.music.spotui.data.preferences.Look.IMMERSIVE,
+            ) { LayoutChecks.host { Playlist() } }
+        }
         val app = RuntimeEnvironment.getApplication()
         rule.onNodeWithTag("collection-top-more").performClick()
         val find = app.getString(R.string.immersive_detail_find)

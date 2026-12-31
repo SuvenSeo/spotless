@@ -331,11 +331,12 @@ class ScreenShotsTest {
                 }
             }
         }
-        val all = rule.onNodeWithText("All").assertIsDisplayed().getUnclippedBoundsInRoot()
+        // Against another unpicked chip: the picked one sits a little higher.
+        val music = rule.onNodeWithText("Music").assertIsDisplayed().getUnclippedBoundsInRoot()
         val books = rule.onNodeWithText("Audiobooks").assertIsDisplayed()
         val bounds = books.getUnclippedBoundsInRoot()
         assertTrue("Keep the last chip clear of the outer rim", bounds.right <= (width - 20).dp)
-        assertTrue("Only a tight layout should wrap to another row", (all.top == bounds.top) == sameRow)
+        assertTrue("Only a tight layout should wrap to another row", (music.top == bounds.top) == sameRow)
         rule.onNodeWithText("Audiobooks", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
                 val results = mutableListOf<TextLayoutResult>()

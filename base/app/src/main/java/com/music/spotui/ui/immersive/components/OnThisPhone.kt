@@ -70,10 +70,13 @@ internal fun rememberAway(entry: LibraryEntry): Boolean {
     return away
 }
 
-/** Dims a card that needs a connection, and has TalkBack say so. */
+/** Has TalkBack say that a card needs a connection. The picture shows it with [dimmedArt]. */
 @Composable
-internal fun Modifier.dimmedAway(away: Boolean): Modifier {
+internal fun Modifier.saidAway(away: Boolean): Modifier {
     if (!away) return this
     val why = stringResource(R.string.immersive_offline_needs_connection)
-    return alpha(0.45f).semantics { stateDescription = why }
+    return semantics { stateDescription = why }
 }
+
+/** Dims the picture of what needs a connection. Its words are left alone, so they stay readable. */
+internal fun Modifier.dimmedArt(away: Boolean): Modifier = if (away) alpha(0.45f) else this

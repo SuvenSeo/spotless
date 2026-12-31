@@ -449,7 +449,7 @@ class Api constructor(
                 com.music.spotui.data.entity.HomeSubChips.learn(feed.chips)
                 val sections = homeShelves(feed.shelves).mapNotNull { shelf ->
                     val items = shelf.items.mapNotNull(::homeItem)
-                    if (items.isEmpty()) null else HomeSection(title = shelf.title.orEmpty(), items = items)
+                    if (items.isEmpty()) null else HomeSection(title = shelf.title.orEmpty(), items = items, uri = shelf.uri.orEmpty())
                 }
                 val model = HomeFeedModel(greeting = feed.greeting, sections = sections)
                 checkSession(generation)

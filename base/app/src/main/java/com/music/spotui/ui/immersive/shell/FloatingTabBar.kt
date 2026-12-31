@@ -425,7 +425,7 @@ private fun ExpandedTabs(
                                     if (!isSelected) com.music.spotui.di.Haptics.pick()
                                     tab.onClick()
                                 },
-                                indication = null,
+                                indication = com.music.spotui.ui.components.FocusOnlyIndication,
                                 role = androidx.compose.ui.semantics.Role.Tab,
                                 interactionSource = tabPress,
                             )
@@ -480,7 +480,7 @@ private fun ExpandedStandaloneTab(
             .then(tabBarContentModifier())
             .clickable(
                 onClick = standaloneTab.onClick,
-                indication = null,
+                indication = com.music.spotui.ui.components.FocusOnlyIndication,
                 role = androidx.compose.ui.semantics.Role.Tab,
                 interactionSource = remember { MutableInteractionSource() },
             ),

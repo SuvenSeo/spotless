@@ -47,11 +47,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import app.myspoti.engine.R
+import com.music.spotui.data.preferences.KeepTabsPref
 import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.studioHomeActive
@@ -87,8 +90,9 @@ class ImmersiveChromeState internal constructor(private val foldDistancePx: Floa
         minimized = false
     }
 
-    /** Fold now. */
+    /** Fold now, unless the tabs were asked to stay ([KeepTabsPref]). */
     fun minimize() {
+        if (KeepTabsPref.on) return expand()
         travel = 0f
         minimized = true
     }
@@ -220,7 +224,7 @@ fun ImmersiveBottomChrome(
         if (immersiveSidePaneShown(navController)) return
         Box(
             modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)
-                .padding(start = ImmersiveRailWidth, end = MINI_MARGIN).padding(bottom = 2.dp),
+                .padding(start = immersiveRailWidth(navController), end = MINI_MARGIN).padding(bottom = 2.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Box(Modifier.widthIn(max = LargeMiniPlayerWidth)) { miniPlayer(Modifier) }
@@ -233,6 +237,9 @@ fun ImmersiveBottomChrome(
 
     // A new page starts at its top, with everything showing.
     LaunchedEffect(route) { chrome?.expand() }
+    // Asked to stay while folded: the bar comes back at once.
+    val keepTabs = KeepTabsPref.on
+    LaunchedEffect(keepTabs) { if (keepTabs) chrome?.expand() }
 
     val progress = remember { Animatable(if (minimized) 1f else 0f) }
     LaunchedEffect(minimized) {
@@ -322,6 +329,7 @@ fun ImmersiveBottomChrome(
 @Composable
 private fun MinimizedTabPill(selectedTab: String, onClick: () -> Unit) {
     val item = tabItems().firstOrNull { it.route == selectedTab } ?: Routes.Home
+    val current = barLabel(item)
     val source = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
@@ -329,10 +337,12 @@ private fun MinimizedTabPill(selectedTab: String, onClick: () -> Unit) {
             .immersiveBrowsingChromeSurface(CircleShape, interactionSource = source)
             .clickable(
                 interactionSource = source,
-                indication = null,
+                indication = com.music.spotui.ui.components.FocusOnlyIndication,
                 role = Role.Button,
                 onClick = onClick,
-            ),
+            )
+            // TalkBack says which section is open, then what a tap does.
+            .semantics { stateDescription = current },
         contentAlignment = Alignment.Center,
     ) {
         Icon(

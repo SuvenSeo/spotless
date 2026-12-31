@@ -43,6 +43,9 @@ internal fun DrawScope.drawFocusRing() {
     ring(thin, Immersive.Text)
 }
 
+/** For a control with its own press feedback: nothing on a press, the outline on focus. */
+internal val FocusOnlyIndication = PressScaleIndication(1f) { androidx.compose.animation.core.snap() }
+
 /** Draws [drawFocusRing] over its element while [focused]; the Classic look keeps its own drawing. */
 internal class FocusRingNode : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     var focused = false

@@ -2,4 +2,12 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="settings_glass_eased">Lighter glass while the phone saves battery, runs warm or asks for high contrast.</string>
     <string name="settings_glass_below_12">Glass needs Android 12 or later, so bars and sheets are solid here.</string>
+    <string name="settings_keep_tabs_title">Keep tabs visible</string>
+    <string name="settings_keep_tabs_detail">The tab bar stays whole while you scroll, so every section is one tap away.</string>
+    <string name="shell_show_queue">Show queue</string>
+    <string name="shell_close_queue">Close queue</string>
+    <string name="sheet_handle">Sheet handle</string>
+    <string name="sheet_handle_expand">Expand</string>
+    <string name="sheet_handle_collapse">Collapse</string>
+    <string name="sheet_handle_close">Close</string>
 </resources>

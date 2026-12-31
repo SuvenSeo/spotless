@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -22,23 +23,34 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.myspoti.engine.R
+import com.music.spotui.ui.components.FocusOnlyIndication
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.rememberImmersiveOverscrollFactory
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.shell.GlassHold
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.look.rememberReduceMotion
+import kotlinx.coroutines.launch
 
 /**
  * A bottom sheet on the look's glass: [ImmersiveSheetShape] drawn with the shared
@@ -137,14 +149,7 @@ internal fun ImmersiveSheetOnGlass(
             ) {
                 // Drawn rather than taken from BottomSheetDefaults, whose handle carries 22 dp of
                 // padding each side. Outside the scrolling rows so it stays put as a grab target.
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier
-                            .size(width = 34.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(Immersive.Text.copy(alpha = 0.35f)),
-                    )
-                }
+                SheetHandle(sheetState, onDismiss, Modifier.align(Alignment.CenterHorizontally))
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -154,5 +159,51 @@ internal fun ImmersiveSheetOnGlass(
                 )
             }
         }
+    }
+}
+
+/**
+ * The grab handle, as a control: a tap opens a half-open sheet and closes an open one, and TalkBack
+ * can expand, collapse and close from it. Drawn small; it answers taps over 48 dp.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SheetHandle(state: SheetState, onDismiss: () -> Unit, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    val name = stringResource(R.string.sheet_handle)
+    val expand = stringResource(R.string.sheet_handle_expand)
+    val shrink = stringResource(R.string.sheet_handle_collapse)
+    val close = stringResource(R.string.sheet_handle_close)
+    val half = state.currentValue == SheetValue.PartiallyExpanded
+    fun leave() { scope.launch { state.hide() }.invokeOnCompletion { if (!state.isVisible) onDismiss() } }
+    fun open() { scope.launch { state.expand() } }
+    Box(
+        modifier
+            .size(width = 72.dp, height = 20.dp)
+            .clickable(
+                interactionSource = null,
+                indication = FocusOnlyIndication,
+                onClickLabel = if (half) expand else close,
+                role = Role.Button,
+                onClick = { if (half) open() else leave() },
+            )
+            .semantics {
+                contentDescription = name
+                customActions = buildList {
+                    if (half) add(CustomAccessibilityAction(expand) { open(); true })
+                    else if (state.hasPartiallyExpandedState) {
+                        add(CustomAccessibilityAction(shrink) { scope.launch { state.partialExpand() }; true })
+                    }
+                    add(CustomAccessibilityAction(close) { leave(); true })
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(width = 34.dp, height = 4.dp)
+                .clip(CircleShape)
+                .background(Immersive.Text.copy(alpha = 0.45f)),
+        )
     }
 }

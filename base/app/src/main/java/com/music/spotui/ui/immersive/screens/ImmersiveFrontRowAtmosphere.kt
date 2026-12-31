@@ -112,7 +112,7 @@ internal fun FrontRowAtmosphere(bitmap: Bitmap?, modifier: Modifier = Modifier) 
 @Composable
 internal fun Modifier.frontRowGlass(shape: Shape, selected: Boolean = false, onArtwork: Boolean = false): Modifier {
     val light = Immersive.light && !onArtwork
-    val solid = SolidSurfacesPref.on
+    val solid = com.music.spotui.ui.immersive.shell.glassIsSolid()
     val material = remember(light, selected, solid) {
         if (solid) return@remember Brush.verticalGradient(
             listOf(if (light) Color(0xFFF3F1EE) else Color(0xFF242329),

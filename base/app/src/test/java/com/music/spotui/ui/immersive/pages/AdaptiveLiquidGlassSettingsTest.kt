@@ -65,8 +65,9 @@ class AdaptiveLiquidGlassSettingsTest {
         rule.runOnUiThread { TransparencyPref.set(app, Transparency.GLASS) }
         node.assertIsEnabled().assertIsOff().performClick()
         node.assertIsOn()
+        // "Remove animations" leaves still glass alone.
         rule.runOnUiThread { reduce.value = true }
-        node.assertIsNotEnabled().assertIsOn()
+        node.assertIsEnabled().assertIsOn()
         rule.runOnUiThread { reduce.value = false; Spotless13LookPref.set(app, true) }
         node.assertIsNotEnabled().assertIsOn()
     }

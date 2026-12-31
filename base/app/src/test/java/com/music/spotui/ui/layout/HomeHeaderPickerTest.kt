@@ -44,6 +44,10 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = app.myspoti.MyspotiApplication::class)
 class HomeHeaderPickerTest {
     @get:Rule val rule = createComposeRule()
+
+    // The single switches show with "Show every setting" on.
+    @org.junit.Before fun everySetting() = com.music.spotui.data.preferences.SettingsEssentialsPref.set(app, false)
+    @org.junit.After fun essentialsAgain() = com.music.spotui.data.preferences.SettingsEssentialsPref.set(app, true)
     private val app get() = RuntimeEnvironment.getApplication()
     private fun option(header: HomeHeader) = rule.onNodeWithTag("home-header-${header.name}")
 

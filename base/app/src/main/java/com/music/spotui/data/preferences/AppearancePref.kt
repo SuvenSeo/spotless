@@ -98,27 +98,25 @@ object AppFontPref {
     }
 }
 
+/** Three named stops on the glass strength scale (see [GlassStrengthPref]). */
+enum class GlassIntensity(val strength: Float) { CLEAR(0f), BALANCED(0.5f), STRONG(0.75f) }
+
 /**
- * "Glass" (Settings > Display, Immersive look): how strong the glass is, in the three steps iOS
- * gave its glass an opacity slider for. [CLEAR] lets more of the page through, [STRONG] diffuses
- * more and carries text better. [BALANCED] is the material as it was tuned; the default.
+ * "Glass strength" (Settings > Display, Immersive look): one slider from Clear (0) to Solid (1). It
+ * sets how much of the page shows through the bars and sheets and how far it is blurred; the words
+ * on them keep the same contrast floor at every point. A half is the material as it was tuned; the
+ * default.
  */
-enum class GlassIntensity { CLEAR, BALANCED, STRONG }
+object GlassStrengthPref {
+    private const val KEY = "glass_strength"
+    const val DEFAULT = 0.5f
 
-/** The chosen [GlassIntensity]; the material scales its body and its diffusion by it. */
-object GlassIntensityPref {
-    private const val KEY = "glass_intensity"
-
-    var level by mutableStateOf(
-        GlassIntensity.entries.getOrElse(prefs(com.music.spotui.di.Graph.app).getInt(KEY, GlassIntensity.BALANCED.ordinal)) {
-            GlassIntensity.BALANCED
-        },
-    )
+    var value by mutableStateOf(prefs(com.music.spotui.di.Graph.app).getFloat(KEY, DEFAULT).coerceIn(0f, 1f))
         private set
 
-    fun set(c: Context, value: GlassIntensity) {
-        level = value
-        prefs(c).edit().putInt(KEY, value.ordinal).apply()
+    fun set(c: Context, strength: Float) {
+        value = strength.coerceIn(0f, 1f)
+        prefs(c).edit().putFloat(KEY, value).apply()
     }
 }
 
@@ -168,8 +166,6 @@ object TransparencyPref {
     fun set(c: Context, value: Transparency) {
         SolidSurfacesPref.set(c, value == Transparency.SOLID)
         LiquidGlassPref.set(c, value == Transparency.GLASS)
-        // The strength steps are gone with their row: a choice here is the material as tuned.
-        GlassIntensityPref.set(c, GlassIntensity.BALANCED)
     }
 }
 

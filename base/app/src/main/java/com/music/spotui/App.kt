@@ -138,7 +138,7 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     val liquidGlass = immersive && com.music.spotui.ui.immersive.shell.rememberLiquidGlassActive()
     // Without it (Android 12+), the frost blurs the same recording, which follows page and tab
     // transitions frame by frame where Haze lagged behind.
-    val solid = immersive && com.music.spotui.data.preferences.SolidSurfacesPref.on
+    val solid = immersive && com.music.spotui.ui.immersive.shell.glassIsSolid()
     val frostPage = immersive && !solid && !liquidGlass && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     val introPressed = androidx.compose.runtime.remember(drawIntro) { androidx.compose.runtime.mutableStateOf(false) }
     val introVisible = drawIntro && !introPressed.value

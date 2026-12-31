@@ -95,13 +95,17 @@ fun HandoffScreen(navController: NavController) {
         onDispose { HandoffNsd.stopDiscovering() }
     }
 
-    Column(Modifier.fillMaxSize().background(AppBackground).safeTopPadding()) {
+    val immersive = com.music.spotui.ui.navigation.isImmersive()
+    if (immersive) ImmersiveHandoffPage(
+        busyPeer = busyPeer, status = status, onBack = { navController.popBackStack() },
+        onChanged = { status = null }, onPick = { entered = ""; pending = it },
+    ) else Column(Modifier.fillMaxSize().background(AppBackground).safeTopPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accessibility_navigate_back), tint = AppText)
             }
             Text(
-                stringResource(if (com.music.spotui.ui.navigation.isImmersive()) R.string.immersive_continue_title else R.string.handoff_title), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                stringResource(R.string.handoff_title), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -165,23 +169,26 @@ fun HandoffScreen(navController: NavController) {
         }
     }
 
+    val ink = if (immersive) com.music.spotui.ui.immersive.Immersive.Text else AppText
+    val quiet = if (immersive) com.music.spotui.ui.immersive.Immersive.TextSecondary else AppMuted
+    val accent = if (immersive) com.music.spotui.ui.immersive.Immersive.AccentInk else AppAccent
     pending?.let { peer ->
         AlertDialog(
             onDismissRequest = { pending = null },
-            containerColor = tone(0xFF1C1C1C),
-            title = { Text(stringResource(R.string.handoff_enter_code), color = AppText) },
+            containerColor = if (immersive) com.music.spotui.ui.immersive.Immersive.Raised else tone(0xFF1C1C1C),
+            title = { Text(stringResource(R.string.handoff_enter_code), color = ink) },
             text = {
                 Column {
-                    Text(stringResource(R.string.handoff_enter_code_detail, peer.deviceName), color = AppMuted, fontSize = 13.sp)
+                    Text(stringResource(R.string.handoff_enter_code_detail, peer.deviceName), color = quiet, fontSize = 13.sp)
                     OutlinedTextField(
                         value = entered,
                         onValueChange = { text -> entered = text.filter { it in '0'..'9' }.take(6) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = AppText, unfocusedTextColor = AppText,
-                            focusedBorderColor = AppAccent, unfocusedBorderColor = tone(0xFF444444),
-                            cursorColor = AppAccent,
+                            focusedTextColor = ink, unfocusedTextColor = ink,
+                            focusedBorderColor = accent, unfocusedBorderColor = quiet.takeIf { immersive } ?: tone(0xFF444444),
+                            cursorColor = accent,
                         ),
                         modifier = Modifier.padding(top = 12.dp),
                     )
@@ -216,10 +223,10 @@ fun HandoffScreen(navController: NavController) {
                             busyPeer = null
                         }
                     },
-                ) { Text(stringResource(R.string.handoff_connect), color = AppAccent) }
+                ) { Text(stringResource(R.string.handoff_connect), color = accent) }
             },
             dismissButton = {
-                TextButton(onClick = { pending = null }) { Text(stringResource(R.string.handoff_cancel), color = AppMuted) }
+                TextButton(onClick = { pending = null }) { Text(stringResource(R.string.handoff_cancel), color = quiet) }
             },
         )
     }

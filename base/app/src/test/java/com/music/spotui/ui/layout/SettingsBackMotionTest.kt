@@ -59,7 +59,8 @@ class SettingsBackMotionTest {
   }
   rule.onNodeWithText("Fixture parent").performClick()
  }
- @After fun reset() { FluidMotionPref.set(ctx, false) }
+ @org.junit.Before fun everySetting() = com.music.spotui.data.preferences.SettingsEssentialsPref.set(ctx, false)
+ @After fun reset() { FluidMotionPref.set(ctx, false); com.music.spotui.data.preferences.SettingsEssentialsPref.set(ctx, true) }
  @Test fun toolbarAndSystemBackClearTheSameSearchLayer() {
   mount()
   fun search() {

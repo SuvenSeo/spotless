@@ -363,7 +363,8 @@ private fun SettingsRoot(
                         onClick = {
                             if (active) {
                                 closeSearch()
-                                when (h.place) {
+                                if (h.route != null) navController.navigate(h.route) { launchSingleTop = true }
+                                else when (h.place) {
                                     "Equalizer" -> {
                                         navController.currentBackStackEntry?.savedStateHandle?.set(
                                             com.music.spotui.ui.screens.SettingsSearchGroupKey, h.group,
@@ -1181,6 +1182,8 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
         onBack = back,
         modifier = Modifier.testTag("spotless_display_settings_list"),
     ) {
+        // One tap for a whole look; the switches it is made of are under "Show every setting".
+        if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) immersiveGroup("looks", headerRes = R.string.settings_looks_title) { row { CuratedLooksRow() } }
         immersiveGroup("look") {
             row {
                 ImmersiveGroupRow(
@@ -1189,7 +1192,7 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     chevron = true, onClick = { open(SettingsPage.Look) },
                 )
             }
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
+            if (!essentials && look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
                 ImmersiveSwitchRow(
                     stringResource(R.string.settings_spotless_13_look_title),
                     checked = Spotless13LookPref.on,
@@ -1197,7 +1200,7 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     detail = stringResource(R.string.settings_spotless_13_look_detail),
                 )
             }
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE && StudioLayout.current.available) row {
+            if (!essentials && look == com.music.spotui.data.preferences.Look.IMMERSIVE && StudioLayout.current.available) row {
                 ImmersiveSwitchRow(
                     stringResource(R.string.settings_studio_layout_title),
                     checked = StudioLayoutPref.requested,
@@ -1221,7 +1224,7 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
             }
         }
         if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
-            immersiveGroup("home-screen", headerRes = R.string.settings_home_screen_section) {
+            if (!essentials) immersiveGroup("home-screen", headerRes = R.string.settings_home_screen_section) {
                 row {
                     val previousHome = com.music.spotui.data.preferences.PreviousHomeLayoutPref
                     ImmersiveSwitchRow(
@@ -1284,7 +1287,7 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     detail = stringResource(R.string.settings_full_screen_detail),
                 )
             }
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
+            if (!essentials && look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
                 val fluidMotion = com.music.spotui.data.preferences.FluidMotionPref
                 ImmersiveSwitchRow(
                     stringResource(R.string.settings_fluid_motion_title),
@@ -1305,7 +1308,18 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
             // One choice for every bar, sheet and plate: Glass, Frosted or Solid (see TransparencyPref).
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
                 row { TransparencyRow() }
-                row { AdaptiveLiquidGlassRow() }
+                if (com.music.spotui.ui.immersive.shell.liquidGlassAvailability() != com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.UNSUPPORTED) {
+                    row { GlassStrengthRow() }
+                }
+                if (!essentials) row { AdaptiveLiquidGlassRow() }
+                row {
+                    ImmersiveSwitchRow(
+                        stringResource(R.string.settings_keep_tabs_title),
+                        checked = com.music.spotui.data.preferences.KeepTabsPref.on,
+                        onChecked = { com.music.spotui.data.preferences.KeepTabsPref.set(ctx, it) },
+                        detail = stringResource(R.string.settings_keep_tabs_detail),
+                    )
+                }
             }
             // How presses and the tab pill spring back (see ImmersiveMotion).
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE && !essentials) row {
@@ -1359,7 +1373,7 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                 ImmersiveSwitchRow(stringResource(R.string.settings_player_buttons_title), checked = com.music.spotui.data.preferences.PlayerButtonsPref.on,
                     onChecked = { com.music.spotui.data.preferences.PlayerButtonsPref.set(ctx, it) }, detail = stringResource(R.string.settings_player_buttons_detail))
             }
-            row { PlayerStyleRow() }
+            if (!essentials || look == com.music.spotui.data.preferences.Look.CLASSIC) row { PlayerStyleRow() }
             if (!essentials) row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_player_context_wash), checked = com.music.spotui.data.preferences.PlayerBackdropPref.contextWash,
                     onChecked = { com.music.spotui.data.preferences.PlayerBackdropPref.setContextWash(ctx, it) }, detail = stringResource(R.string.settings_player_context_wash_detail))
@@ -1445,7 +1459,7 @@ private fun TransparencyRow() {
                             this.selected = selected
                         }
                         .clickable(enabled = enabled) { com.music.spotui.data.preferences.TransparencyPref.set(ctx, step) }
-                        .heightIn(min = 40.dp),
+                        .heightIn(min = 48.dp),
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {
                     Text(
@@ -1466,8 +1480,8 @@ private fun TransparencyRow() {
         Text(
             stringResource(
                 when (availability) {
-                    com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.UNSUPPORTED -> R.string.settings_transparency_no_glass
-                    com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.REDUCED -> R.string.settings_liquid_glass_reduced
+                    com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.UNSUPPORTED -> R.string.settings_glass_below_12
+                    com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.REDUCED -> R.string.settings_glass_eased
                     com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.AVAILABLE -> R.string.settings_transparency_detail
                 },
             ),
@@ -1514,7 +1528,7 @@ private fun ThemeModeRow() {
                             this.selected = selected
                         }
                         .clickable { pref.set(ctx, mode) }
-                        .heightIn(min = 40.dp),
+                        .heightIn(min = 48.dp),
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {
                     Text(
@@ -1542,7 +1556,7 @@ internal fun AccentRow(look: com.music.spotui.data.preferences.Look) {
     val ctx = LocalContext.current
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(stringResource(R.string.supporter_accent), style = Immersive.Body)
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 6.dp)) {
             for (a in com.music.spotui.data.api.SupportReminder.Accent.defaultOptions) {
                 val selected = com.music.spotui.data.api.SupportReminder.accentOf(look) == a
                 val name = stringResource(when (a) {
@@ -1554,11 +1568,15 @@ internal fun AccentRow(look: com.music.spotui.data.preferences.Look) {
                     com.music.spotui.data.api.SupportReminder.Accent.ORANGE -> R.string.color_orange
                 })
                 Box(
-                    Modifier.size(38.dp)
-                        .semantics { contentDescription = name; role = Role.RadioButton }
+                    Modifier.size(48.dp)
+                        .semantics { contentDescription = name }
+                        .clip(CircleShape)
+                        .selectable(selected = selected, role = Role.RadioButton) {
+                            com.music.spotui.data.api.SupportReminder.setAccent(ctx, look, a)
+                        }
+                        .padding(5.dp)
                         .clip(CircleShape).background(a.color)
-                        .then(if (selected) Modifier.border(3.dp, Immersive.Text, CircleShape) else Modifier)
-                        .clickable { com.music.spotui.data.api.SupportReminder.setAccent(ctx, look, a) },
+                        .then(if (selected) Modifier.border(3.dp, Immersive.Text, CircleShape) else Modifier),
                 )
             }
         }
@@ -1820,8 +1838,8 @@ private fun PlayerStyleRow() {
                         .weight(1f)
                         .clip(RoundedCornerShape(9.dp))
                         .background(if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent)
-                        .clickable { com.music.spotui.data.preferences.PlayerStylePref.set(ctx, step) }
-                        .heightIn(min = 40.dp),
+                        .selectable(selected = selected, role = Role.RadioButton) { com.music.spotui.data.preferences.PlayerStylePref.set(ctx, step) }
+                        .heightIn(min = 48.dp),
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {
                     Text(

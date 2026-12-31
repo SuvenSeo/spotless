@@ -20,7 +20,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -30,9 +35,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -44,21 +54,37 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.myspoti.engine.R
-import com.music.spotui.data.preferences.SolidSurfacesPref
+import com.music.spotui.ui.components.safeTopPadding
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.shell.glassIsSolid
+import com.music.spotui.ui.immersive.shell.immersiveTabBarHeight
 import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.look.rememberReduceMotion
+import com.music.spotui.ui.navigation.PlayerSheet
 import kotlinx.coroutines.delay
 
+/** The air between the card and what it stands on. */
+private val CARD_GAP = 8.dp
+
 /**
- * Where [Feedback]'s messages appear in the Immersive look: one glass card above the mini player
- * and the tab bar, sliding up from under them. A swipe down or its button's press sends it away.
+ * How far the card stands off the foot of a window [height] tall (px): on the mini player's own top
+ * edge ([miniTop], 0 while there is none) wherever that is, folded, beside a rail or in a pane;
+ * otherwise [foot] up, over whatever is at the foot.
+ */
+internal fun feedbackLift(height: Int, miniTop: Float, foot: Int, gap: Int): Int =
+    if (miniTop > height / 2f && miniTop < height) (height - miniTop).toInt() + gap else foot + gap
+
+/**
+ * Where [Feedback]'s messages appear in the Immersive look: one card on top of the mini player,
+ * sliding up from under it, or at the head of the screen while the full player is open, whose
+ * controls it would cover. A swipe or its button's press sends it away.
  * Drawn by the app's root while the Immersive look is on.
  */
 @Composable
@@ -92,22 +118,40 @@ fun ImmersiveFeedbackHost(modifier: Modifier = Modifier) {
         Feedback.done(m)
     }
 
+    val overPlayer = PlayerSheet.open.value
+    val edge = if (overPlayer) Alignment.TopCenter else Alignment.BottomCenter
+    val direction = if (overPlayer) -1 else 1
+    val density = LocalDensity.current
+    val keyboard = WindowInsets.ime.getBottom(density)
+    // The bars step aside for the keyboard, and a large window has none at its foot.
+    val foot = if (keyboard > 0) keyboard else with(density) {
+        if (com.music.spotui.ui.components.windowSize().large) WindowInsets.navigationBars.getBottom(this)
+        else immersiveTabBarHeight().roundToPx()
+    }
+    val gap = with(density) { CARD_GAP.roundToPx() }
+    var height by remember { mutableIntStateOf(0) }
     Box(
-        modifier.fillMaxSize().navigationBarsPadding().padding(bottom = Immersive.BottomChrome, start = 12.dp, end = 12.dp),
-        contentAlignment = Alignment.BottomCenter,
+        modifier.fillMaxSize().onSizeChanged { height = it.height }
+            .then(if (overPlayer) Modifier.safeTopPadding().padding(top = CARD_GAP) else Modifier)
+            .padding(horizontal = 12.dp),
+        contentAlignment = edge,
     ) {
         AnimatedContent(
             targetState = message,
-            contentAlignment = Alignment.BottomCenter,
+            contentAlignment = edge,
+            // Placed, not laid out again: it follows the mini player as the bar folds under it.
+            modifier = Modifier.offset {
+                IntOffset(0, if (overPlayer) 0 else -feedbackLift(height, PlayerSheet.miniTop, foot, gap))
+            },
             transitionSpec = {
                 val motion = if (reduce) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else if (fluid) {
-                    (slideInVertically(tween(235)) { it / 3 } + fadeIn(tween(165)))
-                        .togetherWith(slideOutVertically(tween(160)) { it / 4 } + fadeOut(tween(125)))
+                    (slideInVertically(tween(235)) { direction * it / 3 } + fadeIn(tween(165)))
+                        .togetherWith(slideOutVertically(tween(160)) { direction * it / 4 } + fadeOut(tween(125)))
                 } else {
-                    (slideInVertically(spring(dampingRatio = 0.82f, stiffness = 500f)) { it / 2 } + fadeIn())
-                        .togetherWith(slideOutVertically { it / 2 } + fadeOut())
+                    (slideInVertically(spring(dampingRatio = 0.82f, stiffness = 500f)) { direction * it / 2 } + fadeIn())
+                        .togetherWith(slideOutVertically { direction * it / 2 } + fadeOut())
                 }
                 // Null has zero size. Don't shrink and clip the whole card while it slides.
                 motion.using(null)
@@ -136,7 +180,7 @@ private fun Card(m: Feedback.Message) {
                 // Count net travel beyond slop, not pixels in one sample. A gentle
                 // 120 Hz swipe should work just as well as a fast flick at 60 Hz.
                 travel += drag
-                if (travel >= threshold) {
+                if (kotlin.math.abs(travel) >= threshold) {
                     change.consume()
                     Feedback.done(m)
                 }
@@ -149,7 +193,7 @@ private fun Card(m: Feedback.Message) {
     val plate = Modifier
         .widthIn(max = 520.dp)
         .fillMaxWidth()
-        .background(if (SolidSurfacesPref.on) Immersive.Raised else Immersive.GlassFill, shape)
+        .background(if (glassIsSolid()) Immersive.Raised else Immersive.GlassFill, shape)
         .border(0.5.dp, Immersive.GlassEdge, shape)
         .then(interaction)
         .padding(start = 16.dp, end = if (m.action != null) 6.dp else 16.dp, top = 6.dp, bottom = 6.dp)
@@ -211,6 +255,8 @@ private fun MessageAction(m: Feedback.Message, action: Feedback.Action, active: 
         color = Immersive.AccentInk,
         modifier = modifier
             .then(if (active) Modifier.immersiveClickable(onClick = { Feedback.performAction(m) }) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .heightIn(min = 48.dp)
+            .wrapContentHeight(Alignment.CenterVertically)
+            .padding(horizontal = 12.dp),
     )
 }

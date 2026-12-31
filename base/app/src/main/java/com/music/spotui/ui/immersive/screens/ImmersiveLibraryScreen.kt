@@ -538,7 +538,8 @@ private fun prefetchLibraryEntry(entry: LibraryEntry) = when {
     else -> ContextViewModel.prefetch("album", entry.spotifyId)
 }
 
-private fun openLibraryEntry(entry: LibraryEntry, navController: NavController) {
+/** Opens a library row's page; the wide windows' sidebar opens its rows the same way. */
+internal fun openLibraryEntry(entry: LibraryEntry, navController: NavController) {
     if (entry.isFolder) navController.navigate(folderRoute(entry.folderUri, entry.name))
     else if (entry.spotifyId.startsWith(LOCAL_PLAYLIST_PREFIX)) navController.navigate(localPlaylistRoute(entry.spotifyId.removePrefix(LOCAL_PLAYLIST_PREFIX)))
     else if (entry.spotifyId.startsWith(Api.HomeCache.SHOW_PREFIX)) navController.navigate(showRoute(entry.spotifyId.removePrefix(Api.HomeCache.SHOW_PREFIX), entry.name))

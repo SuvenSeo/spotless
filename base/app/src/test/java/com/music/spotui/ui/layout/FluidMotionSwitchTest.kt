@@ -40,7 +40,10 @@ class FluidMotionSwitchTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val store get() = context.getSharedPreferences("settings_prefs", Context.MODE_PRIVATE)
 
+    @org.junit.Before fun everySetting() = com.music.spotui.data.preferences.SettingsEssentialsPref.set(context, false)
+
     @After fun clean() {
+        com.music.spotui.data.preferences.SettingsEssentialsPref.set(context, true)
         FluidMotionPref.set(context, false)
         store.edit().remove("fluid_motion").commit()
     }

@@ -53,6 +53,9 @@ import com.music.spotui.ui.look.rememberReduceMotion
  * cards so nothing jumps when the data lands.
  */
 
+/** A detail page's placeholders sit back under its real header, in dark only: a pale block has nothing to give up. */
+private val DetailAlpha: Float get() = if (Immersive.light) 0.8f else 0.5f
+
 /** How long one highlight sweep takes to cross a placeholder. */
 private const val SHIMMER_PERIOD_MS = 1400
 
@@ -102,8 +105,10 @@ fun ImmersiveSkeletonSweep(active: Boolean = true, content: @Composable () -> Un
  */
 @Composable
 fun ImmersiveShimmerBox(modifier: Modifier = Modifier, shape: Shape = BlockShape) {
-    val base = Immersive.Raised
-    val highlight = Immersive.Text.copy(alpha = 0.10f).compositeOver(base)
+    // In light the raised plate is white on a near-white page: the block is ink laid on the page instead.
+    val base = if (Immersive.light) Immersive.Text.copy(alpha = 0.13f).compositeOver(Immersive.Page) else Immersive.Raised
+    val highlight = if (Immersive.light) Immersive.Text.copy(alpha = 0.06f).compositeOver(Immersive.Page)
+        else Immersive.Text.copy(alpha = 0.10f).compositeOver(base)
     // Under "reduce motion" the band stays off the block: a flat placeholder, nothing endless running.
     val sweep = LocalSkeletonSweep.current ?: rememberSweep()
     Box(
@@ -282,24 +287,24 @@ fun ImmersivePlayShuffleSkeleton(modifier: Modifier = Modifier) {
  */
 fun LazyListScope.immersiveDetailSkeleton(isArtist: Boolean) {
     item(key = "skeleton:detail:actions") {
-        Column(Modifier.graphicsLayer { alpha = 0.4f }) {
+        Column(Modifier.graphicsLayer { alpha = DetailAlpha }) {
             ImmersivePlayShuffleSkeleton()
             Spacer(Modifier.height(if (isArtist) 22.dp else 20.dp))
         }
     }
     if (isArtist) {
         item(key = "skeleton:detail:top") {
-            Column(Modifier.graphicsLayer { alpha = 0.4f }) {
+            Column(Modifier.graphicsLayer { alpha = DetailAlpha }) {
                 ImmersiveSectionHeaderSkeleton()
                 repeat(4) { index -> ImmersiveSongRowSkeleton(index) }
             }
         }
         item(key = "skeleton:detail:sections") {
-            Box(Modifier.graphicsLayer { alpha = 0.4f }) {
+            Box(Modifier.graphicsLayer { alpha = DetailAlpha }) {
                 ImmersiveShelfSkeleton(index = 2)
             }
         }
     } else {
-        immersiveSongListSkeleton(count = 8, keyPrefix = "skeleton:detail:song", alpha = 0.4f)
+        immersiveSongListSkeleton(count = 8, keyPrefix = "skeleton:detail:song", alpha = DetailAlpha)
     }
 }

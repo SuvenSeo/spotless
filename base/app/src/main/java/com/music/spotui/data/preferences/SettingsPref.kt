@@ -344,12 +344,12 @@ object LiquidGlassPref {
 
 /**
  * "Bouncy motion" (Settings > Display): presses, the tab pill and a sheet's release spring back
- * with a small overshoot instead of settling dead. On by default; off is the dry, fully damped
- * motion the app had before. "Remove animations" still holds everything still either way.
+ * with a small overshoot. Off by default: a tap carries no momentum, so it settles without passing
+ * its mark (docs/MOTION.md, 2). "Remove animations" still holds everything still either way.
  */
 object BubblyMotionPref {
     private const val KEY = "bubbly_motion"
-    var on by androidx.compose.runtime.mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, true))
+    var on by androidx.compose.runtime.mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, false))
         private set
 
     fun set(c: Context, value: Boolean) {

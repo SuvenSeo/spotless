@@ -1,13 +1,23 @@
 package com.music.spotui.ui.components
 
+import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.focus.Focusability
+import androidx.compose.ui.focus.FocusTargetModifierNode
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.KeyInputModifierNode
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.SemanticsModifierNode
@@ -30,6 +40,7 @@ import androidx.compose.ui.unit.dp
  *
  * Put it before any `clip` / glass surface in the chain: a clipping layer stops taps outside its
  * shape before they reach this. Presses go to [interactionSource] for the caller's own feedback.
+ * A keyboard, a D-pad or a switch reaches it too, with an outline and Enter or Space to press it.
  */
 fun Modifier.wideClickable(
     horizontal: Dp = 12.dp,
@@ -80,7 +91,7 @@ private class WidePressableNode(
         ),
     )
     private val clickNode = delegate(
-        WideClickNode(horizontal, vertical, source, Role.Button, onClick),
+        WideClickNode(horizontal, vertical, source, Role.Button, onClick, drawsRing = false),
     )
 
     fun update(horizontal: Dp, vertical: Dp, pressedScale: Float, onClick: () -> Unit) {
@@ -120,7 +131,46 @@ private class WideClickNode(
     var interactionSource: MutableInteractionSource?,
     var role: Role?,
     var onClick: () -> Unit,
-) : Modifier.Node(), PointerInputModifierNode, SemanticsModifierNode {
+    /** False when the node that shrinks it draws the focus outline from the shared source. */
+    drawsRing: Boolean = true,
+) : DelegatingNode(), PointerInputModifierNode, SemanticsModifierNode, KeyInputModifierNode {
+
+    private val ring = if (drawsRing) delegate(FocusRingNode()) else null
+    private var focus: FocusInteraction.Focus? = null
+    private var keyDown = false
+
+    init {
+        // Not focusable while a finger is in use, as Compose's own clickable is not.
+        delegate(FocusTargetModifierNode(Focusability.SystemDefined) { _, now -> focusChanged(now.isFocused) })
+    }
+
+    private fun focusChanged(focused: Boolean) {
+        keyDown = false
+        if (ring != null) {
+            ring.focused = focused
+            return
+        }
+        focus?.let { interactionSource?.tryEmit(FocusInteraction.Unfocus(it)) }
+        focus = if (focused) FocusInteraction.Focus().also { interactionSource?.tryEmit(it) } else null
+    }
+
+    override fun onPreKeyEvent(event: KeyEvent): Boolean = false
+
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        val presses = event.key == Key.Enter || event.key == Key.NumPadEnter ||
+            event.key == Key.DirectionCenter || event.key == Key.Spacebar
+        if (!presses) return false
+        return when (event.type) {
+            KeyEventType.KeyDown -> { keyDown = true; true }
+            KeyEventType.KeyUp -> {
+                val click = keyDown
+                keyDown = false
+                if (click) onClick()
+                click
+            }
+            else -> false
+        }
+    }
 
     private val tap = WideTap()
     private var press: PressInteraction.Press? = null

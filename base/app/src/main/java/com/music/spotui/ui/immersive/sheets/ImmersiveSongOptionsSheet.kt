@@ -313,7 +313,7 @@ internal fun ImmersiveSongOptionsSheetCore(
             ImmersiveSheetRow(
                 Icons.Rounded.Bedtime,
                 stringResource(R.string.context_menu_sleep_timer),
-                tinted = SongPlayer.sleepEndsAt.value != null,
+                tinted = SongPlayer.sleepEndsAt.value != null || com.music.spotui.queue.StopAfter.goal != null,
             ) { showSleep = true }
             // A stable way to reach the picker during a lookup, after a failure, or with the source line hidden.
             ImmersiveSheetRow(Icons.Rounded.GraphicEq, stringResource(R.string.quality_sheet_title)) { showQuality = true }

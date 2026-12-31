@@ -143,7 +143,7 @@ internal fun EpisodeActionRow(
             icon = Icons.Rounded.Timer,
             contentDescription = stringResource(R.string.player_sleep_timer),
             onClick = episode.openSleep,
-            highlighted = SongPlayer.sleepEndsAt.value != null,
+            highlighted = SongPlayer.sleepEndsAt.value != null || com.music.spotui.queue.StopAfter.goal != null,
         )
         val output = rememberOutputGlyph(muted = false)
         OriginalBottomGlyph(

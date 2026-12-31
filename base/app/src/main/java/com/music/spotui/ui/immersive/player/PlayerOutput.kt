@@ -85,6 +85,7 @@ internal fun sleepMinutesLeft(endsAt: Long, now: Long): Int =
 /** When the sleep timer ends what plays, in words; null while none runs. */
 @Composable
 internal fun sleepTimeLeft(): String? {
+    com.music.spotui.ui.immersive.queue.stopAfterText()?.let { return it }
     val endsAt = SongPlayer.sleepEndsAt.value ?: return null
     if (endsAt < 0L) return stringResource(R.string.player_sleep_ends_with_this)
     val minutes by produceState(sleepMinutesLeft(endsAt, android.os.SystemClock.elapsedRealtime()), endsAt) {

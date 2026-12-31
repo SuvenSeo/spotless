@@ -197,7 +197,7 @@ internal fun RecapReel(
             // Tap to move on, the way a story does: the right side next, the left back.
             if (story) Row(Modifier.fillMaxSize()) {
                 val back = { index = (index - 1).coerceAtLeast(0) }
-                val next = { if (index < cards.lastIndex) index++ else onClose() }
+                val next: () -> Unit = { if (index < cards.lastIndex) index++ else onClose() }
                 Box(Modifier.weight(0.3f).fillMaxHeight().storyZone(stringResource(R.string.browse_reel_previous), { held = it }, back))
                 Box(Modifier.weight(0.7f).fillMaxHeight().storyZone(stringResource(R.string.browse_reel_next), { held = it }, next))
             } else Row(Modifier.fillMaxSize()) {

@@ -144,6 +144,8 @@ private fun ImmersiveSidebar(navController: NavController, tabs: TabNavigation, 
         sidebarRows((entries as? Response.Success)?.data.orEmpty(), pins, SIDEBAR_ROWS)
             .map { if (it.spotifyId == Api.HomeCache.LIKED_SONGS_ID) it.copy(name = likedName, subtitle = "") else it }
     }
+    // Read here: the list's content below is not composable.
+    val queueToggle = queueToggleShown()
     LazyColumn(
         modifier
             .fillMaxHeight()
@@ -161,7 +163,7 @@ private fun ImmersiveSidebar(navController: NavController, tabs: TabNavigation, 
                 Text(barLabel(item), style = Immersive.BodyStrong, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (queueToggleShown()) item(key = "queue") { QueueToggle(labelled = true) }
+        if (queueToggle) item(key = "queue") { QueueToggle(labelled = true) }
         if (rows.isNotEmpty()) item(key = "library") {
             Text(
                 stringResource(R.string.navigationbar_musicappitems_yourlibrary_title),

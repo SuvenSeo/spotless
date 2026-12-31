@@ -961,7 +961,7 @@ private fun QueueRow(
             .clip(Immersive.CoverMedium)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = if (fluid) QUEUE_PRESS else null,
+                indication = if (fluid) QUEUE_PRESS else com.music.spotui.ui.components.FocusOnlyIndication,
                 role = Role.Button,
                 onClick = onClick,
                 onLongClick = onLongClick,

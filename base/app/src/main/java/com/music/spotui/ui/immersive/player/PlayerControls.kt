@@ -603,7 +603,7 @@ internal fun CircleGlyph(
             .drawBehind { drawRect(tint.value.copy(alpha = discAlpha.value)) }
             .indication(
                 interactionSource = glyphInteraction,
-                indication = if (fluid) PlayerControlPress else null,
+                indication = if (fluid) PlayerControlPress else com.music.spotui.ui.components.FocusOnlyIndication,
             ),
         contentAlignment = Alignment.Center,
     ) {

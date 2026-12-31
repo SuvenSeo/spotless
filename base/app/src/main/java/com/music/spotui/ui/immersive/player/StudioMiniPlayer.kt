@@ -18,22 +18,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
@@ -43,6 +50,7 @@ import com.bumptech.glide.integration.compose.placeholder
 import com.music.spotui.ui.components.SongBlend
 import com.music.spotui.ui.components.SongBlendCover
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.navigation.PlayerSheet
 
 private val StudioCapsule = RoundedCornerShape(percent = 50)
 private val StudioMiniArtwork = RoundedCornerShape(10.dp)
@@ -62,8 +70,10 @@ internal fun StudioMiniPlayerContent(
     playbackRequested: Boolean,
     blend: SongBlend?,
     textAlpha: () -> Float = { 1f },
-    /** What a swipe along the bar does to the cover and the words. */
-    contentModifier: Modifier = Modifier,
+    /** The song under the finger: the cover and the words go aside, the next one's come in beside them. */
+    swipe: TrackSwipe? = null,
+    /** How far the song is, for the thin line along the bar's foot. */
+    progress: FloatState? = null,
     onOpen: () -> Unit,
     onPrevious: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -71,29 +81,47 @@ internal fun StudioMiniPlayerContent(
 ) {
     BoxWithConstraints(
         modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clip(StudioCapsule).background(StudioPlayerPaint.Capsule).testTag("studio_mini"),
+            .clip(StudioCapsule).background(StudioPlayerPaint.Capsule)
+            .then(if (progress == null) Modifier else Modifier.miniProgressLine(progress, StudioPlayerPaint.OnCapsule, textAlpha))
+            .testTag("studio_mini"),
     ) {
         val wide = maxWidth >= 345.dp
         val withPrev = maxWidth >= 272.dp
         val short = maxWidth < 225.dp
         val side = if (wide) 51.dp else if (short) 34.dp else 42.dp
         val description = stringResource(R.string.widget_queue_open_player)
+        val previousLabel = stringResource(R.string.immersive_player_previous)
+        val nextLabel = stringResource(R.string.immersive_player_next)
+        val queueLabel = stringResource(R.string.player_half_show)
+        val halfFits = rememberPlayerHalfFits()
+        val gap = if (short) 6.dp else 11.dp
         Row(
             Modifier.fillMaxWidth().heightIn(min = if (wide) 84.dp else if (short) 56.dp else 64.dp)
                 .padding(start = if (wide) 23.dp else if (short) 8.dp else 12.dp, end = if (wide) 6.dp else 1.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                Modifier.weight(1f).heightIn(min = 48.dp).testTag("studio_mini_open").semantics { contentDescription = description }
-                    .halfStopAction(enabled = true)
-                    .immersiveClickable(onClick = onOpen, role = Role.Button)
-                    .then(contentModifier),
+                Modifier.weight(1f).heightIn(min = 48.dp).testTag("studio_mini_open").semantics {
+                        contentDescription = description
+                        // The swipe along the bar, for those who do not see or cannot make it.
+                        customActions = listOfNotNull(
+                            CustomAccessibilityAction(previousLabel) { onPrevious(); true },
+                            CustomAccessibilityAction(nextLabel) { onNext(); true },
+                            CustomAccessibilityAction(queueLabel) { PlayerSheet.showHalf(); true }.takeIf { halfFits },
+                        )
+                    }
+                    .immersiveClickable(onClick = onOpen, role = Role.Button),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (wide) {
                     StudioEqualizer(Modifier.size(17.dp, 19.dp), playing)
                     Spacer(Modifier.width(13.dp))
                 }
+                Box(Modifier.weight(1f).onSizeChanged { swipe?.stageWidth = it.width }.clipToBounds()) {
+                Row(
+                    Modifier.fillMaxWidth().graphicsLayer { translationX = swipe?.offset ?: 0f },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 Box(
                     Modifier.size(side).then(coverModifier)
                         .clip(StudioMiniArtwork).background(Color(0xFF454548)),
@@ -108,25 +136,14 @@ internal fun StudioMiniPlayerContent(
                     )
                     SongBlendCover(blend, Modifier.fillMaxSize())
                 }
-                Spacer(Modifier.width(if (short) 6.dp else 11.dp))
+                Spacer(Modifier.width(gap))
                 Column(
                     Modifier.weight(1f).padding(end = 3.dp, top = 6.dp, bottom = 6.dp)
-                        .graphicsLayer { alpha = textAlpha().coerceIn(0f, 1f) },
+                        .graphicsLayer { alpha = textAlpha().coerceIn(0f, 1f) * (swipe?.wordsAlpha() ?: 1f) },
                     verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = StudioPlayerPaint.Credits.copy(
-                            fontWeight = FontWeight.SemiBold, color = StudioPlayerPaint.OnCapsule,
-                            fontSize = (if (short) 12 else 14).sp, lineHeight = 18.sp,
-                        ),
-                    )
-                    if (artist.isNotBlank()) Text(
-                        artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = StudioPlayerPaint.Credits.copy(
-                            color = StudioPlayerPaint.CapsuleSecondary, fontSize = 12.sp, lineHeight = 16.sp,
-                        ),
-                    )
+                ) { StudioMiniWords(title, artist, short) }
+                }
+                if (swipe != null && swipe.side != 0) StudioMiniPeek(swipe, side, gap, short, Modifier.matchParentSize())
                 }
             }
             if (withPrev) StudioButton(stringResource(R.string.immersive_player_previous), onPrevious) {
@@ -136,6 +153,42 @@ internal fun StudioMiniPlayerContent(
             StudioButton(stringResource(R.string.immersive_player_next), onNext, Modifier.testTag("studio_mini_next")) {
                 StudioGlyphIcon(StudioGlyph.NEXT, StudioPlayerPaint.OnCapsule, 20.dp)
             }
+        }
+    }
+}
+
+@Composable
+private fun StudioMiniWords(title: String, artist: String, short: Boolean) {
+    Text(
+        title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = StudioPlayerPaint.Credits.copy(
+            fontWeight = FontWeight.SemiBold, color = StudioPlayerPaint.OnCapsule,
+            fontSize = (if (short) 12 else 14).sp, lineHeight = 18.sp,
+        ),
+    )
+    if (artist.isNotBlank()) Text(
+        artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = StudioPlayerPaint.Credits.copy(
+            color = StudioPlayerPaint.CapsuleSecondary, fontSize = 12.sp, lineHeight = 16.sp,
+        ),
+    )
+}
+
+/** The neighbouring song in the bar, cover and words, coming in beside the one that goes. */
+@Composable
+private fun StudioMiniPeek(swipe: TrackSwipe, side: Dp, gap: Dp, short: Boolean, modifier: Modifier) {
+    val song = swipe.peek ?: return
+    Row(
+        modifier.graphicsLayer {
+            translationX = swipe.peekOffset()
+            alpha = swipe.peekAlpha()
+        }.clearAndSetSemantics {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TrackPeekCover(song, modifier = Modifier.size(side).clip(StudioMiniArtwork).background(Color(0xFF454548)))
+        Spacer(Modifier.width(gap))
+        Column(Modifier.weight(1f).padding(end = 3.dp), verticalArrangement = Arrangement.Center) {
+            StudioMiniWords(song.title, song.singer, short)
         }
     }
 }

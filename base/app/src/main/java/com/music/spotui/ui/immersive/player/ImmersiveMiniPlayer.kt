@@ -152,7 +152,6 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         val handoffModel = Artwork.cover(null, cover)
         // The song under the finger: it goes aside with a swipe, the next one coming in beside it.
         val swipe = rememberTrackSwipe { "$title|$singer|$cover" }
-        SideEffect { if (studioActive) swipe.neighbour = { null } }
         val artworkFrame = if (anchor != null) rememberGraphicsLayer() else null
         if (anchor != null && artworkFrame != null) {
             SideEffect {
@@ -188,10 +187,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             StudioMiniPlayerContent(
                 modifier = mini.then(positionAnchor),
                 coverModifier = coverAnchor.then(recordedArt),
-                contentModifier = Modifier.graphicsLayer {
-                    translationX = swipe.offset
-                    alpha = swipe.wordsAlpha()
-                },
+                swipe = swipe,
+                progress = rememberMiniProgress(playing, "$title|$singer|$cover"),
                 title = title,
                 artist = singer,
                 cover = cover,
@@ -372,7 +369,7 @@ private const val MINI_PROGRESS_MS = 500L
 
 /** How far the song is (0..1), read a couple of times a second and only while the capsule is on screen. */
 @Composable
-private fun rememberMiniProgress(playing: Boolean, song: Any): FloatState {
+internal fun rememberMiniProgress(playing: Boolean, song: Any): FloatState {
     val progress = remember { mutableFloatStateOf(0f) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(playing, song, lifecycle) {
@@ -389,7 +386,7 @@ private fun rememberMiniProgress(playing: Boolean, song: Any): FloatState {
 }
 
 /** A thin line along the capsule's lower edge: how far the song is. Drawn only, and not a control. */
-private fun Modifier.miniProgressLine(progress: FloatState, alpha: () -> Float): Modifier = graphicsLayer().drawBehind {
+internal fun Modifier.miniProgressLine(progress: FloatState, ink: Color = Color.Unspecified, alpha: () -> Float): Modifier = graphicsLayer().drawBehind {
     val share = progress.floatValue
     if (share <= 0f) return@drawBehind
     val thickness = 2.dp.toPx()
@@ -398,8 +395,9 @@ private fun Modifier.miniProgressLine(progress: FloatState, alpha: () -> Float):
     if (to <= from) return@drawBehind
     val y = size.height - thickness / 2f - 1.dp.toPx()
     val shown = alpha().coerceIn(0f, 1f)
-    drawLine(Immersive.Text.copy(alpha = 0.14f * shown), Offset(from, y), Offset(to, y), thickness, StrokeCap.Round)
-    drawLine(Immersive.Text.copy(alpha = 0.80f * shown), Offset(from, y), Offset(from + (to - from) * share, y), thickness, StrokeCap.Round)
+    val line = if (ink == Color.Unspecified) Immersive.Text else ink
+    drawLine(line.copy(alpha = 0.14f * shown), Offset(from, y), Offset(to, y), thickness, StrokeCap.Round)
+    drawLine(line.copy(alpha = 0.80f * shown), Offset(from, y), Offset(from + (to - from) * share, y), thickness, StrokeCap.Round)
 }
 
 /**

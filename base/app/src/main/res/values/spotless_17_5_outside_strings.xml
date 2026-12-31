@@ -104,4 +104,12 @@
     </plurals>
     <string name="outside_run_tap_save">Save this tempo</string>
     <string name="outside_run_tap_again">Start over</string>
+    <!-- Android 17's Continue On: the same song on a tablet or computer nearby. -->
+    <string name="outside_continue_setting">Offer the song on my other devices</string>
+    <string name="outside_continue_setting_detail">Android shows it on your tablet or computer nearby. Sends the song, its list and position.</string>
+    <string name="outside_continue_title">Continue here?</string>
+    <string name="outside_continue_song">%1$s, from %2$d:%3$02d</string>
+    <string name="outside_continue_unnamed">The song from your other device, from %1$d:%2$02d</string>
+    <string name="outside_continue_play">Play here</string>
+    <string name="outside_continue_not_now">Not now</string>
 </resources>

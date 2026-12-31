@@ -2,9 +2,11 @@
 package com.music.spotui.ui.immersive.pages
 
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import app.myspoti.engine.R
+import com.music.spotui.handoff.ContinueOnPref
 import com.music.spotui.ui.navigation.LiveRunRoute
 import com.music.spotui.ui.navigation.QuickActionsRoute
 import com.music.spotui.ui.navigation.TasteMatchRoute
@@ -34,6 +36,15 @@ internal fun LazyListScope.outsideSettingsGroup(navController: NavController) {
                 detail = stringResource(R.string.outside_run_detail),
                 chevron = true,
                 onClick = { navController.navigate(LiveRunRoute.route) },
+            )
+        }
+        if (ContinueOnPref.available) row {
+            val context = LocalContext.current
+            ImmersiveSwitchRow(
+                stringResource(R.string.outside_continue_setting),
+                checked = ContinueOnPref.on,
+                onChecked = { ContinueOnPref.set(context, it) },
+                detail = stringResource(R.string.outside_continue_setting_detail),
             )
         }
     }

@@ -129,6 +129,8 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     shareTarget?.let { t -> com.music.spotui.ui.components.SpotifyCodeSheet(t) { com.music.spotui.ui.components.SpotifyCode.request.value = null } }
     // "Put on an NFC sticker" in an album's or a playlist's menu.
     com.music.spotui.ui.immersive.sheets.NfcStickerHost()
+    // A song handed over by another device (Android 17's Continue On), played after a yes.
+    com.music.spotui.ui.immersive.sheets.ContinueOnHost()
 
     // The look (Settings > Display) switches the shell live. The nav host keeps one place in the
     // tree in both looks, so a switch keeps the back stack, the pages' state and the playback.

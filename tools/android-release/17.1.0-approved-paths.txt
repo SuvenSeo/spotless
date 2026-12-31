@@ -2,6 +2,7 @@
 .github/workflows/spotless-android-stable-quality.yml
 CHANGELOG.md
 base/app/build.gradle.kts
+base/app/lint-baseline.xml
 base/app/src/main/java/com/music/spotui/data/preferences/StrictLosslessPref.kt
 base/app/src/main/java/com/music/spotui/di/Graph.kt
 base/app/src/main/java/com/music/spotui/di/LosslessFallbackSession.kt

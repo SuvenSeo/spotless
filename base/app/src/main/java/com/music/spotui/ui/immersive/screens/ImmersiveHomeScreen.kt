@@ -113,6 +113,7 @@ import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCard
 import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
+import com.music.spotui.ui.immersive.components.NewEpisodeNote
 import com.music.spotui.ui.immersive.components.dimmedArt
 import com.music.spotui.ui.immersive.components.saidAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
@@ -950,7 +951,7 @@ internal fun ShelfSection(
                 round = item is HomeItem.Artist,
                 playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value,
                 badge = if (item is HomeItem.Show && !item.isEpisode) ({
-                    com.music.spotui.ui.components.NewEpisodeDot(item.id, Immersive.Accent, Modifier.align(Alignment.TopEnd).padding(8.dp))
+                    NewEpisodeNote(item.id, Immersive.CoverMedium)
                 }) else null,
             )
         }

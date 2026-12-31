@@ -51,6 +51,7 @@ import com.music.spotui.queue.CareerWalk
 import com.music.spotui.queue.CareerWalks
 import com.music.spotui.ui.components.windowSize
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.components.CoverNote
 import com.music.spotui.ui.immersive.components.ImmersiveButton
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
@@ -181,7 +182,7 @@ private fun ProgressBar(share: Float) {
     }
 }
 
-/** One album: faint until it is heard, a tick once it is, and a line under the cover for how much of it was. */
+/** One album: faint until it is heard, a strip that says so once it is (a tick on a small cover), and a line under the cover for how much of it was. */
 @Composable
 private fun AlbumSquare(album: CareerAlbum, walk: CareerWalk, here: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val heard = walk.heardOf(album)
@@ -195,10 +196,13 @@ private fun AlbumSquare(album: CareerAlbum, walk: CareerWalk, here: Boolean, mod
     Column(modifier.immersiveClickable(onClick = onClick).semantics(mergeDescendants = true) { contentDescription = said }) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             ImmersiveCover(album.cover.ifBlank { null }, Modifier.matchParentSize().alpha(if (done || here) 1f else 0.4f), Immersive.CoverMedium)
-            if (done) Box(
-                Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(Immersive.Accent),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Check, contentDescription = null, tint = Immersive.OnAccent, modifier = Modifier.size(16.dp)) }
+            // The square says it is heard in its own description already.
+            if (done) CoverNote(stringResource(R.string.extras_strip_heard), Immersive.CoverMedium, spoken = false) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(Immersive.Accent),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Check, contentDescription = null, tint = Immersive.OnAccent, modifier = Modifier.size(16.dp)) }
+            }
         }
         ProgressBar(CareerRules.share(heard, album.songs))
         Text(

@@ -63,7 +63,9 @@ import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
+import com.music.spotui.ui.immersive.components.PaperStrip
 import com.music.spotui.ui.immersive.components.dimmedArt
+import com.music.spotui.ui.immersive.components.paperStripWidth
 import com.music.spotui.ui.immersive.components.saidAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.rememberAway
@@ -389,8 +391,10 @@ internal fun HomePortraitCard(
             0f to scrim.copy(alpha = .25f), .42f to Color.Transparent,
             .63f to scrim.copy(alpha = .34f), 1f to scrim.copy(alpha = .95f),
         )))
+        // The card's words start past the strip, which runs its whole height.
+        val strip = if (badge.isNullOrBlank()) null else paperStripWidth(badge, width, width / .77f)
         if (!badge.isNullOrBlank()) {
-            Text(
+            if (strip != null) PaperStrip(badge, strip) else Text(
                 badge,
                 style = Immersive.Caption.homeText().copy(color = Immersive.Text, fontWeight = FontWeight.SemiBold),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -401,7 +405,7 @@ internal fun HomePortraitCard(
         if (contextPlaying) ImmersivePlayingBars(Modifier.align(Alignment.Center))
         val stacked = onToggle != null && (width < 210.dp || LocalDensity.current.fontScale > 1.25f)
         Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = strip ?: 0.dp).padding(12.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {

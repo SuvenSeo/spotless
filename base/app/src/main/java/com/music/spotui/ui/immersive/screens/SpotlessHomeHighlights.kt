@@ -63,7 +63,9 @@ import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
+import com.music.spotui.ui.immersive.components.dimmedAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.components.rememberAway
 import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeAlbumCover
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.look.rememberFluidMotion
@@ -242,7 +244,7 @@ internal fun HomeShortcutRail(navController: NavController, shortcuts: List<Home
                 val hint = remember(item) { { if (!DataSaver.active) prefetchHomeItem(item) } }
                 val active = rememberHomeCardPlaying(item.contextUri(), playing).value
                 Column(
-                    Modifier.width(cell).pressHint(hint).immersiveClickable(onClick = {
+                    Modifier.width(cell).dimmedAway(rememberAway(item)).pressHint(hint).immersiveClickable(onClick = {
                         if (album != null && continuity != null) continuity.navigate(
                             navController, albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id),
                         ) else onHomeItemClick(navController, item)
@@ -253,7 +255,8 @@ internal fun HomeShortcutRail(navController: NavController, shortcuts: List<Home
                     Box {
                         ImmersiveCover(item.imageUrl,
                             Modifier.size(cell).then(continuity?.artworkModifier() ?: Modifier),
-                            RoundedCornerShape(15.dp),
+                            // Artists are circles here as everywhere else.
+                            if (item is HomeItem.Artist) CircleShape else RoundedCornerShape(15.dp),
                         )
                         if (active) ImmersivePlayingBars(Modifier.align(Alignment.Center))
                     }
@@ -306,7 +309,8 @@ internal fun HomeFrontRow(
                 HomePortraitCard(
                     title = pick.name,
                     caption = pick.cardSubtitle(),
-                    badge = album?.artists?.takeIf { it.isNotBlank() },
+                    // The caption already names the artist.
+                    badge = null,
                     cover = pick.imageUrl,
                     width = width,
                     onOpen = {
@@ -314,7 +318,7 @@ internal fun HomeFrontRow(
                             navController, albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id),
                         ) else onHomeItemClick(navController, pick)
                     },
-                    modifier = Modifier.pressHint(hint),
+                    modifier = Modifier.dimmedAway(rememberAway(pick)).pressHint(hint),
                     artworkModifier = continuity?.artworkModifier() ?: Modifier,
                     contextPlaying = rememberHomeCardPlaying(pick.contextUri(), playingContext).value,
                 )

@@ -101,6 +101,7 @@ internal fun glassPathOf(tier: GlassTier, sdk: Int = Build.VERSION.SDK_INT): Gla
 @Composable
 fun rememberLiquidGlassActive(): Boolean {
     ObserveGlassLoad()
+    ObserveGlassLight()
     val load = GlassDevice.load
     val path = glassPathOf(GlassDevice.tier)
     // One line per change, so a diagnostic report says which glass runs and why.

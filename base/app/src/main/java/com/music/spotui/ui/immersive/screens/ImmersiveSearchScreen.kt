@@ -5,6 +5,8 @@
  */
 package com.music.spotui.ui.immersive.screens
 
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.immersive.motion.rememberTravellingCover
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import android.content.Context
@@ -1090,6 +1092,9 @@ private fun TopResultCard(
     plays: Boolean = false,
     onMore: (() -> Unit)? = null,
 ) {
+    // The cover goes along when the card or its button opens a page; a song only plays.
+    val travel = rememberTravellingCover(cover, if (round) CoverCorners.Circle else CoverCorners(10.dp))
+    val open = travel?.opening(onOpen) ?: onOpen
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1100,9 +1105,9 @@ private fun TopResultCard(
         Spacer(Modifier.height(10.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().immersiveClickable(onClick = onOpen, onLongClick = onMore),
+            modifier = Modifier.fillMaxWidth().immersiveClickable(onClick = open, onLongClick = onMore),
         ) {
-            ImmersiveCover(cover, Modifier.size(72.dp), if (round) CircleShape else Immersive.CoverMedium)
+            ImmersiveCover(cover, Modifier.size(72.dp).then(travel?.artworkModifier() ?: Modifier), if (round) CircleShape else Immersive.CoverMedium)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(text = title, style = Immersive.Headline, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1113,7 +1118,7 @@ private fun TopResultCard(
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ImmersiveButton(text = action, onClick = onOpen, icon = if (plays) Icons.Rounded.PlayArrow else null)
+            ImmersiveButton(text = action, onClick = open, icon = if (plays) Icons.Rounded.PlayArrow else null)
         }
     }
 }

@@ -33,7 +33,7 @@ object HomeShortcuts {
     data class Playlist(val id: String, val name: String)
 
     /** One shortcut to publish: what it says and the page it opens. */
-    data class Spec(val id: String, val shortLabel: String, val longLabel: String, val route: String)
+    data class Spec(val id: String, val shortLabel: String, val longLabel: String, val route: String, val action: QuickAction? = null)
 
     /** What the shortcuts say, in the app's language ([wordsOf]); English here, so they are tested without Android. */
     data class Words(
@@ -42,6 +42,8 @@ object HomeShortcuts {
         val liked: String = "Liked Songs",
         val downloads: String = "Downloads",
         val search: String = "Search",
+        val lastNight: String = "Last night's music",
+        val randomAlbum: String = "Shuffle my albums",
     )
 
     /** The app's own language, which below Android 13 the application context does not follow by itself. */
@@ -59,6 +61,8 @@ object HomeShortcuts {
             liked = spoken.getString(R.string.shortcut_liked),
             downloads = spoken.getString(R.string.shortcut_downloads),
             search = spoken.getString(R.string.navigationbar_musicappitems_search_title),
+            lastNight = spoken.getString(R.string.outside_action_last_night),
+            randomAlbum = spoken.getString(R.string.outside_action_random_album),
         )
     }
 
@@ -68,6 +72,7 @@ object HomeShortcuts {
      */
     fun build(
         lastPlaylist: Playlist?, liked: Boolean, downloads: Int, search: Boolean = false, words: Words = Words(),
+        lastNight: Boolean = false, randomAlbum: Boolean = false,
     ): List<Spec> {
         val out = mutableListOf<Spec>()
         lastPlaylist?.takeIf { it.id.isNotBlank() }?.let {
@@ -76,8 +81,11 @@ object HomeShortcuts {
         }
         if (liked) out += Spec("liked", words.liked, words.liked, Routes.Liked.route)
         if (downloads > 0) out += Spec("downloads", words.downloads, "${words.downloads} ($downloads)", Routes.Downloads.route)
+        // These play at once instead of opening a page (QuickActions). Search, a tab away, comes last.
+        if (lastNight) out += Spec(QuickAction.LAST_NIGHT.id, words.lastNight, words.lastNight, "", QuickAction.LAST_NIGHT)
+        if (randomAlbum) out += Spec(QuickAction.RANDOM_ALBUM.id, words.randomAlbum, words.randomAlbum, "", QuickAction.RANDOM_ALBUM)
         if (search) out += Spec("search", words.search, words.search, Routes.Search.route)
-        return out.distinctBy { it.route }.take(MAX)
+        return out.distinctBy { it.action?.id ?: it.route }.take(MAX)
     }
 
     /** The playlist of the last session saved on the phone, if that is what it was playing in. */
@@ -103,7 +111,8 @@ object HomeShortcuts {
                 val liked = application.getSharedPreferences("myspoti_prefs", Context.MODE_PRIVATE)
                     .getBoolean("LoggedIn", false)
                 val downloads = runCatching { com.music.spotui.data.offline.OfflineStore.tracks.size }.getOrDefault(0)
-                build(resume, liked, downloads, search = liked, words = wordsOf(application))
+                val lastNight = liked && runCatching { QuickActions.hasLastNight() }.getOrDefault(false)
+                build(resume, liked, downloads, search = liked, words = wordsOf(application), lastNight = lastNight, randomAlbum = liked)
             },
             publish = ::publish,
             onFailure = {
@@ -134,13 +143,14 @@ object HomeShortcuts {
             "liked" to R.drawable.shortcut_liked,
             "downloads" to R.drawable.shortcut_downloads,
             "search" to R.drawable.shortcut_search,
-        )
+        ) + QuickAction.entries.associate { it.id to QuickActions.icon(it) }
         val infos = specs.map { spec ->
             ShortcutInfoCompat.Builder(context, spec.id)
                 .setShortLabel(spec.shortLabel)
                 .setLongLabel(spec.longLabel)
                 .setIcon(IconCompat.createWithResource(context, icons.getValue(spec.id)))
-                .setIntent(Intent(context, app.myspoti.MainActivity::class.java).setAction(ACTION).putExtra(EXTRA_ROUTE, spec.route))
+                .setIntent(spec.action?.let { QuickActions.intent(context, it) }
+                    ?: Intent(context, app.myspoti.MainActivity::class.java).setAction(ACTION).putExtra(EXTRA_ROUTE, spec.route))
                 .build()
         }
         return ShortcutManagerCompat.setDynamicShortcuts(context, infos)

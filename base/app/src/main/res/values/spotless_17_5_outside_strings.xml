@@ -40,4 +40,19 @@
     <string name="outside_nfc_turn_on">Open NFC settings</string>
     <string name="outside_nfc_another">Write another</string>
     <string name="outside_nfc_cancel">Cancel</string>
+    <!-- One-tap actions: launcher shortcuts and voice requests. -->
+    <string name="outside_actions_title">Quick actions</string>
+    <string name="outside_actions_detail">Play last night\'s music or one of your albums from the home screen.</string>
+    <string name="outside_actions_play">Play now</string>
+    <string name="outside_actions_play_footer">They also appear when you hold the app\'s icon, where there is room.</string>
+    <string name="outside_actions_pin">Add to home screen</string>
+    <string name="outside_actions_voice">An assistant that can play music in this app also understands \"what I had last night\" and \"shuffle my albums\", in English.</string>
+    <string name="outside_actions_no_pin">Your home screen doesn\'t accept shortcuts from apps.</string>
+    <string name="outside_action_last_night">Last night\'s music</string>
+    <string name="outside_action_last_night_detail">The songs you played between 6 pm and 5 am, in order.</string>
+    <string name="outside_action_random_album">Shuffle my albums</string>
+    <string name="outside_action_random_album_detail">Picks one of your saved albums and plays it whole.</string>
+    <string name="outside_action_no_last_night">Nothing was played on this phone last night.</string>
+    <string name="outside_action_no_album">Couldn\'t find a saved album to play. Check your connection and try again.</string>
+    <string name="outside_action_not_ready">The player isn\'t ready yet. Check your connection and try again.</string>
 </resources>

@@ -189,6 +189,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Behind the launcher shortcuts that play ("Last night's music"). Never exported: another app
+             must not be able to start music here. A task of its own, so it leaves no trace in the app's. -->
+        <activity
+            android:name="com.music.spotui.shortcuts.QuickActionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Supporter icons (SupportReminder.setIcon), off with the supporter perks: re-enabling
              them = remove the LAUNCHER filter from MainActivity and uncomment these aliases.
         <activity-alias

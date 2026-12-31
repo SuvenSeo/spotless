@@ -1,6 +1,9 @@
 package com.music.spotui.data.local
 
 import android.content.Context
+import com.music.spotui.data.history.HistoryCovers
+import com.music.spotui.data.history.HistoryFold
+import com.music.spotui.data.history.ImportedPlays
 import org.json.JSONObject
 import java.io.File
 
@@ -39,6 +42,8 @@ object ListenHistory {
         val episode: Boolean? = null,
         /** The phone had a working network when the listen started; null when the record does not say. */
         val online: Boolean? = null,
+        /** Read from Spotify's own streaming history rather than heard by this app (see data/history). */
+        val imported: Boolean = false,
     ) {
         /** When the play started: [atMs] is when it closed, less what was heard. */
         val startedAtMs: Long
@@ -155,8 +160,21 @@ object ListenHistory {
     /** Every play kept on the phone, skips included (export, and the Time Machine's sessions). */
     fun everything(): List<Listen> = synchronized(lock) {
         loaded?.let { return it }
-        val f = file?.takeIf { it.exists() } ?: return emptyList()
-        val list = f.readLines().mapNotNull { line ->
+        val f = file ?: return emptyList()
+        // The plays imported from Spotify's own history sit in a file of their own and join the
+        // record here, each play once (see HistoryFold).
+        val imported = ImportedPlays.read(importedOf(f))
+        if (!f.exists() && imported.isEmpty()) return emptyList()
+        val own = ownPlays(f)
+        val list = if (imported.isEmpty()) own else HistoryFold.merge(own, imported, HistoryCovers::of)
+        loaded = list
+        list
+    }
+
+    /** The plays this app heard itself, as its own file keeps them. */
+    private fun ownPlays(f: File): List<Listen> {
+        if (!f.exists()) return emptyList()
+        return f.readLines().mapNotNull { line ->
             runCatching {
                 val o = JSONObject(line)
                 val artist = o.optString("artist")
@@ -170,9 +188,54 @@ object ListenHistory {
                     episode = flag("ep"), online = flag("online"))
             }.getOrNull()
         }
-        loaded = list
-        list
     }
+
+    // ── Plays imported from Spotify's "Extended streaming history" ──
+
+    private fun importedOf(record: File) = File(record.parentFile, record.name.removeSuffix(".jsonl") + ".imported.tsv")
+
+    /** What an import did: [added] plays are new, [alreadyHere] were in the record before it. */
+    internal class Imported(val added: Int, val alreadyHere: Int)
+
+    /** The account the record belongs to now, for an import to name (see [addImported]). */
+    internal fun account(): String? = synchronized(lock) { ownerKey() }
+
+    /** How many plays of the record came from an import. */
+    fun importedCount(): Int = everything().count { it.imported }
+
+    /**
+     * Joins [plays] to the record of [account]; null, and nothing changed, when another account
+     * took over since or the file could not be written. This app's own file is never touched, so
+     * [removeImported] puts the record back exactly as it was.
+     */
+    internal fun addImported(account: String?, plays: List<Listen>): Imported? {
+        drain()
+        return synchronized(lock) {
+            val f = file ?: return@synchronized null
+            if (ownerKey() != account) return@synchronized null
+            val before = everything().count { it.imported }
+            val target = importedOf(f)
+            val all = HistoryFold.distinct(ImportedPlays.read(target) + plays)
+            if (runCatching { ImportedPlays.write(target, all) }.isFailure) return@synchronized null
+            loaded = null
+            val added = (everything().count { it.imported } - before).coerceAtLeast(0)
+            Imported(added, (HistoryFold.distinct(plays).size - added).coerceAtLeast(0))
+        }
+    }
+
+    /** Takes every imported play out of the record of [account] again. False when it could not. */
+    internal fun removeImported(account: String?): Boolean {
+        drain()
+        return synchronized(lock) {
+            val f = file ?: return@synchronized false
+            if (ownerKey() != account || !erase(importedOf(f))) return@synchronized false
+            loaded = null
+            true
+        }
+    }
+
+    /** The covers found since are read into the record the next time it is asked for. */
+    internal fun coversChanged() = synchronized(lock) { loaded = null }
 
     /** The callback must only queue work. Holding the lock orders this snapshot with appends. */
     internal fun readOwnedHistory(account: String, accept: (Long, List<Listen>) -> Unit) {
@@ -192,7 +255,7 @@ object ListenHistory {
             if (priorOwner != expectedOwner && (keepOwner || priorOwner != null)) {
                 return@synchronized false
             }
-            if (!erase(file)) return@synchronized false
+            if (!erase(file) || !erase(file?.let(::importedOf))) return@synchronized false
             loaded = null
             revision++
             verified()
@@ -229,6 +292,12 @@ object ListenHistory {
         from.delete()
     }
 
+    /** The record at [from] and the plays imported beside it, both to [to]. */
+    private fun moveRecord(from: File, to: File) {
+        if (from.exists()) moveInto(from, to)
+        importedOf(from).takeIf { it.exists() }?.let { moveInto(it, importedOf(to)) }
+    }
+
     /** Leaving the account [key] (its stamp wins): its history goes aside, the next account starts with none. */
     fun park(key: String?) {
         drain()
@@ -236,7 +305,7 @@ object ListenHistory {
             val f = file ?: return@synchronized
             val owner = ownerKey() ?: key ?: "unclaimed-${System.currentTimeMillis()}"
             // Never orphan existing history if moving it failed.
-            runCatching { if (f.exists()) moveInto(f, parked(owner)!!) }.onSuccess { owner()?.delete() }
+            runCatching { moveRecord(f, parked(owner)!!) }.onSuccess { owner()?.delete() }
             loaded = null
             revision++
         }
@@ -250,8 +319,8 @@ object ListenHistory {
             val owner = ownerKey()
             if (owner == key) return@synchronized
             runCatching {
-                if (owner != null && f.exists()) moveInto(f, parked(owner)!!)
-                parked(key)?.takeIf { it.exists() }?.let { moveInto(it, f) }
+                if (owner != null) moveRecord(f, parked(owner)!!)
+                parked(key)?.let { moveRecord(it, f) }
                 owner()?.writeText(key)
             }
             loaded = null
@@ -263,7 +332,10 @@ object ListenHistory {
     fun forget(key: String): Boolean {
         if (!com.music.spotui.data.index.ProfileIndexStore.validKey(key)) return false
         drain()
-        return synchronized(lock) { erase(parked(key)) }
+        return synchronized(lock) {
+            val imported = erase(parked(key)?.let(::importedOf))
+            erase(parked(key)) && imported
+        }
     }
 
     data class Ranked(val name: String, val subtitle: String, val cover: String, val count: Int, val minutes: Long)

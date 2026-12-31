@@ -76,7 +76,7 @@ data class RecapStats(
     val bySource: Map<ListenHistory.Source, Long>,
     /** Listens started with no network: they are here, and Spotify's own stats never saw them. */
     val offlineListens: Int,
-    /** Listens from a record written before the network flag existed. */
+    /** Listens from a record written before the network flag existed; an import never says, and is not counted here. */
     val unknownNetwork: Int,
     val firstListenMs: Long?,
     val allMinutes: Long,
@@ -152,7 +152,7 @@ data class RecapStats(
                 nextMilestone = ladder.next(),
                 bySource = rows.groupBy { it.source }.mapValues { (_, l) -> l.sumOf { it.playedMs } / 60_000 },
                 offlineListens = rows.count { it.online == false },
-                unknownNetwork = rows.count { it.online == null },
+                unknownNetwork = rows.count { it.online == null && !it.imported },
                 firstListenMs = listens.minOfOrNull { it.atMs },
                 allMinutes = allMinutes,
                 allListens = listens.size,

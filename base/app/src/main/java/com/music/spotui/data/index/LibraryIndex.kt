@@ -171,6 +171,13 @@ object LibraryIndex {
         }
     }
 
+    /** The listening record changed other than by a play (an import joined it or left): its counts are read again. */
+    fun refreshListening() {
+        val token = session ?: return
+        val key = ownerKey ?: return
+        scope.launch { if (session == token && ListenHistory.ownedBy(key)) refreshPlays(token, key) }
+    }
+
     private fun refreshPlays(token: Long, key: String) = ListenHistory.readOwnedHistory(key) { revision, history ->
         // Queue the snapshot under the same history lock as recordPlay. Every append before
         // this snapshot is included and every later one follows it in the index FIFO.

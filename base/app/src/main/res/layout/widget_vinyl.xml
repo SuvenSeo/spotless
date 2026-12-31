@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home screen widget (3x2): the cover as a record's label, turning while it plays. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UseAppTint"
     android:id="@+id/widget_vinyl_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"

@@ -232,11 +232,11 @@ private fun ImmersiveShell(navController: androidx.navigation.NavHostController,
             miniPlayer = { m -> com.music.spotui.ui.immersive.player.ImmersiveMiniPlayer(m) },
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).then(behindPlayer),
         )
-        // Permissions skipped by the two-step setup, asked once when first needed.
-        com.music.spotui.ui.immersive.components.FirstUsePermissions()
+        // Permissions skipped by the two-step setup, asked once when first needed, with the reason.
+        val route = navController.currentBackStackEntryAsState().value?.destination?.route
+        com.music.spotui.ui.immersive.components.FirstUsePermissions(route)
         // Studio Home carries its own offline state and Downloads action inside the feed.
-        val studioHome = studioHomeActive() &&
-            navController.currentBackStackEntryAsState().value?.destination?.route == Routes.Home.route
+        val studioHome = studioHomeActive() && route == Routes.Home.route
         if (!studioHome) {
             com.music.spotui.ui.immersive.components.OfflinePill(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
         }

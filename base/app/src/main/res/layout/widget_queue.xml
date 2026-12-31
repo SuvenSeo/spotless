@@ -2,6 +2,8 @@
 <!-- Home screen widget (4x2): the artwork, the song and its artist, previous / play-pause / next,
      and the two songs after it. The rows and their label are hidden when nothing is queued. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UseAppTint"
     android:id="@+id/widget_queue_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"

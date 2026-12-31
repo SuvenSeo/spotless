@@ -16,4 +16,14 @@
     <string name="entry_support_title">Support the Myspoti author</string>
     <string name="entry_support_body">Spotless is free and built on Myspoti, an open-source app. These links support the author of Myspoti. The money does not go to Spotless.</string>
     <string name="entry_support_row">Donations go to the author of Myspoti, the app Spotless is built on</string>
+
+    <!-- Why a permission is asked, before Android's own question -->
+    <string name="entry_ask_downloads_title">Follow your downloads</string>
+    <string name="entry_ask_downloads_detail">Allow notifications to see download progress when Spotless is closed.</string>
+    <string name="entry_ask_releases_title">Hear about new releases</string>
+    <string name="entry_ask_releases_detail">Allow notifications to know when an artist you follow releases something new.</string>
+    <string name="entry_ask_headphones_title">Name your headphones</string>
+    <string name="entry_ask_headphones_detail">Allow Bluetooth access to see the name of your headphones or speaker in the player.</string>
+    <string name="entry_ask_not_now">Not now</string>
+    <string name="entry_release_notify_blocked">Notifications are off for Spotless. Turn this on to allow them.</string>
 </resources>

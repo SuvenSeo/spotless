@@ -3383,6 +3383,7 @@ object SongPlayer {
 
     private fun setSaved(uri: String, on: Boolean, fromUser: Boolean) {
         if (fromUser && uri.isNotBlank()) Haptics.saved(on)
+        if (fromUser && on && uri.startsWith("spotify:artist:")) com.music.spotui.data.PermissionMoments.artistFollowed.tryEmit(Unit)
         intentUri = uri
         intentValue = on
         intentUntil = SystemClock.elapsedRealtime() + 3000

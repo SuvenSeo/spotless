@@ -165,6 +165,7 @@ object NewReleaseNotifier {
                 .setSmallIcon(R.drawable.msp_ic_notification)
                 .setContentTitle(context.getString(R.string.notify_release_title, artist))
                 .setContentText(a.name)
+                .setLargeIcon(a.images.best(300)?.url?.let { com.music.spotui.widget.WidgetKit.cover(context, it, 256) })
                 .setContentIntent(tap).setAutoCancel(true).setGroup(GROUP)
                 .build()
             runCatching { compat.notify(id.hashCode(), n) }

@@ -85,6 +85,7 @@ internal fun StudioMiniPlayerContent(
         ) {
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp).testTag("studio_mini_open").semantics { contentDescription = description }
+                    .halfStopAction(enabled = true)
                     .immersiveClickable(onClick = onOpen, role = Role.Button)
                     .then(contentModifier),
                 verticalAlignment = Alignment.CenterVertically,

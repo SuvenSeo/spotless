@@ -113,13 +113,7 @@ fun ImmersiveSongRow(
         derivedStateOf { song.playable && !com.music.spotui.data.preferences.HiddenSongs.isHidden(song.spotifyTrackId) }
     }
     // Offline, a Spotify song that is not on the phone cannot play: dimmed, and its second line says why.
-    val needsConnection by remember(song.id, song.spotifyTrackId, song.url) {
-        derivedStateOf {
-            com.music.spotui.data.Connection.offline && song.spotifyTrackId.isNotBlank() &&
-                !song.url.startsWith("content:") && !song.url.startsWith("file:") &&
-                !com.music.spotui.data.offline.OfflineStore.tracks.containsKey(song.spotifyTrackId)
-        }
-    }
+    val needsConnection = rememberNeedsConnection(song)
     RowScaffold(
         title = song.title,
         subtitle = if (needsConnection) stringResource(R.string.immersive_offline_needs_connection) else subtitle,
@@ -171,6 +165,22 @@ fun ImmersiveSongRow(
             )
         }) else trailing,
     )
+}
+
+/**
+ * Offline, a Spotify song that is not on the phone cannot play: every song row of the look says so
+ * from this one answer, followed for this song alone.
+ */
+@Composable
+internal fun rememberNeedsConnection(song: SongsModel): Boolean {
+    val needs by remember(song.id, song.spotifyTrackId, song.url) {
+        derivedStateOf {
+            com.music.spotui.data.Connection.offline && song.spotifyTrackId.isNotBlank() &&
+                !song.url.startsWith("content:") && !song.url.startsWith("file:") &&
+                !com.music.spotui.data.offline.OfflineStore.tracks.containsKey(song.spotifyTrackId)
+        }
+    }
+    return needs
 }
 
 /**

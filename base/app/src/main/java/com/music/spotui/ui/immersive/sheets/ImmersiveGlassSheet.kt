@@ -115,6 +115,9 @@ internal fun ImmersiveSheetOnGlass(
         val reduceMotion = rememberReduceMotion()
         CompositionLocalProvider(
             LocalImmersiveSheetAccent provides accent,
+            // The sheet is its own ground: a tinted page's ink stays with the page behind it.
+            com.music.spotui.ui.immersive.components.LocalPageInk provides null,
+            com.music.spotui.ui.immersive.screens.LocalEditorialArtwork provides null,
             LocalOverscrollFactory provides rememberImmersiveOverscrollFactory(),
         ) {
             Column(

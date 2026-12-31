@@ -33,4 +33,17 @@
         <!-- Light status bar icons (white icons on dark background) -->
         <item name="android:windowLightStatusBar">false</item>
     </style>
+
+    <!-- The launch screen of a light Immersive look (MainActivity picks it for the next start, Android 12+). -->
+    <style name="Theme.Myspoti.SplashLight">
+        <item name="android:windowBackground">@color/entry_splash_light</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/entry_splash_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <!-- The same, for a look that follows the phone. -->
+    <style name="Theme.Myspoti.SplashSystem">
+        <item name="android:windowBackground">@color/entry_splash_system</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/entry_splash_system</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>

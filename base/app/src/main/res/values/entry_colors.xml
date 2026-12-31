@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launch screen of the light Immersive look: its page colour. -->
+    <color name="entry_splash_light">#FFF7F7FA</color>
+    <!-- Launch screen of a look that follows the phone (values-night has the dark one). -->
+    <color name="entry_splash_system">@color/entry_splash_light</color>
+
+    <!-- Home screen widgets. -->
+    <color name="widget_card">#F2FFFFFF</color>
+    <color name="widget_text">#FF0B0B0C</color>
+    <color name="widget_text_secondary">#FF56565C</color>
+    <color name="widget_hairline">#1F000000</color>
+</resources>

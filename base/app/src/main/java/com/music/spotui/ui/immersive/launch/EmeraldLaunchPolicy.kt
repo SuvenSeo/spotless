@@ -14,4 +14,10 @@ internal object EmeraldLaunchPolicy {
         logoEnabled: Boolean = true,
     ): Boolean = logoEnabled && !savedWindow && taskRoot && !hasData && action == MAIN &&
         (categories.isNullOrEmpty() || categories == setOf(LAUNCHER))
+
+    /**
+     * The artwork plays once per version: the first launch, and the first one after an update. Every
+     * other launch goes from the system's splash straight to Home, with nothing laid over it.
+     */
+    fun isNewVersion(playedFor: Int, current: Int): Boolean = playedFor != current
 }

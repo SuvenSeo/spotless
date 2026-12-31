@@ -1,5 +1,7 @@
 package app.myspoti.host.android
 
+import android.support.v4.media.session.PlaybackStateCompat
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +32,13 @@ class NowPlayingInfoTest {
         assertFalse(streaming.copy(playing = false).wantsWifiProtection(remote = false))
         assertFalse(streaming.copy(mayUseNetwork = false).wantsWifiProtection(remote = false))
         assertFalse(streaming.wantsWifiProtection(remote = true))
+    }
+
+    @Test fun aStationOffersNoSeekAndNoSkips() {
+        val seekOrSkip = PlaybackStateCompat.ACTION_SEEK_TO or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE
+        assertEquals(0L, LIVE_ACTIONS and seekOrSkip)
+        assertFalse(info(playing = true).sameAs(info(playing = true).copy(live = true)))
     }
 
     @Test fun sourceChangeReachesServiceEvenWhenSessionMetadataIsIdentical() {

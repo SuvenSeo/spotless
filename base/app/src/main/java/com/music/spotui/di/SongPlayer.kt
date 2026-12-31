@@ -689,6 +689,7 @@ object SongPlayer {
             // extension's song, or their shuffle button could only ever turn it on (reported).
             shuffle = isShuffleOn(),
             episode = !ad && isEpisode,
+            live = !ad && LocalPlayer.active.value && LocalPlayer.current()?.isRadio == true,
             lyricLines = if (ad) emptyList() else lyricLines(song),
             liveLyrics = !ad && com.music.spotui.data.preferences.LiveLyricsPref.on,
             mayUseNetwork = ad || routing || waitingBackup || LocalPlayer.current().let {

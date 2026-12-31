@@ -88,6 +88,11 @@ object HomeShortcuts {
     private fun encoded(value: String): String =
         java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
+    /** An intent that opens the app on [route] ("player" opens the full player over what was there). */
+    fun routeIntent(context: Context, route: String): Intent =
+        Intent(context, app.myspoti.MainActivity::class.java).setAction(ACTION).putExtra(EXTRA_ROUTE, route)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     /** The route an intent from one of the shortcuts carries, or null for any other intent. */
     fun intentRoute(intent: Intent?): String? =
         intent?.takeIf { it.action == ACTION }?.getStringExtra(EXTRA_ROUTE)?.takeIf { it.isNotBlank() }

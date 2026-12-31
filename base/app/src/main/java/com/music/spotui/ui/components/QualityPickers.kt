@@ -168,6 +168,7 @@ object DownloadAsk {
 
     /** Runs [start] now with the Settings quality (null), or after the user picked one. */
     fun start(context: android.content.Context, start: (DownloadQuality?) -> Unit) {
+        com.music.spotui.data.AppVisible.touched()
         if (com.music.spotui.data.preferences.isDownloadsEnabled(context) && !com.music.spotui.extensions.Extensions.hasDownloadSource()) {
             needSource = true
             return
@@ -199,6 +200,7 @@ fun DownloadAskHost() {
                         Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             .selectable(selected = false, role = Role.Button, onClick = {
                                 DownloadAsk.pending = null
+                                com.music.spotui.data.AppVisible.touched()
                                 action(o.value)
                             })
                             .padding(vertical = 8.dp),

@@ -568,6 +568,8 @@ object SongPlayer {
         // The account leaving: the song it was on is recorded before its history goes aside.
         flushListen()
         com.music.spotui.queue.PlaybackFollow.clear()
+        // A live run left on would go on choosing songs for the next account, or over the sign-in page.
+        com.music.spotui.run.LiveRun.stop()
         main.removeCallbacksAndMessages(null)
         // A play, pause or skip still waiting (a slow page, a page still loading) belongs to the
         // session that ends: it is dropped, not sent once the next account's page is ready.

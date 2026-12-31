@@ -361,7 +361,6 @@
     <string name="outside_nfc_hold">Toca una pegatina NFC vacía con la parte trasera del teléfono y no lo muevas durante un segundo.</string>
     <string name="outside_nfc_replaces">Lo que ya haya en la pegatina se sustituye por un simple enlace de Spotify.</string>
     <string name="outside_nfc_done_title">Pegatina lista</string>
-    <string name="outside_nfc_done">Tócala con un teléfono desbloqueado para abrir esta página. Si tienes más de una app de música, Android puede preguntarte cuál usar.</string>
     <string name="outside_nfc_read_only">Esta pegatina está bloqueada y no se puede cambiar. Prueba con otra.</string>
     <string name="outside_nfc_too_small">Esta pegatina es demasiado pequeña para el enlace. Prueba con otra.</string>
     <string name="outside_nfc_not_supported">Este tipo de etiqueta no admite enlaces. Prueba con una pegatina NFC de tipo NTAG213 o similar.</string>

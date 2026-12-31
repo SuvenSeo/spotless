@@ -361,7 +361,6 @@
     <string name="outside_nfc_hold">Halte die Rückseite des Telefons an einen leeren NFC-Sticker und bewege es eine Sekunde lang nicht.</string>
     <string name="outside_nfc_replaces">Alles, was schon auf dem Sticker ist, wird durch einen einfachen Spotify-Link ersetzt.</string>
     <string name="outside_nfc_done_title">Sticker fertig</string>
-    <string name="outside_nfc_done">Berühre ihn mit einem entsperrten Telefon, um diese Seite zu öffnen. Wenn du mehrere Musik-Apps hast, fragt Android vielleicht, welche es sein soll.</string>
     <string name="outside_nfc_read_only">Dieser Sticker ist gesperrt und kann nicht geändert werden. Versuche einen anderen.</string>
     <string name="outside_nfc_too_small">Dieser Sticker ist zu klein für den Link. Versuche einen anderen.</string>
     <string name="outside_nfc_not_supported">Diese Art von Tag kann keinen Link speichern. Versuche einen NFC-Sticker, der als NTAG213 oder ähnlich verkauft wird.</string>

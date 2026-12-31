@@ -202,7 +202,7 @@ fun ImmersiveShelfCard(
     onLongClick: (() -> Unit)? = null,
     /** Optional continuity modifier applied to the image, never the card or its text. */
     artworkModifier: Modifier = Modifier,
-    /** Drawn over the cover (a "new episode" dot). */
+    /** Drawn over the cover ("New" on a show, see [NewEpisodeNote]). */
     badge: (@Composable BoxScope.() -> Unit)? = null,
     textFont: androidx.compose.ui.text.font.FontFamily? = null,
     titleFont: androidx.compose.ui.text.font.FontFamily? = textFont,

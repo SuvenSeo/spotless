@@ -361,7 +361,6 @@
     <string name="outside_nfc_hold">Posez le dos du téléphone sur un autocollant NFC vide et ne bougez plus pendant une seconde.</string>
     <string name="outside_nfc_replaces">Tout ce qui se trouve déjà sur l\'autocollant est remplacé par un simple lien Spotify.</string>
     <string name="outside_nfc_done_title">Autocollant prêt</string>
-    <string name="outside_nfc_done">Touchez-le avec un téléphone déverrouillé pour ouvrir cette page. Si vous avez plusieurs apps de musique, Android peut demander laquelle utiliser.</string>
     <string name="outside_nfc_read_only">Cet autocollant est verrouillé et ne peut pas être modifié. Essayez-en un autre.</string>
     <string name="outside_nfc_too_small">Cet autocollant est trop petit pour le lien. Essayez-en un autre.</string>
     <string name="outside_nfc_not_supported">Ce type de tag ne peut pas contenir de lien. Essayez un autocollant NFC vendu comme NTAG213 ou similaire.</string>

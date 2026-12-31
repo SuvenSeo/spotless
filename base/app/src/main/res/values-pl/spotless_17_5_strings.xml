@@ -419,7 +419,6 @@
     <string name="outside_nfc_hold">Dotknij tyłem telefonu pustej naklejki NFC i przytrzymaj nieruchomo przez sekundę.</string>
     <string name="outside_nfc_replaces">Wszystko, co już jest na naklejce, zastąpi zwykły link Spotify.</string>
     <string name="outside_nfc_done_title">Naklejka gotowa</string>
-    <string name="outside_nfc_done">Dotknij jej odblokowanym telefonem, aby otworzyć tę stronę. Jeśli masz kilka aplikacji muzycznych, Android może zapytać, której użyć.</string>
     <string name="outside_nfc_read_only">Ta naklejka jest zablokowana i nie można jej zmienić. Spróbuj innej.</string>
     <string name="outside_nfc_too_small">Ta naklejka ma za mało miejsca na link. Spróbuj innej.</string>
     <string name="outside_nfc_not_supported">Ten rodzaj tagu nie może przechować linku. Spróbuj naklejki NFC sprzedawanej jako NTAG213 lub podobnej.</string>

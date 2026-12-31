@@ -361,7 +361,6 @@
     <string name="outside_nfc_hold">Ακούμπησε το πίσω μέρος του τηλεφώνου σε ένα άδειο αυτοκόλλητο NFC και κράτησέ το ακίνητο για ένα δευτερόλεπτο.</string>
     <string name="outside_nfc_replaces">Ό,τι υπάρχει ήδη στο αυτοκόλλητο αντικαθίσταται από έναν απλό σύνδεσμο Spotify.</string>
     <string name="outside_nfc_done_title">Το αυτοκόλλητο είναι έτοιμο</string>
-    <string name="outside_nfc_done">Ακούμπησέ το με ένα ξεκλείδωτο τηλέφωνο για να ανοίξει αυτή η σελίδα. Αν έχεις πάνω από μία εφαρμογή μουσικής, το Android ίσως ρωτήσει ποια να χρησιμοποιήσει.</string>
     <string name="outside_nfc_read_only">Αυτό το αυτοκόλλητο είναι κλειδωμένο και δεν αλλάζει. Δοκίμασε άλλο.</string>
     <string name="outside_nfc_too_small">Αυτό το αυτοκόλλητο είναι πολύ μικρό για τον σύνδεσμο. Δοκίμασε άλλο.</string>
     <string name="outside_nfc_not_supported">Αυτό το είδος ετικέτας δεν χωράει σύνδεσμο. Δοκίμασε ένα αυτοκόλλητο NFC τύπου NTAG213 ή παρόμοιο.</string>

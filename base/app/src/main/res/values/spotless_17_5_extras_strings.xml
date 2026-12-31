@@ -4,4 +4,8 @@
     <string name="player_half_show">Show song and queue</string>
     <string name="player_half_expand">Open full player</string>
     <string name="player_half_mini">Back to mini player</string>
+    <!-- An NFC sticker was written: what it does now. -->
+    <string name="extras_nfc_done">Touch it with an unlocked phone to open this and play it in Spotless. If you have more than one music app, Android may ask which to use.</string>
+    <!-- On a cover's paper strip in an artist's walk: this album was heard whole. Short, set along the cover's side. -->
+    <string name="extras_strip_heard">Heard</string>
 </resources>

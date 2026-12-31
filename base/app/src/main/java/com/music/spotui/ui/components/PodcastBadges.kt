@@ -34,9 +34,19 @@ fun episodeFilterLabel(filter: EpisodeFilter): Int = when (filter) {
  */
 @Composable
 fun NewEpisodeDot(showId: String, color: Color, modifier: Modifier = Modifier) {
-    if (showId.isBlank()) return
+    if (hasNewEpisode(showId)) EpisodeDot(color, modifier)
+}
+
+/** Whether [NewEpisodeDot] shows for [showId]; it asks Spotify as described there. */
+@Composable
+internal fun hasNewEpisode(showId: String): Boolean {
+    if (showId.isBlank()) return false
     LaunchedEffect(showId) { withContext(Dispatchers.IO) { PodcastPrefs.refresh(showId) } }
-    if (!PodcastPrefs.hasNew(showId)) return
+    return PodcastPrefs.hasNew(showId)
+}
+
+@Composable
+internal fun EpisodeDot(color: Color, modifier: Modifier = Modifier) {
     Box(modifier.size(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).padding(1.5.dp).clip(CircleShape).background(color))
 }
 

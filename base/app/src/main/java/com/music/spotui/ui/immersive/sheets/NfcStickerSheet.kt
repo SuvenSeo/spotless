@@ -79,7 +79,7 @@ private fun NfcStickerSheet(target: StickerTarget, onDismiss: () -> Unit) {
             !enabled -> R.string.outside_nfc_off
             else -> when (outcome) {
                 null -> R.string.outside_nfc_hold
-                NfcSticker.Outcome.WRITTEN -> R.string.outside_nfc_done
+                NfcSticker.Outcome.WRITTEN -> R.string.extras_nfc_done
                 NfcSticker.Outcome.READ_ONLY -> R.string.outside_nfc_read_only
                 NfcSticker.Outcome.TOO_SMALL -> R.string.outside_nfc_too_small
                 NfcSticker.Outcome.NOT_SUPPORTED -> R.string.outside_nfc_not_supported

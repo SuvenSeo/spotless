@@ -80,6 +80,9 @@ internal object WidgetKit {
         views.setTextViewText(artistId, if (title.isBlank()) context.getString(R.string.widget_queue_idle) else artist)
     }
 
+    /** The card itself: the full player, or the app's own page while there is no song to show there. */
+    fun openCard(context: Context, idle: Boolean): PendingIntent? = if (idle) openApp(context) else openPlayer(context)
+
     /** The full player, by the route the app's own shortcuts use. */
     fun openPlayer(context: Context): PendingIntent = PendingIntent.getActivity(context, 5,
         HomeShortcuts.routeIntent(context, Routes.Player.route),

@@ -66,8 +66,9 @@ import kotlinx.coroutines.launch
  * plain and come with no scroll of their own, take the sheet's scroll ([ImmersiveSheetOnGlass]
  * with `scrollable = true`); this one keeps that out of reach.
  *
- * The material is the whole ground: a sheet is never painted with a colour of its own, so the page
- * behind it reads through and it is the same object as the tab bar and the mini player.
+ * The material is the whole ground, so the page behind it reads through and it is the same object
+ * as the tab bar and the mini player. Over a page that has taken its cover's colour, the glass
+ * carries a light tint of it ([rememberSheetTint]).
  *
  * The sheet floats: [SHEET_EDGE_INSET] of the page shows down each side, and a further
  * [SHEET_EDGE_INSET] over the navigation bar, which it also consumes, so a sheet opened from the
@@ -110,6 +111,9 @@ internal fun ImmersiveSheetOnGlass(
         GlassHold.enter()
         onDispose { GlassHold.exit() }
     }
+    // Read here, where the page's own colour is still in scope: the sheet clears it below.
+    val pageColour = sheetPageColour()
+    val tint = rememberSheetTint(pageColour)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -130,6 +134,8 @@ internal fun ImmersiveSheetOnGlass(
             // The sheet is its own ground: a tinted page's ink stays with the page behind it.
             com.music.spotui.ui.immersive.components.LocalPageInk provides null,
             com.music.spotui.ui.immersive.screens.LocalEditorialArtwork provides null,
+            // A sheet opened from this one stays in the same light.
+            LocalSheetPageColour provides pageColour,
             LocalOverscrollFactory provides rememberImmersiveOverscrollFactory(),
         ) {
             Column(
@@ -147,7 +153,7 @@ internal fun ImmersiveSheetOnGlass(
                             else -> Modifier.heightIn(max = maxHeight)
                         },
                     )
-                    .immersiveGlassSurface(ImmersiveSheetShape)
+                    .immersiveGlassSurface(ImmersiveSheetShape, tint = tint)
                     .animateContentSize(if (reduceMotion) snap() else ImmersiveMotion.sizeSpring()),
             ) {
                 // Drawn rather than taken from BottomSheetDefaults, whose handle carries 22 dp of

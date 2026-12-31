@@ -200,7 +200,13 @@ fun ImmersiveArtistScreen(navController: NavController, artistName: String, arti
                 )
                 ImmersiveTopBar(title = "", collapse = { 0f }, onBack = { navController.navigateUp() })
             }
-            is Response.Success -> ArtistOverviewContent(navController, artistViewModel, state.data, artistName, artHeight, modernHero, artistPage, shared, ground, onOverArt = { overArt = it })
+            is Response.Success -> androidx.compose.runtime.CompositionLocalProvider(
+                // The menus opened here carry a light tint of the page.
+                com.music.spotui.ui.immersive.sheets.LocalSheetPageColour provides
+                    pageLight.palette.ground.takeIf { modernHero && photo.isNotBlank() },
+            ) {
+                ArtistOverviewContent(navController, artistViewModel, state.data, artistName, artHeight, modernHero, artistPage, shared, ground, onOverArt = { overArt = it })
+            }
         }
     }
 }

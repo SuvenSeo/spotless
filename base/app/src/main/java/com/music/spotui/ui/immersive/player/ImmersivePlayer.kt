@@ -930,8 +930,10 @@ private fun CinematicLandscapePlayer(
                                 .testTag("wideFullBleedSleeve")
                                 .clip(RoundedCornerShape(10.dp))
                                 .swipeToChangeTrack(enabled = !panelOpen, actions = actions, swipe = swipe)
+                                // Not in a short window or with large type: there the sleeve is small and the controls are tight.
                                 .then(if (panelOpen) Modifier.playerDismissAction(true, onClick = onDismissPanel)
-                                    else Modifier.coverOnlyTap(cover.enabled, cover.on) { cover.set(!cover.on) }),
+                                    else if (landscapeStatusFits(windowHeight)) Modifier.coverOnlyTap(cover.enabled, cover.on) { cover.set(!cover.on) }
+                                    else Modifier),
                         ) { TrackSwipeStage(swipe, ContentScale.Fit) {
                             GlideImage(
                                 model = state.coverUrl.takeIf { it.isNotBlank() },

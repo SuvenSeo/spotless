@@ -4171,12 +4171,18 @@ object SongPlayer {
     internal fun isSuggestion(item: QueueItem): Boolean = item.provider != LOCAL && apiItem(item)?.provider == "autoplay"
 
     /** The taste tuner takes suggestions out of what is coming, all in one command; what Spotify does with it is not reported. */
-    internal fun dropComing(items: List<QueueItem>) = queueCommand {
-        val rows = items.mapNotNull(::apiItem)
-        if (rows.isEmpty()) return@queueCommand true
-        api.player.removeFromQueue(rows)
-        awaitQueue { q -> q.nextUp.none { it.uid != null && rows.any { r -> r.uid == it.uid && r.uri == it.uri } } }
-        true
+    internal fun dropComing(items: List<QueueItem>) {
+        // The list the listener put on goes on after this song, kept apart from the page's queue: not
+        // the suggestions, and an edit nobody asked for must not throw that list away.
+        if (fallbackRest != null) return
+        queueCommand {
+            val rows = items.mapNotNull(::apiItem)
+            if (rows.isNotEmpty()) queueEdit {
+                api.player.removeFromQueue(rows)
+                awaitQueue { q -> q.nextUp.none { it.uid != null && rows.any { r -> r.uid == it.uid && r.uri == it.uri } } }
+            }
+            true
+        }
     }
 
     fun removeFromQueue(item: QueueItem) {

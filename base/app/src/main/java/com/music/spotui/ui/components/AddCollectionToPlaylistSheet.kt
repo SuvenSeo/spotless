@@ -198,7 +198,7 @@ private fun ImmersiveAlbumMenu(
         // Liked Songs has no playlist to copy from: only the albums.
         onAdd = if (album) onAdd else null, onDismiss = onDismiss,
     )
-    com.music.spotui.ui.immersive.sheets.CollectionUseGroup(uri, known, tools, onDismiss)
+    com.music.spotui.ui.immersive.sheets.CollectionUseGroup(uri, known, tools, onDismiss, name)
     com.music.spotui.ui.immersive.sheets.CollectionArrangeGroup(tools, onDismiss)
     if (album) com.music.spotui.ui.immersive.sheets.ReceiptGroup(
         com.music.spotui.data.history.ReceiptSubject(com.music.spotui.data.history.ReceiptKind.ALBUM, name, known?.ownerName.orEmpty()),

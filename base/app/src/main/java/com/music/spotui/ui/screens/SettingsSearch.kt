@@ -158,6 +158,15 @@ internal object SettingsSearch {
             route = Routes.SmartDownloads.route),
         SettingsEntry(R.string.immersive_continue_title, R.string.handoff_settings_detail, "Playback", route = Routes.Handoff.route),
         SettingsEntry(R.string.party_title, R.string.party_settings_detail, "Playback", route = Routes.Party.route),
+        SettingsEntry(R.string.outside_taste_title, R.string.outside_taste_detail, "Playback",
+            route = com.music.spotui.ui.navigation.TasteMatchRoute.route),
+        SettingsEntry(R.string.outside_actions_title, R.string.outside_actions_detail, "Playback",
+            route = com.music.spotui.ui.navigation.QuickActionsRoute.route),
+        SettingsEntry(R.string.outside_run_title, R.string.outside_run_detail, "Playback",
+            route = com.music.spotui.ui.navigation.LiveRunRoute.route),
+        if (android.os.Build.VERSION.SDK_INT >= 37) SettingsEntry(
+            R.string.outside_continue_setting, R.string.outside_continue_setting_detail, "Playback", group = "outside",
+        ) else null,
         SettingsEntry(R.string.transfer_title, 0, "Root", route = transferRoute("import")),
         if (app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_ENABLED) SettingsEntry(
             R.string.curated_title, R.string.curated_marketplace_entry_detail, "Root", route = Routes.Marketplace.route,

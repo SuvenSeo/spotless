@@ -271,10 +271,26 @@ class MainActivity : AppCompatActivity() {
         watchLoginReturn()
         watchLogout()
         watchSwitch()
+        watchContinueOn()
         // Only on a fresh start: on recreation (theme, locale, process restore)
         // the same intent would play its link again. New links arrive in onNewIntent.
         if (savedInstanceState == null) handle(intent)
     }
+
+    /** Android 17's Continue On: offered while a song another device could open is loaded, once turned on. */
+    private fun watchContinueOn() {
+        if (tv || android.os.Build.VERSION.SDK_INT < 37) return
+        lifecycleScope.launch {
+            androidx.compose.runtime.snapshotFlow {
+                signedIn && com.music.spotui.handoff.ContinueOnPref.on && com.music.spotui.handoff.ContinueOn.point() != null
+            }.collect { offered -> if (android.os.Build.VERSION.SDK_INT >= 37) runCatching { setHandoffEnabled(offered, null) } }
+        }
+    }
+
+    @androidx.annotation.RequiresApi(37)
+    override fun onHandoffActivityDataRequested(
+        handoffRequestInfo: android.app.HandoffActivityDataRequestInfo,
+    ): android.app.HandoffActivityData = com.music.spotui.handoff.ContinueOn.data(this)
 
     private fun readSignedInPresentation(enteringSignedIn: Boolean = signedIn) {
         val presentation = StartupPresentation.read(
@@ -809,6 +825,11 @@ class MainActivity : AppCompatActivity() {
             com.music.spotui.shortcuts.HomeShortcuts.pending.value = it
             return
         }
+        // The song of another device: the app asks before it plays.
+        com.music.spotui.handoff.ContinueOn.read(intent)?.let {
+            com.music.spotui.handoff.ContinueOn.pending.value = it
+            return
+        }
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val link = intent.data?.toString() ?: return
@@ -841,6 +862,11 @@ class MainActivity : AppCompatActivity() {
                     MyspotiRuntime.api.ready.first { it }
                     runCatching { MyspotiRuntime.api.player.play(uri) }
                 }
+            }
+            // An NFC sticker: the page of its album or playlist, and never a song that starts by itself.
+            android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED -> {
+                val uri = intent.data?.toString()?.let(::spotifyUri) ?: return
+                if (uri.split(':').getOrNull(1) in setOf("playlist", "album")) com.music.spotui.data.api.InviteLinks.page.value = uri
             }
             android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
                 val query = intent.getStringExtra(android.app.SearchManager.QUERY).orEmpty()

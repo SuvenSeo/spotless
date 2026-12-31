@@ -308,6 +308,8 @@ object AutoBrowser {
 
     /** Voice search ("play X on Myspoti"): the best matching track. */
     suspend fun playFromSearch(query: String): Boolean {
+        // "What I had last night", "shuffle my albums": the app's own actions, not a song's title.
+        com.music.spotui.shortcuts.QuickAction.matching(query)?.let { return com.music.spotui.shortcuts.QuickActions.perform(it) }
         // A cold start asks before the page is up: waiting gives the answer, returning at
         // once would tell the driver nothing matched.
         if (!awaitPlayer()) {
@@ -316,6 +318,17 @@ object AutoBrowser {
         }
         val song = (firstResult { Graph.api.searchEverything(query) })?.songs?.firstOrNull() ?: return false
         play("t||${song.url}")
+        return true
+    }
+
+    /** One of the account's saved albums, picked at random and played from its first song. False: none could be read. */
+    suspend fun playRandomAlbum(): Boolean {
+        if (!awaitPlayer()) return false
+        val album = firstResult { Graph.api.getLibrary() }?.filter { it.uri.startsWith("spotify:album:") }?.randomOrNull() ?: return false
+        val page = firstResult { Graph.api.getAlbumPage(album.spotifyId) } ?: return false
+        val first = page.tracks.firstOrNull { it.playable } ?: return false
+        pages[page.uri] = page
+        play("t|${page.uri}|${first.url}")
         return true
     }
 

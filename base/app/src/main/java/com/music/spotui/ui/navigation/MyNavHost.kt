@@ -160,6 +160,9 @@ private fun MyNavHostContent(
             com.music.spotui.ui.immersive.pages.ImmersiveLivingMixScreen(navHostController, entry.arguments?.getString("id") ?: LivingMixRoute.NEW)
         }
         page(ColourWallRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveColourWallScreen(navHostController) }
+        page(TasteMatchRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveTasteMatchScreen(navHostController) }
+        page(QuickActionsRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveQuickActionsScreen(navHostController) }
+        page(LiveRunRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveLiveRunScreen(navHostController) }
 
         page(Routes.Downloads.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveDownloadsScreen(navHostController) else com.music.spotui.ui.screens.DownloadsScreen(navHostController)

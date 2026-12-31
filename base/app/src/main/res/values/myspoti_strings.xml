@@ -938,7 +938,6 @@
     <string name="history_listenbrainz_token">User token</string>
     <string name="history_connect">Connect</string>
     <string name="history_disconnect">Disconnect</string>
-    <string name="history_pending">%1$d listens waiting</string>
     <string name="history_send_now">Send waiting listens now</string>
     <string name="history_export">Export</string>
     <string name="history_export_detail">Every play kept on this phone, skips included, with whether it counted.</string>

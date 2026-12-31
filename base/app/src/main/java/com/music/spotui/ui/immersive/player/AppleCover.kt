@@ -14,6 +14,10 @@ package com.music.spotui.ui.immersive.player
 
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +52,8 @@ import com.music.spotui.di.COVER_DECODE_PX
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.look.MeshPalette
 import java.security.MessageDigest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * One shared portrait cover layout for every portrait player variant.
@@ -261,28 +268,64 @@ internal fun AppleCoverBackground(
     coverShare: Float = APPLE_COVER_SHARE,
 ) {
     val context = LocalContext.current.applicationContext
-    var frost by remember(imageUrl) { mutableStateOf<Bitmap?>(null) }
+    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
+    // Kept across a change of cover: the page behind stays the outgoing song's until the new blur is
+    // ready, then goes over to it in a fade, never through a flat colour.
+    var frost by remember { mutableStateOf<Bitmap?>(null) }
+    var outgoing by remember { mutableStateOf<Bitmap?>(null) }
+    var arrival by remember { mutableFloatStateOf(1f) }
+    val fade = remember { arrayOf<Job?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     DisposableEffect(context, imageUrl) {
+        if (imageUrl.isNullOrBlank()) frost = null
         val requests = Glide.with(context)
         val target = imageUrl?.takeIf(String::isNotBlank)?.let { url ->
             requests.asBitmap().load(url).override(COVER_DECODE_PX, COVER_DECODE_PX)
                 .downsample(DownsampleStrategy.FIT_CENTER).disallowHardwareConfig().transform(AppleFrostTransform)
                 .into(object : CustomTarget<Bitmap>() {
                     override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
-                        frost = resource
+                        // A copy of our own: Glide takes its bitmap back when the next cover is asked for.
+                        val ready = runCatching { resource.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return
+                        val before = frost
+                        fade[0]?.cancel()
+                        frost = ready
+                        outgoing = before.takeUnless { reduce }
+                        arrival = if (outgoing == null) 1f else 0f
+                        if (outgoing != null) fade[0] = scope.launch {
+                            Animatable(0f).animateTo(1f, tween(FROST_FADE_MS)) { arrival = value }
+                            outgoing = null
+                        }
                     }
 
-                    override fun onLoadCleared(placeholder: Drawable?) {
-                        frost = null
-                    }
+                    override fun onLoadCleared(placeholder: Drawable?) = Unit
                 })
         }
         onDispose { target?.let(requests::clear) }
     }
 
+    // The page's own colour goes over with the blur instead of ahead of it.
+    val page = animateColorAsState(
+        layaPaletteBackground(palette),
+        if (reduce || frost == null) snap() else tween(FROST_FADE_MS),
+        label = "frostPage",
+    ).value
+    Box(modifier) {
+        outgoing?.let { FrostLayer(it, page, coverShare, Modifier.fillMaxSize()) }
+        FrostLayer(
+            frost, page, coverShare,
+            Modifier.fillMaxSize().then(if (outgoing == null) Modifier else Modifier.graphicsLayer { alpha = arrival }),
+        )
+    }
+}
+
+private const val FROST_FADE_MS = 620
+
+/** One cover's blur under its own wash: the whole page behind the Full bleed player. */
+@Composable
+private fun FrostLayer(frost: Bitmap?, page: Color, coverShare: Float, modifier: Modifier) {
     val light = Immersive.light
     val darkCover = remember(frost) { frost?.let(::usesDarkAppleFrost) ?: false } && !light
-    val tint = if (darkCover) Color(0xFF080808) else layaPaletteBackground(palette)
+    val tint = if (darkCover) Color(0xFF080808) else page
     val join = (coverShare.takeIf(Float::isFinite) ?: APPLE_COVER_SHARE).coerceIn(0.54f, 0.70f)
     val scrim = remember(frost, tint, darkCover, light, join) {
         if (darkCover) Brush.verticalGradient(

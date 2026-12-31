@@ -54,6 +54,8 @@ object LocalPlayer {
     /** The songs of the song radio added after the list (see continueIfLast), and its name. */
     private val radioSongs: MutableSet<LocalTrack> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
     private var radioName: String = ""
+    /** The song playing was added by the song radio, after the list was over. */
+    internal fun playsRadioSong(): Boolean = current()?.let { it in radioSongs } == true
     /** Where the song playing comes from, shown in the player: the list, or the song radio that goes on after it. */
     val contextName: String get() = if (current()?.let { it in radioSongs } == true) radioName else listName
     /** The Spotify list the queue was taken from ("" for Local Files and the Downloaded list, and in its song radio). */
@@ -2809,7 +2811,7 @@ object LocalPlayer {
             com.music.spotui.data.preferences.AutoplayPref.on && (p.playWhenReady || CastPlayback.active)
         if (!radioOwner.accepts(ticket, current(), tracks.lastOrNull(), allowed)) { forgetRadio(); return }
         val id = spotifyId(ticket.seed)
-        val more = com.music.spotui.extensions.AudioRoute.continuation(songs, tracks.map(::spotifyId))
+        val more = com.music.spotui.queue.TasteTuner.tune(com.music.spotui.extensions.AudioRoute.continuation(songs, tracks.map(::spotifyId)))
         if (more.isEmpty()) {
             radioEmpty = true
             if (moveOnWhenReady) spotifyContinues()

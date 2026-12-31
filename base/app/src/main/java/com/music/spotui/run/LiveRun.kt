@@ -163,7 +163,8 @@ object LiveRun {
         val length = SongPlayer.getDuration()
         if (length <= 0L) return
         val left = length - SongPlayer.getCurrentPosition()
-        handOver?.let { if (left <= HAND_OVER_MS) startNow(it); return }
+        // The sleep timer ends the music with this song: nothing is started after it.
+        handOver?.let { if (left <= HAND_OVER_MS && SongPlayer.sleepEndsAt.value != -1L) startNow(it); return }
         if (left <= LINE_UP_MS && linedUpDuring != current) {
             linedUpDuring = current
             choose(pace)?.let { lineUp(it, current) }

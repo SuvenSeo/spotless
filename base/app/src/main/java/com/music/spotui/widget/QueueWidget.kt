@@ -1,6 +1,5 @@
 package com.music.spotui.widget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -9,11 +8,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.view.View
 import android.widget.RemoteViews
-import androidx.compose.ui.graphics.toArgb
 import app.myspoti.engine.R
 import com.music.spotui.di.SongPlayer
-import com.music.spotui.shortcuts.HomeShortcuts
-import com.music.spotui.ui.navigation.Routes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,8 +26,7 @@ import kotlinx.coroutines.launch
 class QueueWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        content = WidgetSnapshot.decode(prefs(context).getString(KEY, null))?.content()
-            ?: QueueWidgetContent.of("", "", null, false, emptyList())
+        content = card(context)
         render(context, manager, ids)
         loadArt(context, manager, ids)
     }
@@ -56,9 +51,6 @@ class QueueWidget : AppWidgetProvider() {
         private const val ROW_PX = 64
         /** The peek's covers kept: two rows, and the song before. */
         private const val ROW_CACHE = 4
-
-        private const val PREFS = "widget_queue"
-        private const val KEY = "card"
 
         /** What the widget shows now: null until this process has drawn, or read the saved card. */
         @Volatile private var content: QueueWidgetContent? = null
@@ -86,7 +78,7 @@ class QueueWidget : AppWidgetProvider() {
             if (next == content) return
             content = next
             val app = context.applicationContext
-            prefs(app).edit().putString(KEY, WidgetSnapshot().withContent(next).encode()).apply()
+            WidgetKit.save(app, next)
             val manager = AppWidgetManager.getInstance(app)
             val ids = manager.getAppWidgetIds(ComponentName(app, QueueWidget::class.java))
             if (ids.isEmpty()) return
@@ -96,8 +88,7 @@ class QueueWidget : AppWidgetProvider() {
 
         /** The card to act on: this process's, else the saved one, else an empty one. */
         private fun card(context: Context): QueueWidgetContent =
-            content ?: WidgetSnapshot.decode(prefs(context).getString(KEY, null))?.content()
-                ?: QueueWidgetContent.of("", "", null, false, emptyList())
+            content ?: WidgetKit.saved(context)
 
         /**
          * The artwork, once per song: Glide answers a cover already seen from its disk cache, and
@@ -107,10 +98,10 @@ class QueueWidget : AppWidgetProvider() {
             val card = content ?: return
             val wanted = card.coverUrl
             if (wanted != null && wanted != artUrl) io.launch {
-                val bitmap = runCatching { glide(context, wanted, ART_PX) }.getOrNull() ?: return@launch
+                val bitmap = WidgetKit.cover(context, wanted, ART_PX) ?: return@launch
                 // A later song may have replaced it meanwhile.
                 if (content?.coverUrl != wanted) return@launch
-                art = bitmap
+                art = WidgetKit.rounded(bitmap, 8f / 48f)
                 artUrl = wanted
                 render(context, manager, ids)
             }
@@ -118,7 +109,7 @@ class QueueWidget : AppWidgetProvider() {
                 val url = row.coverUrl ?: continue
                 if (rowCovers.containsKey(url)) continue
                 io.launch {
-                    val bitmap = runCatching { glide(context, url, ROW_PX) }.getOrNull() ?: return@launch
+                    val bitmap = WidgetKit.cover(context, url, ROW_PX)?.let { WidgetKit.rounded(it, 0.2f) } ?: return@launch
                     synchronized(rowCovers) {
                         rowCovers[url] = bitmap
                         while (rowCovers.size > ROW_CACHE) rowCovers.remove(rowCovers.keys.first())
@@ -128,23 +119,14 @@ class QueueWidget : AppWidgetProvider() {
             }
         }
 
-        private fun glide(context: Context, url: String, px: Int): Bitmap? =
-            com.bumptech.glide.Glide.with(context).asBitmap().load(url).submit(px, px).get()
-
         private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val card = content ?: return
-            val openApp = appIntent(context)
+            fun action(name: String, code: Int) = WidgetKit.action(context, QueueWidget::class.java, name, code, card.idle)
             val views = RemoteViews(context.packageName, R.layout.widget_queue).apply {
-                setTextViewText(R.id.widget_queue_title,
-                    if (card.idle) context.getString(R.string.app_name) else card.title)
-                setTextViewText(R.id.widget_queue_artist,
-                    if (card.idle) context.getString(R.string.widget_queue_idle) else card.artist)
-                val big = art.takeIf { artUrl == card.coverUrl }
+                WidgetKit.titles(this, context, R.id.widget_queue_title, R.id.widget_queue_artist, card.title, card.artist)
+                val big = art.takeIf { card.coverUrl != null && artUrl == card.coverUrl }
                 if (big != null) setImageViewBitmap(R.id.widget_queue_cover, big) else setImageViewResource(R.id.widget_queue_cover, R.mipmap.ic_launcher)
-                setImageViewResource(R.id.widget_queue_play,
-                    if (card.playing) app.myspoti.host.android.R.drawable.msp_ic_pause else app.myspoti.host.android.R.drawable.msp_ic_play)
-                // The accent picked in Settings, as the widgets beside this one.
-                setInt(R.id.widget_queue_play, "setColorFilter", com.music.spotui.data.api.SupportReminder.accentColor.toArgb())
+                WidgetKit.playButton(this, context, R.id.widget_queue_play_disc, R.id.widget_queue_play, card.playing)
 
                 // The peek: its label and a row per song, gone when there is nothing to peek at.
                 setViewVisibility(R.id.widget_queue_up_next, if (card.showsUpNext) View.VISIBLE else View.GONE)
@@ -160,18 +142,12 @@ class QueueWidget : AppWidgetProvider() {
                 }
 
                 // With nothing to play the transport opens the app: never a button that does nothing.
-                if (card.idle) {
-                    setOnClickPendingIntent(R.id.widget_queue_previous, openApp)
-                    setOnClickPendingIntent(R.id.widget_queue_play, openApp)
-                    setOnClickPendingIntent(R.id.widget_queue_next, openApp)
-                } else {
-                    setOnClickPendingIntent(R.id.widget_queue_previous, action(context, ACTION_PREVIOUS, 1))
-                    setOnClickPendingIntent(R.id.widget_queue_play, action(context, ACTION_TOGGLE, 2))
-                    setOnClickPendingIntent(R.id.widget_queue_next, action(context, ACTION_NEXT, 3))
-                }
+                setOnClickPendingIntent(R.id.widget_queue_previous, action(ACTION_PREVIOUS, 1))
+                setOnClickPendingIntent(R.id.widget_queue_play, action(ACTION_TOGGLE, 2))
+                setOnClickPendingIntent(R.id.widget_queue_next, action(ACTION_NEXT, 3))
                 // The artwork opens the player; the rest of the card opens the app.
-                playerIntent(context)?.let { setOnClickPendingIntent(R.id.widget_queue_cover, it) }
-                if (openApp != null) setOnClickPendingIntent(R.id.widget_queue_root, openApp)
+                setOnClickPendingIntent(R.id.widget_queue_cover, WidgetKit.openPlayer(context))
+                setOnClickPendingIntent(R.id.widget_queue_root, WidgetKit.openApp(context))
             }
             manager.updateAppWidget(ids, views)
         }
@@ -190,25 +166,5 @@ class QueueWidget : AppWidgetProvider() {
                 else -> R.id.widget_queue_row2_artist
             }
         }
-
-        private fun action(context: Context, action: String, code: Int) = PendingIntent.getBroadcast(
-            context, code, Intent(context, QueueWidget::class.java).setAction(action),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-
-        /** The player, by the route the app's own shortcuts use (App.kt opens the player sheet on it). */
-        private fun playerIntent(context: Context): PendingIntent? = PendingIntent.getActivity(context, 5,
-            Intent(context, app.myspoti.MainActivity::class.java)
-                .setAction(HomeShortcuts.ACTION)
-                .putExtra(HomeShortcuts.EXTRA_ROUTE, Routes.Player.route)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
-        private fun appIntent(context: Context): PendingIntent? {
-            val open = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
-            return PendingIntent.getActivity(context, 4, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        }
-
-        private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     }
 }

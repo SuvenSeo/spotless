@@ -54,6 +54,10 @@ import org.robolectric.annotation.GraphicsMode
 class PreviousHomeLayoutTest {
     @get:Rule val rule = createComposeRule()
 
+    // The single switches show with "Show every setting" on.
+    @org.junit.Before fun everySetting() = com.music.spotui.data.preferences.SettingsEssentialsPref.set(RuntimeEnvironment.getApplication(), false)
+    @org.junit.After fun essentialsAgain() = com.music.spotui.data.preferences.SettingsEssentialsPref.set(RuntimeEnvironment.getApplication(), true)
+
     private fun option(layout: HomeLayout) = rule.onNodeWithTag("home-layout-${layout.name}")
 
     private fun scrollTo(layout: HomeLayout) {

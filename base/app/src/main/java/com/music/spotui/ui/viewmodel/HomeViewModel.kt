@@ -59,6 +59,32 @@ class HomeViewModel constructor(private val repository: AppRepository = Graph.re
         fetchHome()
     }
 
+    /** A pull on Home is being answered. */
+    val refreshing = androidx.compose.runtime.mutableStateOf(false)
+
+    /** Reads Home again now, behind the feed shown (a pull down). */
+    fun refresh() {
+        refreshing.value = true
+        if (Connection.offline) {
+            // Nothing to read: the spinner is let go rather than left where it was pulled to.
+            viewModelScope.launch { kotlinx.coroutines.delay(400); refreshing.value = false }
+            return
+        }
+        fetchHome()
+        viewModelScope.launch {
+            // A feed that never answers must not leave the spinner turning, nor may another filter
+            // picked meanwhile: its reading takes the place of this one and is waited for instead.
+            kotlinx.coroutines.withTimeoutOrNull(REFRESH_SHOWN_MS) {
+                while (true) {
+                    val job = homeJob ?: break
+                    job.join()
+                    if (homeJob === job) break
+                }
+            }
+            refreshing.value = false
+        }
+    }
+
     /**
      * Home shown again (back on its tab, the app reopened): read again once it is older than
      * [STALE_MS], behind the feed shown. It was read once per launch, and an app kept open for
@@ -81,6 +107,7 @@ class HomeViewModel constructor(private val repository: AppRepository = Graph.re
     private companion object {
         val RETRY_DELAYS_MS = longArrayOf(2_000, 5_000, 15_000, 30_000)
         const val STALE_MS = 30 * 60_000L
+        const val REFRESH_SHOWN_MS = 20_000L
     }
 
     private fun fetchHome() {

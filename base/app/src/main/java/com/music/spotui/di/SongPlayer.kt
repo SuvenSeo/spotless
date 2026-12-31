@@ -567,6 +567,9 @@ object SongPlayer {
     fun clearSession() {
         // The account leaving: the song it was on is recorded before its history goes aside.
         flushListen()
+        com.music.spotui.queue.PlaybackFollow.clear()
+        // A live run left on would go on choosing songs for the next account, or over the sign-in page.
+        com.music.spotui.run.LiveRun.stop()
         main.removeCallbacksAndMessages(null)
         // A play, pause or skip still waiting (a slow page, a page still loading) belongs to the
         // session that ends: it is dropped, not sent once the next account's page is ready.
@@ -689,6 +692,7 @@ object SongPlayer {
             // extension's song, or their shuffle button could only ever turn it on (reported).
             shuffle = isShuffleOn(),
             episode = !ad && isEpisode,
+            live = !ad && LocalPlayer.active.value && LocalPlayer.current()?.isRadio == true,
             lyricLines = if (ad) emptyList() else lyricLines(song),
             liveLyrics = !ad && com.music.spotui.data.preferences.LiveLyricsPref.on,
             mayUseNetwork = ad || routing || waitingBackup || LocalPlayer.current().let {
@@ -768,6 +772,8 @@ object SongPlayer {
     private val hiddenSkipped = mutableSetOf<String>()
     /** The hidden song the user asked for by hand: it plays, it is not skipped. */
     private var playedByHand = ""
+    /** What the listener put on last themselves, on Spotify ("" once the player went on from it). */
+    internal val pickedByHandUri: String get() = playedByHand
 
     /**
      * A hidden song the player moved on to by itself (the list, the radio, the queue, a skip) is
@@ -1218,6 +1224,7 @@ object SongPlayer {
         // good): its listen is written now, since the next song that would have written it may
         // never come.
         if (wasPlaying && !isPlaying) flushListen()
+        com.music.spotui.queue.PlaybackFollow.onState()
     }
 
     /** The open listen is written and closed: nothing more is added to it when the same song comes back. */
@@ -1229,8 +1236,11 @@ object SongPlayer {
             durationMs = s.durationMs.toLong().takeIf { it > 0L },
             context = listenContext, episode = listenEpisode, online = listenOnline,
         )
-        com.music.spotui.data.local.ListenHistory.record(listen)
-        com.music.spotui.data.scrobble.Scrobbler.onListen(listen)
+        // "Don't count this" was on while it played: neither the record nor a scrobbler hears of it.
+        if (!com.music.spotui.data.history.DontCount.covers(listen.startedAtMs, listen.endedAtMs)) {
+            com.music.spotui.data.local.ListenHistory.record(listen)
+            com.music.spotui.data.scrobble.Scrobbler.onListen(listen)
+        }
         listenKey = ""; listenSong = null; listenPlayedMs = 0; listenTickAt = 0; listenWasPlaying = false
     }
 
@@ -3382,6 +3392,7 @@ object SongPlayer {
 
     private fun setSaved(uri: String, on: Boolean, fromUser: Boolean) {
         if (fromUser && uri.isNotBlank()) Haptics.saved(on)
+        if (fromUser && on && uri.startsWith("spotify:artist:")) com.music.spotui.data.PermissionMoments.artistFollowed.tryEmit(Unit)
         intentUri = uri
         intentValue = on
         intentUntil = SystemClock.elapsedRealtime() + 3000
@@ -4155,6 +4166,24 @@ object SongPlayer {
             if (api.player.queue.value?.let { placed(it, added, t, placeAfter) } == true) return@queueMove true
             api.player.moveInQueue(added, t, placeAfter)
             awaitQueue { placed(it, added, t, placeAfter) } != null
+        }
+    }
+
+    /** [item] is one of Spotify's own suggestions (autoplay), not of the list or the listener's. */
+    internal fun isSuggestion(item: QueueItem): Boolean = item.provider != LOCAL && apiItem(item)?.provider == "autoplay"
+
+    /** The taste tuner takes suggestions out of what is coming, all in one command; what Spotify does with it is not reported. */
+    internal fun dropComing(items: List<QueueItem>) {
+        // The list the listener put on goes on after this song, kept apart from the page's queue: not
+        // the suggestions, and an edit nobody asked for must not throw that list away.
+        if (fallbackRest != null) return
+        queueCommand {
+            val rows = items.mapNotNull(::apiItem)
+            if (rows.isNotEmpty()) queueEdit {
+                api.player.removeFromQueue(rows)
+                awaitQueue { q -> q.nextUp.none { it.uid != null && rows.any { r -> r.uid == it.uid && r.uri == it.uri } } }
+            }
+            true
         }
     }
 

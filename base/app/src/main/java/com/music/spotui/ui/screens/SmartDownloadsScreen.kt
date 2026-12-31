@@ -205,7 +205,7 @@ private fun SmartDownloadStatusCard(navController: NavController) {
     }
 }
 
-private fun blockLine(block: RuleBlock): Int = when (block) {
+internal fun blockLine(block: RuleBlock): Int = when (block) {
     RuleBlock.Wifi -> R.string.smart_downloads_block_wifi
     RuleBlock.Charging -> R.string.smart_downloads_block_charging
     RuleBlock.Window -> R.string.smart_downloads_block_window
@@ -213,7 +213,7 @@ private fun blockLine(block: RuleBlock): Int = when (block) {
 }
 
 /** The failure in a line: what went wrong, as the downloader recorded it. */
-private fun failureLine(context: android.content.Context, failure: DownloadFailure, id: String): String = when (failure) {
+internal fun failureLine(context: android.content.Context, failure: DownloadFailure, id: String): String = when (failure) {
     DownloadFailure.Unavailable -> context.getString(R.string.smart_downloads_failure_unavailable)
     DownloadFailure.NotAnswering -> context.getString(
         R.string.smart_downloads_failure_source, OfflineStore.notAnswering[id].orEmpty(),

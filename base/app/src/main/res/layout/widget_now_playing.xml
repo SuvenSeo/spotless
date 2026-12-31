@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home screen widget (4x1): cover, title and artist, previous / play-pause / next. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UseAppTint"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="8dp">
+    android:paddingHorizontal="10dp"
+    android:paddingVertical="4dp">
 
     <ImageView
         android:id="@+id/widget_cover"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:contentDescription="@null"
+        android:contentDescription="@string/widget_queue_open_player"
         android:scaleType="centerCrop"
         android:src="@mipmap/ic_launcher" />
 
@@ -31,7 +34,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/app_name"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/widget_text"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -41,31 +44,48 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#B3B3B3"
+            android:textColor="@color/widget_text_secondary"
             android:textSize="12sp" />
     </LinearLayout>
 
     <ImageButton
         android:id="@+id/widget_previous"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:background="@android:color/transparent"
         android:contentDescription="@string/widget_previous"
-        android:src="@drawable/msp_ic_previous" />
+        android:src="@drawable/msp_ic_previous"
+        android:tint="@color/widget_text" />
 
-    <ImageButton
-        android:id="@+id/widget_play"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:background="@android:color/transparent"
-        android:contentDescription="@string/widget_play_pause"
-        android:src="@drawable/msp_ic_play" />
+    <FrameLayout
+        android:layout_width="48dp"
+        android:layout_height="48dp">
+
+        <ImageView
+            android:id="@+id/widget_play_disc"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_play_disc" />
+
+        <ImageButton
+            android:id="@+id/widget_play"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/msp_play"
+            android:src="@drawable/msp_ic_play"
+            android:tint="@android:color/black" />
+    </FrameLayout>
 
     <ImageButton
         android:id="@+id/widget_next"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:background="@android:color/transparent"
         android:contentDescription="@string/widget_next"
-        android:src="@drawable/msp_ic_next" />
+        android:src="@drawable/msp_ic_next"
+        android:tint="@color/widget_text" />
 </LinearLayout>

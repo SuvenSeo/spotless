@@ -385,7 +385,13 @@ fun ImmersiveEpisodeScreen(navController: NavController, episodeId: String, fall
                     Spacer(Modifier.weight(1f))
                     ImmersiveButton(
                         stringResource(if (playing) R.string.notif_action_pause else R.string.episode_play),
-                        onClick = { if (playing) SongPlayer.pause() else play() },
+                        onClick = {
+                            when {
+                                playing -> SongPlayer.pause()
+                                SongPlayer.nowPlaying.value.uri == uri -> SongPlayer.play()
+                                else -> play()
+                            }
+                        },
                         icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         filled = true,
                     )

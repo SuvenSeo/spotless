@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import com.music.spotui.data.preferences.AdaptiveLiquidGlassPref
-import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.immersive.Immersive
 
@@ -27,17 +26,13 @@ internal fun Modifier.immersiveBrowsingChromeSurface(
     interactionSource: InteractionSource? = null,
 ): Modifier {
     // 13.0.1 used the base material, before the secondary tint and rim were enabled.
-    if (Spotless13LookPref.on || SolidSurfacesPref.on) {
+    if (Spotless13LookPref.on || GlassDevice.solid) {
         return immersiveGlassSurface(shape, interactionSource = interactionSource)
     }
 
     // The newer chrome draws its body and rim from the same live samples already used by the
-    // rounded lens. Older Android, Frosted, Reduce Motion and missing sources keep their old path.
-    val tint = if (Immersive.light) {
-        Color.White.copy(alpha = 0.67f)
-    } else {
-        GlassTint.copy(alpha = 0.54f)
-    }
+    // rounded lens. Older Android, Frosted and missing sources take the shared material.
+    val tint = GlassTint.copy(alpha = if (Immersive.light) 0.67f else 0.54f)
     val page = LocalImmersiveBackdrop.current
     if (AdaptiveLiquidGlassPref.on && page != null && LocalImmersiveHaze.current != null &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -53,10 +48,17 @@ internal fun Modifier.immersiveBrowsingChromeSurface(
         .border(0.75.dp, rim, shape)
 }
 
-/** Artwork stays prominent; repeated cards do not each need their own sample of the moving page. */
+/**
+ * A shelf card: a plain plate a shade off the page. Glass is for the controls that float over the
+ * page; cards are the page, and a shelf of them each bending it cost a layer and a lens apiece.
+ */
 @Composable
-internal fun Modifier.immersiveAlbumShelfSurface(shape: Shape): Modifier {
-    if (Spotless13LookPref.on || SolidSurfacesPref.on) return immersiveGlassSurface(shape)
+internal fun Modifier.immersiveCardSurface(shape: Shape): Modifier {
+    if (Spotless13LookPref.on || GlassDevice.solid) return immersiveGlassSurface(shape)
     val tint = lerp(Immersive.Page, Immersive.Raised, if (Immersive.light) 0.50f else 0.28f)
     return clip(shape).background(tint).border(0.5.dp, Immersive.GlassEdge, shape)
 }
+
+/** [immersiveCardSurface] under the name the album shelves use. */
+@Composable
+internal fun Modifier.immersiveAlbumShelfSurface(shape: Shape): Modifier = immersiveCardSurface(shape)

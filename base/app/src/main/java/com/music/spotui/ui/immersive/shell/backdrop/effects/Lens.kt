@@ -84,7 +84,9 @@ private fun BackdropEffectScope.roundedLens(
                     setColorUniform("chromeTint", optics.tint.copy(alpha = optics.baseAlpha))
                     // At least a pixel on the downsampled layer to avoid a jagged rim.
                     setFloatUniform("chromeOptics", if (optics.light) 1f else 0f,
-                        optics.groundLuma, (2.15f * density * contentScale).coerceAtLeast(1.05f))
+                        optics.groundLuma,
+                        // No width leaves the edge to the shared highlight.
+                        if (optics.edge) (2.15f * density * contentScale).coerceAtLeast(1.05f) else 0.001f)
                 }
             }
             RuntimeShaderEffect(shader, "content")

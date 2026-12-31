@@ -45,13 +45,18 @@ import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.ImmersiveSearchField
 import com.music.spotui.ui.immersive.components.ImmersiveSongRow
 import com.music.spotui.ui.immersive.components.SectionHeader
+import com.music.spotui.ui.immersive.components.pinnedBelowTopBar
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Words carried over from the Library's own search, taken once when the page opens. */
+internal var askLibrarySeed: String = ""
 
 /**
  * "Ask your library": questions about the songs this phone already holds — by artist, a year, a
@@ -74,7 +79,7 @@ private fun AskLibraryContent(navController: NavController) {
     val status by AskLibrary.status.collectAsState()
     val index by AskLibrary.tracks.collectAsState()
     val liveHistory by com.music.spotui.data.index.LibraryIndex.items.collectAsState()
-    var text by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf(askLibrarySeed.also { askLibrarySeed = "" }) }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
 
     LaunchedEffect(Unit) { AskLibrary.ensureBuilt() }
@@ -107,11 +112,11 @@ private fun AskLibraryContent(navController: NavController) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
         ) {
             immersiveLargeTitle(title)
             stickyHeader(key = "ask:field") {
-                ImersiveField(text) { text = it }
+                ImersiveField(text, Modifier.pinnedBelowTopBar(listState, "ask:field")) { text = it }
             }
 
             if (text.isBlank()) {
@@ -161,6 +166,10 @@ private fun AskLibraryContent(navController: NavController) {
                         item(key = "ask:count", contentType = "section-header") {
                             SectionHeader(stringResource(R.string.ask_library_results_count, results.size))
                         }
+                        // The question kept as a shelf that answers itself again every day.
+                        item(key = "ask:keep", contentType = "ask:keep") {
+                            KeepAsMixRow { openMixFor(navController, text) }
+                        }
                         items(results, key = { "ask:${it.key}" }, contentType = { "ask:row" }) { track ->
                             val song = remember(track) { track.toSong() }
                             val current = song.id == currentId
@@ -196,8 +205,8 @@ private fun AskLibraryContent(navController: NavController) {
 
 /** The field, sticky under the title: it keeps what was typed across a return to the page. */
 @Composable
-private fun ImersiveField(text: String, onText: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Immersive.Page).padding(top = 4.dp, bottom = 6.dp)) {
+private fun ImersiveField(text: String, modifier: Modifier, onText: (String) -> Unit) {
+    Column(modifier.fillMaxWidth().background(Immersive.Page).padding(top = 4.dp, bottom = 6.dp)) {
         ImmersiveSearchField(
             query = text,
             onQueryChange = onText,
@@ -232,7 +241,7 @@ private fun IndexProgress(status: AskLibrary.Status) {
 @Composable
 private fun IndexNote(status: AskLibrary.Status, songs: Int, onRebuild: () -> Unit) {
     val line = when {
-        status.phase == AskLibrary.Phase.FAILED -> stringResource(R.string.ask_library_index_failed, status.error.orEmpty())
+        status.phase == AskLibrary.Phase.FAILED -> stringResource(R.string.browse_ask_failed)
         status.running -> stringResource(R.string.ask_library_index_reading)
         songs == 0 -> stringResource(R.string.ask_library_index_empty)
         else -> stringResource(R.string.ask_library_index_summary, songs, status.lyrics)
@@ -251,7 +260,7 @@ private fun IndexNote(status: AskLibrary.Status, songs: Int, onRebuild: () -> Un
 }
 
 /** The question read back in the app's own words, clause by clause. */
-private fun describeQuery(context: android.content.Context, query: AskQuery): String {
+internal fun describeQuery(context: android.content.Context, query: AskQuery): String {
     fun clause(c: AskClause): String = when (c) {
         is AskClause.Artist -> context.getString(R.string.ask_library_clause_artist, c.text)
         is AskClause.Year -> context.getString(R.string.ask_library_clause_year, c.year)

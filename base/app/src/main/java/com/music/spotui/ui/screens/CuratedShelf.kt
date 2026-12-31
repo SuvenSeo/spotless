@@ -345,7 +345,7 @@ private fun RecordShopRule() {
 
 @Composable
 private fun RecordShopSectionTitle(title: String) {
-    Text(title, color = RecordShopInk(), style = Immersive.Title.copy(fontSize = 23.sp),
+    Text(title, color = RecordShopInk(), style = Immersive.Title,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 13.dp, bottom = 4.dp)
             .semantics { heading() })
 }
@@ -429,8 +429,8 @@ private fun PaletteFittingRoom(
         ?: when {
             isImmersive && Immersive.light == light -> Immersive.Accent
             !isImmersive && !light -> com.music.spotui.ui.theme.AppAccent
-            light -> Color(0xFFA91843)
-            else -> Color(0xFFFF4F7B)
+            light -> Color(0xFF00802C)
+            else -> com.music.spotui.ui.immersive.screens.SpotlessHomeGreen
         }
     val accent = if (original) baseSample else Color(palette.accent(light))
     BoxWithConstraints(Modifier.fillMaxSize().background(fill).recordShopChrome(inAppShell).testTag("curatedFittingRoot")) {

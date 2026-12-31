@@ -110,6 +110,10 @@ import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveSongTitle
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.components.rememberNeedsConnection
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import com.music.spotui.ui.look.MeshGradientBackground
 import com.music.spotui.ui.look.MeshPalette
 import com.music.spotui.ui.look.rememberArtworkColors
@@ -220,7 +224,7 @@ internal fun ImmersiveAboutText(
     var clipped by remember(text) { mutableStateOf(false) }
     Column(modifier) {
         Text(
-            text = com.music.spotui.ui.components.rememberLinkedText(text, Immersive.Accent),
+            text = com.music.spotui.ui.components.rememberLinkedText(text, Immersive.AccentInk),
             style = Immersive.Body.copy(color = Immersive.TextSecondary),
             maxLines = if (expanded) Int.MAX_VALUE else maxLines,
             overflow = TextOverflow.Ellipsis,
@@ -370,10 +374,13 @@ internal fun ImmersiveArtworkBar(
     onBack: () -> Unit,
     cover: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    /** The page's own colour, read while drawing; null for the look's plain page. */
+    ground: (() -> Color)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    val plain = Immersive.Page
     Box(modifier.fillMaxWidth().holdsPageTouches()) {
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = collapse() }.background(Immersive.Page))
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = collapse() }.drawBehind { drawRect(ground?.invoke() ?: plain) })
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -499,19 +506,27 @@ internal fun AppleGlassCircle(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 46.dp,
-    tint: Color = Immersive.Text,
+    tint: Color = LocalEditorialArtwork.current?.ink ?: Immersive.Text,
     enabled: Boolean = true,
+    /** A plain disc in the page's own ink instead of glass: for a control that scrolls with the page. */
+    plain: Boolean = false,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
-            .immersiveGlassSurface(CircleShape)
+            .then(
+                if (plain) Modifier.clip(CircleShape).background((LocalEditorialArtwork.current?.ink ?: Immersive.Text).copy(alpha = .13f))
+                else Modifier.immersiveGlassSurface(CircleShape, tint = pageGlassTint()),
+            )
             .immersiveClickable(onClick = onClick, enabled = enabled),
     ) {
         GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = .4f), modifier = Modifier.size(size * 0.46f)) }
     }
 }
+
+/** How far under the bar the page's colour takes to clear. */
+private val SCROLL_EDGE = 20.dp
 
 /**
  * The Apple Music page's top bar, which is no bar at all: the way back in a disc at the top left,
@@ -527,20 +542,31 @@ internal fun AppleFloatingBar(
     onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
     buttonSize: Dp = 44.dp,
-    ground: Color = LocalEditorialArtwork.current?.ground ?: Immersive.Page,
-    moreContent: (@Composable () -> Unit)? = null,
+    /** The page's colour, read while drawing: it can be cross-fading. */
+    ground: () -> Color = (LocalEditorialArtwork.current?.ground ?: Immersive.Page).let { fixed -> { fixed } },
 ) {
     val ink = LocalEditorialArtwork.current?.ink ?: Immersive.Text
-    val scrim = if (ink.luminance() > 0.5f) Color.Black else Color.White
     val titleShown by remember(collapse) { derivedStateOf { collapse() >= 0.99f } }
     Box(modifier.fillMaxWidth().holdsPageTouches()) {
-        // At rest the discs still float on the art. Once collapsed, neither the larger title
-        // nor the artist/count and track rows can show through the smaller title.
+        // At rest the discs still float on the art. Once collapsed the page's own colour stands
+        // behind the bar at full strength, so nothing shows through the smaller title, and eases
+        // out just under it: the rows dissolve into the bar instead of being cut by a line.
         Box(
-            Modifier.matchParentSize()
-                .graphicsLayer { alpha = (collapse() * 2f).coerceIn(0f, 1f) }
-                .background(ground)
-                .background(Brush.verticalGradient(listOf(scrim.copy(alpha = 0.55f), Color.Transparent))),
+            Modifier.matchParentSize().drawBehind {
+                val strength = (collapse() * 2f).coerceIn(0f, 1f)
+                if (strength > 0f) {
+                    val colour = ground().copy(alpha = strength)
+                    val edge = SCROLL_EDGE.toPx()
+                    drawRect(colour)
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to colour, .5f to colour.copy(alpha = strength * .55f), 1f to colour.copy(alpha = 0f),
+                            startY = size.height, endY = size.height + edge,
+                        ),
+                        topLeft = Offset(0f, size.height), size = Size(size.width, edge),
+                    )
+                }
+            },
         )
         Row(
             modifier = Modifier
@@ -589,7 +615,6 @@ internal fun AppleFloatingBar(
                         modifier = Modifier.testTag("collection-top-more"),
                         size = buttonSize,
                     )
-                    moreContent?.invoke()
                 }
             }
         }
@@ -645,6 +670,10 @@ internal fun AppleTrackRow(
     val shown by remember(song.id) {
         derivedStateOf { song.playable && !com.music.spotui.data.preferences.HiddenSongs.isHidden(song.spotifyTrackId) }
     }
+    val needsConnection = rememberNeedsConnection(song)
+    // Offline and not on the phone: the cover (or number) dims and the second line says why. The
+    // words stay at full strength, because they are the explanation.
+    val leadingDim = if (needsConnection) Modifier.alpha(0.45f) else Modifier
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -662,7 +691,7 @@ internal fun AppleTrackRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (trackNumber != null) {
-            Box(Modifier.size(leadingSize), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(leadingSize).then(leadingDim), contentAlignment = Alignment.Center) {
                 if (current) Icon(
                     imageVector = if (playing) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(R.string.immersive_shell_now_playing),
@@ -675,22 +704,24 @@ internal fun AppleTrackRow(
                 )
             }
         } else {
-            Box(Modifier.size(leadingSize)) {
+            Box(Modifier.size(leadingSize).then(leadingDim)) {
                 ImmersiveCover(song.coverUri, Modifier.matchParentSize(), AppleRowCoverShape, border = false)
                 if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
             }
         }
         Spacer(Modifier.width(EditorialTrackGap))
         Column(Modifier.weight(1f)) {
-            ImmersiveSongTitle(title = song.title, explicit = song.explicit, style = trackTitleStyle, color = titleColor)
-            if (!compactAlbum && subtitle.isNotBlank() || offline != null) {
+            ImmersiveSongTitle(title = song.title, explicit = song.explicit, style = trackTitleStyle,
+                color = if (needsConnection && !current) subtitleStyle.color else titleColor)
+            if (!compactAlbum && subtitle.isNotBlank() || offline != null || needsConnection) {
                 Spacer(Modifier.height(if (editorial) 2.dp else 1.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (offline != null) {
                         DownloadBadge(offline, size = 14.dp)
                         Spacer(Modifier.width(6.dp))
                     }
-                    if (!compactAlbum) Text(text = subtitle, style = subtitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (needsConnection) Text(stringResource(R.string.immersive_offline_needs_connection), style = subtitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else if (!compactAlbum) Text(text = subtitle, style = subtitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

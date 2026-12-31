@@ -13,8 +13,9 @@ import com.music.spotui.data.preferences.Look
 import com.music.spotui.data.preferences.LookPref
 
 /**
- * Donations and their thank-yous. Reminders: a day after first use, then every 8 to 12 days
- * (drawn per person and per reminder, never weekly);
+ * Donations and their thank-yous. Both links go to the author of Myspoti, which Spotless is built
+ * on. Reminders: two weeks after first use, then every three to four months (drawn per person and
+ * per reminder);
  * for someone who said they gave once, every 3 months with a thank-you; never for a
  * monthly supporter. "I've supported" is taken on trust (nothing is checked, nothing is
  * sold): it unlocks cosmetic thank-yous only (accent colour, app icon, badge).
@@ -23,15 +24,15 @@ object SupportReminder {
     const val URL = "https://ko-fi.com/myspoti"
     /** GitHub Sponsors, the other way to give (monthly or once). */
     const val SPONSORS_URL = "https://github.com/sponsors/kota-zo"
-    const val FIRST_AFTER_MS = 24L * 3_600_000
+    const val FIRST_AFTER_MS = 14L * 24 * 3_600_000
     /**
      * Supporter perks ("I've supported", accent, icon, badge) are off until supports can
      * be checked: everyone is treated as a non-supporter and their entry points are hidden.
      */
     const val PERKS_ENABLED = false
-    const val EVERY_MS = 8L * 24 * 3_600_000
+    const val EVERY_MS = 90L * 24 * 3_600_000
     /** Up to this much more after [EVERY_MS], so reminders do not come on the same day for everyone. */
-    const val SPREAD_MS = 4L * 24 * 3_600_000
+    const val SPREAD_MS = 30L * 24 * 3_600_000
     const val SUPPORTER_EVERY_MS = 90L * 24 * 3_600_000
     private const val PREFS = "support_reminder"
     /** The single accent of earlier versions, copied to both looks once ([init]). */

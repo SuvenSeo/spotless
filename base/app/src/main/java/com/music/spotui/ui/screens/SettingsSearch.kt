@@ -2,6 +2,8 @@ package com.music.spotui.ui.screens
 
 import app.myspoti.engine.R
 import com.music.spotui.ui.immersive.StudioLayout
+import com.music.spotui.ui.navigation.Routes
+import com.music.spotui.ui.navigation.transferRoute
 
 /** One row Settings' search finds: its title, its description (0: none) and where it is ([place]). */
 internal class SettingsEntry(
@@ -10,6 +12,8 @@ internal class SettingsEntry(
     val place: String,
     val aliases: List<Int> = emptyList(),
     val group: String? = null,
+    /** A page outside Settings that the row opens: a hit goes straight there. */
+    val route: String? = null,
 )
 
 internal const val SettingsSearchGroupKey = "settings_search_group"
@@ -18,7 +22,8 @@ internal const val SettingsSearchGroupKey = "settings_search_group"
  * What the search button of Settings looks through, in both looks: the rows of every page, by
  * their title and description in the app's language. A hit opens the page (Immersive: a
  * `SettingsPage` name) or the tab (Classic: its index, or `transitions` for that page) it is on.
- * Kept by hand with the pages: a row added to a page is added here too.
+ * Kept by hand with the pages: a row added to a page is added here too (SettingsSearchTest reads
+ * the Immersive pages' source and fails on a row that is missing).
  */
 internal object SettingsSearch {
     val immersive: List<SettingsEntry> = listOfNotNull(
@@ -45,14 +50,21 @@ internal object SettingsSearch {
         SettingsEntry(R.string.quality_streaming_wifi_title, R.string.settings_network_override_search, "StreamingWifi"),
         SettingsEntry(R.string.quality_streaming_cell_title, R.string.settings_network_override_search, "StreamingCell"),
         SettingsEntry(R.string.history_title, R.string.history_detail, "History"),
+        SettingsEntry(R.string.history_hub_title, R.string.history_hub_detail, "History", route = com.music.spotui.ui.navigation.YourHistoryRoute.route),
+        SettingsEntry(R.string.history_quiet_title, R.string.history_quiet_detail, "History", route = com.music.spotui.ui.navigation.YourHistoryRoute.route),
+        SettingsEntry(R.string.history_import_title, R.string.history_import_detail, "History", route = com.music.spotui.ui.navigation.YourHistoryRoute.route),
+        SettingsEntry(R.string.history_trip_title, R.string.history_trip_detail, "History", route = com.music.spotui.ui.navigation.TripSoundtrackRoute.route),
         SettingsEntry(R.string.settings_keep_playing_title, R.string.settings_keep_playing_detail, "Playback"),
         SettingsEntry(R.string.settings_headset_skip_title, R.string.settings_headset_skip_detail, "Playback"),
         SettingsEntry(R.string.settings_connect_mirror_title, R.string.settings_connect_mirror_detail, "Playback"),
         SettingsEntry(R.string.settings_download_sync_title, R.string.settings_download_sync_detail, "Playback"),
         SettingsEntry(R.string.live_radio_settings_title, R.string.live_radio_settings_detail, "Playback"),
         SettingsEntry(R.string.hidden_songs_title, R.string.hidden_songs_detail, "Playback"),
+        SettingsEntry(R.string.queue_ways_title, R.string.queue_ways_detail, "Playback"),
         SettingsEntry(R.string.ask_library_settings_title, R.string.ask_library_settings_detail, "Playback"),
         SettingsEntry(R.string.playlist_doctor_settings_title, R.string.playlist_doctor_settings_detail, "Playback"),
+        SettingsEntry(R.string.home_arrange_title, R.string.home_arrange_settings_detail, "Playback"),
+        SettingsEntry(R.string.mix_title, R.string.mix_intro, "Playback"),
         SettingsEntry(R.string.immersive_setting_spoken_intros, R.string.settings_dj_detail, "Playback"),
         SettingsEntry(R.string.lyrics_word_sync_title, 0, "Lyrics"),
         SettingsEntry(R.string.lyrics_extra_title, 0, "Lyrics"),
@@ -131,6 +143,34 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_section_storage, 0, "Storage"),
         SettingsEntry(R.string.settings_section_app, 0, "App"),
         SettingsEntry(R.string.supporter_accent, 0, "Display"),
+        SettingsEntry(R.string.settings_looks_title, 0, "Display", listOf(
+            R.string.look_spotless, R.string.look_gallery, R.string.look_studio, R.string.look_quiet,
+        ), group = "looks"),
+        SettingsEntry(R.string.settings_glass_strength_title, R.string.settings_glass_strength_detail, "Display"),
+        SettingsEntry(R.string.settings_keep_tabs_title, R.string.settings_keep_tabs_detail, "Display"),
+        SettingsEntry(R.string.settings_radio_tab_title, R.string.settings_radio_tab_detail, "Display"),
+        SettingsEntry(R.string.settings_player_style_title, R.string.settings_player_style_detail, "Display"),
+        SettingsEntry(R.string.settings_player_context_wash, R.string.settings_player_context_wash_detail, "Display"),
+        SettingsEntry(R.string.settings_lyrics_genius_title, R.string.settings_lyrics_genius_detail, "Lyrics"),
+        SettingsEntry(R.string.bit_perfect_title, R.string.bit_perfect_detail, "Playback"),
+        SettingsEntry(R.string.sponsorblock_title, R.string.sponsorblock_detail, "Playback", group = "podcasts"),
+        SettingsEntry(R.string.settings_smart_downloads_title, R.string.settings_smart_downloads_summary, "Playback",
+            route = Routes.SmartDownloads.route),
+        SettingsEntry(R.string.immersive_continue_title, R.string.handoff_settings_detail, "Playback", route = Routes.Handoff.route),
+        SettingsEntry(R.string.party_title, R.string.party_settings_detail, "Playback", route = Routes.Party.route),
+        SettingsEntry(R.string.outside_taste_title, R.string.outside_taste_detail, "Playback",
+            route = com.music.spotui.ui.navigation.TasteMatchRoute.route),
+        SettingsEntry(R.string.outside_actions_title, R.string.outside_actions_detail, "Playback",
+            route = com.music.spotui.ui.navigation.QuickActionsRoute.route),
+        SettingsEntry(R.string.outside_run_title, R.string.outside_run_detail, "Playback",
+            route = com.music.spotui.ui.navigation.LiveRunRoute.route),
+        if (android.os.Build.VERSION.SDK_INT >= 37) SettingsEntry(
+            R.string.outside_continue_setting, R.string.outside_continue_setting_detail, "Playback", group = "outside",
+        ) else null,
+        SettingsEntry(R.string.transfer_title, 0, "Root", route = transferRoute("import")),
+        if (app.myspoti.engine.BuildConfig.SPOTLESS_MARKETPLACE_ENABLED) SettingsEntry(
+            R.string.curated_title, R.string.curated_marketplace_entry_detail, "Root", route = Routes.Marketplace.route,
+        ) else null,
     )
 
     val classic: List<SettingsEntry> = listOf(

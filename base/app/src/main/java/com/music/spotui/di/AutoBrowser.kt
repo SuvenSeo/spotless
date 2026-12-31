@@ -308,6 +308,8 @@ object AutoBrowser {
 
     /** Voice search ("play X on Myspoti"): the best matching track. */
     suspend fun playFromSearch(query: String): Boolean {
+        // "What I had last night", "shuffle my albums": the app's own actions, not a song's title.
+        com.music.spotui.shortcuts.QuickAction.matching(query)?.let { return com.music.spotui.shortcuts.QuickActions.perform(it) }
         // A cold start asks before the page is up: waiting gives the answer, returning at
         // once would tell the driver nothing matched.
         if (!awaitPlayer()) {

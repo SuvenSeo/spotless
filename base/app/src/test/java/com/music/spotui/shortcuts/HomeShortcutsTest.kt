@@ -36,4 +36,12 @@ class HomeShortcutsTest {
         val spec = HomeShortcuts.build(null, liked = false, downloads = 12).single()
         assertEquals("Downloads (12)", spec.longLabel)
     }
+
+    @Test fun theyAreSaidInTheAppsLanguage() {
+        val french = HomeShortcuts.Words("Reprendre la playlist", "Reprendre %1\$s", "Titres lik\u00e9s", "T\u00e9l\u00e9chargements", "Rechercher")
+        val specs = HomeShortcuts.build(HomeShortcuts.Playlist("pl1", "Soir"), liked = true, downloads = 2, search = true, words = french)
+        assertEquals("Reprendre Soir", specs[0].longLabel)
+        assertEquals(listOf("resume", "liked", "downloads", "search"), specs.map { it.id })
+        assertEquals("T\u00e9l\u00e9chargements (2)", specs[2].longLabel)
+    }
 }

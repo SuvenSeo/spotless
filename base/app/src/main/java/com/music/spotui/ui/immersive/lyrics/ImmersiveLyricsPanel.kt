@@ -86,7 +86,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
@@ -220,11 +222,8 @@ fun ImmersiveLyricsPanel(
                     trackKey, title, artist, Modifier.fillMaxSize(), contentPadding, readPosition,
                 )
             } else {
-                Text(
-                    text = stringResource(R.string.immersive_lyrics_none),
-                    style = Immersive.Headline,
-                    color = Immersive.TextSecondary,
-                )
+                val missing by vm.missing.collectAsState()
+                LyricsMissing(missing) { SongPlayer.currentLyricsTrack()?.let { vm.load(it, force = true) } }
             }
         }
         is LyricsViewModel.State.Loaded -> {
@@ -293,6 +292,37 @@ fun ImmersiveLyricsPanel(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Nothing to show, and why: no one has the words, there is no connection, or no one answered. */
+@Composable
+private fun LyricsMissing(why: LyricsViewModel.Missing, onRetry: () -> Unit) {
+    val (title, detail) = when (why) {
+        LyricsViewModel.Missing.NONE -> R.string.immersive_lyrics_none to null
+        LyricsViewModel.Missing.OFFLINE -> R.string.player_lyrics_offline_title to R.string.player_lyrics_offline_detail
+        LyricsViewModel.Missing.FAILED -> R.string.player_lyrics_failed_title to R.string.player_lyrics_failed_detail
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Text(
+            text = stringResource(title),
+            style = Immersive.Headline,
+            color = if (detail == null) Immersive.TextSecondary else Immersive.Text,
+            textAlign = TextAlign.Center,
+        )
+        if (detail != null) {
+            Text(
+                text = stringResource(detail),
+                style = Immersive.Body,
+                color = Immersive.TextSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp, bottom = 18.dp),
+            )
+            ImmersiveButton(text = stringResource(R.string.retry_button), onClick = onRetry, shape = CircleShape)
         }
     }
 }
@@ -641,7 +671,7 @@ private fun BoxScope.LyricsList(
     }
     if (isSynced && browsing && !selecting) {
         ImmersiveButton(
-            text = stringResource(R.string.accounts_back_to, stringResource(R.string.immersive_queue_now_playing)),
+            text = stringResource(R.string.player_lyrics_resume),
             onClick = { browsing = false },
             shape = CircleShape,
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -804,10 +834,6 @@ private fun PanelRow(
         }
         .clip(RoundedCornerShape(10.dp))
         .background(pickedFill)
-        .then(if (listeningFocus && LyricsListeningFocus.showCue(isActive, row.isGap, selected)) {
-            // An ink wash marks the playing row without a new layer or shifting its text bounds.
-            Modifier.background(Immersive.Text.copy(alpha = 0.065f))
-        } else Modifier)
         .then(if (onNote != null) Modifier.drawWithCache {
             // Genius explains this line: each row of its words sits on a faint pill, as Genius
             // marks the lines it explains. Drawn behind the words, inside the row, so the sweep
@@ -1117,7 +1143,7 @@ private fun PanelVoice(
         // already sung is fully revealed and one still to come is not, which falls out of the
         // same arithmetic. Animating the tail lets a finished line close up as it dims away.
         val tail by animateFloatAsState(
-            targetValue = if (sung) 1f else if (isActive && !browsing) 0.60f else 0.78f,
+            targetValue = if (sung) 1f else if (isActive && !browsing) LyricsListeningFocus.ACTIVE_UNSUNG else LyricsListeningFocus.WAITING_UNSUNG,
             label = "lyricTail",
         )
         SweptLyricLine(
@@ -1140,7 +1166,7 @@ private fun PanelVoice(
         // No word timings, so there is no sweep to light the words as they are sung: the line
         // lights whole, the moment it starts, and holds itself back at the same dim a swept
         // line's unsung words sit at until then.
-        val lit = if (!synced || sung || isActive) 1f else UNSUNG_ALPHA.coerceAtLeast(0.78f)
+        val lit = if (!synced || sung || isActive) 1f else UNSUNG_ALPHA.coerceAtLeast(LyricsListeningFocus.WAITING_UNSUNG)
         Text(
             text = row.text,
             style = style,

@@ -323,7 +323,7 @@ fun GitHubSponsorButton(modifier: Modifier = Modifier, onClick: (() -> Unit)? = 
     ) { Text(stringResource(R.string.support_github_action), color = LookText, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
 }
 
-/** "Support Myspoti" from the profile menu: Ko-fi or GitHub Sponsors, the user picks. */
+/** "Support the Myspoti author" from the profile menu: Ko-fi or GitHub Sponsors, the user picks. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SupportSheet(onDismiss: () -> Unit) {
@@ -335,8 +335,8 @@ fun SupportSheet(onDismiss: () -> Unit) {
         containerColor = tone(0xFF282828),
     ) {
         androidx.compose.foundation.layout.Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
-            Text(stringResource(R.string.support_title), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.support_body), color = LookMuted, fontSize = 14.sp,
+            Text(stringResource(R.string.entry_support_title), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.entry_support_body), color = LookMuted, fontSize = 14.sp,
                 modifier = Modifier.padding(top = 10.dp, bottom = 18.dp))
             Box(
                 contentAlignment = Alignment.Center,

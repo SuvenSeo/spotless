@@ -2,6 +2,17 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 17.5.0
+
+- **Player:** The mini player turns into the full player under your finger, with a new half-height stop that shows the song and the queue. Drag between songs and see the next cover, tap the cover to hide the controls, and flick the seek bar for momentum with light ticks.
+- **Fixed:** Removing one copy of a repeated song keeps the others, an artist's full release list no longer crashes, podcast and light-mode text can be read, offline Search, Library and Home show what is on the phone, and many smaller fixes across sheets, settings, widgets and the lock screen.
+- **Looks and glass:** Choose from four looks with a preview and one Glass strength slider. Spotless green is now the one accent across the app until you pick another, and words stay readable over glass. Album, artist and playlist pages and their menus take the cover's colour. Tablets and other wide screens get a sidebar and a queue pane, side by side where there is room. Studio keeps its own simpler player and Home, so some of the above doesn't show there.
+- **Your history:** Import your Spotify "Extended streaming history" so recap covers your past years and Ask knows how often you played the songs in your library, open Receipts for any song, album or artist, use "Don't count this" for guests or sleep sounds, find lost favourites on Home, and keep a trip's soundtrack.
+- **Queue and playing:** Shuffle only the songs you added, save the queue, step back through what played, stop after this album or a number of songs, shuffle by album, walk an artist's albums in order, build a commute mix of episodes and songs, and tune radio between familiar and new.
+- **Home and Library:** Move or hide Home shelves, write living mixes that update themselves, and browse your albums as a colour wall, with a "neglected first" order.
+- **With friends and out and about:** Taste match by QR code with nothing uploaded, NFC stickers that open an album, home screen shortcuts for last night's music and for shuffling your albums, Live run that matches your steps with songs whose tempo is known (BPM tags in your files, or a beat you tap in), and Continue On for Android 17 (turn it on in Settings).
+- **Permissions:** NFC (for stickers), and physical activity, asked only when you start a Live run.
+
 ## 17.1.0
 
 - **Higher lossless hit rate out of the box:** Parallel source racing is now on by default across zero-config NetEase and Tidal/Monochrome lookups, with a 12-second foreground lookup budget, shorter 900 ms metadata ISRC wait, immediate OkHttp cancellation when switching songs, reused compiled sandbox bytecode, gentler 5-strike 15 s cooldowns, and a 12 s post-fallback session window.

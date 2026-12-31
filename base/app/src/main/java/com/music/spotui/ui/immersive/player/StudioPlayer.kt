@@ -252,6 +252,7 @@ internal fun StudioPlayerCanvas(
                 Column(
                     Modifier.heightIn(min = 48.dp)
                         .semantics { contentDescription = titleLabel }
+                        .halfStopAction(enabled = true)
                         .immersiveClickable(onClick = actions.close)
                         .studioFade(dock),
                 ) {
@@ -377,6 +378,7 @@ private fun StudioSeek(state: ImmersivePlayerState, seekTo: (Long) -> Unit, modi
     val percent by remember(state, scrub) { derivedStateOf { (readPosition() * 100f).roundToInt() / 100f } }
     val seconds by remember(state, scrub) { derivedStateOf { (readPosition() * state.durationMs).toLong() / 1_000L } }
     val dimmer = state.blend
+    val flick = rememberScrubFlick(scrub, state.durationMs, ::commit)
     Column(modifier.fillMaxWidth().graphicsLayer { alpha = dimmer?.let { .3f + .7f * it.wordsAlpha() } ?: 1f }) {
         Box(
             Modifier.fillMaxWidth().height(48.dp).drawWithCache {
@@ -412,6 +414,8 @@ private fun StudioSeek(state: ImmersivePlayerState, seekTo: (Long) -> Unit, modi
                 onValueChange = scrub::drag,
                 onValueChangeFinished = ::commit,
                 onValueChangeCancelled = scrub::cancel,
+                onGrab = flick.grab,
+                onFling = flick.fling,
                 gestureKey = scrub,
                 touchHeight = 48.dp,
                 activeColor = Color.Transparent,

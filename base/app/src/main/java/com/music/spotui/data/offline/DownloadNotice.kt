@@ -170,7 +170,7 @@ object DownloadNotice {
 
     /** The app, on the Downloads screen's page: a tap brings the queue back into view. */
     private fun open(context: Context): PendingIntent = PendingIntent.getActivity(
-        context, 0, Intent(Intent.ACTION_MAIN).setClassName(context, "app.myspoti.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        context, 6, com.music.spotui.shortcuts.HomeShortcuts.routeIntent(context, com.music.spotui.ui.navigation.Routes.Downloads.route),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

@@ -61,8 +61,8 @@ internal fun TvSupport(modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(32.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.support_title), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.support_body), color = Color(0xB3FFFFFF), fontSize = 16.sp)
+            Text(stringResource(R.string.entry_support_title), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.entry_support_body), color = Color(0xB3FFFFFF), fontSize = 16.sp)
             Text(stringResource(R.string.support_scan), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
         TvQrCode(com.music.spotui.data.api.SupportReminder.URL, "Ko-fi")

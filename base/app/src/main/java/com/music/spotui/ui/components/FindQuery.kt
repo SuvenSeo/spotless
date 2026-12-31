@@ -20,6 +20,9 @@ private fun fold(s: String): String = if (s.isEmpty()) s else synchronized(folde
     folded.getOrPut(s) { Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT) }
 }
 
+/** [s] as the find fields compare it: lower case, no accents. */
+internal fun foldForFind(s: String): String = fold(s)
+
 /**
  * "Find in…" match: every word appears in one field, ignoring case and accents.
  * Compile the query once before filtering a list, not once per track.

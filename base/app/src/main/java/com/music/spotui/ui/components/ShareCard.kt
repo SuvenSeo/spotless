@@ -34,7 +34,7 @@ object ShareCard {
         val file = withContext(Dispatchers.IO) {
             runCatching {
                 val cover = loadCover(context, coverUri)
-                write(context, render(title, artist, cover), "myspoti_card.png")
+                write(context, render(title, artist, cover), "spotless_card.png")
             }.getOrNull()
         } ?: return
         handOff(context, file, chooserTitle)

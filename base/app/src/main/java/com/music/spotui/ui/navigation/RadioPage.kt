@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.myspoti.engine.R
+import com.music.spotui.data.preferences.RecentItem
 import com.music.spotui.data.preferences.getRecentItems
 import com.music.spotui.di.Graph
 import com.music.spotui.radio.RadioBrowserApi
@@ -55,6 +56,7 @@ import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.pages.ImmersivePage
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -92,7 +94,7 @@ fun RadioPage(navController: NavController) {
     val favourites = RadioFavoritesStore.list()
     val artists = remember { recentArtists(context) }
     val nowPlayingArtist = Graph.currentSongState.singer.value.trim()
-    val seed = nowPlayingArtist.ifBlank { artists.firstOrNull()?.first.orEmpty() }
+    val seed = nowPlayingArtist.ifBlank { artists.firstOrNull()?.name.orEmpty() }
     var stationRequest by remember { mutableStateOf<Job?>(null) }
     val playStation: (RadioStation) -> Unit = { station ->
         stationRequest?.cancel()
@@ -116,6 +118,24 @@ fun RadioPage(navController: NavController) {
             if (station != null) RadioPlayer.play(station)
             else if (query.isNotBlank() && !allowPopularFallback) {
                 com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.radio_artist_no_match, query))
+            }
+        }
+    }
+
+    // The artist's own radio when Spotify has one for them, else a station found by their name.
+    val startArtist: (RadioArtist) -> Unit = { artist ->
+        if (artist.id.isBlank()) startRadio(artist.name, false)
+        else {
+            stationRequest?.cancel()
+            stationRequest = scope.launch {
+                val playlist = Graph.api.radioPlaylistId("spotify:artist:${artist.id}")
+                // Another row was tapped, or the page was left, while Spotify was asked.
+                ensureActive()
+                if (playlist.isNullOrBlank()) startRadio(artist.name, false)
+                else {
+                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    navController.navigate(playlistRoute(playlist, artist.name))
+                }
             }
         }
     }
@@ -151,13 +171,13 @@ fun RadioPage(navController: NavController) {
 
         if (artists.isNotEmpty()) {
             item(key = "radio:artists-header") { SectionHeader(stringResource(R.string.radio_artist_section)) }
-            items(artists, key = { "radio:artist:" + it.first }) { artist ->
+            items(artists, key = { "radio:artist:" + it.name.lowercase() }) { artist ->
                 ImmersiveListRow(
-                    title = artist.first,
-                    subtitle = stringResource(R.string.radio_artist_station_hint),
-                    imageUrl = artist.second,
+                    title = artist.name,
+                    subtitle = stringResource(if (artist.id.isBlank()) R.string.radio_artist_station_hint else R.string.browse_radio_artist_hint),
+                    imageUrl = artist.image,
                     round = true,
-                    onClick = { startRadio(artist.first, false) },
+                    onClick = { startArtist(artist) },
                 )
             }
         }
@@ -189,18 +209,35 @@ fun RadioPage(navController: NavController) {
     }
 }
 
+/** An artist the Radio page can start: [id] is blank when only the name is known. */
+internal data class RadioArtist(val name: String, val id: String, val image: String?)
+
 /**
- * The artists behind the last songs opened in Search (name, and that song's cover), most recent
- * first, each once: what an artist row can stand on without asking anyone.
+ * The artists opened in Search and the ones behind the songs and albums opened there, most recent
+ * first, each once. A playlist's owner and a podcast's publisher are not artists, so those two
+ * kinds of entry are passed over.
  */
-private fun recentArtists(context: Context): List<Pair<String, String?>> =
-    getRecentItems(context)
-        .asSequence()
-        .filter { it.singer.isNotBlank() }
-        .distinctBy { it.singer.lowercase() }
-        .map { it.singer.trim() to it.image.ifBlank { null } }
+private fun recentArtists(context: Context): List<RadioArtist> = radioArtists(getRecentItems(context))
+
+internal fun radioArtists(recents: List<RecentItem>): List<RadioArtist> {
+    val found = recents.mapNotNull { item ->
+        when (item.type) {
+            "artist" -> RadioArtist(item.name.trim(), item.key.takeIf { it != item.name }.orEmpty(), item.image.ifBlank { null })
+            "song", "album" -> RadioArtist(firstArtist(item.singer), "", item.image.ifBlank { null })
+            else -> null
+        }?.takeIf { it.name.isNotBlank() }
+    }
+    // An artist met both ways keeps the entry that knows who they are, in the more recent place.
+    return found.groupBy { it.name.lowercase() }.values
+        .map { same -> same.firstOrNull { it.id.isNotBlank() } ?: same.first() }
         .take(8)
-        .toList()
+}
+
+/** The first name of an artist line; a comma that belongs to a name ("Tyler, The Creator") stays. */
+private fun firstArtist(line: String): String {
+    val names = line.split(", ")
+    return if (names.size > 1 && names[1].startsWith("The ")) names[0].trim() + ", " + names[1].trim() else names[0].trim()
+}
 
 /** A station as a row: tap to play it, the heart saves it to this phone's favourites. */
 @Composable
@@ -221,10 +258,10 @@ private fun StationRow(station: RadioStation, onPlay: (RadioStation) -> Unit) {
                 contentDescription = stringResource(if (fav) R.string.live_radio_unfavorite else R.string.live_radio_favorite),
                 tint = if (fav) Immersive.Accent else Immersive.TextSecondary,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .immersiveClickable(onClick = { RadioFavoritesStore.toggle(station) }, pressedScale = 0.9f)
-                    .padding(7.dp),
+                    .padding(13.dp),
             )
         },
     )

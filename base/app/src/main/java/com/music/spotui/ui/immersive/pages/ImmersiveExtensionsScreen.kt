@@ -468,7 +468,7 @@ private fun InstalledRow(
             VersionPill(e.version)
             if (update) {
                 Spacer(Modifier.width(4.dp))
-                ExtPill(stringResource(R.string.extensions_update_badge), Immersive.Accent, Immersive.Accent.copy(alpha = 0.18f))
+                ExtPill(stringResource(R.string.extensions_update_badge), Immersive.AccentInk, Immersive.Accent.copy(alpha = 0.18f))
             }
         }
         when {

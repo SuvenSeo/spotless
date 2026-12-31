@@ -75,6 +75,7 @@ import com.music.spotui.ui.immersive.screens.ImmersiveChip
 import com.music.spotui.ui.immersive.screens.ImmersiveChipRow
 import com.music.spotui.ui.immersive.screens.ImmersiveRowDivider
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
@@ -140,7 +141,9 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
             last >= listState.layoutInfo.totalItemsCount - 5
         }
     }
-    LaunchedEffect(atEnd, nextOffset) {
+    var moreFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(atEnd, nextOffset, moreFailed) {
+        if (moreFailed) return@LaunchedEffect
         val offset = nextOffset ?: return@LaunchedEffect
         if (!atEnd || loadingMore) return@LaunchedEffect
         loadingMore = true
@@ -149,6 +152,7 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
                 entries = entries.orEmpty() + page.items
                 nextOffset = page.nextOffset
             }
+            .onFailure { if (it !is kotlinx.coroutines.CancellationException) moreFailed = true }
         loadingMore = false
     }
 
@@ -171,13 +175,13 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
         ) {
             immersiveLargeTitle(title)
             item(key = "recents:pills", contentType = "pills") {
                 ImmersiveChipRow {
-                    ImmersiveChip(stringResource(R.string.recents_filter_music), selected = !podcasts) { podcasts = false }
-                    ImmersiveChip(stringResource(R.string.recents_filter_podcasts), selected = podcasts) { podcasts = true }
+                    ImmersiveChip(stringResource(R.string.recents_filter_music), selected = !podcasts) { podcasts = false; if (listState.firstVisibleItemIndex > 1) listState.requestScrollToItem(0) }
+                    ImmersiveChip(stringResource(R.string.recents_filter_podcasts), selected = podcasts) { podcasts = true; if (listState.firstVisibleItemIndex > 1) listState.requestScrollToItem(0) }
                 }
             }
             when {
@@ -232,7 +236,12 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
                             }
                         }
                     }
-                    if (nextOffset != null) item(key = "recents:more") { ImmersiveSongRowSkeleton(index = 1) }
+                    if (nextOffset != null) item(key = "recents:more") {
+                        if (moreFailed) ImmersiveMessageState(
+                            stringResource(R.string.browse_load_failed),
+                            actionLabel = stringResource(R.string.home_retry), onAction = { moreFailed = false },
+                        ) else ImmersiveSongRowSkeleton(index = 1)
+                    }
                 }
             }
         }
@@ -279,11 +288,11 @@ private fun GroupRow(group: RecentGroup, expanded: Boolean, onToggle: () -> Unit
         }
         Box(
             Modifier
-                .padding(start = 8.dp)
-                .size(30.dp)
+                .size(48.dp)
+                .immersiveClickable(onClick = onToggle, pressedScale = 0.9f)
+                .padding(9.dp)
                 .clip(CircleShape)
-                .border(1.dp, ChevronRing, CircleShape)
-                .immersiveClickable(onClick = onToggle, pressedScale = 0.9f),
+                .border(1.dp, ChevronRing, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -375,7 +384,7 @@ private fun dayLabel(dayMs: Long?): String {
         today -> stringResource(R.string.recents_today)
         today.minusDays(1) -> stringResource(R.string.recents_yesterday)
         // Older days print as day and short month, in the phone's language.
-        else -> date.format(com.music.spotui.ui.components.Dates.dayMonth)
+        else -> com.music.spotui.ui.components.PhoneDates.day(date)
     }
 }
 

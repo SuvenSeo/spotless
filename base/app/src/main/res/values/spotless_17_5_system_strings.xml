@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="settings_glass_eased">Lighter glass while the phone saves battery, runs warm or asks for high contrast.</string>
+    <string name="settings_glass_below_12">Glass needs Android 12 or later, so bars and sheets are solid here.</string>
+    <string name="settings_keep_tabs_title">Keep tabs visible</string>
+    <string name="settings_keep_tabs_detail">The tab bar stays whole while you scroll, so every section is one tap away.</string>
+    <string name="shell_show_queue">Show queue</string>
+    <string name="shell_close_queue">Close queue</string>
+    <string name="sheet_handle">Sheet handle</string>
+    <string name="sheet_handle_expand">Expand</string>
+    <string name="sheet_handle_collapse">Collapse</string>
+    <string name="sheet_handle_close">Close</string>
+    <string name="settings_looks_title">Choose a look</string>
+    <string name="look_spotless">Spotless</string>
+    <string name="look_spotless_detail">Shelves of covers, filters under the title and glass bars.</string>
+    <string name="look_gallery">Gallery</string>
+    <string name="look_gallery_detail">One album fills Home, and its cover fills the player.</string>
+    <string name="look_studio">Studio</string>
+    <string name="look_studio_detail">A calm Home with one big feature and frosted bars.</string>
+    <string name="look_quiet">Quiet</string>
+    <string name="look_quiet_detail">Your shortcuts first, one short top row and solid bars.</string>
+    <string name="look_own_mix">Your own mix of settings. Pick a look to start from.</string>
+    <string name="look_applied">%1$s look on</string>
+    <string name="look_undo">Undo</string>
+    <string name="settings_glass_strength_title">Glass strength</string>
+    <string name="settings_glass_strength_detail">Words stay readable at every step.</string>
+    <string name="settings_glass_clear">Clear</string>
+    <string name="party_now_header">Now playing</string>
+    <string name="party_queue_header">Up next</string>
+    <string name="party_code_header">Join code</string>
+    <plurals name="party_people_here">
+        <item quantity="one">%1$d person here</item>
+        <item quantity="other">%1$d people here</item>
+    </plurals>
+    <string name="party_end_ask">End the party?</string>
+    <plurals name="party_end_ask_detail">
+        <item quantity="one">%1$d guest is in the room. Leaving this page closes it, and the code stops working.</item>
+        <item quantity="other">%1$d guests are in the room. Leaving this page closes it, and the code stops working.</item>
+    </plurals>
+    <string name="party_keep_going">Keep going</string>
+    <string name="party_clear_queue_ask">Clear the queue?</string>
+    <string name="party_clear_queue_ask_detail">Every song your guests added is removed.</string>
+    <string name="party_keep_queue">Keep it</string>
+</resources>

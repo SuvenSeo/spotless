@@ -59,6 +59,10 @@ import com.music.spotui.ui.immersive.components.immersiveSongListSkeleton
 import com.music.spotui.ui.immersive.podcast.CoverGlow
 import com.music.spotui.ui.immersive.podcast.ImmersiveOverscrollHost
 import com.music.spotui.ui.immersive.podcast.rememberHeaderCollapse
+import com.music.spotui.ui.immersive.podcast.rememberHeaderGlow
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.immersive.motion.rememberImmersiveDestinationCover
+import com.music.spotui.ui.navigation.LocalPageSettled
 import com.music.spotui.ui.immersive.podcast.rowPlacement
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
@@ -98,7 +102,9 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
     val p = profile
     val displayName = p?.name?.takeIf { it.isNotBlank() } ?: userName
     val listState = rememberLazyListState()
-    val avatarUrl = p?.images?.best(300)?.url
+    val shared = rememberImmersiveDestinationCover()
+    val settled by LocalPageSettled.current
+    val avatarUrl = if (shared != null && !settled) shared.coverUrl else p?.images?.best(300)?.url ?: shared?.coverUrl
 
     ImmersiveOverscrollHost {
         Box(Modifier.fillMaxSize().background(Immersive.Page)) {
@@ -108,15 +114,16 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
                 modifier = Modifier.fillMaxSize().immersiveHazeSource(),
             ) {
                 item(key = "header") {
+                    val glow = rememberHeaderGlow(avatarUrl.orEmpty())
                     Box(Modifier.fillMaxWidth()) {
-                        CoverGlow(avatarUrl, height = 360.dp)
+                        CoverGlow(glow, height = 360.dp)
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.fillMaxWidth().padding(top = immersiveTopContentPadding() + 8.dp, bottom = 12.dp),
                         ) {
                             ImmersiveCover(
                                 url = avatarUrl,
-                                modifier = Modifier.size(AvatarSize),
+                                modifier = Modifier.size(AvatarSize).then(shared?.artworkModifier(CoverCorners.Circle) ?: Modifier),
                                 shape = CircleShape,
                                 placeholderIcon = Icons.Rounded.Person,
                             )
@@ -136,13 +143,13 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     p.followers?.let {
-                                        CountLink(pluralStringResource(R.plurals.profile_followers, it, it)) {
+                                        CountLink(pluralStringResource(R.plurals.profile_followers, it, it), glow.accent) {
                                             navController.navigate(followListRoute(userId, followers = true))
                                         }
                                     }
-                                    if (p.followers != null && p.following != null) Text("·", style = Immersive.Subhead)
+                                    if (p.followers != null && p.following != null) Text("·", style = Immersive.Subhead.copy(color = glow.secondary))
                                     p.following?.let {
-                                        CountLink(stringResource(R.string.profile_following_count, it)) {
+                                        CountLink(stringResource(R.string.profile_following_count, it), glow.accent) {
                                             navController.navigate(followListRoute(userId, followers = false))
                                         }
                                     }
@@ -165,7 +172,7 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
                             }
                             if (blocked == true) {
                                 Spacer(Modifier.height(10.dp))
-                                Text(stringResource(R.string.profile_blocked), style = Immersive.Subhead)
+                                Text(stringResource(R.string.profile_blocked), style = Immersive.Subhead.copy(color = glow.secondary))
                             }
                             val f = following
                             if (!me && f != null && blocked != true) {
@@ -271,10 +278,10 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
 
 /** "1,204 followers": an accent link to the list behind the number. */
 @Composable
-private fun CountLink(text: String, onClick: () -> Unit) {
+private fun CountLink(text: String, ink: Color, onClick: () -> Unit) {
     Text(
         text = text,
-        style = Immersive.Subhead.copy(color = Immersive.AccentInk),
+        style = Immersive.Subhead.copy(color = ink),
         modifier = Modifier
             .immersiveClickable(onClick = onClick, pressedScale = 0.95f)
             .padding(horizontal = 6.dp, vertical = 6.dp),

@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -120,6 +122,12 @@ fun ThinSlider(
     touchHeight: Dp = activeHeight + 22.dp,
     /** Changing the owner cancels this pointer sequence, never commits it on the next song. */
     gestureKey: Any = Unit,
+    /** A finger is down: where a bar still running was stopped (it is then held there), or null. */
+    onGrab: () -> Float? = { null },
+    /** A drag was let go at this speed (bar widths a second); null finishes every drag at once. */
+    onFling: ((Float) -> Unit)? = null,
+    /** Keeps the bar at its held height without a finger on it, while it runs on. */
+    holding: Boolean = false,
 ) {
     var dragging by remember(gestureKey) { mutableStateOf(false) }
     val reduceMotion = rememberReduceMotion()
@@ -129,10 +137,12 @@ fun ThinSlider(
     val change by rememberUpdatedState(onValueChange)
     val finished by rememberUpdatedState(onValueChangeFinished)
     val cancelled by rememberUpdatedState(onValueChangeCancelled)
+    val grab by rememberUpdatedState(onGrab)
+    val fling by rememberUpdatedState(onFling)
     // 1:1 with the finger, settled fast and without overshoot: the bar you are aiming at must not
     // grow past the place you are aiming at (it used to overshoot by ~16% on a medium-bouncy spring).
     val height by animateDpAsState(
-        targetValue = if (dragging) activeHeight else idleHeight,
+        targetValue = if (dragging || holding) activeHeight else idleHeight,
         animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f),
         label = "sliderHeight",
     )
@@ -174,10 +184,18 @@ fun ThinSlider(
                     var lastTick = -1
                     var lastTickMs = down.uptimeMillis
                     if (size.width <= 0) return@awaitEachGesture
+                    // A running bar stops under the finger and moves on from there, not from the touch.
+                    val caught = grab()
+                    val shift = if (caught == null) 0f else caught - (down.position.x / size.width).coerceIn(0f, 1f)
+                    if (caught != null) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    val tracker = VelocityTracker()
+                    tracker.addPointerInputChange(down)
+                    var letGo = false
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
                             val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                            tracker.addPointerInputChange(pointer)
                             if (pointer.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
                             val delta = pointer.position - down.position
                             val dx = kotlin.math.abs(delta.x)
@@ -188,14 +206,19 @@ fun ThinSlider(
                             // Do not seek on a near-diagonal swipe. Only claim if it resolves
                             // horizontally; releasing outside touch slop is not a tap.
                             val horizontal = crossedSlop && dx > dy * 1.2f
-                            val at = (pointer.position.x / size.width).coerceIn(0f, 1f)
+                            val at = (pointer.position.x / size.width + shift).coerceIn(0f, 1f)
                             if (!pointer.pressed) {
                                 if (!dragging && crossedSlop) break
                                 pointer.consume()
-                                change(at)
-                                if (!dragging) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                val dragged = dragging
+                                // A touch that only caught the bar leaves it where it stopped.
+                                if (dragged || caught == null) change(at)
+                                if (!dragged && caught == null) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 dragging = false
-                                finished?.invoke()
+                                letGo = true
+                                val run = fling
+                                if (dragged && run != null) run(tracker.calculateVelocity().x / size.width)
+                                else finished?.invoke()
                                 break
                             }
                             if (dragging || horizontal) {
@@ -217,6 +240,8 @@ fun ThinSlider(
                                 if (final.changes.any { it.id == down.id && it.isConsumed }) break
                             }
                         }
+                        // Caught, then given up to another gesture: it still settles where it was held.
+                        if (caught != null && !letGo && !dragging) finished?.invoke()
                     } finally {
                         // Legacy callers commit continuously or use release to end their local
                         // drag state. Immersive scrubbers supply a real cancel (no playback seek).

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- Setup -->
+    <string name="entry_setup_step">Step %1$d of %2$d</string>
+    <string name="entry_setup_allowed">Allowed</string>
+    <string name="entry_ready_more_detail">Word-by-word lyrics, official videos and listening stats.</string>
+    <string name="entry_ready_ext_detail">Optional add-ons made by the community. Find them in Settings, Extensions.</string>
+
+    <!-- Sign-in -->
+    <string name="entry_login_close">Close sign-in</string>
+    <string name="entry_connecting">Connecting to Spotify</string>
+    <string name="entry_connecting_slow">Still connecting. This can take a minute on a slow phone or network.</string>
+    <string name="entry_welcome_independent">Independent app, not affiliated with Spotify.</string>
+
+    <!-- Donations: where they go -->
+    <string name="entry_support_title">Support the Myspoti author</string>
+    <string name="entry_support_body">Spotless is free and built on Myspoti, an open-source app. These links support the author of Myspoti. The money does not go to Spotless.</string>
+    <string name="entry_support_row">Donations go to the author of Myspoti, the app Spotless is built on</string>
+
+    <!-- Why a permission is asked, before Android's own question -->
+    <string name="entry_ask_downloads_title">Follow your downloads</string>
+    <string name="entry_ask_downloads_detail">Allow notifications to see download progress when Spotless is closed.</string>
+    <string name="entry_ask_releases_title">Hear about new releases</string>
+    <string name="entry_ask_releases_detail">Allow notifications to know when an artist you follow releases something new.</string>
+    <string name="entry_ask_headphones_title">Name your headphones</string>
+    <string name="entry_ask_headphones_detail">Allow Bluetooth access to see the name of your headphones or speaker in the player.</string>
+    <string name="entry_ask_not_now">Not now</string>
+    <string name="entry_release_notify_blocked">Notifications are off for Spotless. Turn this on to allow them.</string>
+</resources>

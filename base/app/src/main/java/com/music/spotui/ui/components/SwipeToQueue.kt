@@ -84,6 +84,8 @@ class SwipeAction(val label: String, val icon: ImageVector, val onAction: () -> 
 data class SwipeStyle(
     /** Opaque, so the strip stays behind the row rather than showing through it. */
     val row: Color = AppBackground,
+    /** The row paints itself only while it travels: at rest the page's own ground shows through. */
+    val clearAtRest: Boolean = false,
     val accent: Color = AppAccent,
     val onAccent: Color = Color.Black,
     val destructive: Color = Color(0xFF7A1F1F),
@@ -170,7 +172,7 @@ fun SwipeRow(
         Box(
             modifier = Modifier
                 .offset { IntOffset(offset.floatValue.roundToInt(), 0) }
-                .background(style.row)
+                .background(if (style.clearAtRest && !moving) Color.Transparent else style.row)
                 .pointerInput(bounds) {
                     if (!enabled) return@pointerInput
                     var reset: kotlinx.coroutines.Job? = null

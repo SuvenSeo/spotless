@@ -73,8 +73,12 @@ class StudioAppIntegrationTest {
     private val state get() = Graph.currentSongState
     private val title = "Blinding Lights"
 
+    // The single switches show with "Show every setting" on.
+    @org.junit.Before fun everySetting() = com.music.spotui.data.preferences.SettingsEssentialsPref.set(app, false)
+
     @After fun reset() {
         rule.runOnUiThread {
+            com.music.spotui.data.preferences.SettingsEssentialsPref.set(app, true)
             PlayerSheet.close()
             PlayerSheet.covering.value = false
             nowPlaying.value = SongPlayer.NowPlaying()

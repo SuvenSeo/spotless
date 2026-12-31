@@ -58,25 +58,27 @@ import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import com.music.spotui.data.entity.HomeSubChips
 import com.music.spotui.data.entity.withLikedFirst
-import com.music.spotui.data.preferences.AppFont
 import com.music.spotui.ui.components.pressHint
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
+import com.music.spotui.ui.immersive.components.dimmedArt
+import com.music.spotui.ui.immersive.components.saidAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.components.rememberAway
 import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeAlbumCover
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.navigation.albumRoute
-import com.music.spotui.ui.theme.SpotlessBodyFont
-import com.music.spotui.ui.theme.families
 
-/** Home uses Spotless green; the bar still reads the user's own look. */
+/** The Spotless brand green, for the brand's own surfaces (the updater, the welcome). */
 internal val SpotlessHomeGreen = Color(0xFF02E351)
-private val SpotlessHomeInk = Color(0xFF092517)
-internal val HomeTextFont get() = SpotlessBodyFont
-internal val HomeDisplayFont get() = families(AppFont.CAL_SANS).display
+/** Home follows the look like every other page: the accent and the app font chosen in Settings. */
+internal val HomeAccent: Color get() = Immersive.Accent
+internal val HomeOnAccent: Color get() = Immersive.OnAccent
+internal val HomeTextFont get() = Immersive.Body.fontFamily
+internal val HomeDisplayFont get() = Immersive.Title.fontFamily
 internal fun TextStyle.homeText() = copy(fontFamily = HomeTextFont)
 internal fun TextStyle.homeDisplay() = copy(fontFamily = HomeDisplayFont)
 
@@ -94,22 +96,46 @@ internal data class HomeHighlights(
     val front: List<HomeItem>,
     val albums: List<HomeItem.Album>,
     val remaining: List<HomeSection>,
+    /** The keys of the shelves [front] and [albums] were made from, when they came from one. */
+    val frontKey: String = "",
+    val albumsKey: String = "",
+)
+
+/**
+ * What an arranged Home asks of [homeHighlights]: which shelves Front Row and Albums for you were
+ * made from ([front], [albums]), which ones have a place of their own and should keep it ([placed]),
+ * and whether either row was put away.
+ */
+internal data class HighlightRule(
+    val front: String = "",
+    val albums: String = "",
+    val placed: Set<String> = emptySet(),
+    val showFront: Boolean = true,
+    val showAlbums: Boolean = true,
 )
 
 /**
  * Promote real feed entries without doing a second fetch or changing any item ID or artwork.
  * An artists-only feed stays an artist shelf; the podcasts facet never gets a synthetic album row.
  */
-internal fun homeHighlights(sections: List<HomeSection>): HomeHighlights {
-    val lead = sections.indexOfFirst { s -> s.items.any { it !is HomeItem.Artist } }
+internal fun homeHighlights(sections: List<HomeSection>, rule: HighlightRule = HighlightRule()): HomeHighlights {
+    // The shelf used before, else the first one without a place of its own.
+    fun pick(known: String, fits: (Int) -> Boolean): Int? =
+        sections.indices.firstOrNull { known.isNotEmpty() && sections[it].uri == known && fits(it) }
+            ?: sections.indices.firstOrNull { sections[it].uri !in rule.placed && fits(it) }
+    val leads: (Int) -> Boolean = { i -> sections[i].items.any { it !is HomeItem.Artist } }
+    // Front Row always has something to show, if only the first shelf that will do.
+    val lead = if (!rule.showFront) -1 else pick(rule.front, leads) ?: sections.indices.firstOrNull(leads) ?: -1
     val front = sections.getOrNull(lead)?.items.orEmpty().filterNot { it is HomeItem.Artist }
-    val albumSection = sections.indices.firstOrNull { i ->
+    val albumSection = if (!rule.showAlbums) -1 else pick(rule.albums) { i ->
         i != lead && sections[i].items.isNotEmpty() && sections[i].items.all { it is HomeItem.Album }
     } ?: -1
+    // An album shelf with a place of its own keeps its albums.
+    fun keepsAlbums(section: HomeSection) = section.uri in rule.placed && section.items.all { it is HomeItem.Album }
     fun HomeItem.Album.identity() = contextUri().ifEmpty { name + imageUrl }
     val frontAlbumIds = front.filterIsInstance<HomeItem.Album>().mapTo(hashSetOf()) { it.identity() }
-    val albums = (sections.getOrNull(albumSection)?.items?.asSequence()
-        ?: sections.asSequence().flatMap { it.items.asSequence() })
+    val albums = if (!rule.showAlbums) emptyList() else (sections.getOrNull(albumSection)?.items?.asSequence()
+        ?: sections.asSequence().filterNot(::keepsAlbums).flatMap { it.items.asSequence() })
         .filterIsInstance<HomeItem.Album>()
         .distinctBy { it.identity() }
         .filterNot { it.identity() in frontAlbumIds }
@@ -121,13 +147,14 @@ internal fun homeHighlights(sections: List<HomeSection>): HomeHighlights {
         // albums. Match by identity even when two feeds use different cover URLs.
         val rest = when {
             index == lead -> section.items.filterIsInstance<HomeItem.Artist>()
-            index == albumSection || albumSection < 0 ->
+            index == albumSection || albumSection < 0 && !keepsAlbums(section) ->
                 section.items.filterNot { it is HomeItem.Album && it.identity() in promoted }
             else -> section.items
         }
         if (rest.isEmpty()) null else if (rest.size == section.items.size) section else section.copy(items = rest)
     }
-    return HomeHighlights(front, albums, remaining)
+    return HomeHighlights(front, albums, remaining,
+        sections.getOrNull(lead)?.uri.orEmpty(), sections.getOrNull(albumSection)?.uri.orEmpty())
 }
 
 @Composable
@@ -167,10 +194,13 @@ private fun SpotlessHomeFacet(label: String, active: Boolean, click: () -> Unit)
     val fluid = rememberFluidMotion()
     val tint = if (fluid) animateFloatAsState(if (active) 1f else 0f,
         spring(dampingRatio = 1f, stiffness = 710f), label = "home facet") else null
-    val selectedFill = remember { Brush.verticalGradient(listOf(
-        androidx.compose.ui.graphics.lerp(SpotlessHomeGreen, Color.White, 0.44f),
-        SpotlessHomeGreen,
-        androidx.compose.ui.graphics.lerp(SpotlessHomeGreen, Color.Black, 0.17f),
+    val accent = HomeAccent
+    val onAccent = HomeOnAccent
+    val selectedFill = remember(accent, onAccent) { Brush.verticalGradient(listOf(
+        // The highlight only under dark words: white ones on it would wash out.
+        if (onAccent == Color.White) accent else androidx.compose.ui.graphics.lerp(accent, Color.White, 0.44f),
+        accent,
+        androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.12f),
     )) }
     Box(
         Modifier.heightIn(min = 48.dp).semantics { selected = active }
@@ -188,11 +218,11 @@ private fun SpotlessHomeFacet(label: String, active: Boolean, click: () -> Unit)
             contentAlignment = Alignment.Center,
         ) {
             val plain = Immersive.Text
-            val selectedInk = if (active) SpotlessHomeInk else plain
+            val selectedInk = if (active) onAccent else plain
             Text(label, style = Immersive.Caption.homeText().copy(
                 color = selectedInk, fontWeight = FontWeight.Bold, fontSize = 13.sp,
             ), color = ColorProducer {
-                if (tint == null) selectedInk else if (tint.value >= .48f) SpotlessHomeInk else plain
+                if (tint == null) selectedInk else if (tint.value >= .48f) onAccent else plain
             }, maxLines = 1)
         }
     }
@@ -203,7 +233,11 @@ internal fun HomeBrandTitle(title: String, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.myspoti_brand_tile), contentDescription = null, modifier = Modifier.size(32.dp))
-        Text(title, style = Immersive.Title.homeDisplay(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // The title gives way to the marks on a narrow screen.
+        Text(title, style = Immersive.Title.homeDisplay(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false))
+        com.music.spotui.ui.immersive.components.OfflineMark()
+        com.music.spotui.ui.immersive.sheets.DontCountMark()
     }
 }
 
@@ -238,8 +272,9 @@ internal fun HomeShortcutRail(navController: NavController, shortcuts: List<Home
                 val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
                 val hint = remember(item) { { if (!DataSaver.active) prefetchHomeItem(item) } }
                 val active = rememberHomeCardPlaying(item.contextUri(), playing).value
+                val away = rememberAway(item)
                 Column(
-                    Modifier.width(cell).pressHint(hint).immersiveClickable(onClick = {
+                    Modifier.width(cell).saidAway(away).pressHint(hint).immersiveClickable(onClick = {
                         if (album != null && continuity != null) continuity.navigate(
                             navController, albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id),
                         ) else onHomeItemClick(navController, item)
@@ -249,13 +284,14 @@ internal fun HomeShortcutRail(navController: NavController, shortcuts: List<Home
                 ) {
                     Box {
                         ImmersiveCover(item.imageUrl,
-                            Modifier.size(cell).then(continuity?.artworkModifier() ?: Modifier),
-                            RoundedCornerShape(15.dp),
+                            Modifier.size(cell).dimmedArt(away).then(continuity?.artworkModifier() ?: Modifier),
+                            // Artists are circles here as everywhere else.
+                            if (item is HomeItem.Artist) CircleShape else RoundedCornerShape(15.dp),
                         )
                         if (active) ImmersivePlayingBars(Modifier.align(Alignment.Center))
                     }
                     Text(item.name,
-                        style = Immersive.Caption.homeDisplay().copy(color = if (active) Immersive.inkOf(SpotlessHomeGreen) else Immersive.Text),
+                        style = Immersive.Caption.homeDisplay().copy(color = if (active) Immersive.AccentInk else Immersive.Text),
                         textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -300,10 +336,12 @@ internal fun HomeFrontRow(
                 val album = pick as? HomeItem.Album
                 val continuity = rememberImmersiveHomeAlbumCover(album?.id, pick.imageUrl)
                 val hint = remember(pick) { { if (!DataSaver.active) prefetchHomeItem(pick) } }
+                val away = rememberAway(pick)
                 HomePortraitCard(
                     title = pick.name,
                     caption = pick.cardSubtitle(),
-                    badge = album?.artists?.takeIf { it.isNotBlank() },
+                    // The caption already names the artist.
+                    badge = null,
                     cover = pick.imageUrl,
                     width = width,
                     onOpen = {
@@ -311,8 +349,8 @@ internal fun HomeFrontRow(
                             navController, albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id),
                         ) else onHomeItemClick(navController, pick)
                     },
-                    modifier = Modifier.pressHint(hint),
-                    artworkModifier = continuity?.artworkModifier() ?: Modifier,
+                    modifier = Modifier.saidAway(away).pressHint(hint),
+                    artworkModifier = (continuity?.artworkModifier() ?: Modifier).dimmedArt(away),
                     contextPlaying = rememberHomeCardPlaying(pick.contextUri(), playingContext).value,
                 )
             }
@@ -393,14 +431,14 @@ private fun HomeResumeButton(sessionPlaying: Boolean, pending: Boolean, onToggle
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(37.dp).frontRowGlass(CircleShape, selected = true)
-            .background(SpotlessHomeGreen.copy(alpha = .96f), CircleShape),
+            .background(HomeAccent.copy(alpha = .96f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (sessionPlaying) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.PlayArrow,
                 contentDescription = stringResource(if (sessionPlaying) R.string.immersive_front_row_open
                     else R.string.immersive_front_row_resume),
-                tint = SpotlessHomeInk, modifier = Modifier.size(22.dp),
+                tint = HomeOnAccent, modifier = Modifier.size(22.dp),
             )
         }
     }

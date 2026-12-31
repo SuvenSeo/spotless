@@ -50,12 +50,20 @@ object Immersive {
     // At 0.38 it measured 3.4:1 on black. In light 0.55 of near-black measured 4.30:1 on the page
     // (a Settings footer), so light takes 0.58: 4.7:1 on the page, 4.9:1 on white.
     val TextTertiary: Color get() = if (light) Color(0xFF0B0B0C).copy(alpha = 0.58f) else Color.White.copy(alpha = 0.50f)
-    /** The look's own pink until an Immersive accent colour is chosen in Settings, then that colour (links, the selected tab, toggles). */
-    val Accent: Color get() = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.ACCENT, light = light)
-        ?: com.music.spotui.data.api.SupportReminder.run { if (immersiveAccentChosen) immersiveAccent.color else Color(0xFFFF4F7B) }
     /**
-     * What sits on the accent: black, not white. White on the accent measures 3.15:1 on the default
-     * pink and 1.92:1 on the green a user can pick, under the 4.5:1 body text needs; black on those
+     * The Spotless green Home and the launch use until an Immersive accent colour is chosen in Settings,
+     * then that colour (links, the selected tab, toggles). On the light page a colour too pale to be
+     * seen as a glyph (the green measures 1.7:1 on white) is taken deeper until it clears 3.2:1, which
+     * black words on it still read on.
+     */
+    val Accent: Color get() {
+        val chosen = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.ACCENT, light = light)
+            ?: com.music.spotui.data.api.SupportReminder.run { if (immersiveAccentChosen) immersiveAccent.color else com.music.spotui.ui.immersive.screens.SpotlessHomeGreen }
+        return if (light) deepen(chosen, Raised, 3.2f) else chosen
+    }
+    /**
+     * What sits on the accent: black, not white. White on the accent measures 1.7:1 on the default
+     * green and 3.15:1 on the pink a user can pick, under the 4.5:1 body text needs; black on those
      * same accents is 6.16–10.94:1, which is why the explicit badge and the play pill already use it.
      */
     //
@@ -68,14 +76,13 @@ object Immersive {
         return if (onBlack >= 4.5f || onBlack >= onWhite) Color.Black else Color.White
     }
     /**
-     * A label on an accent fill that dark has always drawn in white (the selected segment, a chosen
-     * filter, an install button): white in dark, [OnAccent] in light, where white on the pink is
-     * 3.15:1 and under the 4.5:1 body text needs. Dark resolves to exactly the white it was.
+     * A label on an accent fill (the selected segment, a chosen filter, an install button): the
+     * accent's readable ink in both appearances.
      */
-    val OnAccentLabel: Color get() = if (light) OnAccent else Color.White
+    val OnAccentLabel: Color get() = OnAccent
     /**
      * The accent as ink on the page (a link, a playing title, the Play and Shuffle words). The accent
-     * is a fill colour: on the light page it measures 3.15:1 — 3.02:1 over the page itself — under
+     * is a fill colour: on the light page the green measures 1.7:1, far under
      * the 4.5:1 body text needs, so in light it is the same hue taken deeper until it clears 5:1 on
      * [Raised] — headroom that keeps it at 4.7:1 and up over the page and the glass plates too.
      * Dark is the accent exactly, as it always was.
@@ -85,9 +92,21 @@ object Immersive {
     fun inkOf(color: Color): Color = if (light) deepen(color, Raised, 5f) else color
     /** [color] as ink on an opaque [background] that is darker than [Raised] (a tinted plate): as [inkOf], measured there. */
     fun inkOn(color: Color, background: Color): Color = if (light) deepen(color, background, 5f) else color
-    /** The flat glass body with nothing to sample; black-based under the AMOLED setting, near-white in light. */
-    val GlassFill: Color get() = if (light) Color(0xFFF4F4F7).copy(alpha = 0.88f)
-        else (if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF2C2C34)).copy(alpha = 0.88f)
+    /**
+     * What the glass is tinted with, opaque: a theme's own surface colour (kept dark or pale enough
+     * for the words on it), so its bars and sheets belong to it; without a theme the look's near-black,
+     * plain black under the AMOLED setting, white in light.
+     */
+    val GlassGround: Color get() = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.SURFACE, light = light)
+        ?.let { com.music.spotui.ui.immersive.shell.glassGroundOf(it, light) }
+        ?: when {
+            light -> Color.White
+            app.myspoti.power.EnergySettings.oledBlack -> Color.Black
+            else -> Color(0xFF1C1C22)
+        }
+    /** The flat glass body with nothing to sample: [GlassGround], a shade raised, nearly opaque. */
+    val GlassFill: Color get() = androidx.compose.ui.graphics.lerp(GlassGround, if (light) Color.Black else Color.White, if (light) 0.03f else 0.07f)
+        .copy(alpha = 0.92f)
     val GlassEdge: Color get() = if (light) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.12f)
     /** The red of a destructive swipe, menu entry or confirmation (Leave, Remove, an error). */
     val Destructive: Color get() = if (light) Color(0xFFD70015) else Color(0xFFFF453A)

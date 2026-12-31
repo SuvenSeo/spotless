@@ -70,7 +70,7 @@ object ImmersiveMotion {
         return spring(dampingRatio = damping, stiffness = omega * omega)
     }
 
-    /** Whether the interactions overshoot a little ("Bouncy motion", on by default). */
+    /** Whether the interactions overshoot a little ("Bouncy motion", off by default). */
     private val bubbly: Boolean
         get() = com.music.spotui.data.preferences.BubblyMotionPref.on
 

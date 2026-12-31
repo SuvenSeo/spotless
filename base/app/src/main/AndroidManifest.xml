@@ -28,6 +28,10 @@
     <!-- Bit-perfect USB asks Android to hand a USB DAC the song as the file holds it (a normal permission, granted at install). -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Live run: the pace of the steps. Asked for only when a run is started; the steps are not kept. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!-- An album or playlist link on an NFC sticker (granted at install); no phone needs NFC for the app. -->
+    <uses-permission android:name="android.permission.NFC" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
@@ -39,6 +43,8 @@
          a TV is landscape and may be on Ethernet only. -->
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.stepdetector" android:required="false" />
 
     <application
         android:name="app.myspoti.MyspotiApplication"
@@ -171,7 +177,30 @@
                     android:scheme="https"
                     android:host="spoti.fi" />
             </intent-filter>
+            <!-- A sticker written from an album's or playlist's menu: its page opens, nothing plays by itself. -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data
+                    android:scheme="https"
+                    android:host="open.spotify.com"
+                    android:pathPrefix="/album/" />
+                <data
+                    android:scheme="https"
+                    android:host="open.spotify.com"
+                    android:pathPrefix="/playlist/" />
+            </intent-filter>
         </activity>
+
+        <!-- Behind the launcher shortcuts that play ("Last night's music"). Never exported: another app
+             must not be able to start music here. A task of its own, so it leaves no trace in the app's. -->
+        <activity
+            android:name="com.music.spotui.shortcuts.QuickActionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- Supporter icons (SupportReminder.setIcon), off with the supporter perks: re-enabling
              them = remove the LAUNCHER filter from MainActivity and uncomment these aliases.

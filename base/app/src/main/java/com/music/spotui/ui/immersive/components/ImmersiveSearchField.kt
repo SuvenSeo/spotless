@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -101,15 +103,15 @@ fun ImmersiveSearchField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            // 46 dp at the default text size (the row does not grow as text is typed: the field
+            // 48 dp at the default text size (the row does not grow as text is typed: the field
             // is single-line); a least height, so the phone's larger text sizes make it taller
             // instead of clipping the hint and the query (Dynamic Type).
-            .heightIn(min = 46.dp)
+            .heightIn(min = 48.dp)
             .background(Immersive.Raised, Immersive.Button)
             .then(rim)
             // Asymmetric: the magnifier is a button and wants a real touch target, so it is given
             // the room by pulling the field's own start padding in.
-            .padding(start = 8.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
+            .padding(start = 8.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -151,7 +153,7 @@ fun ImmersiveSearchField(
         if (query.isNotEmpty()) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button) {
                         onQueryChange("")
@@ -170,4 +172,14 @@ fun ImmersiveSearchField(
             }
         }
     }
+}
+
+/**
+ * Keeps a sticky header under the page's top bar. A lazy list pins a sticky header at its own top
+ * edge, not below its content padding, which put a scrolled search field behind the bar. Nothing
+ * moves while the header is still in its place, nor where the list already keeps it clear.
+ */
+internal fun Modifier.pinnedBelowTopBar(list: LazyListState, key: Any): Modifier = graphicsLayer {
+    val offset = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
+    translationY = if (offset < 0) -offset.toFloat() else 0f
 }

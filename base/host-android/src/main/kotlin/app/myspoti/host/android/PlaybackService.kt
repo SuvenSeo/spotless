@@ -57,6 +57,8 @@ data class NowPlayingInfo(
     val shuffle: Boolean = false,
     /** A podcast episode: the notification offers 15 s skips, the headset next / previous skip 15 s. */
     val episode: Boolean = false,
+    /** A live radio station: it can be paused, and nothing else (no seek bar, no skips, no like or shuffle). */
+    val live: Boolean = false,
     /**
      * The song's timed lyric lines, for the live update of Android 16+ (see [LiveLyrics]) and for
      * the second line of the media controls (see [LockLyrics]). A line starts at its own stamp, or
@@ -89,7 +91,7 @@ data class NowPlayingInfo(
     /** Everything but the position: a moving position alone is not a new state. */
     fun sameAs(other: NowPlayingInfo) = id == other.id && title == other.title && artist == other.artist &&
         album == other.album && coverUrl == other.coverUrl && durationMs == other.durationMs &&
-        playing == other.playing && buffering == other.buffering && liked == other.liked && shuffle == other.shuffle && episode == other.episode &&
+        playing == other.playing && buffering == other.buffering && liked == other.liked && shuffle == other.shuffle && episode == other.episode && live == other.live &&
         lyricLines == other.lyricLines && liveLyrics == other.liveLyrics && mayUseNetwork == other.mayUseNetwork
 
     companion object {
@@ -97,6 +99,10 @@ data class NowPlayingInfo(
         const val AD_ID = "spotify:ad"
     }
 }
+
+/** What the system may ask of a live station, which has no past and no next: play, pause, or something else to play. */
+internal const val LIVE_ACTIONS: Long = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
+    PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
 
 /**
  * A row of the queue the car shows (Android Auto, some lock screens). [id] is all the car hands back
@@ -410,7 +416,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ARTIST, info.artist)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, info.album)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, info.coverUrl)
-            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, info.durationMs)
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, if (info.live) -1L else info.durationMs)
             .apply { if (lyric != null) putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, lyric) }
             .apply { if (nextLyric != null) putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_DESCRIPTION, getString(R.string.msp_lyrics_next, nextLyric)) }
             .apply {
@@ -424,7 +430,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         // shade, Bluetooth): the same metadata again, with its bitmap, is a binder copy each time and
         // shows the same thing. Only what changes it is set again — a new lyric line included.
         val art = cover.takeIf { info.coverUrl == lastCoverUrl && it?.isRecycled == false }
-        val key = listOf(info.id, info.title, second, info.album, info.coverUrl ?: "", info.durationMs.toString(),
+        val key = listOf(info.id, info.title, second, info.album, info.coverUrl ?: "", if (info.live) "live" else info.durationMs.toString(),
             lyric ?: "", nextLyric ?: "", (art?.let { System.identityHashCode(it) } ?: 0).toString())
             .joinToString("\u0000")
         if (key != metadataKey) {
@@ -442,13 +448,16 @@ class PlaybackService : MediaBrowserServiceCompat() {
         session.setShuffleMode(if (info.shuffle) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE)
         val lyricExtras = LockLyrics.extras(info, at)
         session.setPlaybackState(PlaybackStateCompat.Builder()
-            .setActions(if (info.episode) ACTIONS or SKIP_ACTIONS else ACTIONS)
-            // Like on the left of previous / play / next, shuffle on the right: five buttons, so
-            // play / pause sits in the middle (lock screen, Samsung Now Bar, Android 13+ shade).
-            .addCustomAction(ACTION_LIKE, getString(if (info.liked) R.string.msp_unlike else R.string.msp_like),
-                if (info.liked) R.drawable.msp_ic_liked else R.drawable.msp_ic_like)
-            .addCustomAction(ACTION_SHUFFLE, getString(if (info.shuffle) R.string.msp_shuffle_off else R.string.msp_shuffle_on),
-                if (info.shuffle) R.drawable.msp_ic_shuffle_on else R.drawable.msp_ic_shuffle)
+            .setActions(if (info.live) LIVE_ACTIONS else if (info.episode) ACTIONS or SKIP_ACTIONS else ACTIONS)
+            .apply {
+                if (info.live) return@apply
+                // Like on the left of previous / play / next, shuffle on the right: five buttons, so
+                // play / pause sits in the middle (lock screen, Samsung Now Bar, Android 13+ shade).
+                addCustomAction(ACTION_LIKE, getString(if (info.liked) R.string.msp_unlike else R.string.msp_like),
+                    if (info.liked) R.drawable.msp_ic_liked else R.drawable.msp_ic_like)
+                addCustomAction(ACTION_SHUFFLE, getString(if (info.shuffle) R.string.msp_shuffle_off else R.string.msp_shuffle_on),
+                    if (info.shuffle) R.drawable.msp_ic_shuffle_on else R.drawable.msp_ic_shuffle)
+            }
             .setState(state, info.positionMs, if (info.playing && !info.buffering) 1f else 0f)
             .setActiveQueueItemId(QueueSync.activeRow(queue, activeQueueId, info.title, info.artist))
             // The line being sung and the next one, for a client that shows them itself (a watch
@@ -616,6 +625,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
         val saveData = runCatching {
             connectivity?.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
         }.getOrDefault(false)
+        // A cover the screens already showed is on the phone: it needs no network, so Data Saver and
+        // a lost connection leave it on the lock screen.
+        for (candidate in candidates) {
+            if (candidate.startsWith("http")) runCatching { cachedCover?.invoke(candidate) }.getOrNull()?.let { return it }
+        }
         for (candidate in candidates) {
             if (candidate.startsWith("http") && saveData) continue
             val bytes = runCatching {
@@ -800,7 +814,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     /** What the notification shows, without the position: the same key is the same notification on screen. */
     private fun notificationKey(info: NowPlayingInfo?) = listOf(
         info?.title ?: "", info?.artist ?: "", info?.album ?: "", (info?.playing == true).toString(),
-        (info?.episode == true).toString(), (cover?.let { System.identityHashCode(it) } ?: 0).toString(),
+        (info?.episode == true).toString(), (info?.live == true).toString(), (cover?.let { System.identityHashCode(it) } ?: 0).toString(),
     ).joinToString("\u0000")
 
     /** [always]: call startForeground() even when already in the foreground (a new foreground start). */
@@ -819,6 +833,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private fun build(info: NowPlayingInfo?): Notification {
         val playing = info?.playing == true
         val episode = info?.episode == true
+        val live = info?.live == true
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.msp_ic_notification)
             .setContentTitle(info?.title ?: "")
@@ -830,23 +845,31 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .setOngoing(playing)
-            .addAction(if (episode) R.drawable.msp_ic_replay_15 else R.drawable.msp_ic_previous,
-                getString(if (episode) R.string.msp_back_15 else R.string.msp_previous),
-                MediaButtonReceiver.buildMediaButtonPendingIntent(this,
-                    if (episode) PlaybackStateCompat.ACTION_REWIND else PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS))
+            .apply {
+                if (!live) addAction(if (episode) R.drawable.msp_ic_replay_15 else R.drawable.msp_ic_previous,
+                    getString(if (episode) R.string.msp_back_15 else R.string.msp_previous),
+                    MediaButtonReceiver.buildMediaButtonPendingIntent(this@PlaybackService,
+                        if (episode) PlaybackStateCompat.ACTION_REWIND else PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS))
+            }
             .addAction(if (playing) R.drawable.msp_ic_pause else R.drawable.msp_ic_play, getString(if (playing) R.string.msp_pause else R.string.msp_play),
                 MediaButtonReceiver.buildMediaButtonPendingIntent(this, PlaybackStateCompat.ACTION_PLAY_PAUSE))
-            .addAction(if (episode) R.drawable.msp_ic_forward_15 else R.drawable.msp_ic_next,
-                getString(if (episode) R.string.msp_forward_15 else R.string.msp_next),
-                MediaButtonReceiver.buildMediaButtonPendingIntent(this,
-                    if (episode) PlaybackStateCompat.ACTION_FAST_FORWARD else PlaybackStateCompat.ACTION_SKIP_TO_NEXT))
-            .setStyle(MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
+            .apply {
+                if (!live) addAction(if (episode) R.drawable.msp_ic_forward_15 else R.drawable.msp_ic_next,
+                    getString(if (episode) R.string.msp_forward_15 else R.string.msp_next),
+                    MediaButtonReceiver.buildMediaButtonPendingIntent(this@PlaybackService,
+                        if (episode) PlaybackStateCompat.ACTION_FAST_FORWARD else PlaybackStateCompat.ACTION_SKIP_TO_NEXT))
+            }
+            .setStyle(MediaStyle().setMediaSession(session.sessionToken).also {
+                if (live) it.setShowActionsInCompactView(0) else it.setShowActionsInCompactView(0, 1, 2)
+            })
             .build()
     }
 
+    /** A tap on the notification or the lock screen's player: the full player, or the app where that is unknown. */
     private fun launchIntent(): PendingIntent? {
-        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return null
-        return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val player = playerIntent?.invoke(this)
+        val intent = player ?: packageManager.getLaunchIntentForPackage(packageName) ?: return null
+        return PendingIntent.getActivity(this, if (player != null) 7 else 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private fun createChannel() {
@@ -1073,6 +1096,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
         /** Set once by the app. */
         @Volatile var controls: PlaybackControls? = null
         @Volatile var library: MediaLibrary? = null
+        /** Set once by the app: opens the full player. */
+        @Volatile var playerIntent: ((Context) -> Intent)? = null
+        /** Set once by the app: a cover its image cache holds, never asked of the network. Called off the main thread. */
+        @Volatile var cachedCover: ((String) -> Bitmap?)? = null
 
         /** Pushes the now-playing state; starts the service when playback starts. */
         fun update(context: Context, info: NowPlayingInfo) {

@@ -81,7 +81,7 @@ fun AddToPlaylistSheet(
     }
     // Filtered in one pass; accent-insensitive like the other "find" fields of the app.
     val shown = remember(playlists, query) {
-        playlists.orEmpty().filter { it.id != excludePlaylistId && matchesFind(query, it.name) }
+        playlists.orEmpty().filter { it.id != excludePlaylistId && matchesFind(query, it.name) }.distinctBy { it.folderUri ?: it.id }
     }
 
     fun addTo(playlist: EditablePlaylist) {
@@ -122,16 +122,16 @@ fun AddToPlaylistSheet(
             when {
                 list == null -> Text(
                     stringResource(R.string.loading_playlists),
-                    color = androidx.compose.ui.graphics.Color.Gray, fontSize = 14.sp,
+                    color = PickerQuiet, fontSize = 14.sp,
                     modifier = Modifier.padding(20.dp, 12.dp),
                 )
                 shown.isEmpty() -> Text(
                     stringResource(if (list.isEmpty()) R.string.add_to_playlist_empty else R.string.add_to_playlist_no_match, query.trim()),
-                    color = androidx.compose.ui.graphics.Color.Gray, fontSize = 14.sp,
+                    color = PickerQuiet, fontSize = 14.sp,
                     modifier = Modifier.padding(20.dp, 12.dp),
                 )
                 else -> LazyColumn(modifier = Modifier.heightIn(max = 420.dp).padding(top = 4.dp)) {
-                    items(shown.size) { i ->
+                    items(shown.size, key = { i -> "pick:${shown[i].folderUri ?: shown[i].id}" }, contentType = { "pick" }) { i ->
                         val pl = shown[i]
                         PickRow(pl) { addTo(pl) }
                     }
@@ -150,7 +150,7 @@ internal fun PickRow(playlist: EditablePlaylist, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
         GlideImage(
-            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)),
+            modifier = Modifier.size(48.dp).clip(PickerCover),
             model = playlist.imageUrl,
             contentScale = ContentScale.Crop,
             failure = placeholder(R.drawable.placeholder),
@@ -162,7 +162,7 @@ internal fun PickRow(playlist: EditablePlaylist, onClick: () -> Unit) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 pluralStringResource(R.plurals.liked_songs_header_metadata_text, playlist.trackCount, playlist.trackCount),
-                color = androidx.compose.ui.graphics.Color.Gray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = PickerQuiet, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))

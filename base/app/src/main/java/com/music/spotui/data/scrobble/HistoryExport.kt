@@ -2,7 +2,12 @@ package com.music.spotui.data.scrobble
 
 import android.content.Context
 import android.content.Intent
+import app.myspoti.host.android.Logbook
+import app.myspoti.host.android.MyspotiRuntime
 import com.music.spotui.data.local.ListenHistory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -21,10 +26,13 @@ object HistoryExport {
         "source", "listened_ms", "duration_ms", "skipped", "counted",
     )
 
-    fun csv(listens: List<ListenHistory.Listen>): String = buildString {
-        appendLine(COLUMNS.joinToString(","))
+    fun csv(listens: List<ListenHistory.Listen>): String = buildString { writeCsv(listens, this) }
+
+    /** Row by row: with Spotify's own history joined, the whole file is too large to build in memory first. */
+    private fun writeCsv(listens: List<ListenHistory.Listen>, out: Appendable) {
+        out.append(COLUMNS.joinToString(",")).append('\n')
         listens.forEach { l ->
-            appendLine(listOf(
+            out.append(listOf(
                 iso(l.startedAtMs),
                 iso(l.endedAtMs),
                 l.title,
@@ -37,14 +45,16 @@ object HistoryExport {
                 l.durationMs?.toString().orEmpty(),
                 l.skipped?.toString().orEmpty(),
                 l.counted.toString(),
-            ).joinToString(",") { escape(it) })
+            ).joinToString(",") { escape(it) }).append('\n')
         }
     }
 
-    fun json(listens: List<ListenHistory.Listen>): String {
-        val array = JSONArray()
-        listens.forEach { l ->
-            array.put(JSONObject()
+    fun json(listens: List<ListenHistory.Listen>): String = buildString { writeJson(listens, this) }
+
+    private fun writeJson(listens: List<ListenHistory.Listen>, out: Appendable) {
+        out.append("{\"listens\": [")
+        listens.forEachIndexed { i, l ->
+            out.append(if (i == 0) "\n" else ",\n").append(JSONObject()
                 .put("started_at", iso(l.startedAtMs))
                 .put("ended_at", iso(l.endedAtMs))
                 .put("title", l.title)
@@ -57,28 +67,34 @@ object HistoryExport {
                 .put("listened_ms", l.playedMs)
                 .put("duration_ms", l.durationMs ?: JSONObject.NULL)
                 .put("skipped", l.skipped ?: JSONObject.NULL)
-                .put("counted", l.counted))
+                .put("counted", l.counted).toString())
         }
-        return JSONObject().put("listens", array).toString(2)
+        out.append("\n]}\n")
     }
 
-    /** Writes the history to the app's shared cache and opens the share sheet. Returns the file, or null when writing failed. */
-    fun share(context: Context, format: Format): File? {
+    /** Writes the history to the app's shared cache, away from the main thread, then opens the share sheet. */
+    fun share(context: Context, format: Format) {
+        MyspotiRuntime.scope.launch {
+            val file = withContext(Dispatchers.IO) { runCatching { write(context, format) } }
+                .onFailure { Logbook.log("history export failed: ${it.javaClass.simpleName}") }.getOrNull() ?: return@launch
+            runCatching {
+                val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = format.mime
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    private fun write(context: Context, format: Format): File {
         val listens = ListenHistory.everything()
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-        val stamp = java.time.LocalDate.now().toString()
-        val file = File(dir, "myspoti-history-$stamp.${format.extension}")
-        return runCatching {
-            file.writeText(if (format == Format.CSV) csv(listens) else json(listens))
-            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = format.mime
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            file
-        }.getOrNull()
+        val file = File(dir, "myspoti-history-${java.time.LocalDate.now()}.${format.extension}")
+        file.bufferedWriter().use { if (format == Format.CSV) writeCsv(listens, it) else writeJson(listens, it) }
+        return file
     }
 
     private fun iso(ms: Long): String = Instant.ofEpochMilli(ms).toString()

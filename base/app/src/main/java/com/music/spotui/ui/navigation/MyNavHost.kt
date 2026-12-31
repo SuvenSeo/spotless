@@ -68,7 +68,7 @@ fun MyNavHost(
     val immersive = isImmersive()
     val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
     com.music.spotui.ui.components.ArtistChooserHost()
-    ImmersiveAlbumCoverHost(immersive && !reduceMotion, fluid = immersive && rememberFluidMotion()) {
+    ImmersiveAlbumCoverHost(immersive && !reduceMotion, fluid = immersive && rememberFluidMotion(), nav = navHostController) {
         MyNavHostContent(navHostController, modifier, immersive, reduceMotion)
     }
 }
@@ -151,11 +151,25 @@ private fun MyNavHostContent(
             com.music.spotui.ui.immersive.pages.ImmersivePlaylistDoctorScreen(navHostController)
         }
 
+        // The commute mix, shuffle by album, career walks and the taste tuner (see com.music.spotui.queue).
+        queuePages(navHostController)
+        // Home's own tools: its shelves, the living mixes, and the Library's colour wall.
+        page(ArrangeHomeRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveArrangeHomeScreen(navHostController) }
+        page(LivingMixesRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveLivingMixesScreen(navHostController) }
+        page("${LivingMixRoute.route}/{id}", arguments = listOf(navArgument("id") { defaultValue = LivingMixRoute.NEW })) { entry ->
+            com.music.spotui.ui.immersive.pages.ImmersiveLivingMixScreen(navHostController, entry.arguments?.getString("id") ?: LivingMixRoute.NEW)
+        }
+        page(ColourWallRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveColourWallScreen(navHostController) }
+        page(TasteMatchRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveTasteMatchScreen(navHostController) }
+        page(QuickActionsRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveQuickActionsScreen(navHostController) }
+        page(LiveRunRoute.route) { com.music.spotui.ui.immersive.pages.ImmersiveLiveRunScreen(navHostController) }
+
         page(Routes.Downloads.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveDownloadsScreen(navHostController) else com.music.spotui.ui.screens.DownloadsScreen(navHostController)
         }
         page(Routes.SmartDownloads.route) {
-            com.music.spotui.ui.screens.SmartDownloadsScreen(navHostController)
+            if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveSmartDownloadsScreen(navHostController)
+            else com.music.spotui.ui.screens.SmartDownloadsScreen(navHostController)
         }
         page(Routes.Party.route) {
             com.music.spotui.ui.party.PartyHostScreen(navHostController)
@@ -194,15 +208,39 @@ private fun MyNavHostContent(
             com.music.spotui.ui.screens.HistoryScreen(navHostController)
         }
 
+        // "Your history": the import, "Don't count this", receipts and the trip soundtrack (see HistoryRoutes).
+        page(YourHistoryRoute.route) {
+            com.music.spotui.ui.immersive.pages.ImmersiveHistoryHubScreen(navHostController)
+        }
+        page(TripSoundtrackRoute.route) {
+            com.music.spotui.ui.immersive.pages.ImmersiveTripSoundtrackScreen(navHostController)
+        }
+        page(
+            ReceiptRoute.PATTERN,
+            arguments = listOf("name", "artist", "id", "cover").map { navArgument(it) { defaultValue = "" } },
+        ) { entry ->
+            fun arg(name: String) = entry.arguments?.getString(name).orEmpty()
+            val kind = com.music.spotui.data.history.ReceiptKind.entries.firstOrNull { it.name == arg("kind") }
+                ?: com.music.spotui.data.history.ReceiptKind.SONG
+            val song = kind == com.music.spotui.data.history.ReceiptKind.SONG
+            com.music.spotui.ui.immersive.pages.ImmersiveReceiptScreen(
+                navHostController,
+                com.music.spotui.data.history.ReceiptSubject(kind, arg("name"), arg("artist"), if (song) arg("id") else ""),
+                cover = arg("cover"), albumId = if (song) "" else arg("id"),
+            )
+        }
+
         // "Your year, actually": the year's deck. A card is an image, so both looks open this one screen.
         page(Routes.YearDeck.route) {
-            com.music.spotui.ui.screens.YearDeckScreen(navHostController)
+            if (isImmersive()) com.music.spotui.ui.screens.ImmersiveYearDeckScreen(navHostController)
+            else com.music.spotui.ui.screens.YearDeckScreen(navHostController)
         }
 
         // Recap 2.0: the month, the year and all time, the reel and the poster. Its own page, so a
         // card can be drawn and captured without the app's chrome around it.
         page(Routes.RecapDashboard.route) {
-            com.music.spotui.ui.screens.RecapDashboardScreen(navHostController)
+            if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveRecapDashboardScreen(navHostController)
+            else com.music.spotui.ui.screens.RecapDashboardScreen(navHostController)
         }
 
         page(Routes.Friends.route) {
@@ -235,7 +273,9 @@ private fun MyNavHostContent(
 
         // Import and export (Settings, the Library's "+"): the review sits between the file and Spotify.
         page("${Routes.Transfer.route}/{tab}", arguments = listOf(navArgument("tab") { defaultValue = "import" })) { entry ->
-            TransferScreen(navHostController, entry.arguments?.getString("tab").orEmpty().ifBlank { "import" })
+            val tab = entry.arguments?.getString("tab").orEmpty().ifBlank { "import" }
+            if (isImmersive()) com.music.spotui.ui.screens.ImmersiveTransferScreen(navHostController, tab)
+            else TransferScreen(navHostController, tab)
         }
 
         // Show mode: the capture self-test and the pulse (Settings > Diagnostics).

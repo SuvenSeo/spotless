@@ -88,6 +88,10 @@ fun PartyHostScreen(navController: NavController) {
         onDispose { PartyHost.stop() }
     }
 
+    if (com.music.spotui.ui.navigation.isImmersive()) {
+        ImmersivePartyScreen(navController)
+        return
+    }
     Column(Modifier.fillMaxSize().background(AppBackground).safeTopPadding()) {
         PartyHeader(onBack = { navController.popBackStack() }, onEnd = { PartyPref.set(context, false) }, on = on)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
@@ -188,7 +192,7 @@ private fun PartyCodeCard() {
 
 /** The QR itself: black modules on white, the quiet zone a phone's camera needs to find it. */
 @Composable
-private fun PartyQr(url: String?, modifier: Modifier = Modifier) {
+internal fun PartyQr(url: String?, modifier: Modifier = Modifier) {
     val matrix = remember(url) {
         url?.let {
             runCatching {
@@ -306,26 +310,29 @@ private fun PartyQueueLine(row: PartyQueueRow) {
 private fun JoinByScan() {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
-        Chip(stringResource(R.string.party_scan_join), filled = false) {
-            runCatching {
-                com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context).startScan()
-            }.onSuccess { task ->
-                task.addOnSuccessListener { code ->
-                    val page = PartyJoin.page(code.rawValue)
-                    if (page == null) {
-                        com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_failed))
-                    } else {
-                        val open = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(page))
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching { context.startActivity(open) }
-                    }
-                }.addOnFailureListener {
-                    com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_unavailable), long = true)
-                }
-            }.onFailure {
-                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_unavailable), long = true)
+        Chip(stringResource(R.string.party_scan_join), filled = false) { scanToJoinParty(context) }
+    }
+}
+
+/** Opens the camera's code scanner, then the party page it read. */
+internal fun scanToJoinParty(context: android.content.Context) {
+    runCatching {
+        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context).startScan()
+    }.onSuccess { task ->
+        task.addOnSuccessListener { code ->
+            val page = PartyJoin.page(code.rawValue)
+            if (page == null) {
+                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_failed))
+            } else {
+                val open = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(page))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(open) }
             }
+        }.addOnFailureListener {
+            com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_unavailable), long = true)
         }
+    }.onFailure {
+        com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_unavailable), long = true)
     }
 }
 

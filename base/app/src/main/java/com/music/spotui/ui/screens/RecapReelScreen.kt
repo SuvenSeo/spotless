@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.music.spotui.ui.components.safeTopPadding
@@ -27,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,7 +42,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,8 +57,15 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,6 +87,7 @@ import com.music.spotui.ui.theme.AppBackground
 import com.music.spotui.ui.theme.AppMuted
 import com.music.spotui.ui.theme.AppText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -94,7 +108,16 @@ private const val WORDMARK = "Spotless"
  * the screen drew, not a second renderer that could drift from it.
  */
 @Composable
-internal fun RecapReel(stats: RecapStats, covers: ReelCovers, onClose: () -> Unit) {
+internal fun RecapReel(
+    stats: RecapStats,
+    covers: ReelCovers,
+    onClose: () -> Unit,
+    /**
+     * The Immersive look's reel: holding a card (or Pause) stops the clock, each card stays its full
+     * time whatever the phone's animation speed, and with animations removed none moves on by itself.
+     */
+    story: Boolean = false,
+) {
     val cards = stats.cards
     var index by remember { mutableIntStateOf(0) }
     val layer = rememberGraphicsLayer()
@@ -106,7 +129,33 @@ internal fun RecapReel(stats: RecapStats, covers: ReelCovers, onClose: () -> Uni
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
-    LaunchedEffect(index) {
+    // Read through the state: the covers land after the timer has started.
+    val coversReady by rememberUpdatedState(covers.ready)
+    val still = com.music.spotui.ui.look.rememberReduceMotion()
+    var held by remember { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
+    LaunchedEffect(index, story, still) {
+        if (story) {
+            progress.snapTo(if (still) 1f else 0f)
+            if (still) return@LaunchedEffect
+            // Counted in real time: an animation used as the timer ends at once when the phone's
+            // animation speed is off, and the cards then flashed past to the last one.
+            var spent = 0L
+            var last = withFrameNanos { it }
+            while (spent < CARD_MS * 1_000_000L) {
+                if (held || paused || busy || !coversReady) {
+                    snapshotFlow { held || paused || busy || !coversReady }.first { !it }
+                    last = withFrameNanos { it }
+                    continue
+                }
+                val now = withFrameNanos { it }
+                spent += now - last
+                last = now
+                progress.snapTo((spent / (CARD_MS * 1_000_000f)).coerceIn(0f, 1f))
+            }
+            if (index < cards.lastIndex) index++
+            return@LaunchedEffect
+        }
         progress.snapTo(0f)
         progress.animateTo(1f, tween(CARD_MS, easing = LinearEasing))
         if (index < cards.lastIndex) index++ else progress.snapTo(1f)
@@ -146,7 +195,12 @@ internal fun RecapReel(stats: RecapStats, covers: ReelCovers, onClose: () -> Uni
             val card = cards.getOrElse(index) { RecapCard.CLOSING }
             StoryCard(stats, card, covers.bitmaps, Modifier.fillMaxSize().safeTopPadding())
             // Tap to move on, the way a story does: the right side next, the left back.
-            Row(Modifier.fillMaxSize()) {
+            if (story) Row(Modifier.fillMaxSize()) {
+                val back = { index = (index - 1).coerceAtLeast(0) }
+                val next: () -> Unit = { if (index < cards.lastIndex) index++ else onClose() }
+                Box(Modifier.weight(0.3f).fillMaxHeight().storyZone(stringResource(R.string.browse_reel_previous), { held = it }, back))
+                Box(Modifier.weight(0.7f).fillMaxHeight().storyZone(stringResource(R.string.browse_reel_next), { held = it }, next))
+            } else Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(0.3f).fillMaxHeight().clickable { index = (index - 1).coerceAtLeast(0) })
                 Box(Modifier.weight(0.7f).fillMaxHeight().clickable { if (index < cards.lastIndex) index++ else onClose() })
             }
@@ -160,26 +214,34 @@ internal fun RecapReel(stats: RecapStats, covers: ReelCovers, onClose: () -> Uni
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().safeTopPadding().padding(12.dp),
         ) {
+            if (story && !still) Icon(
+                if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                contentDescription = stringResource(if (paused) R.string.immersive_player_play else R.string.immersive_player_pause),
+                tint = Color.White,
+                modifier = Modifier.size(48.dp).padding(4.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable { paused = !paused }.padding(8.dp),
+            )
             Spacer(Modifier.weight(1f))
             Icon(
                 Icons.Filled.Close,
                 contentDescription = stringResource(R.string.recap2_reel_close),
                 tint = Color.White,
-                modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable(onClick = onClose).padding(8.dp),
+                modifier = (if (story) Modifier.size(48.dp).padding(4.dp) else Modifier.size(40.dp))
+                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable(onClick = onClose).padding(8.dp),
             )
         }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 26.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .then(if (story) Modifier.navigationBarsPadding() else Modifier).padding(horizontal = 16.dp, vertical = 26.dp),
         ) {
             ActionButton(Icons.Filled.Download, stringResource(R.string.recap2_reel_save_image), enabled = !busy && covers.ready) {
                 scope.launch {
                     // The capture reads the layer that was just drawn, so it stays on the main thread;
                     // only the write to the gallery goes off it.
                     val card = capture()
-                    val ok = withContext(Dispatchers.IO) { RecapMedia.saveImage(context, card, "myspoti_recap_${stamp()}.png") }
+                    val ok = withContext(Dispatchers.IO) { RecapMedia.saveImage(context, card, "spotless_recap_${stamp()}.png") }
                     toast(context.getString(if (ok) R.string.recap2_reel_saved else R.string.recap2_reel_save_failed))
                 }
             }
@@ -188,10 +250,10 @@ internal fun RecapReel(stats: RecapStats, covers: ReelCovers, onClose: () -> Uni
                 scope.launch {
                     val frames = captureAll()
                     val made = withContext(Dispatchers.IO) {
-                        val file = File(context.cacheDir, "shared/myspoti_reel.mp4").apply { parentFile?.mkdirs() }
+                        val file = File(context.cacheDir, "shared/spotless_reel.mp4").apply { parentFile?.mkdirs() }
                         if (file.exists()) file.delete()
                         if (ReelMovie.encode(frames, file) { rendering = it }) {
-                            RecapMedia.saveVideo(context, file, "myspoti_recap_${stamp()}.mp4")
+                            RecapMedia.saveVideo(context, file, "spotless_recap_${stamp()}.mp4")
                         } else {
                             false
                         }
@@ -204,7 +266,7 @@ internal fun RecapReel(stats: RecapStats, covers: ReelCovers, onClose: () -> Uni
                 scope.launch {
                     val card = capture()
                     val file = withContext(Dispatchers.IO) {
-                        runCatching { ShareCard.write(context, card, "myspoti_recap_card.png") }.getOrNull()
+                        runCatching { ShareCard.write(context, card, "spotless_recap_card.png") }.getOrNull()
                     }
                     if (file == null) toast(context.getString(R.string.recap2_reel_share_failed))
                     else ShareCard.handOff(context, file, context.getString(R.string.recap2_reel_chooser))
@@ -218,6 +280,25 @@ internal fun RecapReel(stats: RecapStats, covers: ReelCovers, onClose: () -> Uni
         }
     }
 }
+
+/** One side of a story: a tap moves, a hold stops the clock until the finger lifts, and TalkBack hears what it does. */
+private fun Modifier.storyZone(label: String, onHold: (Boolean) -> Unit, onTap: () -> Unit): Modifier = this
+    .semantics {
+        contentDescription = label
+        role = Role.Button
+        onClick { onTap(); true }
+    }
+    .pointerInput(Unit) {
+        detectTapGestures(
+            onPress = {
+                onHold(true)
+                try { tryAwaitRelease() } finally { onHold(false) }
+            },
+            // Taken, so letting go after a hold does not also turn the card.
+            onLongPress = {},
+            onTap = { onTap() },
+        )
+    }
 
 /** The story's progress: one segment a card, the one on screen filling as its seconds run out. */
 @Composable
@@ -306,7 +387,7 @@ private fun MinutesCard(stats: RecapStats) {
     Figure(stats.minutes, unit = stringResource(R.string.recap2_reel_minutes_title))
     Spacer(Modifier.height(14.dp))
     Text(
-        stringResource(R.string.recap2_reel_minutes_detail, stats.listens, period(stats)),
+        pluralStringResource(R.plurals.browse_across_listens, stats.listens, stats.listens, period(stats)),
         color = AppMuted, fontSize = 15.sp,
     )
 }
@@ -356,7 +437,7 @@ private fun StreakCard(stats: RecapStats) {
     val shown = if (stats.streak.current > 0) stats.streak.current else stats.streak.longest
     Figure(shown.toLong(), unit = stringResource(R.string.recap2_reel_streak))
     Spacer(Modifier.height(14.dp))
-    Text(stringResource(R.string.recap2_reel_streak_detail, stats.streak.longest), color = AppMuted, fontSize = 15.sp)
+    Text(pluralStringResource(R.plurals.browse_longest_run, stats.streak.longest, stats.streak.longest), color = AppMuted, fontSize = 15.sp)
     Text(stringResource(R.string.recap2_reel_streak_freeze_detail), color = AppMuted, fontSize = 15.sp)
 }
 
@@ -418,7 +499,7 @@ private fun TitleAndArtist(title: String, subtitle: String) {
 
 @Composable
 private fun Played(count: Int) {
-    if (count > 0) Text(stringResource(R.string.recap2_reel_plays, count), color = AppAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    if (count > 0) Text(pluralStringResource(R.plurals.browse_plays, count, count), color = AppAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
 }
 
 // ---------------------------------------------------------------- words

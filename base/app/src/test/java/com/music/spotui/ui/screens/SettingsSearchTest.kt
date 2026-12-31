@@ -50,6 +50,27 @@ class SettingsSearchTest {
         assertEquals("Unknown Immersive settings destinations", emptyList<String>(), unreachableImmersive)
         assertEquals("Unknown Classic settings destinations", emptyList<String>(), unreachableClassic)
     }
+
+    @Test fun searchKnowsEveryRowTheImmersivePagesDraw() {
+        val pages = java.io.File("src/main/java/com/music/spotui/ui/immersive/pages/ImmersiveSettingsScreen.kt")
+        assertTrue("run from the app module: ${pages.absolutePath}", pages.isFile)
+        val source = pages.readText()
+        val title = """stringResource\(\s*(?:if \([^)]*\) )?R\.string\.(\w+)"""
+        val rows = Regex("""Immersive(?:SwitchRow|GroupRow)\(\s*(?:title = )?$title""").findAll(source).map { it.groupValues[1] } +
+            // The rows with a control of their own under a title (Transparency, Player style, Accent).
+            Regex("""Text\($title\), style = Immersive\.Body\)""").findAll(source).map { it.groupValues[1] }
+        val drawn = rows.toSet()
+        assertTrue("the pages' rows were not found: $drawn", drawn.size > 50)
+        val names = app.myspoti.engine.R.string::class.java.fields.associate { it.getInt(null) to it.name }
+        val known = SettingsSearch.immersive.flatMap { listOf(it.title) + it.aliases }.mapNotNull { names[it] }.toSet()
+        // Not settings of their own: a colour, an action or another state of a row already listed.
+        val partOfAnother = setOf(
+            "background_playback_open", "color_myspoti_green", "connect_device_menu_logout", "download_scan_checking",
+            "settings_about_version", "sources_audio_title", "flac_skip_unavailable_title",
+        )
+        assertEquals("Rows Settings' search cannot find", emptySet<String>(), drawn - known - partOfAnother)
+    }
+
     @Test fun compatibilityAndExactSettingsHaveRealDestinations() {
         fun place(title: Int) = SettingsSearch.immersive.single { it.title == title }
         val compatible = place(app.myspoti.engine.R.string.equalizer_compatible_output)

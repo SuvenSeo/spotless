@@ -2,6 +2,8 @@
 <!-- Home screen widget (4x2): the artwork, the song and its artist, previous / play-pause / next,
      and the two songs after it. The rows and their label are hidden when nothing is queued. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UseAppTint"
     android:id="@+id/widget_queue_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -37,7 +39,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="@string/app_name"
-                android:textColor="#FFFFFF"
+                android:textColor="@color/widget_text"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -47,40 +49,51 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#B3B3B3"
+                android:textColor="@color/widget_text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
 
         <ImageButton
             android:id="@+id/widget_queue_previous"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="@android:color/transparent"
             android:contentDescription="@string/widget_previous"
-            android:src="@drawable/msp_ic_previous" />
+            android:src="@drawable/msp_ic_previous"
+            android:tint="@color/widget_text" />
 
-        <ImageButton
-            android:id="@+id/widget_queue_play"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@android:color/transparent"
-            android:contentDescription="@string/widget_play_pause"
-            android:src="@drawable/msp_ic_play" />
+        <FrameLayout
+            android:layout_width="48dp"
+            android:layout_height="48dp">
+
+            <ImageView
+                android:id="@+id/widget_queue_play_disc"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/widget_play_disc" />
+
+            <ImageButton
+                android:id="@+id/widget_queue_play"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/msp_play"
+                android:src="@drawable/msp_ic_play"
+                android:tint="@android:color/black" />
+        </FrameLayout>
 
         <ImageButton
             android:id="@+id/widget_queue_next"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="@android:color/transparent"
             android:contentDescription="@string/widget_next"
-            android:src="@drawable/msp_ic_next" />
+            android:src="@drawable/msp_ic_next"
+            android:tint="@color/widget_text" />
     </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="6dp"
-        android:background="#1FFFFFFF" />
 
     <TextView
         android:id="@+id/widget_queue_up_next"
@@ -88,11 +101,10 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:ellipsize="end"
-        android:letterSpacing="0.08"
         android:maxLines="1"
         android:text="@string/next_up"
-        android:textColor="#8A8A8A"
-        android:textSize="10sp" />
+        android:textColor="@color/widget_text_secondary"
+        android:textSize="11sp" />
 
     <LinearLayout
         android:id="@+id/widget_queue_row1"
@@ -104,8 +116,8 @@
 
         <ImageView
             android:id="@+id/widget_queue_row1_cover"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:contentDescription="@null"
             android:scaleType="centerCrop"
             android:src="@mipmap/ic_launcher" />
@@ -118,7 +130,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#DDDDDD"
+            android:textColor="@color/widget_text"
             android:textSize="12sp" />
 
         <TextView
@@ -128,8 +140,8 @@
             android:layout_marginStart="8dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#8A8A8A"
-            android:textSize="11sp" />
+            android:textColor="@color/widget_text_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -142,8 +154,8 @@
 
         <ImageView
             android:id="@+id/widget_queue_row2_cover"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:contentDescription="@null"
             android:scaleType="centerCrop"
             android:src="@mipmap/ic_launcher" />
@@ -156,7 +168,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#DDDDDD"
+            android:textColor="@color/widget_text"
             android:textSize="12sp" />
 
         <TextView
@@ -166,7 +178,7 @@
             android:layout_marginStart="8dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#8A8A8A"
-            android:textSize="11sp" />
+            android:textColor="@color/widget_text_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

@@ -25,4 +25,12 @@ class CategoryViewModel constructor(private val repository: AppRepository = Grap
             repository.provideCategoryPlaylists(genre).collect { _playlists.value = it }
         }
     }
+
+    /** Asks again for a category that could not be read. */
+    fun retry() {
+        val genre = genreKey ?: return
+        genreKey = null
+        _playlists.value = Response.Loading()
+        load(genre)
+    }
 }

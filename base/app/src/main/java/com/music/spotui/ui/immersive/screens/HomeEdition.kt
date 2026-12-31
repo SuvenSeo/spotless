@@ -181,7 +181,7 @@ internal fun HomeEditionLight(edition: HomeEdition, sample: Bitmap?, modifier: M
     if (loaded != null) SideEffect { last = loaded }
     val color = loaded ?: last
     val strength = if (Immersive.light) .17f else .36f
-    val left = animateColorAsState(lerp(page, color?.first ?: SpotlessHomeGreen, if (color == null) .07f else strength),
+    val left = animateColorAsState(lerp(page, color?.first ?: HomeAccent, if (color == null) .07f else strength),
         if (edition.reduced) snap() else tween(440), label = "sleeve edge")
     val right = animateColorAsState(lerp(page, color?.second ?: Immersive.Raised, strength),
         if (edition.reduced) snap() else tween(520), label = "sleeve light")
@@ -284,7 +284,7 @@ internal fun EditionTextButton(label: String, modifier: Modifier = Modifier, onC
     Box(modifier.heightIn(min = 48.dp).immersiveClickable(onClick).padding(start = 8.dp),
         contentAlignment = Alignment.CenterEnd) {
         Text(label, style = Immersive.Caption.homeText().copy(fontSize = 13.sp, fontWeight = FontWeight.Bold,
-            color = Immersive.inkOf(SpotlessHomeGreen)))
+            color = Immersive.inkOf(HomeAccent)))
     }
 }
 
@@ -295,7 +295,7 @@ internal fun EditionPlay(
     val uri = item.playUri
     val playing = rememberHomeCardPlaying(uri, edition.actions.playing).value
     val pending = edition.actions.pending == uri
-    val color = if (solid) Color.Black else Immersive.OnArtwork
+    val color = if (solid) HomeOnAccent else Immersive.OnArtwork
     val icon = when { pending -> Icons.Rounded.Close; playing -> Icons.Rounded.Pause; else -> Icons.Rounded.PlayArrow }
     val action = stringResource(when {
         pending -> R.string.home_edition_cancel
@@ -305,7 +305,7 @@ internal fun EditionPlay(
     Box(modifier.size(size.coerceAtLeast(48.dp)).testTag("home_edition_play_$uri")
         .immersiveClickable({ edition.actions.play(item) }, pressedScale = if (edition.reduced) 1f else .9f),
         contentAlignment = Alignment.Center) {
-        val plate = if (solid) Modifier.clip(CircleShape).background(SpotlessHomeGreen)
+        val plate = if (solid) Modifier.clip(CircleShape).background(HomeAccent)
             else Modifier.background(Immersive.Scrim.copy(alpha = .38f), CircleShape).frontRowGlass(CircleShape, selected = true)
         Box(Modifier.size(size).then(plate), contentAlignment = Alignment.Center) {
             if (pending && !edition.reduced) CircularProgressIndicator(Modifier.size(size - 4.dp), color = color, strokeWidth = 1.5.dp)

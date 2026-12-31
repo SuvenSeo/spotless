@@ -72,6 +72,11 @@ class MyspotiApplication : Application() {
                 AutoBrowser.children(context, parentId)
             override suspend fun search(query: String): List<MediaBrowserCompat.MediaItem> = AutoBrowser.search(query)
         }
+        // A tap on the notification or the lock screen opens the player, wherever the app was left.
+        PlaybackService.playerIntent = { context ->
+            com.music.spotui.shortcuts.HomeShortcuts.routeIntent(context, com.music.spotui.ui.navigation.Routes.Player.route)
+        }
+        PlaybackService.cachedCover = ::cachedCover
         // The report's header: the extensions installed, with their versions.
         app.myspoti.host.android.Logbook.headerExtras = {
             val all = com.music.spotui.extensions.Extensions.registry.value.extensions
@@ -174,6 +179,24 @@ class MyspotiApplication : Application() {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * A cover the image cache already holds, at the size the lock screen takes. A copy: the cache
+     * recycles its own bitmaps, and the media session keeps the one it is given.
+     */
+    private fun cachedCover(url: String): android.graphics.Bitmap? {
+        val glide = com.bumptech.glide.Glide.with(this)
+        val target = glide.asBitmap().load(url).onlyRetrieveFromCache(true).disallowHardwareConfig().submit(640, 640)
+        return try {
+            target.get(3, java.util.concurrent.TimeUnit.SECONDS)?.let { it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) }
+        } catch (_: java.util.concurrent.ExecutionException) {
+            null
+        } catch (_: java.util.concurrent.TimeoutException) {
+            null
+        } finally {
+            glide.clear(target)
         }
     }
 

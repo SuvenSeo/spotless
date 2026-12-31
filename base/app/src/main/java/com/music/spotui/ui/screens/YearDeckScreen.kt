@@ -55,6 +55,13 @@ import com.music.spotui.data.local.Yearly
 import com.music.spotui.data.offline.OfflineStore
 import com.music.spotui.ui.components.YearCards
 import com.music.spotui.ui.components.wideClickable
+import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.components.ImmersiveCircleButton
+import com.music.spotui.ui.immersive.components.ImmersiveMessageState
+import com.music.spotui.ui.immersive.pages.ImmersivePageFrame
+import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
+import com.music.spotui.ui.immersive.shell.immersiveHazeSource
+import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.theme.AppBackground
 import com.music.spotui.ui.theme.AppMuted
 import com.music.spotui.ui.theme.AppText
@@ -75,25 +82,12 @@ private val MarginRule = Color(0x2614110F)
 /**
  * "Your year, actually": the year in review as the cards [YearCards.bitmap] prints, one per page.
  *
- * A card is an image, so both looks open this same screen. The deck is built off the main thread
+ * A card is an image, so both looks show the same sheet, each in its own frame. The deck is built off the main thread
  * (the history file and the download index are read for it), and so is every card.
  */
 @Composable
 fun YearDeckScreen(navController: NavController) {
-    val loaded by produceState<Result<YearDeck>?>(null) {
-        value = runCatching {
-            withContext(Dispatchers.IO) {
-                val now = System.currentTimeMillis()
-                val downloads = OfflineStore.tracks.values
-                val owned = Yearly.Owned(
-                    songs = downloads.size,
-                    bytes = OfflineStore.totalBytes(),
-                    oldestDays = downloads.minOfOrNull { it.addedAt }?.let { ((now - it) / DAY_MS).toInt() },
-                )
-                Yearly.build(ListenHistory.all(), yearNow(), now, owned)
-            }
-        }
-    }
+    val loaded by rememberYearDeck()
     val deck = loaded?.getOrNull()
     // Too little in the year to call it one: the deck still opens, on its own first line.
     val partial = deck != null && !deck.eligible
@@ -117,6 +111,71 @@ fun YearDeckScreen(navController: NavController) {
         }
     }
 }
+
+/**
+ * The deck in the Immersive look: the same printed sheet, on the page's own colour under the glass
+ * bar, with the look's type and controls around it and the floating bars left clear.
+ */
+@Composable
+internal fun ImmersiveYearDeckScreen(navController: NavController) {
+    val loaded by rememberYearDeck()
+    val deck = loaded?.getOrNull()
+    val partial = deck != null && !deck.eligible
+    val title = stringResource(if (partial) R.string.year_deck_partial_title else R.string.year_deck_title)
+    ImmersivePageFrame {
+        Column(
+            Modifier.fillMaxSize().immersiveHazeSource()
+                .padding(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
+        ) {
+            if (deck != null) Text(
+                if (partial) stringResource(R.string.year_deck_partial, deck.listens, Yearly.MIN_LISTENS)
+                else stringResource(R.string.year_deck_year_label, deck.year),
+                style = Immersive.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter),
+            )
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                when {
+                    loaded == null -> ImmersiveMessageState(stringResource(R.string.year_deck_printing))
+                    deck == null -> ImmersiveMessageState(stringResource(R.string.year_deck_failed))
+                    deck.listens == 0 || deck.cards.isEmpty() -> ImmersiveMessageState(
+                        stringResource(R.string.year_deck_empty_title) + "\n" + stringResource(R.string.year_deck_empty),
+                    )
+                    else -> Cards(deck) { page, share ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter, vertical = 6.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.year_deck_counter, page + 1, deck.cards.size),
+                                style = Immersive.Subhead, modifier = Modifier.weight(1f),
+                            )
+                            ImmersiveCircleButton(Icons.Filled.Share, stringResource(R.string.year_deck_share), onClick = share, size = 48.dp)
+                        }
+                    }
+                }
+            }
+        }
+        ImmersiveTopBar(title = title, collapse = { 1f }, onBack = { navController.popBackStack() })
+    }
+}
+
+/** The deck, built off the main thread; null while it is. */
+@Composable
+private fun rememberYearDeck(): androidx.compose.runtime.State<Result<YearDeck>?> =
+    produceState<Result<YearDeck>?>(null) {
+        value = runCatching {
+            withContext(Dispatchers.IO) {
+                val now = System.currentTimeMillis()
+                val downloads = OfflineStore.tracks.values
+                val owned = Yearly.Owned(
+                    songs = downloads.size,
+                    bytes = OfflineStore.totalBytes(),
+                    oldestDays = downloads.minOfOrNull { it.addedAt }?.let { ((now - it) / DAY_MS).toInt() },
+                )
+                Yearly.build(ListenHistory.all(), yearNow(), now, owned)
+            }
+        }
+    }
 
 /** The page's own year: the deck is the one being lived, so a new year's deck starts empty. */
 private fun yearNow(): Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
@@ -155,7 +214,7 @@ private fun BoxScope.Word(title: String, detail: String? = null) {
 }
 
 @Composable
-private fun Cards(deck: YearDeck) {
+private fun Cards(deck: YearDeck, foot: @Composable (page: Int, share: () -> Unit) -> Unit = { page, share -> CardsFoot(page, deck.cards.size, share) }) {
     val context = LocalContext.current
     val cards = deck.cards
     val pager = rememberPagerState(pageCount = { cards.size })
@@ -197,16 +256,22 @@ private fun Cards(deck: YearDeck) {
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
-            Text(stringResource(R.string.year_deck_counter, pager.currentPage + 1, cards.size), color = AppMuted, fontSize = 13.sp,
-                modifier = Modifier.weight(1f))
-            Icon(
-                imageVector = Icons.Filled.Share,
-                contentDescription = stringResource(R.string.year_deck_share),
-                tint = AppText,
-                modifier = Modifier.clip(CircleShape).clickable { share() }.size(40.dp).padding(8.dp),
-            )
-        }
+        foot(pager.currentPage, share)
+    }
+}
+
+/** The Classic look's line under the sheet: which card, and Share. */
+@Composable
+private fun CardsFoot(page: Int, count: Int, share: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+        Text(stringResource(R.string.year_deck_counter, page + 1, count), color = AppMuted, fontSize = 13.sp,
+            modifier = Modifier.weight(1f))
+        Icon(
+            imageVector = Icons.Filled.Share,
+            contentDescription = stringResource(R.string.year_deck_share),
+            tint = AppText,
+            modifier = Modifier.clip(CircleShape).clickable { share() }.size(40.dp).padding(8.dp),
+        )
     }
 }
 

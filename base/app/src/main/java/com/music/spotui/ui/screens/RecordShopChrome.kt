@@ -22,6 +22,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
@@ -51,22 +52,26 @@ import app.myspoti.engine.R
 import com.music.spotui.data.preferences.Transparency
 import com.music.spotui.data.preferences.TransparencyPref
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.shell.glassGroundOf
+import com.music.spotui.ui.immersive.shell.glassIsSolid
+import com.music.spotui.ui.navigation.isImmersive
 
 internal val RecordShopWhite = Color(0xFFF6F5F0)
 private val RecordShopTeal = Color(0xFF082229)
 
 @Composable
-internal fun RecordShopPage() = if (Immersive.light) Color(0xFFF5F4F2) else Color.Black
+internal fun RecordShopPage() = if (isImmersive()) Immersive.Page else if (Immersive.light) Color(0xFFF5F4F2) else Color.Black
 
 @Composable
-internal fun RecordShopInk() = if (Immersive.light) Color(0xFF101918) else RecordShopWhite
+internal fun RecordShopInk() = if (isImmersive()) Immersive.Text else if (Immersive.light) Color(0xFF101918) else RecordShopWhite
 
 @Composable
-internal fun RecordShopMuted() = if (Immersive.light) Color(0xFF465651) else Color(0xFFB4B9B6)
+internal fun RecordShopMuted() = if (isImmersive()) Immersive.TextSecondary else if (Immersive.light) Color(0xFF465651) else Color(0xFFB4B9B6)
 
 @Composable
 internal fun RecordShopAccent(darkSleeve: Boolean = false) =
-    if (darkSleeve || !Immersive.light) Color(0xFF00D66A) else Color(0xFF006741)
+    if (isImmersive()) (if (darkSleeve) Immersive.Accent else Immersive.AccentInk)
+    else if (darkSleeve || !Immersive.light) Color(0xFF00D66A) else Color(0xFF006741)
 
 @Composable
 internal fun RecordShopToolbar(
@@ -82,13 +87,15 @@ internal fun RecordShopToolbar(
         verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             RecordShopRoundControl(stringResource(R.string.accessibility_navigate_back), darkSleeve, onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, modifier = Modifier.size(21.dp), tint = ink)
+                // The same chevron as every other Immersive page.
+                Icon(if (isImmersive()) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else Icons.AutoMirrored.Rounded.ArrowBack,
+                    null, modifier = Modifier.size(if (isImmersive()) 28.dp else 21.dp), tint = ink)
             }
             Spacer(Modifier.width(10.dp))
         } else {
             Spacer(Modifier.width(6.dp))
         }
-        Text(title, color = ink, style = Immersive.Title.copy(fontSize = 27.sp),
+        Text(title, color = ink, style = if (isImmersive()) Immersive.Title else Immersive.Title.copy(fontSize = 27.sp),
             maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).semantics { heading() })
         if (onSearch != null) {
@@ -110,11 +117,16 @@ private fun RecordShopRoundControl(
     content: @Composable () -> Unit,
 ) {
     val light = Immersive.light && !darkSleeve
-    val base = if (light) Color(0xFFDDE6E1) else Color(0xFF112629)
-    val solid = TransparencyPref.current == Transparency.SOLID
+    val shared = isImmersive()
+    val base = when {
+        shared -> glassGroundOf(Immersive.Raised, light)
+        light -> Color(0xFFDDE6E1)
+        else -> Color(0xFF112629)
+    }
+    val solid = if (shared) glassIsSolid() else TransparencyPref.current == Transparency.SOLID
     IconButton(onClick = action, modifier = Modifier.size(48.dp).background(
-        base.copy(alpha = if (solid) 1f else .72f), CircleShape,
-    ).border(BorderStroke(1.dp, if (light) Color(0xFFB6C4BE) else Color.White.copy(alpha = .19f)), CircleShape)
+        base.copy(alpha = if (solid) 1f else if (shared) .84f else .72f), CircleShape,
+    ).border(BorderStroke(1.dp, if (shared && light) Immersive.GlassEdge else if (light) Color(0xFFB6C4BE) else Color.White.copy(alpha = .19f)), CircleShape)
         .semantics { this.contentDescription = description }) {
         content()
     }

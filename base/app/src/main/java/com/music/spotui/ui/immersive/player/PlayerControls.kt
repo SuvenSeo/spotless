@@ -222,7 +222,7 @@ internal fun PlayerScrubber(
             mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
         )
         // The clocks at this player's own size (the look's caption), not a smaller one.
-        PlayerScrubTimes(scrub, state, frame, format, Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 13.sp), 0.55f)
+        PlayerScrubTimes(scrub, state, frame, format, Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 13.sp), LocalPlayerQuiet.current)
     }
     TintedSpeedNote(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally))
 }
@@ -267,9 +267,13 @@ internal fun PlayerSeekBar(
             if (f.isFinite()) (f.coerceIn(0f, 1f) * 100f).roundToInt() / 100f else 0f
         }
     }
+    val flick = rememberScrubFlick(owner, durationMs, onRelease)
     Box(modifier.fillMaxWidth()) {
         ThinSlider(
             value = value,
+            onGrab = flick.grab,
+            onFling = flick.fling,
+            holding = owner.scrubbing,
             onValueChange = onDrag,
             onValueChangeFinished = onRelease,
             onValueChangeCancelled = onCancel,
@@ -493,6 +497,8 @@ internal fun OriginalScrubber(
     onSeek: (Long) -> Unit,
     centerLabel: (@Composable () -> Unit)? = null,
     cinematic: Boolean = false,
+    /** h:mm:ss for an episode, m:ss for a song. */
+    format: (Long) -> String = ::originalFormatTime,
 ) {
     val scrub = rememberPlayerScrub(state.occurrenceKey, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
@@ -505,7 +511,7 @@ internal fun OriginalScrubber(
         PlayerSeekBar(
             owner = scrub,
             durationMs = state.durationMs,
-            format = ::originalFormatTime,
+            format = format,
             value = { frame.value; scrub.shown(state.positionMs(), state.durationMs) },
             onDrag = scrub::drag,
             onCancel = scrub::cancel,
@@ -516,7 +522,7 @@ internal fun OriginalScrubber(
             mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
             trackInk = Immersive.OnArtwork,
         )
-        OriginalScrubTimes(frame, scrub, state, centerLabel, cinematic)
+        OriginalScrubTimes(frame, scrub, state, centerLabel, cinematic, format)
         TintedSpeedNote(Modifier.align(Alignment.CenterHorizontally).offset(y = (-4).dp))
     }
 }
@@ -529,9 +535,11 @@ private fun OriginalScrubTimes(
     state: ImmersivePlayerState,
     centerLabel: (@Composable () -> Unit)?,
     cinematic: Boolean = false,
+    format: (Long) -> String = ::originalFormatTime,
 ) {
+    val quiet = LocalPlayerQuiet.current
     PlayerScrubTimes(
-        scrub, state, frame, ::originalFormatTime, Immersive.Caption, if (cinematic) .84f else .55f,
+        scrub, state, frame, format, Immersive.Caption, if (cinematic) maxOf(.84f, quiet) else quiet,
         lift = if (centerLabel == null) 9.dp else 3.dp,
         centerLabel = centerLabel,
     )
@@ -736,7 +744,7 @@ internal fun OriginalTransportRow(
  * lands where the finger lifts, as Apple Music's does.
  */
 @Composable
-private fun OriginalTransportGlyph(
+internal fun OriginalTransportGlyph(
     icon: ImageVector,
     contentDescription: String,
     size: Dp,
@@ -936,7 +944,7 @@ internal fun ImmersiveTransportRow(
 @Composable
 internal fun OriginalVolumeRow(volume: PlayerVolume, modifier: Modifier = Modifier, compact: Boolean = false) {
     val label = stringResource(R.string.immersive_player_volume)
-    val speakerTint = (if (compact) Color.White else LocalPlayerTint.current.value).copy(alpha = 0.5f)
+    val speakerTint = LocalPlayerTint.current.value.copy(alpha = LocalPlayerQuiet.current)
     val speakerSize = if (compact) 15.dp else 20.dp
     val gap = if (compact) 12.dp else 10.dp
     val readValue = remember(volume) {
@@ -952,6 +960,9 @@ internal fun OriginalVolumeRow(volume: PlayerVolume, modifier: Modifier = Modifi
             onValueChangeCancelled = volume::release,
             idleHeight = if (compact) 4.dp else 6.dp,
             activeHeight = if (compact) 7.dp else 10.dp,
+            // The player's own ink, near-black in light: the slider's own white was not there at all.
+            activeColor = Immersive.OnArtwork,
+            inactiveColor = Immersive.OnArtwork.copy(alpha = 0.30f),
             modifier = Modifier.weight(1f).semantics {
                 contentDescription = label
                 progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(readValue.value, 0f..1f)
@@ -1046,7 +1057,7 @@ private fun OriginalPillSegment(
 
 /** One of the bottom row's round glyphs (lyrics, queue); lit while its panel is up. */
 @Composable
-private fun OriginalBottomGlyph(
+internal fun OriginalBottomGlyph(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
@@ -1057,13 +1068,10 @@ private fun OriginalBottomGlyph(
             .size(ORIGINAL_BOTTOM_ACTION_SIZE)
             .clip(CircleShape)
             .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.20f) else Color.Transparent)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
+            .immersiveClickable(pressedScale = 0.88f, onClick = {
                 Haptics.click()
                 onClick()
-            }
+            })
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {

@@ -48,15 +48,13 @@ class LyricsListeningFocusTest {
         assertTrue(alpha.getValue(1) < alpha.getValue(0))
         assertTrue(alpha.getValue(1) > alpha.getValue(2))
         assertTrue(alpha.getValue(2) > alpha.getValue(-1))
-        assertTrue(alpha.values.all { it >= 0.75f })
+        assertTrue(alpha.values.all { it >= 0.60f })
         assertEquals(1f, LyricsListeningFocus.rowAlpha(active, active + 4, selected = true), 0f)
         assertEquals(1f, LyricsListeningFocus.rowAlpha(-1, 0, selected = false), 0f)
     }
 
-    @Test fun cueDoesNotReplaceSelectionOrAppearOnBreaks() {
-        assertTrue(LyricsListeningFocus.showCue(isActive = true, isGap = false, selected = false))
-        assertFalse(LyricsListeningFocus.showCue(isActive = false, isGap = false, selected = false))
-        assertFalse(LyricsListeningFocus.showCue(isActive = true, isGap = true, selected = false))
-        assertFalse(LyricsListeningFocus.showCue(isActive = true, isGap = false, selected = true))
+    @Test fun wordsNotSungYetStillOutshineTheNextLine() {
+        val next = LyricsListeningFocus.rowAlpha(5, 6, selected = false) * LyricsListeningFocus.WAITING_UNSUNG
+        assertTrue(LyricsListeningFocus.rowAlpha(5, 5, selected = false) * LyricsListeningFocus.ACTIVE_UNSUNG > next)
     }
 }

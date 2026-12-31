@@ -449,7 +449,7 @@ class Api constructor(
                 com.music.spotui.data.entity.HomeSubChips.learn(feed.chips)
                 val sections = homeShelves(feed.shelves).mapNotNull { shelf ->
                     val items = shelf.items.mapNotNull(::homeItem)
-                    if (items.isEmpty()) null else HomeSection(title = shelf.title.orEmpty(), items = items)
+                    if (items.isEmpty()) null else HomeSection(title = shelf.title.orEmpty(), items = items, uri = shelf.uri.orEmpty())
                 }
                 val model = HomeFeedModel(greeting = feed.greeting, sections = sections)
                 checkSession(generation)
@@ -675,6 +675,7 @@ class Api constructor(
     /** The radio playlist id for a track or artist uri (for "Go to song radio"). */
     suspend fun radioPlaylistId(seedUri: String): String? =
         if (!ready()) null else runCatching { api.extras.radio(seedUri) }.getOrNull()?.substringAfterLast(':')
+            .also(com.music.spotui.queue.TasteTuner::noteRadio)
 
     /**
      * A browse category: Spotify's own category page when [genre] is a page/genre uri or id,
@@ -1072,6 +1073,8 @@ class Api constructor(
             metaLine = listOf(type, dateLabel(album.releaseDate)).filter { it.isNotBlank() }.joinToString(" • "),
             explicit = songs.any { it.explicit },
             tracks = songs,
+            releaseDate = album.releaseDate.orEmpty(),
+            label = album.label.orEmpty(),
             syncSession = generation,
             freshForSync = CollectionIntegrity.authoritative(true, false, album.trackCount, songs.size),
         )

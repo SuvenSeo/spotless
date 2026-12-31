@@ -672,8 +672,8 @@ private fun ProfileSheet(onOpen: (route: String) -> Unit = {}, onDismiss: () -> 
                 Modifier.fillMaxWidth().clickable { support = true }
                     .padding(horizontal = 20.dp, vertical = 10.dp),
             ) {
-                Text(stringResource(R.string.support_title), color = com.music.spotui.ui.theme.AppAccent, fontSize = 16.sp)
-                Text(stringResource(R.string.support_row_detail), color = AppMuted, fontSize = 12.sp)
+                Text(stringResource(R.string.entry_support_title), color = com.music.spotui.ui.theme.AppAccent, fontSize = 16.sp)
+                Text(stringResource(R.string.entry_support_row), color = AppMuted, fontSize = 12.sp)
             }
             // About: version, Discord, source code and Ko-fi.
             var about by remember { androidx.compose.runtime.mutableStateOf(false) }

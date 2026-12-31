@@ -298,7 +298,7 @@ internal fun HomePlayRow(edition: HomeEdition, listen: ListenHistory.Listen, ind
             Column(Modifier.weight(1f).padding(horizontal = 11.dp, vertical = 5.dp)) {
                 if (narrow && clock != null) Text(clock, style = Immersive.Caption.homeText())
                 // Only a confirmed playing state earns the accent. No speculative highlight on tap.
-                val target = when { current -> Immersive.inkOf(SpotlessHomeGreen); unavailable -> Immersive.TextSecondary; else -> ink }
+                val target = when { current -> Immersive.inkOf(HomeAccent); unavailable -> Immersive.TextSecondary; else -> ink }
                 val color = if (edition.fluid) animateColorAsState(target, tween(215), label = "home playback") else null
                 Text(song.title, style = Immersive.Body.homeDisplay().copy(color = target),
                     color = ColorProducer { color?.value ?: target },

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import app.myspoti.engine.R
 import com.music.spotui.data.api.SupportReminder
+import com.music.spotui.ui.immersive.Immersive
 import kotlin.math.roundToInt
 
 /** Observe, never consume, so the same gesture can reach the real Home below. */
@@ -74,13 +75,16 @@ internal fun EmeraldLaunchArtwork(backdrop: ImageBitmap?, frame: () -> EmeraldFr
         PathMeasure().apply { setPath(path, forceClosed = false) }
     }
     val trace = remember { Path() }
-    val green = SupportReminder.Accent.MYSPOTI_GREEN.color
+    // Light: the page's own colour and a deeper green, so nothing turns black on the way to a white Home.
+    val light = Immersive.light
+    val green = Immersive.inkOf(SupportReminder.Accent.MYSPOTI_GREEN.color)
+    val ground = if (light) Immersive.Page else Color.Black
     Canvas(Modifier.fillMaxSize()) {
         val current = frame()
         if (current.finished) return@Canvas
         if (current.surface > 0f) {
-            drawRect(Color.Black, alpha = current.surface)
-            if (backdrop != null) {
+            drawRect(ground, alpha = current.surface)
+            if (backdrop != null && !light) {
                 val crop = maxOf(size.width / backdrop.width, size.height / backdrop.height)
                 val camera = crop * (1.0f + 0.08f * (1f - current.surface))
                 val w = (backdrop.width * camera).roundToInt()

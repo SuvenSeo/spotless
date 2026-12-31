@@ -5,7 +5,7 @@ import kotlinx.serialization.json.Json
 /**
  * What the queue widget showed last, kept on disk: the launcher asks a widget to draw again long
  * after the app's own state is gone (a cold start, a reboot, a launcher redraw), and the card has
- * to say the same thing then. Written with every push, read by [QueueWidget.onUpdate].
+ * to say the same thing then. Written with every push, read by all three widgets (see [WidgetKit.saved]).
  */
 @kotlinx.serialization.Serializable
 data class WidgetSnapshot(

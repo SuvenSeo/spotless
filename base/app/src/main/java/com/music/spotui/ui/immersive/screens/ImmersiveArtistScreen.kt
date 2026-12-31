@@ -5,7 +5,6 @@
 package com.music.spotui.ui.immersive.screens
 
 import android.annotation.SuppressLint
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,12 +36,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -84,9 +86,14 @@ import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveTopBarHeight
+import com.music.spotui.ui.immersive.motion.ImmersiveAlbumDestinationCover
+import com.music.spotui.ui.immersive.motion.rememberImmersiveDestinationCover
+import com.music.spotui.ui.immersive.queue.careerWalkItem
+import com.music.spotui.ui.navigation.LocalPageSettled
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.albumRoute
 import com.music.spotui.ui.navigation.artistRoute
+import com.music.spotui.ui.navigation.careerWalkRoute
 import com.music.spotui.ui.navigation.likedByArtistRoute
 import com.music.spotui.ui.viewmodel.ArtistViewModel
 
@@ -153,8 +160,6 @@ internal fun releaseDetail(album: AlbumsModel): String {
  */
 @Composable
 fun ImmersiveArtistScreen(navController: NavController, artistName: String, artistId: String = "") {
-    // The photo runs to the screen's edges: the bars are cleared while the page is up.
-    ClearSystemBars()
     val artistViewModel: ArtistViewModel = viewModel()
     val overview by artistViewModel.overview.collectAsState()
 
@@ -164,12 +169,30 @@ fun ImmersiveArtistScreen(navController: NavController, artistName: String, arti
     val page = Immersive.Page
     // Both the modern hero's last pixel and the content below use this same opaque surface.
     val artistPage = if (modernHero) page.compositeOver(Color.Black) else page
-    BoxWithConstraints(Modifier.fillMaxSize().background(artistPage)) {
+    // The picture of the card this page was opened from: its hero until the page has its own photo.
+    val shared = rememberImmersiveDestinationCover().takeIf { modernHero }
+    val photo = (overview as? Response.Success)?.data?.let { it.headerImage.ifBlank { it.avatarImage } }.orEmpty()
+        .ifBlank { shared?.coverUrl.orEmpty() }
+    // The photo's colour carries on under the whole page, kept on the theme's side so the theme's
+    // own ink reads everywhere on it.
+    val pageLight = rememberPageLight(photo, fallback = EditorialArtworkColor(artistPage, Immersive.Text))
+    val light = Immersive.light
+    val ground: () -> Color = remember(pageLight, modernHero, light, artistPage) {
+        { if (modernHero) themedGround(pageLight.ground(), light) else artistPage }
+    }
+    // The photo runs to the screen's edges: the bars are cleared while the page is up, and the
+    // clock and battery take the ink that reads on the photo, then on the bar once it has formed.
+    var overArt by remember { mutableStateOf(true) }
+    ClearSystemBars(
+        darkIcons = if (overArt && photo.isNotBlank()) pageLight.palette.darkStatusIcons(overArt = true, veil = if (modernHero) .22f else .35f)
+        else light,
+    )
+    BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(ground()) }) {
         // Measured rather than read off the window, and capped against the window's own height so
         // a landscape window still shows the track list under the photo.
         val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.6f)
         when (val state = overview) {
-            is Response.Loading -> ImmersiveSkeletonSweep { ArtistLoading(navController, artistName, artHeight) }
+            is Response.Loading -> ImmersiveSkeletonSweep { ArtistLoading(navController, artistName, artHeight, shared, artistPage, ground) }
             is Response.Error -> Box(Modifier.fillMaxSize()) {
                 ImmersiveMessageState(
                     message = stringResource(R.string.page_load_failed),
@@ -179,14 +202,27 @@ fun ImmersiveArtistScreen(navController: NavController, artistName: String, arti
                 )
                 ImmersiveTopBar(title = "", collapse = { 0f }, onBack = { navController.navigateUp() })
             }
-            is Response.Success -> ArtistOverviewContent(navController, artistViewModel, state.data, artistName, artHeight, modernHero, artistPage)
+            is Response.Success -> androidx.compose.runtime.CompositionLocalProvider(
+                // The menus opened here carry a light tint of the page.
+                com.music.spotui.ui.immersive.sheets.LocalSheetPageColour provides
+                    pageLight.palette.ground.takeIf { modernHero && photo.isNotBlank() },
+            ) {
+                ArtistOverviewContent(navController, artistViewModel, state.data, artistName, artHeight, modernHero, artistPage, shared, ground, onOverArt = { overArt = it })
+            }
         }
     }
 }
 
 /** The name is all the row that was tapped knew; the rest stands as shimmer. */
 @Composable
-private fun ArtistLoading(navController: NavController, artistName: String, artHeight: Dp) {
+private fun ArtistLoading(
+    navController: NavController,
+    artistName: String,
+    artHeight: Dp,
+    shared: ImmersiveAlbumDestinationCover?,
+    page: Color,
+    ground: () -> Color,
+) {
     val listState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -196,11 +232,16 @@ private fun ArtistLoading(navController: NavController, artistName: String, artH
             modifier = Modifier.fillMaxSize().immersiveHazeSource(),
         ) {
             item(key = "header") {
-                ArtistNameHeader(
-                    name = artistName, artHeight = artHeight,
-                    // The shimmer is not a title: it never moves the bar.
-                    titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) },
-                )
+                // The shimmer is not a title: it never moves the bar.
+                val still = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
+                if (shared == null) ArtistNameHeader(name = artistName, artHeight = artHeight, titleTop = still)
+                else ArtistFullBleedHero(
+                    imageUrl = shared.coverUrl,
+                    tint = Palette.cachedSecond(shared.coverUrl) ?: Color(0xFF48464A),
+                    page = page,
+                    livePage = ground,
+                    artworkModifier = shared.artworkModifier(),
+                ) { ArtistNameHeader(name = artistName, artHeight = artHeight, titleTop = still, photoText = true) }
             }
             immersiveDetailSkeleton(isArtist = true)
         }
@@ -250,6 +291,9 @@ private fun ArtistOverviewContent(
     artHeight: Dp,
     modernHero: Boolean,
     page: Color,
+    shared: ImmersiveAlbumDestinationCover?,
+    ground: () -> Color,
+    onOverArt: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val tracks = overview.topTracks
@@ -268,6 +312,7 @@ private fun ArtistOverviewContent(
     if (showArtistMenu) com.music.spotui.ui.components.ArtistOptionsSheet(
         artistId = overview.id,
         artistName = displayName,
+        artistImage = overview.avatarImage.ifBlank { overview.headerImage },
         onDismiss = { showArtistMenu = false },
     )
 
@@ -322,6 +367,16 @@ private fun ArtistOverviewContent(
     val titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
 
     val artistImage = overview.headerImage.ifBlank { overview.avatarImage }
+    // The card's picture stays up until the page has first come to rest, then the photo goes over
+    // it. The card's is usually the round portrait and the photo a wide one: only when they are the
+    // same picture does it travel back too, since a swap in mid-gesture would show.
+    val settled by LocalPageSettled.current
+    var arrived by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(settled) { if (settled) arrived = true }
+    val samePicture = shared != null && editorialArtworkKey(shared.coverUrl) == editorialArtworkKey(artistImage)
+    val titleCollapse = rememberImmersiveArtworkCollapse(titleTop)
+    val overArt by remember(titleCollapse) { derivedStateOf { titleCollapse() < .5f } }
+    LaunchedEffect(overArt) { onOverArt(overArt) }
     var artistTint by remember(artistImage) { mutableStateOf(Palette.cachedSecond(artistImage) ?: Color(0xFF48464A)) }
     if (modernHero && artistImage.isNotBlank()) LaunchedEffect(artistImage) {
         Palette.secondColor(context, artistImage)?.let { artistTint = it }
@@ -397,6 +452,11 @@ private fun ArtistOverviewContent(
     }
 
     Box(Modifier.fillMaxSize()) {
+      // Glass samples the page's colour with the rows; the bar's own controls stay outside it.
+      Box(
+          if (modernHero) Modifier.matchParentSize().immersiveHazeSource(frost = null).drawBehind { drawRect(ground()) }
+          else Modifier.matchParentSize(),
+      ) {
         if (!modernHero) ArtistBackdrop(
             imageUrl = artistImage, artHeight = artHeight, listState = listState,
             modifier = Modifier.matchParentSize(),
@@ -404,11 +464,22 @@ private fun ArtistOverviewContent(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
+            modifier = Modifier.fillMaxSize()
+                .then(if (modernHero) Modifier.immersiveHazeSource(backdrop = null) else Modifier.immersiveHazeSource())
+                .immersiveChromeScroll(),
         ) {
             if (modernHero) {
                 item(key = "header") {
-                    ArtistFullBleedHero(imageUrl = artistImage, tint = artistTint, page = page) {
+                    val travel = shared?.takeIf { samePicture || !arrived || artistImage.isBlank() }?.artworkModifier() ?: Modifier
+                    val apart = shared != null && !samePicture
+                    ArtistFullBleedHero(
+                        // Same picture: one image, there and back. Another: the photo waits its turn.
+                        imageUrl = if (apart && !arrived) null else artistImage,
+                        tint = artistTint, page = page, livePage = ground,
+                        artworkModifier = if (apart) Modifier else travel,
+                        arrivalUrl = if (apart) shared?.coverUrl else null,
+                        arrivalModifier = if (apart) travel else Modifier,
+                    ) {
                         nameBlock()
                         com.music.spotui.ui.screens.ArtistTopBadge(overview.id, lightPhoto = Immersive.light)
                         actionsBlock()
@@ -423,6 +494,7 @@ private fun ArtistOverviewContent(
             artistLikedSongsItem(showLikedSongs, likedCount, displayName) {
                 navController.navigate(likedByArtistRoute(overview.id, displayName))
             }
+            careerWalkItem(overview.id) { navController.navigate(careerWalkRoute(overview.id, displayName)) }
 
             // The latest release, pulled out as a card of its own.
             overview.popularReleases.maxByOrNull { it.time }?.let { latest ->
@@ -525,12 +597,14 @@ private fun ArtistOverviewContent(
                 }
             }
         }
+      }
 
         // Over the photo: the way back and the menu on glass, and — once the name has gone under
         // it — the bar's own surface, a small round copy of the photo and the name.
         ImmersiveArtworkBar(
             title = displayName,
-            collapse = rememberImmersiveArtworkCollapse(titleTop),
+            collapse = titleCollapse,
+            ground = if (modernHero) ground else null,
             onBack = { navController.navigateUp() },
             cover = {
                 ImmersiveCover(

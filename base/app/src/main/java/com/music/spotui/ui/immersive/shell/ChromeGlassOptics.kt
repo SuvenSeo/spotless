@@ -5,28 +5,28 @@ import androidx.compose.ui.graphics.Color
 import com.music.spotui.data.preferences.GlassIntensity
 
 /**
- * Only the thin floating chrome uses this optical treatment. The shader estimates local contrast
- * from the already-refracted pixel: no screenshots, readback, second sample layer or cache.
+ * What the lens shader needs to keep the words on a glass surface readable. It estimates local
+ * contrast from the already-refracted pixel: no screenshots, readback, second sample layer or cache.
+ *
+ * [edge] also draws the floating chrome's own rim and bevel; other surfaces keep the shared highlight.
  */
 internal data class ChromeGlassOptics(
     val tint: Color,
     val baseAlpha: Float,
     val groundLuma: Float,
     val light: Boolean,
+    val edge: Boolean = true,
 ) {
     companion object {
-        fun forChrome(tint: Color, intensity: GlassIntensity, light: Boolean): ChromeGlassOptics {
-            val goal = when (intensity) {
-                GlassIntensity.CLEAR -> if (light) 0.75f else 0.34f
-                GlassIntensity.BALANCED -> if (light) 0.818f else 0.275f
-                GlassIntensity.STRONG -> if (light) 0.86f else 0.239f
-            }
-            return ChromeGlassOptics(
-                tint = tint,
-                baseAlpha = ((tint.alpha - 0.075f) * intensity.bodyScale).coerceIn(0f, 1f),
-                groundLuma = goal,
-                light = light,
-            )
-        }
+        /** The floating chrome's body, a touch lighter than its tint because the shader adds what is missing. */
+        fun forChrome(tint: Color, strength: Float, light: Boolean) = ChromeGlassOptics(
+            tint = tint,
+            baseAlpha = bodyAlphaAt((tint.alpha - 0.075f).coerceIn(0f, 1f), strength),
+            groundLuma = groundLumaAt(strength, light),
+            light = light,
+        )
+
+        fun forChrome(tint: Color, intensity: GlassIntensity, light: Boolean) =
+            forChrome(tint, intensity.strength, light)
     }
 }

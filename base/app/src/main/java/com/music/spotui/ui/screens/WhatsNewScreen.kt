@@ -180,7 +180,7 @@ internal fun WhatsNewOptionsSheet(item: WhatsNewItem, saved: Boolean, onDismiss:
     val episode = item.album == null
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            Text(item.title, color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(item.title, color = com.music.spotui.ui.theme.LookText, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp))
             com.music.spotui.ui.components.OptionRow(
                 if (saved) Icons.Filled.CheckCircle else Icons.Outlined.AddCircleOutline,
@@ -301,7 +301,7 @@ fun WhatsNewScreen(navController: NavController) {
         val sections = feed.sections
         when {
             sections == null && feed.failure != null -> Column(Modifier.padding(20.dp)) {
-                Text(stringResource(R.string.whats_new_failed, feed.failure.orEmpty()), color = AppMuted, fontSize = 14.sp)
+                Text(com.music.spotui.ui.immersive.components.ErrorCopy.of(feed.failure.orEmpty()), color = AppMuted, fontSize = 14.sp)
                 Text(
                     stringResource(R.string.home_retry), color = AppText, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 12.dp).clickable { attempt++ },

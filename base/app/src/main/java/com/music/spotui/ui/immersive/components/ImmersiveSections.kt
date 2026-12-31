@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +52,8 @@ import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import com.music.spotui.ui.components.spotifyImageUrl
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.immersive.motion.rememberTravellingCover
 
 /**
  * Width of a card in the compact carousels (home shelves, library shelves, an artist's releases).
@@ -106,6 +110,7 @@ fun SectionHeader(
                 color = itemInk?.primary ?: Immersive.Title.color,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
             )
             if (subtitle.isNotBlank()) {
                 Text(
@@ -203,14 +208,16 @@ fun ImmersiveShelfCard(
     titleFont: androidx.compose.ui.text.font.FontFamily? = textFont,
     itemInk: ImmersiveItemInk? = null,
 ) {
+    // A card without a continuity of its own hands its cover to the page it opens.
+    val travel = if (artworkModifier === Modifier) rememberTravellingCover(imageUrl, if (round) CoverCorners.Circle else CoverCorners(10.dp)) else null
     Column(
-        modifier = modifier.immersiveClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier = modifier.immersiveClickable(onClick = travel?.opening(onClick) ?: onClick, onLongClick = onLongClick),
         horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             ImmersiveCover(
                 imageUrl,
-                Modifier.fillMaxSize().then(artworkModifier),
+                Modifier.fillMaxSize().then(travel?.artworkModifier() ?: artworkModifier),
                 if (round) CircleShape else Immersive.CoverMedium,
             )
             if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
@@ -263,9 +270,10 @@ fun ImmersiveLargeAlbumCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     val model = spotifyImageUrl(imageUrl)
+    val travel = if (artworkModifier === Modifier) rememberTravellingCover(imageUrl, CoverCorners(14.dp)) else null
     Box(
         modifier = modifier
-            .immersiveClickable(onClick = onClick, onLongClick = onLongClick, pressedScale = 0.98f)
+            .immersiveClickable(onClick = travel?.opening(onClick) ?: onClick, onLongClick = onLongClick, pressedScale = 0.98f)
             .aspectRatio(ImmersiveHeroCardRatio)
             .clip(Immersive.Card)
             .background(Immersive.Raised)
@@ -277,7 +285,7 @@ fun ImmersiveLargeAlbumCard(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 transition = CrossFade,
-                modifier = Modifier.fillMaxSize().then(artworkModifier),
+                modifier = Modifier.fillMaxSize().then(travel?.artworkModifier() ?: artworkModifier),
             )
         }
         if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))

@@ -33,7 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +51,7 @@ import com.music.spotui.data.api.TopStats
 import com.music.spotui.data.local.ListenHistory
 import com.music.spotui.di.Graph
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.components.PhoneDates
 import com.music.spotui.ui.components.spotifyImageUrl
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveListRow
@@ -72,27 +76,45 @@ import kotlinx.coroutines.withContext
 /** "New releases": what the followed artists just released, then the latest albums Spotify features. */
 @Composable
 fun ImmersiveNewReleasesScreen(navController: NavController) {
-    val followed by produceState<List<ReleaseTile>?>(null) {
-        value = runCatching {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val offline = com.music.spotui.data.Connection.offline
+    var attempt by remember { mutableIntStateOf(0) }
+    // A page that could not be read says so, with a Retry; it is not a page with nothing new.
+    var followedFailed by remember { mutableStateOf(false) }
+    var latestFailed by remember { mutableStateOf(false) }
+    val followed by produceState<List<ReleaseTile>?>(null, attempt, offline) {
+        if (value.isNullOrEmpty()) value = null
+        val read = runCatching {
             MyspotiRuntime.api.home.whatsNew(0, 50).items.map { a ->
                 ReleaseTile(a.uri.substringAfterLast(':'), a.name, a.artists.joinToString(", ") { it.name },
-                    a.images.best(300)?.url.orEmpty(), listOfNotNull(a.type.lowercase().replaceFirstChar { it.uppercase() }, a.releaseDate?.take(10)).joinToString(" • "),
+                    a.images.best(300)?.url.orEmpty(), listOfNotNull(releaseType(context, a.type), a.releaseDate?.take(10)?.let(PhoneDates::release)).joinToString(" • "),
                     a.uri.split(':').getOrElse(1) { "album" })
             }
-        }.getOrDefault(emptyList())
+        }
+        followedFailed = read.isFailure && value.isNullOrEmpty()
+        value = read.getOrNull() ?: value ?: emptyList()
     }
-    val latest by produceState<List<ReleaseTile>?>(null) {
-        value = runCatching {
+    val latest by produceState<List<ReleaseTile>?>(null, attempt, offline) {
+        if (value.isNullOrEmpty()) value = null
+        val read = runCatching {
             Graph.api.newReleases().map { ReleaseTile(it.spotifyId, it.name, it.artists, it.coverUri, it.artists) }
-        }.getOrDefault(emptyList())
+        }
+        latestFailed = read.isFailure && value.isNullOrEmpty()
+        value = read.getOrNull() ?: value ?: emptyList()
     }
     // Large windows: more releases per row (two on phones).
     val cols = com.music.spotui.ui.components.windowSize().columns(2, 220.dp)
     ImmersivePage(title = stringResource(R.string.browse_new_releases), onBack = { navController.popBackStack() }) {
-        fun section(key: String, title: Int, list: List<ReleaseTile>?) {
+        fun section(key: String, title: Int, list: List<ReleaseTile>?, failed: Boolean) {
             item(key = "$key:header") { SectionHeader(stringResource(title)) }
             when {
                 list == null -> immersiveSongListSkeleton(count = 4, keyPrefix = "$key:skeleton")
+                failed -> item(key = "$key:failed") {
+                    ImmersiveMessageState(
+                        stringResource(R.string.browse_load_failed),
+                        actionLabel = stringResource(R.string.home_retry), onAction = { attempt++ },
+                    )
+                }
                 list.isEmpty() -> item(key = "$key:empty") {
                     Text(stringResource(R.string.nothing_here), style = Immersive.Subhead, modifier = Modifier.padding(horizontal = Immersive.Gutter, vertical = 4.dp))
                 }
@@ -113,8 +135,8 @@ fun ImmersiveNewReleasesScreen(navController: NavController) {
                 }
             }
         }
-        section("followed", R.string.new_releases_followed, followed)
-        section("latest", R.string.new_releases_latest, latest)
+        section("followed", R.string.new_releases_followed, followed, followedFailed)
+        section("latest", R.string.new_releases_latest, latest, latestFailed)
     }
 }
 
@@ -150,7 +172,7 @@ fun ImmersiveEpisodesScreen(navController: NavController) {
                 Column(immersiveItemPlacement()) {
                     ImmersiveListRow(
                         title = e.title,
-                        subtitle = e.singer + " • " + episodeMinutesLabel(e.durationMs / 60_000L) +
+                        subtitle = e.singer + " • " + PhoneDates.duration(e.durationMs / 60_000L) +
                             if (!e.played && e.playedPositionMs > 0) " • " + stringResource(R.string.episode_remaining, com.music.spotui.ui.components.episodeClock(e.durationMs - e.playedPositionMs)) else "",
                         imageUrl = e.coverUri,
                         round = false,
@@ -177,17 +199,27 @@ fun ImmersiveEpisodesScreen(navController: NavController) {
 /** "New episodes": the episodes not played yet of the followed shows, newest first; a tap opens the episode. */
 @Composable
 fun ImmersiveNewEpisodesScreen(navController: NavController) {
-    val episodes by produceState<List<com.music.spotui.data.entity.SongsModel>?>(null) { value = Graph.api.getNewEpisodes() }
+    val offline = com.music.spotui.data.Connection.offline
+    var attempt by remember { mutableIntStateOf(0) }
+    val episodes by produceState<List<com.music.spotui.data.entity.SongsModel>?>(null, attempt, offline) {
+        if (value.isNullOrEmpty()) { value = null; value = Graph.api.getNewEpisodes() }
+    }
     ImmersivePage(title = stringResource(R.string.new_episodes_title), onBack = { navController.popBackStack() }) {
         val list = episodes
         when {
             list == null -> immersiveSongListSkeleton(count = 7)
+            list.isEmpty() && offline -> item(key = "failed") {
+                ImmersiveMessageState(
+                    stringResource(R.string.browse_load_failed),
+                    actionLabel = stringResource(R.string.home_retry), onAction = { attempt++ },
+                )
+            }
             list.isEmpty() -> item(key = "empty") { ImmersiveMessageState(stringResource(R.string.new_episodes_empty)) }
             else -> items(list, key = { it.url }) { e ->
                 Column(immersiveItemPlacement()) {
                     ImmersiveListRow(
                         title = e.title,
-                        subtitle = e.singer + " • " + e.releaseDate.take(10),
+                        subtitle = e.singer + " • " + PhoneDates.release(e.releaseDate.take(10)),
                         imageUrl = e.coverUri,
                         round = false,
                         onClick = { navController.navigate(com.music.spotui.ui.navigation.episodeRoute(e.url.removePrefix("episode:"), e.title)) },
@@ -198,7 +230,14 @@ fun ImmersiveNewEpisodesScreen(navController: NavController) {
     }
 }
 
-private fun episodeMinutesLabel(min: Long) = if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+/** Album, Single, EP or Compilation in the app's language; the catalogue's own word for any other. */
+private fun releaseType(context: android.content.Context, type: String): String = when (type.lowercase()) {
+    "album" -> context.getString(R.string.album_type_album)
+    "single" -> context.getString(R.string.album_type_single)
+    "ep" -> context.getString(R.string.album_type_ep)
+    "compilation" -> context.getString(R.string.album_type_compilation)
+    else -> type.lowercase().replaceFirstChar { it.uppercase() }
+}
 
 /**
  * The in-app recap: Spotify's ranking of the account first, then what was played on this phone
@@ -365,8 +404,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.phoneStats(
     }
     item(key = "totals") {
         Column(Modifier.padding(horizontal = Immersive.Gutter, vertical = 16.dp)) {
-            Text(stringResource(R.string.recap_minutes, recap.minutes), style = Immersive.LargeTitle)
-            Text(stringResource(R.string.recap_listens, recap.listens), style = Immersive.Subhead)
+            Text(pluralStringResource(R.plurals.browse_minutes, recap.minutes.toInt(), recap.minutes.toInt()), style = Immersive.LargeTitle)
+            Text(pluralStringResource(R.plurals.browse_listens, recap.listens, recap.listens), style = Immersive.Subhead)
             val src = recap.bySource
             Text(
                 stringResource(R.string.recap_sources, src[ListenHistory.Source.SPOTIFY] ?: 0, src[ListenHistory.Source.DOWNLOAD] ?: 0, src[ListenHistory.Source.LOCAL] ?: 0),
@@ -376,20 +415,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.phoneStats(
     }
     item(key = "weekly") { ImmersiveWeeklyChart() }
     if (recap.listens == 0) item(key = "empty") { ImmersiveMessageState(stringResource(R.string.recap_empty)) }
-    fun ranked(key: String, title: Int, list: List<ListenHistory.Ranked>) {
+    fun ranked(key: String, title: Int, list: List<ListenHistory.Ranked>, round: Boolean = false, open: ((ListenHistory.Ranked) -> Unit)? = null) {
         if (list.isEmpty()) return
         item(key = "$key:header") { SectionHeader(stringResource(title)) }
         itemsIndexed(list, key = { i, _ -> "$key:$i" }) { i, r ->
-            ImmersiveListRow(
-                title = "${i + 1}  ${r.name}",
-                subtitle = listOf(r.subtitle, stringResource(R.string.recap_plays, r.count)).filter { it.isNotBlank() }.joinToString(" • "),
-                imageUrl = r.cover, round = false, onClick = {},
-            )
+            val name = "${i + 1}  ${r.name}"
+            val under = listOf(r.subtitle, pluralStringResource(R.plurals.browse_plays, r.count, r.count)).filter { it.isNotBlank() }.joinToString(" • ")
+            if (open != null) ImmersiveListRow(title = name, subtitle = under, imageUrl = r.cover, round = round, onClick = { open(r) })
+            else ReadOnlyRow(name, under, r.cover, round)
         }
     }
     ranked("tracks", R.string.recap_top_tracks, recap.topTracks)
-    ranked("artists", R.string.recap_top_artists, recap.topArtists)
-    ranked("albums", R.string.recap_top_albums, recap.topAlbums)
+    ranked("artists", R.string.recap_top_artists, recap.topArtists, round = true) { navController.navigate(artistRoute(it.name)) }
+    ranked("albums", R.string.recap_top_albums, recap.topAlbums) { navController.navigate(com.music.spotui.ui.navigation.albumRoute(it.name, it.subtitle)) }
     item(key = "note") {
         Text(stringResource(R.string.recap_private_note), style = Immersive.Caption.copy(color = Immersive.TextTertiary),
             modifier = Modifier.padding(Immersive.Gutter, 24.dp))
@@ -410,7 +448,10 @@ private fun ImmersiveWeeklyChart() {
         Text(stringResource(R.string.stats_this_week, w.last().minutes), style = Immersive.Caption, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
         Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
             w.forEachIndexed { i, week ->
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+                // One spoken line per week rather than loose numbers, then loose dates.
+                val spoken = format.format(java.util.Date(week.startMs)) + ", " +
+                    pluralStringResource(R.plurals.browse_minutes, week.minutes.toInt(), week.minutes.toInt())
+                Column(Modifier.weight(1f).fillMaxHeight().clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
                     if (week.minutes > 0) Text("${week.minutes}", style = Immersive.Caption, maxLines = 1)
                     Box(
                         Modifier.fillMaxWidth()
@@ -421,7 +462,7 @@ private fun ImmersiveWeeklyChart() {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             w.forEach { week ->
                 Text(format.format(java.util.Date(week.startMs)), style = Immersive.Caption.copy(color = Immersive.TextTertiary), maxLines = 1,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f))

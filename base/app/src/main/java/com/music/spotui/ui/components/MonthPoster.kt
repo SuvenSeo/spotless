@@ -34,7 +34,7 @@ object MonthPoster {
     /** Writes the poster as a PNG and hands it to the share sheet through [ShareCard]. */
     fun share(context: Context, stats: RecapStats) {
         val app = context.applicationContext
-        val name = "myspoti_month_${stats.year}_${(stats.month ?: 0).toString().padStart(2, '0')}.png"
+        val name = "spotless_month_${stats.year}_${(stats.month ?: 0).toString().padStart(2, '0')}.png"
         val chooser = runCatching { app.getString(R.string.recap2_poster_chooser) }.getOrDefault("Share")
         Thread {
             val file = runCatching { ShareCard.write(app, bitmap(stats, app), name) }.getOrNull() ?: return@Thread
@@ -68,7 +68,7 @@ private class Page(private val context: Context) {
 
     private fun head(c: Canvas, stats: RecapStats) {
         val caps = type(24f, Typeface.NORMAL, fade(PAPER, 140), tracking = 0.26f)
-        c.drawText("MYSPOTI", MARGIN, 92f, caps)
+        c.drawText("SPOTLESS", MARGIN, 92f, caps)
         caps.textAlign = Paint.Align.RIGHT
         c.drawText(period(stats).uppercase(Locale.getDefault()), W - MARGIN, 92f, caps)
         c.drawLine(MARGIN, 124f, W - MARGIN, 124f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fade(PAPER, 46); strokeWidth = 2f })
@@ -111,14 +111,12 @@ private class Page(private val context: Context) {
         return head + 24f + items.size * rowH
     }
 
-    /** The artist, then the wordmark and the one line saying what the figures are. */
+    /** The artist, then the one line saying what the figures are. */
     private fun foot(stats: RecapStats, c: Canvas, floor: Float) {
         stats.topArtists.firstOrNull()?.let { artist ->
             line(c, s(R.string.recap2_poster_artist, artist.name), MARGIN, floor + 62f, type(32f, Typeface.BOLD, accent), W - MARGIN * 2, 20f)
         }
-        block(c, s(R.string.recap2_poster_note), MARGIN, H - 62f, W - MARGIN * 2 - 220f, type(21f, Typeface.NORMAL, fade(PAPER, 120)), 1, 15f)
-        val mark = type(28f, Typeface.BOLD, fade(PAPER, 160), tracking = 0.16f).apply { textAlign = Paint.Align.RIGHT }
-        c.drawText("Spotless", W - MARGIN, H - 42f, mark)
+        block(c, s(R.string.recap2_poster_note), MARGIN, H - 62f, W - MARGIN * 2, type(21f, Typeface.NORMAL, fade(PAPER, 120)), 1, 15f)
     }
 
     private fun monthName(stats: RecapStats): String {

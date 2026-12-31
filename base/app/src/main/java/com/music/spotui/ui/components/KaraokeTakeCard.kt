@@ -35,7 +35,7 @@ object KaraokeTakeCard {
         val app = context.applicationContext
         val chooser = runCatching { app.getString(R.string.karaoke_card_chooser) }.getOrDefault("Share")
         Thread {
-            val file = runCatching { ShareCard.write(app, bitmap(score, title, artist, app), "myspoti_karaoke.png") }.getOrNull() ?: return@Thread
+            val file = runCatching { ShareCard.write(app, bitmap(score, title, artist, app), "spotless_karaoke.png") }.getOrNull() ?: return@Thread
             ShareCard.handOff(app, file, chooser)
         }.start()
     }

@@ -53,6 +53,9 @@ class LyricsHealth(private val clock: () -> Long = System::currentTimeMillis) {
         return false
     }
 
+    /** Whether any provider has said that [track] has no lyrics: with none, a miss only says that nobody answered. */
+    fun anyMissing(track: String): Boolean = missing.keys.any { it.endsWith("|$track") }
+
     fun noteMissing(track: String, provider: String) {
         if (missing.size > MAX_MISSING) { val now = clock(); missing.entries.removeIf { now - it.value >= MISSING_MS } }
         missing[key(track, provider)] = clock()

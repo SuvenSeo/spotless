@@ -50,7 +50,7 @@ object LyricsApi {
     // Cache by track: re-opening the lyrics (card + full screen ask for the same
     // track) is instant. A miss is cached too, but only for MISS_RETRY_MS — a
     // "not found" is often just a timeout, not a fact.
-    private class Miss(val at: Long = System.currentTimeMillis())
+    private class Miss(val at: Long = System.currentTimeMillis(), /** Requests were lost and no source said "none". */ val unanswered: Boolean = false)
     private const val MISS_RETRY_MS = 120_000L
     // The lyrics found while an extension had still not answered (cut short behind its other calls):
     // shown, not stored, and the song asked again after MISS_RETRY_MS, when it may answer.
@@ -141,6 +141,16 @@ object LyricsApi {
     /** One current + next speculative chain, separate from the card and offline owners. */
     fun prefetch(track: Track, then: Track? = null) = warmup.start(track, then)
     internal fun cancelPrefetch() = warmup.stop()
+
+    /** The providers may be asked now: there is a connection, and offline mode and the data saver allow it. */
+    internal fun reachable(): Boolean = online()
+
+    /** [track] came back without lyrics because its providers did not answer, not because they have none. */
+    internal fun unanswered(track: Track): Boolean = when (val c = cache[track.key]) {
+        is Miss -> c.unanswered
+        is Lyrics, is Partial -> false
+        else -> true
+    }
 
     fun forget(track: Track) {
         cache.remove(track.key)
@@ -311,6 +321,7 @@ object LyricsApi {
     }
 
     private suspend fun resolve(track: Track): Lyrics? = try { coroutineScope {
+        val lostBefore = health.lostCount()
         // Extensions that provide lyrics are asked at the same time as the app's own sources
         // (each within its time limit); the better answer is kept (LyricsMerge), Spotify's own
         // complete lyrics first at the same level. Only when those have backing vocals too are
@@ -339,7 +350,7 @@ object LyricsApi {
         val pending = answer?.isFailure == true
         currentCoroutineContext().ensureActive() // Cancellation is neither a miss nor a provider failure.
         cache[track.key] = when {
-            result == null -> Miss()
+            result == null -> Miss(unanswered = health.lostCount() != lostBefore && !health.anyMissing(track.key))
             pending -> Partial(result)
             else -> result
         }

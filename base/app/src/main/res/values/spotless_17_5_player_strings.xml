@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="player_mini_open">Open player</string>
+    <!-- Under the player's last row: "Ends in 23 min · Kitchen speaker". -->
+    <string name="player_status_pair">%1$s · %2$s</string>
+    <plurals name="player_sleep_ends_in">
+        <item quantity="one">Ends in %1$d min</item>
+        <item quantity="other">Ends in %1$d min</item>
+    </plurals>
+    <string name="player_sleep_ends_with_this">Ends when this finishes</string>
+    <plurals name="player_queue_removed">
+        <item quantity="one">%1$d song removed from the queue</item>
+        <item quantity="other">%1$d songs removed from the queue</item>
+    </plurals>
+    <string name="player_lyrics_offline_title">You\'re offline</string>
+    <string name="player_lyrics_offline_detail">The lyrics come back once you\'re connected.</string>
+    <string name="player_lyrics_failed_title">Couldn\'t get the lyrics</string>
+    <string name="player_lyrics_failed_detail">The lyrics service did not answer.</string>
+    <string name="player_lyrics_resume">Resume lyrics</string>
+</resources>

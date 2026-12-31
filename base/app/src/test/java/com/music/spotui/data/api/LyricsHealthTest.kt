@@ -44,6 +44,15 @@ class LyricsHealthTest {
         assertFalse(h.isMissing("track1", "lyricsplus"))
     }
 
+    @Test fun oneProviderSayingNoneIsAnAnswerForThatSongOnly() {
+        assertFalse(h.anyMissing("track1"))
+        h.failed("kugou")
+        assertFalse(h.anyMissing("track1"))
+        h.noteMissing("track1", "lrclib")
+        assertTrue(h.anyMissing("track1"))
+        assertFalse(h.anyMissing("track2"))
+    }
+
     @Test fun askingAgainDropsTheSongsAnswers() {
         h.noteMissing("track1", "lyricsplus"); h.noteMissing("track1", "kugou"); h.noteMissing("track2", "kugou")
         h.forgetTrack("track1")

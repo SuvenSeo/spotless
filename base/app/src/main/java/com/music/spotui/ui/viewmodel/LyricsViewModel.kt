@@ -30,6 +30,9 @@ class LyricsViewModel constructor() : ViewModel() {
         object NotFound : State()
     }
 
+    /** Why there is nothing to show while [state] is [State.NotFound]. */
+    enum class Missing { NONE, OFFLINE, FAILED }
+
     companion object {
         /** How many consecutive lines one share takes (Spotify's own card takes five). */
         const val MAX_SHARED_LINES = 6
@@ -42,6 +45,10 @@ class LyricsViewModel constructor() : ViewModel() {
 
     private val _state = MutableStateFlow<State>(State.Loading)
     val state: StateFlow<State> = _state
+
+    private val _missing = MutableStateFlow(Missing.NONE)
+    /** Nobody has the words, there is no connection, or no one answered: read with [State.NotFound]. */
+    val missing: StateFlow<Missing> = _missing
 
     private var loadedKey: String? = null
 
@@ -159,10 +166,17 @@ class LyricsViewModel constructor() : ViewModel() {
             // The cache holds the latest: romanizations that came while this answer was on its way.
             val lyrics = LyricsApi.fetch(track)?.let { LyricsApi.cached(track) ?: it }
             earlyJob.cancel()
+            val why = when {
+                lyrics != null -> Missing.NONE
+                !LyricsApi.reachable() -> Missing.OFFLINE
+                LyricsApi.unanswered(track) -> Missing.FAILED
+                else -> Missing.NONE
+            }
             withContext(Dispatchers.Main) {
                 // A skip during the fetch: don't show the previous song's lyrics.
                 if (loadedKey != key) return@withContext
                 val shown = (_state.value as? State.Loaded)?.lyrics
+                _missing.value = why
                 _state.value = when {
                     lyrics == null || lyrics.isEmpty -> if (shown != null) _state.value else State.NotFound
                     shown == lyrics -> _state.value

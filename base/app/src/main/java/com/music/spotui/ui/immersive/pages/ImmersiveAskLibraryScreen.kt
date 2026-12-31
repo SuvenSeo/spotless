@@ -45,7 +45,9 @@ import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.ImmersiveSearchField
 import com.music.spotui.ui.immersive.components.ImmersiveSongRow
 import com.music.spotui.ui.immersive.components.SectionHeader
+import com.music.spotui.ui.immersive.components.pinnedBelowTopBar
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
@@ -107,11 +109,11 @@ private fun AskLibraryContent(navController: NavController) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
         ) {
             immersiveLargeTitle(title)
             stickyHeader(key = "ask:field") {
-                ImersiveField(text) { text = it }
+                ImersiveField(text, Modifier.pinnedBelowTopBar(listState, "ask:field")) { text = it }
             }
 
             if (text.isBlank()) {
@@ -196,8 +198,8 @@ private fun AskLibraryContent(navController: NavController) {
 
 /** The field, sticky under the title: it keeps what was typed across a return to the page. */
 @Composable
-private fun ImersiveField(text: String, onText: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Immersive.Page).padding(top = 4.dp, bottom = 6.dp)) {
+private fun ImersiveField(text: String, modifier: Modifier, onText: (String) -> Unit) {
+    Column(modifier.fillMaxWidth().background(Immersive.Page).padding(top = 4.dp, bottom = 6.dp)) {
         ImmersiveSearchField(
             query = text,
             onQueryChange = onText,

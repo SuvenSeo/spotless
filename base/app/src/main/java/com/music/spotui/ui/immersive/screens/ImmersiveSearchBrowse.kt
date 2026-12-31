@@ -19,7 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,10 +45,16 @@ import app.myspoti.host.android.MyspotiRuntime
 import com.bumptech.glide.integration.compose.CrossFade
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
+import com.music.spotui.data.Connection
 import com.music.spotui.data.api.Features
+import com.music.spotui.data.api.ScreenCache
 import com.music.spotui.ui.components.spotifyImageUrl
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.components.ImmersiveShimmerBox
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Genre key of the "New releases" tile, opened in its own screen (same key as the Classic screen). */
 internal const val ImmersiveNewReleasesGenre = "new-releases"
@@ -52,22 +62,78 @@ internal const val ImmersiveNewReleasesGenre = "new-releases"
 /** One "Browse all" tile: a category's title, colour and artwork. */
 internal data class BrowseTile(val key: String, val title: String, val color: Color, val image: String)
 
-/** The catalogue's categories, "New releases" first. Empty until they have loaded. */
+/** "Browse all" as it stands: its tiles, and whether they are on their way or could not be had. */
+internal class BrowseTiles(val tiles: List<BrowseTile>, val loading: Boolean, val failed: Boolean, val retry: () -> Unit)
+
+/** The last categories read, each as uri, title, colour and image: kept so returning to Search shows them at once. */
+@Volatile private var knownCategories: List<List<String>> = emptyList()
+
+/**
+ * The catalogue's categories, "New releases" first. The last ones (from memory, or from the phone
+ * after a restart) show at once and are read again behind; a failure is asked again when the
+ * network returns, or by the page's Retry.
+ */
 @Composable
-internal fun rememberBrowseTiles(): List<BrowseTile> {
+internal fun rememberBrowse(): BrowseTiles {
     val newReleases = stringResource(R.string.browse_new_releases)
-    val tiles by produceState(initialValue = emptyList<BrowseTile>()) {
-        val categories = runCatching { MyspotiRuntime.api.home.categories() }.getOrDefault(emptyList())
-        value = listOf(BrowseTile(ImmersiveNewReleasesGenre, newReleases, Color(0xFFE8115B), "")) +
-            categories
-                .filter { Features.PODCASTS || !it.title.contains("odcast", ignoreCase = true) }
-                .map { c ->
-                    val color = runCatching { Color(android.graphics.Color.parseColor(c.color ?: "#333333")) }
-                        .getOrDefault(Color(0xFF333333))
-                    BrowseTile(c.uri, c.title, color, c.images.firstOrNull()?.url.orEmpty())
-                }
+    var rows by remember { mutableStateOf(knownCategories) }
+    var loading by remember { mutableStateOf(rows.isEmpty()) }
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val offline = Connection.offline
+    LaunchedEffect(attempt, offline) {
+        failed = false
+        loading = rows.isEmpty()
+        if (rows.isEmpty()) {
+            val kept = withContext(Dispatchers.IO) { runCatching { ScreenCache.browse.read() }.getOrNull() }.orEmpty()
+            if (kept.isNotEmpty()) { rows = kept; knownCategories = kept; loading = false }
+        }
+        if (offline) {
+            loading = false
+            failed = rows.isEmpty()
+            return@LaunchedEffect
+        }
+        val fresh = try {
+            MyspotiRuntime.api.home.categories()
+                .map { listOf(it.uri, it.title, it.color.orEmpty(), it.images.firstOrNull()?.url.orEmpty()) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (fresh.isNotEmpty()) {
+            if (fresh != rows) {
+                rows = fresh
+                runCatching { ScreenCache.browse.write(fresh) }
+            }
+            knownCategories = fresh
+        }
+        loading = false
+        failed = rows.isEmpty()
     }
-    return tiles
+    val tiles = remember(rows, newReleases, loading) {
+        if (loading) emptyList()
+        else listOf(BrowseTile(ImmersiveNewReleasesGenre, newReleases, Color(0xFFE8115B), "")) + rows
+            .filter { it.size == 4 && (Features.PODCASTS || !it[1].contains("odcast", ignoreCase = true)) }
+            .map { (uri, title, tint, image) ->
+                val color = runCatching { Color(android.graphics.Color.parseColor(tint.ifBlank { "#333333" })) }
+                    .getOrDefault(Color(0xFF333333))
+                BrowseTile(uri, title, color, image)
+            }
+    }
+    return BrowseTiles(tiles, loading, failed) { attempt++ }
+}
+
+/** Grey tiles in the shape of the real ones, while the categories load. */
+internal fun LazyListScope.immersiveBrowseSkeleton(columns: Int) {
+    items(4, key = { "skeleton:browse:$it" }, contentType = { "browse-skeleton" }) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(TileSpacing),
+            modifier = Modifier.padding(horizontal = Immersive.Gutter).padding(bottom = TileSpacing),
+        ) {
+            repeat(columns) { ImmersiveShimmerBox(Modifier.weight(1f).aspectRatio(TileAspect), TileShape) }
+        }
+    }
 }
 
 /** A row of [columns] browse tiles; a short last row keeps its tiles the size of a full row's. */

@@ -252,6 +252,7 @@ internal fun StudioPlayerCanvas(
                 Column(
                     Modifier.heightIn(min = 48.dp)
                         .semantics { contentDescription = titleLabel }
+                        .halfStopAction(enabled = true)
                         .immersiveClickable(onClick = actions.close)
                         .studioFade(dock),
                 ) {

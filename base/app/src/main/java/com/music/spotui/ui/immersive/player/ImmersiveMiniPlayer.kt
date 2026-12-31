@@ -214,6 +214,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         )
         val previousLabel = stringResource(R.string.immersive_player_previous)
         val nextLabel = stringResource(R.string.immersive_player_next)
+        val queueLabel = stringResource(R.string.player_half_show)
+        val halfFits = rememberPlayerHalfFits()
         val progress = rememberMiniProgress(playing, "$title|$singer|$cover")
         Row(
             modifier = mini.heightIn(min = MINI_HEIGHT)
@@ -227,9 +229,10 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 ) { PlayerSheet.showFromGesture() }
                 .semantics {
                     // The swipe along the capsule, for those who do not see or cannot make it.
-                    customActions = listOf(
+                    customActions = listOfNotNull(
                         CustomAccessibilityAction(previousLabel) { SongPlayer.previous(); true },
                         CustomAccessibilityAction(nextLabel) { SongPlayer.swipeNext(); true },
+                        CustomAccessibilityAction(queueLabel) { PlayerSheet.showHalf(); true }.takeIf { halfFits },
                     )
                 }
                 .miniProgressLine(progress) { anchor?.dockedTextAlpha() ?: 1f }
@@ -427,8 +430,18 @@ private fun Modifier.miniPlayerGestures(anchor: FluidMiniAnchor?, swipe: TrackSw
                     }
                 } finally {
                     val velocity = if (finished) tracker.calculateVelocity().y else 0f
-                    if (finished && miniPullOpens(pull.distance, velocity, travel)) PlayerSheet.acceptOpenPull()
-                    else PlayerSheet.close()
+                    val half = PlayerSheet.halfPx
+                    val stop = when {
+                        !finished -> PlayerStop.MINI
+                        half > 0f -> playerStopFor(PlayerStop.MINI, travel - pull.distance, velocity, travel, half)
+                        miniPullOpens(pull.distance, velocity, travel) -> PlayerStop.FULL
+                        else -> PlayerStop.MINI
+                    }
+                    if (stop == PlayerStop.MINI) PlayerSheet.close()
+                    else {
+                        PlayerSheet.landAt(half = stop == PlayerStop.HALF)
+                        PlayerSheet.acceptOpenPull()
+                    }
                     pull.velocity = velocity
                     if (anchor.opening === pull) anchor.opening = null
                 }

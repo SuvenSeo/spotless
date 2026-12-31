@@ -19,6 +19,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -41,6 +42,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.myspoti.FrameSurface
@@ -64,6 +66,9 @@ private const val PREDICTIVE_BACK_SHARE = 0.33f
 
 /** A release faster than this (px/s) decides the sheet on its own, either way. */
 private const val FLING_VELOCITY = 1_000f
+
+/** How long the half stop's card takes to come in over the player it lies on. */
+private const val HALF_CARD_MS = 220
 
 private val PlayerCardShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
@@ -115,8 +120,22 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         val pull = entering ?: return offset.value
         return (restPx() - pull.distance).coerceIn(0f, restPx())
     }
+    // The half stop: the song and the queue on a card half way up. The card comes in over the
+    // player once that stop is chosen, and is let go of when the player rests at either end.
+    val halfFits = rememberPlayerHalfFits()
+    val halfIn = remember { Animatable(0f) }
+    var halfShown by remember { mutableStateOf(false) }
+    fun opened(): Float = 1f - sheetY() / restPx().coerceAtLeast(1f)
+    fun halfAt(): Float = 1f - PlayerSheet.halfPx / restPx().coerceAtLeast(1f)
+    fun halfCard(): Float = if (halfShown) halfIn.value * halfCardShare(opened(), halfAt()) else 0f
+    fun halfFrame(): Float = if (halfShown) halfIn.value * halfFrameShare(opened(), halfAt()) else 0f
+    fun measureHalf() {
+        PlayerSheet.halfPx = if (halfFits) playerHalfTop(heightPx.toFloat(), restPx()) else 0f
+        if (PlayerSheet.halfPx <= 0f) PlayerSheet.half.value = false
+    }
     val dock = if (fluid) remember(continuity, widthLeads, widthPx > heightPx) {
         FluidPlayerDock(continuity && widthPx <= heightPx, widthLeads = widthLeads) { 1f - sheetY() / restPx().coerceAtLeast(1f) }
+            .also { it.halfFrame = { halfFrame() } }
     } else null
     androidx.compose.runtime.DisposableEffect(dock) { onDispose { dock?.endHandoff() } }
 
@@ -149,7 +168,21 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         releaseId++
         if (close) PlayerSheet.closeFromGesture()
     }
-    LaunchedEffect(open, releaseId, reduce, fluid) {
+    val toHalf = PlayerSheet.half.value
+    LaunchedEffect(toHalf, reduce) {
+        if (!toHalf) return@LaunchedEffect
+        halfShown = true
+        if (reduce) halfIn.snapTo(1f) else halfIn.animateTo(1f, tween(HALF_CARD_MS))
+    }
+    // The window changed under the open player: the stop moves with it, or is gone on a phone turned
+    // on its side, and the whole player takes over.
+    LaunchedEffect(halfFits, heightPx) {
+        if (heightPx <= 0 || !primed) return@LaunchedEffect
+        val was = PlayerSheet.half.value
+        measureHalf()
+        if (was && PlayerSheet.open.value && settled.value && held.isNaN()) releaseId++
+    }
+    LaunchedEffect(open, releaseId, PlayerSheet.moves, reduce, fluid) {
         // Caught while closing: the finger owns the sheet until it lifts, and its release lands it.
         if (open && caught && primed) return@LaunchedEffect
         if (!open) {
@@ -159,6 +192,8 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         var velocity = releaseVelocity
         releaseVelocity = 0f
         if (!held.isNaN() || entering != null) {
+            // The mini's pull may have been let go before this ran: its speed still counts.
+            entering?.velocity?.let { velocity = it.coerceIn(-12f * restPx(), 12f * restPx()) }
             offset.snapTo(sheetY())
             entering = null
             held = Float.NaN
@@ -170,6 +205,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                 settled.value = false
                 snapshotFlow { heightPx }.first { it > 0 }
                 PlayerSheet.restPx = PlayerSheet.miniTop.takeIf { it > 0f && it < heightPx } ?: heightPx.toFloat()
+                measureHalf()
                 dock?.capture(restPx(), heightPx, widthPx)
                 offset.snapTo(restPx())
                 dock?.beginHandoff()
@@ -184,8 +220,12 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                     velocity = speed.coerceIn(-12f * offset.value, 0f)
                 }
             }
-            land(0f, velocity)
+            land(if (PlayerSheet.half.value) PlayerSheet.halfPx else 0f, velocity)
             if (PlayerSheet.open.value && held.isNaN()) {
+                if (!PlayerSheet.half.value) {
+                    halfShown = false
+                    halfIn.snapTo(0f)
+                }
                 settled.value = true
                 PlayerSheet.covering.value = true
                 PlayerSheet.landed(open = true)
@@ -203,12 +243,17 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             shown = false
             primed = false
             held = Float.NaN
+            halfShown = false
+            PlayerSheet.half.value = false
+            halfIn.snapTo(0f)
             PlayerSheet.landed(open = false)
         }
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
             PlayerSheet.covering.value = false
+            PlayerSheet.half.value = false
+            PlayerSheet.halfPx = 0f
             PlayerSheet.clearLandingCue()
         }
     }
@@ -278,7 +323,14 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             override fun release(velocity: Float) {
                 if (held.isNaN()) return
                 val from = held
-                val close = when {
+                val half = PlayerSheet.halfPx
+                val close: Boolean
+                if (half > 0f) {
+                    val at = if (PlayerSheet.half.value) PlayerStop.HALF else PlayerStop.FULL
+                    val stop = playerStopFor(at, from, velocity, restPx(), half)
+                    close = stop == PlayerStop.MINI
+                    if (!close) PlayerSheet.landAt(half = stop == PlayerStop.HALF)
+                } else close = when {
                     fluid -> playerPullCloses(from, velocity, restPx())
                     velocity >= FLING_VELOCITY -> true
                     velocity <= -FLING_VELOCITY -> false
@@ -292,6 +344,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     }
 
     val nowPlaying = androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.immersive_shell_now_playing)
+    if (halfShown) HalfPlayerScrim { halfIn.value * halfScrimShare(opened(), halfAt()) }
     Box(
         Modifier
             .fillMaxSize()
@@ -323,7 +376,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                     down.consume()
                     caught = true
                     held = sheetY()
-                    PlayerSheet.showFromGesture()
+                    PlayerSheet.resumeFromGesture()
                     val tracker = VelocityTracker()
                     tracker.addPointerInputChange(down)
                     var travelled = 0f
@@ -377,6 +430,8 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             LocalBackdropSourceAlpha provides { if (primed) 1f else 0f },
         ) {
             Box(Modifier.fillMaxSize().then(if (playerPage != null) Modifier.layerBackdrop(playerPage) else Modifier)) {
+                // Under the half stop's card the whole player is neither seen nor read out.
+                Box(Modifier.fillMaxSize().then(if (halfShown) Modifier.clearAndSetSemantics {} else Modifier)) {
                 // A podcast episode gets the podcast player (15 s skips, speed); everything else the music one.
                 if (SongPlayer.isEpisode) {
                     ImmersivePodcastPlayer(navController)
@@ -384,6 +439,12 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                     val bridge = rememberImmersivePlayer(navController)
                     ImmersivePlayer(bridge.state, bridge.actions, navController = navController, studioActive = studioActive)
                 }
+                }
+                if (halfShown) HalfPlayer(
+                    navController, sheetDrag,
+                    height = with(LocalDensity.current) { (heightPx - PlayerSheet.halfPx).coerceAtLeast(1f).toDp() },
+                    share = { halfCard() },
+                )
             }
         }
     }

@@ -620,6 +620,7 @@ private fun AppleMusicPlayer(
                         Modifier.align(Alignment.TopCenter).safeTopPadding()
                             .size(width = 72.dp, height = 48.dp)
                             .semantics { contentDescription = dismissLabel }
+                            .halfStopAction(panel == Panel.NONE)
                             .clickable(
                                 enabled = dismissReady,
                                 interactionSource = remember { MutableInteractionSource() },
@@ -748,7 +749,8 @@ private fun rememberPlayerCanvas(state: ImmersivePlayerState, unobscured: Boolea
         !(com.music.spotui.data.DataSaver.metered && com.music.spotui.data.preferences.isCanvasWifiOnly(context))
     if (!allowed) return remember { PlayerCanvas(null) }
     val generation = com.music.spotui.ui.components.CanvasPlayer.generation
-    val visible = unobscured && PlayerSheet.open.value
+    // Nothing of the clip is seen at the half stop, where the queue lies over it.
+    val visible = unobscured && PlayerSheet.open.value && !PlayerSheet.half.value
     var retained by remember(trackId, generation) { mutableStateOf<String?>(null) }
     val url = if (visible) {
         val vm: com.music.spotui.ui.viewmodel.PlayerViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
@@ -785,6 +787,7 @@ internal fun PlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, blend: 
 private fun Modifier.playerDismissAction(panelOpen: Boolean, enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val label = stringResource(if (panelOpen) R.string.immersive_player_return else R.string.immersive_player_dismiss)
     return semantics { contentDescription = label }
+        .halfStopAction(!panelOpen)
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
             enabled = enabled, role = Role.Button, onClick = onClick)
 }

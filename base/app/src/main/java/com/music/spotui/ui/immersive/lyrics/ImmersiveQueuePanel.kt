@@ -197,6 +197,8 @@ fun ImmersiveQueuePanel(
     contentPadding: PaddingValues = PaddingValues(),
     fullBleedState: ImmersivePlayerState? = null,
     fullBleedActions: ImmersivePlayerActions? = null,
+    /** False where the song that plays already stands above the list. */
+    showCurrent: Boolean = true,
 ) {
     val queue by SongPlayer.engineQueue
     val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
@@ -291,7 +293,7 @@ fun ImmersiveQueuePanel(
     val keepScroll = remember(listState) { keepScrollInList(listState) }
     val direction = LocalLayoutDirection.current
     val current = queue.current
-    val hasCurrent = song.title.value.isNotBlank() || current != null
+    val hasCurrent = showCurrent && (song.title.value.isNotBlank() || current != null)
     val topPad = contentPadding.calculateTopPadding() + 8.dp
     var selectionHeight by remember { mutableStateOf(52.dp) }
     val bottomPad = contentPadding.calculateBottomPadding() + 24.dp + if (selecting) selectionHeight else 0.dp

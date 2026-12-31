@@ -79,6 +79,8 @@ internal class FluidPlayerDock(
     private var capsule by mutableStateOf(Rect.Zero)
     private var sleeve by mutableStateOf(Rect.Zero)
     var scrubLift by mutableStateOf<State<Float>?>(null)
+    /** How far the sheet's edge has opened to the half stop's card (0 on the ordinary way up). */
+    var halfFrame: () -> Float = { 0f }
     private var capturedMini by mutableStateOf<FluidMiniAnchor?>(null)
 
     fun beginHandoff() {
@@ -172,20 +174,30 @@ internal class FluidPlayerDock(
         if (bar.isEmpty || bar.right > size.width + 1f || bar.bottom > size.height + 1f) return@with false
         val t = expansion()
         val edge = 1f - t
+        val half = halfFrame().coerceIn(0f, 1f)
+        // Rounded like a sheet at the half stop, and square again by the time it is home.
+        val halfRadius = 28.dp.toPx() * (edge / 0.12f).coerceAtMost(1f)
         if (usingContinuity()) {
             // Keep the actual cover opaque; the glass/cover material changes on a separate layer.
             clip = t < 1f
             if (clip) {
                 val frame = dockedBounds(bar, Rect(0f, 0f, size.width, size.height), t)
-                shape = DockClip(Rect(frame.left, 0f, frame.right, frame.height), bar.height * 0.5f * edge)
+                shape = DockClip(
+                    Rect(lerp(frame.left, 0f, half), 0f, lerp(frame.right, size.width, half), lerp(frame.height, size.height, half)),
+                    lerp(bar.height * 0.5f * edge, halfRadius, half),
+                )
             }
             alpha = if (t > 0f) 1f else 0f
             return@with true
         }
         clip = t < 1f
         if (clip) {
-            val frame = Rect(bar.left * edge, 0f, lerp(bar.right, size.width, t), lerp(bar.height, size.height, t))
-            shape = DockClip(frame, bar.height * 0.5f * (1f - t * t * t))
+            val frame = Rect(
+                lerp(bar.left * edge, 0f, half), 0f,
+                lerp(lerp(bar.right, size.width, t), size.width, half),
+                lerp(lerp(bar.height, size.height, t), size.height, half),
+            )
+            shape = DockClip(frame, lerp(bar.height * 0.5f * (1f - t * t * t), halfRadius, half))
         }
         alpha = playerBlend(t, 0f, 0.10f)
         true

@@ -48,10 +48,50 @@ object PlayerSheet {
 
     private val landingCue = HapticLanding()
 
-    fun show() = changeOpen(target = true, deliberate = false)
+    /**
+     * While the Immersive player is open: it rests half way up, the song and the queue on it,
+     * instead of over the whole page. Kept through a close, which starts from there.
+     */
+    internal val half = mutableStateOf(false)
+
+    /** The half stop's top edge (px), or 0 where the window has no room for one. */
+    internal var halfPx by mutableFloatStateOf(0f)
+
+    /** A change of stop asked for without a drag, while the player is already open. */
+    internal var moves by mutableIntStateOf(0)
+        private set
+
+    fun show() = showWhole(deliberate = false)
     fun close() = changeOpen(target = false, deliberate = false)
-    internal fun showFromGesture() = changeOpen(target = true, deliberate = true)
+    internal fun showFromGesture() = showWhole(deliberate = true)
     internal fun closeFromGesture() = changeOpen(target = false, deliberate = true)
+
+    /** A finger caught the player as it closed: open again, on its way to the stop it had. */
+    internal fun resumeFromGesture() = changeOpen(target = true, deliberate = true)
+
+    /** The half stop, from the mini player or from the whole one. */
+    internal fun showHalf() {
+        if (half.value && open.value) return
+        half.value = true
+        if (open.value) move(deliberate = true) else changeOpen(target = true, deliberate = true)
+    }
+
+    private fun showWhole(deliberate: Boolean) {
+        val rises = open.value && half.value
+        half.value = false
+        if (rises) move(deliberate) else changeOpen(target = true, deliberate = deliberate)
+    }
+
+    private fun move(deliberate: Boolean) {
+        landingCue.request(open = true, deliberate = deliberate)
+        moves++
+    }
+
+    /** A drag let go between two stops of the open player: the landing there is felt once. */
+    internal fun landAt(half: Boolean) {
+        if (this.half.value != half) landingCue.request(open = true, deliberate = true)
+        this.half.value = half
+    }
 
     private fun changeOpen(target: Boolean, deliberate: Boolean) {
         if (open.value == target) return

@@ -29,8 +29,16 @@ object AlbumRunRules {
     fun atEnd(
         isLast: Boolean, positionMs: Long, durationMs: Long, marginMs: Long,
         playing: Boolean, queuedLeft: Boolean, repeatsSong: Boolean, stopsHere: Boolean,
-    ): Boolean = isLast && playing && !queuedLeft && !repeatsSong && !stopsHere &&
-        durationMs > 0 && positionMs >= durationMs - marginMs
+    ): Boolean = isLast && playing && !queuedLeft && !repeatsSong && !stopsHere && ending(positionMs, durationMs, marginMs)
+
+    /** The song is in its last moments. */
+    fun ending(positionMs: Long, durationMs: Long, marginMs: Long): Boolean = durationMs > 0 && positionMs >= durationMs - marginMs
+
+    /**
+     * Something that took a moment to read may no longer start: the listener acted since ([acted]) and has put
+     * something else on ([moved]) or stopped the music. A seek or a play of the same song is neither.
+     */
+    fun overtaken(acted: Boolean, moved: Boolean, wasWanted: Boolean, wanted: Boolean): Boolean = acted && (moved || (wasWanted && !wanted))
 
     /** [albums] dealt in a new order; [notFirst] (the album just heard) does not come up first when there is a choice. */
     fun <T> deal(albums: List<T>, notFirst: T? = null, random: kotlin.random.Random = kotlin.random.Random.Default): List<T> {

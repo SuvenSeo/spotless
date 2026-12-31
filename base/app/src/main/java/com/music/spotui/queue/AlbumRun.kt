@@ -73,6 +73,8 @@ object AlbumRun {
     private var preparedFor: String? = null
     private var ready: Pair<String, ContextPageModel>? = null
     private var landed = false
+    /** Just started: the end of a song still reported is the one before's, also when the same album plays again. */
+    private var fresh = false
     private var startedAt = 0L
     private var savedAt = 0L
     private var readAgainAt = 0L
@@ -148,13 +150,17 @@ object AlbumRun {
         val album = run.albums.getOrNull(at) ?: return
         starting?.cancel()
         landed = false
+        fresh = true
         preparedFor = null
         startedAt = SystemClock.elapsedRealtime()
         // Another album than the one left: from its first song.
         val next = if (at == run.at) run.copy(active = true) else run.copy(active = true, at = at, trackId = "", positionMs = 0L)
         keep(next)
+        val asked = PlaybackFollow.Asked()
         starting = scope.launch {
             val found = ready?.takeIf { it.first == album.id }?.second ?: withContext(Dispatchers.IO) { read(album.id) }
+            // Something else was put on, or the music paused, while the album was read: the place is kept to go on from.
+            if (asked.overtaken()) { keep(next.copy(active = false)); return@launch }
             val songs = found?.tracks.orEmpty().filter { it.playable && it.spotifyTrackId.isNotBlank() }
             if (found == null || songs.isEmpty()) {
                 Logbook.log("albums: ${album.uri} could not be opened")
@@ -227,7 +233,9 @@ object AlbumRun {
         load()
         val run = held?.takeIf { it.active } ?: return
         val album = run.album ?: return
-        val waitedOut = now.playing && starting?.isActive != true && SystemClock.elapsedRealtime() - startedAt > LAND_MS
+        // The album is still being read: what plays is the one before's, even when it is the same album.
+        if (starting?.isActive == true) return
+        val waitedOut = now.playing && SystemClock.elapsedRealtime() - startedAt > LAND_MS
         when (AlbumRunRules.step(album.uri, AlbumRunRules.Now(now.trackId, now.contextUri, now.queued, now.suggested), landed, waitedOut)) {
             AlbumRunRules.Step.WAIT -> Unit
             AlbumRunRules.Step.LEFT -> { landed = false; keep(run.copy(active = false)) }
@@ -249,13 +257,14 @@ object AlbumRun {
             val next = run.copy(trackId = now.trackId, positionMs = now.positionMs)
             if (moved || !now.playing || SystemClock.elapsedRealtime() - savedAt > SAVE_EVERY_MS) keep(next) else held = next
         }
+        if (!AlbumRunRules.ending(now.positionMs, now.durationMs, PlaybackFollow.END_MARGIN_MS)) fresh = false
         val last = songs.lastOrNull() ?: return
         // Spotify may play another copy of a song than the one listed: then its title says it.
         val isLast = now.trackId == last.spotifyTrackId ||
             (songs.none { it.spotifyTrackId == now.trackId } && now.title.isNotBlank() && now.title.equals(last.title, ignoreCase = true))
         if (!isLast) return
         prepare(run)
-        if (AlbumRunRules.atEnd(isLast, now.positionMs, now.durationMs, PlaybackFollow.END_MARGIN_MS, now.playing,
+        if (!fresh && AlbumRunRules.atEnd(isLast, now.positionMs, now.durationMs, PlaybackFollow.END_MARGIN_MS, now.playing,
                 PlaybackFollow.handQueueLeft(), PlaybackFollow.repeatsSong(), PlaybackFollow.stopsHere())) held?.let(::advance)
     }
 

@@ -42,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -147,6 +149,9 @@ internal class ImmersiveGroupScope {
 
 private val GroupSeparatorInset = 16.dp
 
+/** A group's name above its card: in the sentence case it is written in, in a weight that heads the rows. */
+private val GroupHeaderStyle: TextStyle get() = Immersive.Subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+
 /**
  * An inset grouped section, as in iOS Settings: a small [header] over a rounded [Immersive.Raised]
  * card whose rows are told apart by hairlines, and a [footer] note under it. Nothing is drawn
@@ -168,9 +173,9 @@ internal fun LazyListScope.immersiveGroup(
         Column(Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(top = 14.dp)) {
             if (header != null) {
                 Text(
-                    header.uppercase(),
-                    style = Immersive.Caption,
-                    modifier = Modifier.padding(start = GroupSeparatorInset, bottom = 6.dp),
+                    header,
+                    style = GroupHeaderStyle,
+                    modifier = Modifier.padding(start = GroupSeparatorInset, bottom = 6.dp).semantics { heading() },
                 )
             }
             Column(Modifier.fillMaxWidth().clip(Immersive.Card).background(Immersive.Raised)) {
@@ -225,9 +230,9 @@ internal fun <T> LazyListScope.immersiveLazyGroup(
         Column(Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(top = if (first) 14.dp else 0.dp)) {
             if (first && headerRes != null) {
                 Text(
-                    androidx.compose.ui.res.stringResource(headerRes).uppercase(),
-                    style = Immersive.Caption,
-                    modifier = Modifier.padding(start = GroupSeparatorInset, bottom = 6.dp),
+                    androidx.compose.ui.res.stringResource(headerRes),
+                    style = GroupHeaderStyle,
+                    modifier = Modifier.padding(start = GroupSeparatorInset, bottom = 6.dp).semantics { heading() },
                 )
             }
             val box = Modifier.fillMaxWidth()

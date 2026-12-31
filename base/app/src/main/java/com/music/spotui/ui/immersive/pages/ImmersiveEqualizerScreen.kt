@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -30,7 +32,6 @@ import com.music.spotui.di.EqBands
 import com.music.spotui.di.Loudness
 import com.music.spotui.di.Spatial
 import com.music.spotui.ui.immersive.Immersive
-import com.music.spotui.ui.look.ThinSlider
 import com.music.spotui.ui.screens.crossfeedStep
 import com.music.spotui.ui.screens.dbText
 import com.music.spotui.ui.screens.eqBandLabel
@@ -122,12 +123,12 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
                         modifier = Modifier.width(64.dp))
                     val min = Spatial.MIN_WIDTH
                     val max = Spatial.MAX_WIDTH
-                    ThinSlider(
-                        value = (pref.spatialWidth - min) / (max - min),
-                        onValueChange = { if (pref.spatial) pref.setSpatialWidth(ctx, widthStep(min + it * (max - min)), save = false) },
-                        onValueChangeFinished = { pref.setSpatialWidth(ctx, pref.spatialWidth) },
+                    EqualizerSlider(
+                        name = stringResource(R.string.spatial_width), valueText = widthText(pref.spatialWidth),
+                        value = pref.spatialWidth, min = min, max = max, step = 0.05f, enabled = pref.spatial,
+                        onChange = { pref.setSpatialWidth(ctx, widthStep(it), save = false) },
+                        onDone = { pref.setSpatialWidth(ctx, pref.spatialWidth) },
                         modifier = Modifier.weight(1f),
-                        activeColor = if (pref.spatial) Immersive.Accent else Immersive.TextTertiary,
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(widthText(pref.spatialWidth), style = Immersive.Caption, modifier = Modifier.width(56.dp), textAlign = TextAlign.End)
@@ -142,12 +143,12 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
                         modifier = Modifier.width(64.dp))
                     val min = Crossfeed.MIN_STRENGTH
                     val max = Crossfeed.MAX_STRENGTH
-                    ThinSlider(
-                        value = (pref.crossfeedStrength - min) / (max - min),
-                        onValueChange = { if (pref.crossfeed) pref.setCrossfeedStrength(ctx, crossfeedStep(min + it * (max - min)), save = false) },
-                        onValueChangeFinished = { pref.setCrossfeedStrength(ctx, pref.crossfeedStrength) },
+                    EqualizerSlider(
+                        name = stringResource(R.string.crossfeed_strength), valueText = widthText(pref.crossfeedStrength),
+                        value = pref.crossfeedStrength, min = min, max = max, step = 0.05f, enabled = pref.crossfeed,
+                        onChange = { pref.setCrossfeedStrength(ctx, crossfeedStep(it), save = false) },
+                        onDone = { pref.setCrossfeedStrength(ctx, pref.crossfeedStrength) },
                         modifier = Modifier.weight(1f),
-                        activeColor = if (pref.crossfeed) Immersive.Accent else Immersive.TextTertiary,
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(widthText(pref.crossfeedStrength), style = Immersive.Caption, modifier = Modifier.width(56.dp), textAlign = TextAlign.End)
@@ -203,16 +204,16 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
 /** One band (or the preamp): its name, the look's thin slider in 0.5 dB steps, its gain. */
 @Composable
 private fun DbRow(label: String, value: Float, min: Float, max: Float, enabled: Boolean, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    val shown = stringResource(R.string.equalizer_db, dbText(value))
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp)) {
-        Text(label, style = Immersive.Body.copy(color = if (enabled) Immersive.Text else Immersive.TextTertiary), modifier = Modifier.width(64.dp))
-        ThinSlider(
-            value = (value - min) / (max - min),
-            onValueChange = { if (enabled) onChange(Math.round((min + it * (max - min)) * 2) / 2f) },
-            onValueChangeFinished = onDone,
+        Text(label, style = Immersive.Body.copy(color = if (enabled) Immersive.Text else Immersive.TextTertiary), modifier = Modifier.width(64.dp).semantics { hideFromAccessibility() })
+        EqualizerSlider(
+            name = label, valueText = shown, value = value, min = min, max = max, step = 0.5f, enabled = enabled,
+            onChange = { onChange(Math.round(it * 2) / 2f) },
+            onDone = onDone,
             modifier = Modifier.weight(1f),
-            activeColor = if (enabled) Immersive.Accent else Immersive.TextTertiary,
         )
         Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.equalizer_db, dbText(value)), style = Immersive.Caption, modifier = Modifier.width(56.dp), textAlign = TextAlign.End)
+        Text(shown, style = Immersive.Caption, modifier = Modifier.width(56.dp).semantics { hideFromAccessibility() }, textAlign = TextAlign.End)
     }
 }

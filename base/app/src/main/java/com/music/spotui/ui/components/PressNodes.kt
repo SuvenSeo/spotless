@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.Modifier
@@ -22,6 +23,8 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
+import com.music.spotui.data.preferences.Look
+import com.music.spotui.ui.look.LocalLook
 import com.music.spotui.ui.look.LocalReduceMotion
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -65,6 +68,9 @@ internal class PressScaleNode(
 
     private var listening: kotlinx.coroutines.Job? = null
 
+    /** A keyboard or a switch is on this control: its outline is drawn (see [drawFocusRing]). */
+    private var focused = false
+
     override fun onAttach() {
         // A recycled row must never inherit the old row's half-finished return spring.
         if (scale.value != 1f || scale.isRunning) scale = Animatable(1f)
@@ -74,6 +80,7 @@ internal class PressScaleNode(
     override fun onReset() {
         listening?.cancel()
         scale = Animatable(1f)
+        focused = false
     }
 
     override fun onDetach() {
@@ -87,12 +94,22 @@ internal class PressScaleNode(
             // Pointer and key presses can overlap. A late release must not spring the
             // control back underneath a newer touch, including after source replacement.
             val held = mutableSetOf<PressInteraction.Press>()
+            val focus = mutableSetOf<FocusInteraction.Focus>()
             source.interactions.collect { interaction ->
                 val pressed = held.isNotEmpty()
                 when (interaction) {
                     is PressInteraction.Press -> held.add(interaction)
                     is PressInteraction.Release -> held.remove(interaction.press)
                     is PressInteraction.Cancel -> held.remove(interaction.press)
+                    is FocusInteraction.Focus, is FocusInteraction.Unfocus -> {
+                        if (interaction is FocusInteraction.Focus) focus.add(interaction)
+                        else if (interaction is FocusInteraction.Unfocus) focus.remove(interaction.focus)
+                        if (focused != focus.isNotEmpty()) {
+                            focused = focus.isNotEmpty()
+                            if (isAttached) invalidateDraw()
+                        }
+                        return@collect
+                    }
                     else -> return@collect
                 }
                 val down = held.isNotEmpty()
@@ -113,6 +130,7 @@ internal class PressScaleNode(
         if (new == source) return
         source = new
         scale = Animatable(1f)
+        focused = false
         if (isAttached) {
             listen()
             invalidateDraw()
@@ -124,6 +142,7 @@ internal class PressScaleNode(
         val s = scale.value
         if (s == 1f || currentValueOf(LocalReduceMotion) == true) drawContent()
         else scale(s, s, pivot = center) { this@draw.drawContent() }
+        if (focused && currentValueOf(LocalLook) == Look.IMMERSIVE) drawFocusRing()
     }
 }
 

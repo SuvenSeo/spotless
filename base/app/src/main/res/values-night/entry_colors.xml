@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="entry_splash_system">@color/app_background</color>
+
+    <!-- Home screen widgets. -->
+    <color name="widget_card">#F21C1C1E</color>
+    <color name="widget_text">#FFFFFFFF</color>
+    <color name="widget_text_secondary">#FFB3B3B3</color>
+</resources>

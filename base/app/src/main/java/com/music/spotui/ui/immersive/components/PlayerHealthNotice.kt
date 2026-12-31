@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.myspoti.engine.R
+import com.music.spotui.ui.feedback.TopNotice
+import com.music.spotui.ui.feedback.topNoticeShown
 import com.music.spotui.ui.immersive.Immersive
 
 /**
@@ -45,7 +48,7 @@ fun PlayerHealthNotice(modifier: Modifier = Modifier) {
         if (health.missing.isNotEmpty()) app.myspoti.host.android.Logbook.log("bridge self-test: missing ${health.missing.joinToString()} broken=${health.broken}")
     }
     AnimatedVisibility(
-        visible = health.broken && !ready && !dismissed,
+        visible = topNoticeShown(TopNotice.PLAYER_BROKEN, health.broken && !ready && !dismissed),
         enter = fadeIn(), exit = fadeOut(),
         modifier = modifier,
     ) {
@@ -55,6 +58,7 @@ fun PlayerHealthNotice(modifier: Modifier = Modifier) {
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .fillMaxWidth()
                 .background(Immersive.Raised, RoundedCornerShape(18.dp))
+                .border(0.5.dp, Immersive.GlassEdge, RoundedCornerShape(18.dp))
                 .padding(16.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(12.dp),

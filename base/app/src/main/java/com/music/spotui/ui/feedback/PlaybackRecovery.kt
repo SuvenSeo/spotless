@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +45,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
+import com.music.spotui.data.preferences.Look
 import com.music.spotui.di.PlaybackDecision
+import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.look.LocalLook
 import app.myspoti.engine.R
 
 /** A playback-session choice, not an Activity's timed message. */
@@ -161,19 +167,25 @@ internal object PlaybackRecovery {
 internal fun PlaybackRecoveryHost(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     LaunchedEffect(context) { PlaybackRecovery.clearOrphanNotice(context) }
-    val choice = PlaybackRecovery.current?.takeIf { it.isCurrent() } ?: return
+    val choice = PlaybackRecovery.current?.takeIf { it.isCurrent() }
+    if (!topNoticeShown(TopNotice.RECOVERY, choice != null) || choice == null) return
+    // Immersive: the material and the ink of the look's other notices.
+    val immersive = LocalLook.current == Look.IMMERSIVE
+    val buttons = if (immersive) ButtonDefaults.textButtonColors(contentColor = Immersive.AccentInk) else ButtonDefaults.textButtonColors()
     val countdown = PlaybackRecovery.countdownSeconds
     BoxWithConstraints(modifier.safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
         val compact = maxHeight < 380.dp
         var expanded by remember(choice, compact) { mutableStateOf(!compact) }
         Card(
             modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+            shape = if (immersive) RoundedCornerShape(18.dp) else CardDefaults.shape,
+            border = if (immersive) BorderStroke(0.5.dp, Immersive.GlassEdge) else null,
+            colors = CardDefaults.cardColors(containerColor = if (immersive) Immersive.Raised else MaterialTheme.colorScheme.surface,
+                contentColor = if (immersive) Immersive.Text else MaterialTheme.colorScheme.onSurface),
+            elevation = CardDefaults.cardElevation(defaultElevation = if (immersive) 0.dp else 4.dp),
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                TextButton(onClick = { expanded = !expanded }) {
+                TextButton(colors = buttons, onClick = { expanded = !expanded }) {
                     Text(stringResource(if (expanded) R.string.playback_recovery_collapse else R.string.playback_recovery_title))
                 }
                 if (countdown != null) {
@@ -184,7 +196,7 @@ internal fun PlaybackRecoveryHost(modifier: Modifier = Modifier) {
                             contentDescription = announcement
                             liveRegion = LiveRegionMode.Polite
                         })
-                    TextButton(onClick = { PlaybackRecovery.perform(choice, PlaybackDecision.Action.STAY_PAUSED) }) {
+                    TextButton(colors = buttons, onClick = { PlaybackRecovery.perform(choice, PlaybackDecision.Action.STAY_PAUSED) }) {
                         Text(stringResource(R.string.playback_recovery_stay_paused))
                     }
                 }
@@ -192,13 +204,13 @@ internal fun PlaybackRecoveryHost(modifier: Modifier = Modifier) {
                     Text(choice.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp)
                         .semantics { if (countdown == null) liveRegion = LiveRegionMode.Polite })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { PlaybackRecovery.perform(choice, PlaybackDecision.Action.RETRY) }) {
+                        TextButton(colors = buttons, onClick = { PlaybackRecovery.perform(choice, PlaybackDecision.Action.RETRY) }) {
                             Text(stringResource(R.string.retry_button))
                         }
-                        if (choice.hasNext) TextButton(onClick = { PlaybackRecovery.perform(choice, PlaybackDecision.Action.NEXT) }) {
+                        if (choice.hasNext) TextButton(colors = buttons, onClick = { PlaybackRecovery.perform(choice, PlaybackDecision.Action.NEXT) }) {
                             Text(stringResource(R.string.playback_recovery_next))
                         }
-                        if (choice.allowsSpotify) TextButton(onClick = { PlaybackRecovery.perform(choice, PlaybackDecision.Action.SPOTIFY) }) {
+                        if (choice.allowsSpotify) TextButton(colors = buttons, onClick = { PlaybackRecovery.perform(choice, PlaybackDecision.Action.SPOTIFY) }) {
                             Text(stringResource(R.string.playback_recovery_spotify))
                         }
                     }

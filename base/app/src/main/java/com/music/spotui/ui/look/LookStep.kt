@@ -4,7 +4,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,7 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -83,7 +86,8 @@ fun LookStep(onNext: () -> Unit, offer: LookOffer? = null) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(if (offer != null) R.string.look_offer_title else R.string.setup_look_title), style = text, fontSize = 26.sp,
-                fontWeight = if (immersive) FontWeight.SemiBold else FontWeight.Bold)
+                fontWeight = if (immersive) FontWeight.SemiBold else FontWeight.Bold,
+                modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.setup_look_subtitle), style = text, color = subtle, fontSize = 14.sp)
             LookSegments(look, immersive, family, choose)
             Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -158,7 +162,8 @@ private fun LookSegments(look: Look, immersive: Boolean, family: androidx.compos
         Modifier
             .fillMaxWidth()
             .background(if (immersive) Color.White.copy(alpha = 0.14f) else Color(0xFF242424), outer)
-            .padding(4.dp),
+            .padding(4.dp)
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Look.entries.forEach { option ->
@@ -176,7 +181,7 @@ private fun LookSegments(look: Look, immersive: Boolean, family: androidx.compos
                 Modifier
                     .weight(1f)
                     .background(fill, inner)
-                    .clickable { choose(option) }
+                    .selectable(selected = selected, role = Role.RadioButton) { choose(option) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

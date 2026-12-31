@@ -7,6 +7,7 @@ import com.music.spotui.ui.theme.AppText
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import com.music.spotui.ui.components.pressable
 import com.music.spotui.data.api.AppUpdater
 import com.music.spotui.data.api.UpdateChecker
@@ -67,7 +68,6 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     // "See the extensions" in the dialog a download shows when no download extension is installed.
     LaunchedEffect(Unit) { com.music.spotui.ui.components.DownloadAsk.openRoute.collect { r -> runCatching { navController.navigateSingleTop(r) } } }
 
-    SupportPrompt()
     // The playlists at the top of the library, fetched ahead on Wi-Fi (see PagePrefetch).
     LaunchedEffect(Unit) { com.music.spotui.data.api.PagePrefetch.start() }
 
@@ -160,6 +160,7 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     ) {
     // The Immersive update sheet samples the same page as the other glass surfaces.
     UpdatePrompt()
+    SupportPrompt(navController, immersive)
     // Large windows (tablets, foldables, DeX): each look's tabs in a rail at the side (Classic's
     // MainNavigationRail, Immersive's ImmersiveNavRail); phones keep the bottom bars.
     val large = com.music.spotui.ui.components.windowSize().large
@@ -231,11 +232,11 @@ private fun ImmersiveShell(navController: androidx.navigation.NavHostController,
             miniPlayer = { m -> com.music.spotui.ui.immersive.player.ImmersiveMiniPlayer(m) },
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).then(behindPlayer),
         )
-        // Permissions skipped by the two-step setup, asked once when first needed.
-        com.music.spotui.ui.immersive.components.FirstUsePermissions()
+        // Permissions skipped by the two-step setup, asked once when first needed, with the reason.
+        val route = navController.currentBackStackEntryAsState().value?.destination?.route
+        com.music.spotui.ui.immersive.components.FirstUsePermissions(route)
         // Studio Home carries its own offline state and Downloads action inside the feed.
-        val studioHome = studioHomeActive() &&
-            navController.currentBackStackEntryAsState().value?.destination?.route == Routes.Home.route
+        val studioHome = studioHomeActive() && route == Routes.Home.route
         if (!studioHome) {
             com.music.spotui.ui.immersive.components.OfflinePill(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
         }
@@ -255,20 +256,41 @@ private val updateCardOpen = mutableStateOf(false)
 internal val updateRelease = mutableStateOf<com.music.spotui.data.api.UpdateChecker.Release?>(null)
 
 /**
- * The donation reminder (see SupportReminder): a card a few seconds after launch, only
- * when due, signed in, and no update card is open. "No thanks" closes it for 2 weeks.
+ * The donation reminder (see SupportReminder), only when due, signed in, and no update card is open.
+ * Immersive waits for a quiet Home (see [quietHome]) and asks on its own sheet; closing it in any way
+ * puts the next one months away.
  */
 @Composable
-private fun SupportPrompt() {
+private fun SupportPrompt(navController: androidx.navigation.NavHostController, immersive: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var due by androidx.compose.runtime.remember { mutableStateOf(false) }
     var show by androidx.compose.runtime.remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(12_000)
         val signedIn = context.getSharedPreferences("myspoti_prefs", android.content.Context.MODE_PRIVATE).getBoolean("LoggedIn", false)
-        show = signedIn && !updateCardOpen.value && com.music.spotui.data.api.SupportReminder.isDue(context)
+        due = signedIn && !updateCardOpen.value && com.music.spotui.data.api.SupportReminder.isDue(context)
+    }
+    if (due && !show) {
+        val quiet = !immersive || quietHome(navController)
+        androidx.compose.runtime.LaunchedEffect(quiet) {
+            if (!quiet) return@LaunchedEffect
+            // Not in the middle of a scroll or a search for something to play either.
+            while (immersive && android.os.SystemClock.elapsedRealtime() - com.music.spotui.data.AppVisible.lastTouchAt < SUPPORT_REST_MS) {
+                kotlinx.coroutines.delay(1_000)
+            }
+            show = true
+        }
     }
     if (!show) return
-    val close = { com.music.spotui.data.api.SupportReminder.shown(context); show = false }
+    val close = { com.music.spotui.data.api.SupportReminder.shown(context); show = false; due = false }
+    if (immersive) {
+        ImmersiveSupportSheet(
+            onSupport = { close(); com.music.spotui.data.api.SupportReminder.open(context) },
+            onSponsor = { close(); com.music.spotui.data.api.SupportReminder.openSponsors(context) },
+            onDecline = close,
+        )
+        return
+    }
     SupportDialog(
         supporter = com.music.spotui.data.api.SupportReminder.level != com.music.spotui.data.api.SupportReminder.Level.NONE,
         onSupport = { close(); com.music.spotui.data.api.SupportReminder.open(context) },
@@ -276,6 +298,51 @@ private fun SupportPrompt() {
         onDecline = close,
         onSupported = { level -> com.music.spotui.data.api.SupportReminder.setLevel(context, level); close() },
     )
+}
+
+/** How long Home must have been left untouched before the donation reminder may come up. */
+private const val SUPPORT_REST_MS = 15_000L
+
+/**
+ * Home, with nothing over it: no player, no sheet or dialog (each has a window of its own, which takes
+ * the focus), no keyboard, no notice and no message on screen.
+ */
+@Composable
+private fun quietHome(navController: androidx.navigation.NavHostController): Boolean {
+    val route = navController.currentBackStackEntryAsState().value?.destination?.route
+    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    val keyboard = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    return route == Routes.Home.route && focused && !keyboard && !updateCardOpen.value &&
+        !com.music.spotui.ui.navigation.PlayerSheet.open.value && !com.music.spotui.ui.navigation.PlayerSheet.covering.value &&
+        !com.music.spotui.ui.immersive.shell.GlassHold.held &&
+        com.music.spotui.ui.feedback.TopNoticeSlot.empty && com.music.spotui.ui.feedback.Feedback.current == null
+}
+
+/** The reminder in the Immersive look: whom the links pay, the two of them, and a way out. */
+@Composable
+private fun ImmersiveSupportSheet(onSupport: () -> Unit, onSponsor: () -> Unit, onDecline: () -> Unit) {
+    // The owner's reminder: no extension draws, listens or acts over it.
+    com.music.spotui.extensions.ProtectedSurfaceEffect(app.myspoti.extensions.ProtectedSurface.SUPPORT)
+    com.music.spotui.ui.immersive.sheets.ImmersiveSheet(onDismiss = onDecline) {
+        com.music.spotui.ui.immersive.sheets.ImmersiveSheetTitle(
+            androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.entry_support_title))
+        androidx.compose.material3.Text(
+            androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.entry_support_body),
+            style = com.music.spotui.ui.immersive.Immersive.Subhead,
+            modifier = Modifier.padding(horizontal = 22.dp),
+        )
+        androidx.compose.foundation.layout.Column(
+            Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            com.music.spotui.ui.immersive.components.ImmersiveButton(
+                androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.support_action), onSupport, Modifier.fillMaxWidth(), filled = true)
+            com.music.spotui.ui.immersive.components.ImmersiveButton(
+                androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.support_github_action), onSponsor, Modifier.fillMaxWidth())
+            com.music.spotui.ui.immersive.components.ImmersiveButton(
+                androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.support_decline), onDecline, Modifier.fillMaxWidth())
+        }
+    }
 }
 
 /**
@@ -303,14 +370,14 @@ private fun SupportDialog(supporter: Boolean, onSupport: () -> Unit, onSponsor: 
                     .background(tone(0xFF181818)),
             )
             androidx.compose.material3.Text(
-                androidx.compose.ui.res.stringResource(if (supporter) app.myspoti.engine.R.string.supporter_thanks_title else app.myspoti.engine.R.string.support_title),
+                androidx.compose.ui.res.stringResource(if (supporter) app.myspoti.engine.R.string.supporter_thanks_title else app.myspoti.engine.R.string.entry_support_title),
                 color = AppText, fontFamily = com.music.spotui.ui.theme.AppSans,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 20.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(top = 18.dp),
             )
             androidx.compose.material3.Text(
-                androidx.compose.ui.res.stringResource(if (supporter) app.myspoti.engine.R.string.supporter_thanks_body else app.myspoti.engine.R.string.support_body),
+                androidx.compose.ui.res.stringResource(if (supporter) app.myspoti.engine.R.string.supporter_thanks_body else app.myspoti.engine.R.string.entry_support_body),
                 color = AppText.copy(alpha = 0.8f),
                 fontFamily = com.music.spotui.ui.theme.AppSans, fontSize = 14.sp, lineHeight = 20.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

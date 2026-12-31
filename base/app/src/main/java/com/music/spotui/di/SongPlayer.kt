@@ -689,6 +689,7 @@ object SongPlayer {
             // extension's song, or their shuffle button could only ever turn it on (reported).
             shuffle = isShuffleOn(),
             episode = !ad && isEpisode,
+            live = !ad && LocalPlayer.active.value && LocalPlayer.current()?.isRadio == true,
             lyricLines = if (ad) emptyList() else lyricLines(song),
             liveLyrics = !ad && com.music.spotui.data.preferences.LiveLyricsPref.on,
             mayUseNetwork = ad || routing || waitingBackup || LocalPlayer.current().let {
@@ -3382,6 +3383,7 @@ object SongPlayer {
 
     private fun setSaved(uri: String, on: Boolean, fromUser: Boolean) {
         if (fromUser && uri.isNotBlank()) Haptics.saved(on)
+        if (fromUser && on && uri.startsWith("spotify:artist:")) com.music.spotui.data.PermissionMoments.artistFollowed.tryEmit(Unit)
         intentUri = uri
         intentValue = on
         intentUntil = SystemClock.elapsedRealtime() + 3000

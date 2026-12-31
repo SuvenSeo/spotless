@@ -255,17 +255,19 @@ private fun WelcomeIdentity(compact: Boolean) {
     )
 }
 
+/** Who the app is not, and whose page the password goes to. */
 @Composable
 private fun WelcomePrivacy() {
-    Text(
-        stringResource(R.string.welcome_privacy),
-        color = WelcomeSecondaryInk,
-        fontFamily = SpotlessBodyFont,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.padding(top = 13.dp),
-    )
+    Column(Modifier.padding(top = 13.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        WelcomeNote(stringResource(R.string.entry_welcome_independent))
+        WelcomeNote(stringResource(R.string.welcome_privacy))
+    }
+}
+
+@Composable
+private fun WelcomeNote(text: String) {
+    Text(text, color = WelcomeSecondaryInk, fontFamily = SpotlessBodyFont, fontSize = 12.sp, lineHeight = 16.sp,
+        textAlign = TextAlign.Center)
 }
 
 @Composable

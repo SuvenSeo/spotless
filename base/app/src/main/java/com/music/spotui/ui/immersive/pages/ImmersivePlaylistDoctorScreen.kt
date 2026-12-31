@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -46,6 +49,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveButton
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
@@ -75,7 +79,7 @@ fun ImmersivePlaylistDoctorScreen(navController: NavController) {
     var failure by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableStateOf(0 to 0) }
     var busy by remember { mutableStateOf<String?>(null) }
-    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var confirm by remember { mutableStateOf<Ask?>(null) }
 
     fun say(text: String) = com.music.spotui.ui.feedback.Feedback.show(context, text)
 
@@ -133,7 +137,7 @@ fun ImmersivePlaylistDoctorScreen(navController: NavController) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
         ) {
             immersiveLargeTitle(title)
             item(key = "doctor:intro") {
@@ -276,13 +280,16 @@ fun ImmersivePlaylistDoctorScreen(navController: NavController) {
         ImmersiveTopBar(title = title, listState = listState, onBack = { navController.navigateUp() })
     }
 
-    confirm?.let { (message, action) ->
+    confirm?.let { ask ->
         ImmersiveAlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text(message) },
+            title = { Text(ask.title) },
+            text = ask.detail.takeIf { it.isNotBlank() }?.let { detail ->
+                { Text(detail, modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) }
+            },
             confirmButton = {
-                TextButton(onClick = { confirm = null; action() }) {
-                    Text(stringResource(R.string.doctor_action_delete), color = Immersive.Destructive)
+                TextButton(onClick = { confirm = null; ask.action() }) {
+                    Text(ask.button, color = Immersive.Destructive)
                 }
             },
             dismissButton = {
@@ -292,6 +299,12 @@ fun ImmersivePlaylistDoctorScreen(navController: NavController) {
     }
 }
 
+/** What a finding's button is about to do, shown before it is done. */
+private class Ask(val title: String, val detail: String, val button: String, val action: () -> Unit)
+
+/** The titles a removal takes, one a line. */
+private fun listed(titles: List<String>): String = titles.filter { it.isNotBlank() }.joinToString("\n") { "• $it" }
+
 /** One finding as a row: what it is, which playlists, and the one action it offers. */
 @Composable
 private fun FindingRow(
@@ -299,7 +312,7 @@ private fun FindingRow(
     busy: String?,
     say: (String) -> Unit,
     act: (String, String, suspend () -> Boolean) -> Unit,
-    confirm: (Pair<String, () -> Unit>) -> Unit,
+    confirm: (Ask) -> Unit,
 ) {
     val context = LocalContext.current
     val enabled = busy == null
@@ -309,47 +322,74 @@ private fun FindingRow(
     when (finding) {
         is DoctorFinding.Duplicates -> if (finding.uids.isNotEmpty()) {
             label = context.getString(R.string.doctor_action_clean)
-            run = { act(finding.key, context.getString(R.string.doctor_done_removed, finding.uids.size)) {
-                PlaylistDoctor.removeRows(finding.playlist.id, finding.uids)
-            } }
+            run = {
+                val n = finding.uids.size
+                confirm(Ask(
+                    context.resources.getQuantityString(R.plurals.browse_doctor_remove_copies, n, n, finding.playlist.name),
+                    context.getString(R.string.browse_doctor_first_stays) + "\n\n" + listed(finding.titles),
+                    context.getString(R.string.doctor_action_remove),
+                ) {
+                    act(finding.key, context.getString(R.string.doctor_done_removed, n)) {
+                        PlaylistDoctor.removeRows(finding.playlist.id, finding.uids)
+                    }
+                })
+            }
         }
         is DoctorFinding.Unplayable -> if (finding.uids.isNotEmpty()) {
             label = context.getString(R.string.doctor_action_remove)
-            run = { act(finding.key, context.getString(R.string.doctor_done_removed, finding.uids.size)) {
-                PlaylistDoctor.removeRows(finding.playlist.id, finding.uids)
-            } }
+            run = {
+                val n = finding.uids.size
+                // The finding names a few of them; the preview names every row that goes.
+                val gone = finding.uids.toSet()
+                confirm(Ask(
+                    context.resources.getQuantityString(R.plurals.browse_doctor_remove_songs, n, n, finding.playlist.name),
+                    listed(finding.playlist.tracks.filter { it.uid in gone }.map { it.title }),
+                    context.getString(R.string.doctor_action_remove),
+                ) {
+                    act(finding.key, context.getString(R.string.doctor_done_removed, n)) {
+                        PlaylistDoctor.removeRows(finding.playlist.id, finding.uids)
+                    }
+                })
+            }
         }
         is DoctorFinding.SameTwice -> {
             label = context.getString(R.string.doctor_action_merge)
-            val (target, source) = mergePair(finding.first, finding.second)
-            run = { act(finding.key, context.getString(R.string.doctor_done_merged)) {
-                PlaylistDoctor.merge(target, source)
-            } }
+            run = { confirm(mergeAsk(context, finding.first, finding.second) { target, source ->
+                act(finding.key, context.getString(R.string.doctor_done_merged)) { PlaylistDoctor.merge(target, source) }
+            }) }
         }
         is DoctorFinding.NearIdentical -> {
             label = context.getString(R.string.doctor_action_merge)
-            val (target, source) = mergePair(finding.first, finding.second)
-            run = { act(finding.key, context.getString(R.string.doctor_done_merged)) {
-                PlaylistDoctor.merge(target, source)
-            } }
+            run = { confirm(mergeAsk(context, finding.first, finding.second) { target, source ->
+                act(finding.key, context.getString(R.string.doctor_done_merged)) { PlaylistDoctor.merge(target, source) }
+            }) }
         }
         is DoctorFinding.Empty -> {
             label = context.getString(R.string.doctor_action_delete)
-            run = { confirm(context.getString(R.string.doctor_confirm_delete, finding.playlist.name) to {
+            run = { confirm(Ask(context.getString(R.string.doctor_confirm_delete, finding.playlist.name), "", label.orEmpty()) {
                 act(finding.key, context.getString(R.string.doctor_done_deleted)) { PlaylistDoctor.delete(finding.playlist.id) }
             }) }
         }
         is DoctorFinding.Stale -> {
             label = context.getString(R.string.doctor_action_delete)
-            run = { confirm(context.getString(R.string.doctor_confirm_delete, finding.playlist.name) to {
+            run = { confirm(Ask(context.getString(R.string.doctor_confirm_delete, finding.playlist.name), "", label.orEmpty()) {
                 act(finding.key, context.getString(R.string.doctor_done_deleted)) { PlaylistDoctor.delete(finding.playlist.id) }
             }) }
         }
         is DoctorFinding.MissingLocalFile -> if (finding.keys.isNotEmpty()) {
             label = context.getString(R.string.doctor_action_clean_files)
-            run = { act(finding.key, context.getString(R.string.doctor_done_removed, finding.keys.size)) {
-                PlaylistDoctor.removeLocalFiles(finding.playlistId, finding.keys)
-            } }
+            run = {
+                val n = finding.keys.size
+                confirm(Ask(
+                    context.resources.getQuantityString(R.plurals.browse_doctor_remove_songs, n, n, finding.playlistName),
+                    listed(finding.titles),
+                    context.getString(R.string.doctor_action_remove),
+                ) {
+                    act(finding.key, context.getString(R.string.doctor_done_removed, n)) {
+                        PlaylistDoctor.removeLocalFiles(finding.playlistId, finding.keys)
+                    }
+                })
+            }
         }
     }
 
@@ -401,6 +441,28 @@ private fun mergePair(a: DoctorPlaylist, b: DoctorPlaylist): Pair<DoctorPlaylist
     else -> b to a
 }
 
+/** The preview of a merge: which playlist stays, which songs it gains and which playlist goes. */
+private fun mergeAsk(
+    context: Context,
+    a: DoctorPlaylist,
+    b: DoctorPlaylist,
+    merge: (target: DoctorPlaylist, source: DoctorPlaylist) -> Unit,
+): Ask {
+    val (target, source) = mergePair(a, b)
+    // The songs [PlaylistDoctor.merge] adds.
+    val have = target.tracks.mapTo(HashSet()) { it.key }
+    val added = source.tracks.filter { it.uri.startsWith("spotify:track:") && it.key !in have }.distinctBy { it.uri }
+    val gains = if (added.isEmpty()) context.getString(R.string.browse_doctor_adds_none, target.name)
+    else context.resources.getQuantityString(R.plurals.browse_doctor_adds, added.size, added.size, target.name) + "\n" + listed(added.map { it.title })
+    return Ask(
+        context.getString(R.string.browse_doctor_merge_title, source.name, target.name),
+        gains + "\n\n" + context.resources.getQuantityString(
+            R.plurals.browse_doctor_then_deletes, source.tracks.size, source.name, source.tracks.size,
+        ),
+        context.getString(R.string.doctor_action_merge),
+    ) { merge(target, source) }
+}
+
 /** The groups of findings, in the order they are shown. */
 private enum class DoctorKind(val header: Int, val footer: Int) {
     DUPLICATES(R.string.doctor_group_duplicates, R.string.doctor_group_duplicates_footer),
@@ -435,7 +497,7 @@ private fun safeFileName(name: String): String =
 
 private fun backupName(): String {
     val today = runCatching { LocalDate.now().toString() }.getOrDefault("backup")
-    return PlaylistBackup.fileName("myspoti-playlists", "json", today)
+    return PlaylistBackup.fileName("spotless-playlists", "json", today)
 }
 
 /** Writes [text] to the app's shared cache and hands it to the share sheet. */

@@ -131,7 +131,7 @@ class CollectionDockBackdropTest {
             sampled.assertContrast(light = true)
             sampled.reportHomeContrast()
             assertTrue("same dock bounds after palette change", sampled.miniBounds == live.miniBounds && sampled.homeBounds == live.homeBounds)
-            assertTrue("$shade changed the visible page", sampled.page != live.page)
+            assertTrue("$shade changed the visible page: $sampled after $live", sampled.page != live.page)
             sampled
         }
 

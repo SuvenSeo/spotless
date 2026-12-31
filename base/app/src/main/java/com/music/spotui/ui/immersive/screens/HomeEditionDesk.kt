@@ -223,7 +223,7 @@ private fun DeskTile(
         .graphicsLayer { scaleX = selectedScale.value; scaleY = selectedScale.value }
         .testTag("home_shortcut_$index")
         .frontRowGlass(shape, selected = picked)
-        .then(if (picked) Modifier.border(2.dp, SpotlessHomeGreen, shape) else Modifier)
+        .then(if (picked) Modifier.border(2.dp, HomeAccent, shape) else Modifier)
         .then(if (editing) Modifier.semantics { selected = picked } else Modifier)
         .immersiveClickable(onClick, pressedScale = if (edition.reduced) 1f else .96f)) {
         Crossfade(item, animationSpec = if (edition.reduced) snap() else tween(200), label = "swap shortcuts") { tile ->
@@ -232,7 +232,7 @@ private fun DeskTile(
                 ImmersiveCover(tile.imageUrl, Modifier.size(48.dp).then(if (tile == item) artwork else Modifier), tileCover)
                 Column(Modifier.weight(1f)) {
                     Text(tile.name, style = Immersive.Body.homeDisplay().copy(fontSize = 14.sp, lineHeight = 18.sp,
-                        color = if (active) Immersive.inkOf(SpotlessHomeGreen) else Immersive.Text),
+                        color = if (active) Immersive.inkOf(HomeAccent) else Immersive.Text),
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val byline = tile.editionCredit()
                     if (byline.isNotBlank()) Text(byline, style = Immersive.Caption.homeText(), maxLines = 1,

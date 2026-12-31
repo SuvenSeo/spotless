@@ -52,13 +52,15 @@ import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.pages.ImmersivePageFrame
 import com.music.spotui.ui.immersive.shell.ImmersiveBarAction
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import com.music.spotui.ui.immersive.shell.immersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.screens.messageDay
-import com.music.spotui.ui.screens.messageDayLabel
-import com.music.spotui.ui.screens.messageTime
 import com.music.spotui.ui.screens.route
 
 /**
@@ -82,7 +84,7 @@ fun ImmersiveMessagesScreen(navController: NavController) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
         ) {
             immersiveLargeTitle(title, subtitle = unreadLabel)
             if (messages.isEmpty()) {
@@ -105,7 +107,7 @@ fun ImmersiveMessagesScreen(navController: NavController) {
                 messages.groupBy { messageDay(it.atMs) }.forEach { (day, list) ->
                     item(key = "day:$day") {
                         Text(
-                            messageDayLabel(day),
+                            phoneDayLabel(day),
                             style = Immersive.Caption.copy(fontWeight = FontWeight.SemiBold),
                             modifier = Modifier.fillMaxWidth().padding(start = Immersive.Gutter, end = Immersive.Gutter, top = 18.dp, bottom = 6.dp),
                         )
@@ -143,6 +145,17 @@ fun ImmersiveMessagesScreen(navController: NavController) {
     }
 }
 
+/** Today, yesterday, or the date as the phone writes it. */
+@Composable
+private fun phoneDayLabel(day: java.time.LocalDate): String {
+    val today = java.time.LocalDate.now()
+    return when (day) {
+        today -> stringResource(R.string.recents_today)
+        today.minusDays(1) -> stringResource(R.string.recents_yesterday)
+        else -> com.music.spotui.ui.components.PhoneDates.day(day)
+    }
+}
+
 /** A card that deletes its message when swiped to the left, over the red it is heading for. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -169,7 +182,11 @@ private fun ImmersiveMessageSwipeCard(message: InboxMessage, onClick: () -> Unit
             }
         },
     ) {
-        ImmersiveMessageCard(message, onClick)
+        // The swipe is not there for TalkBack: the same delete is in the card's actions.
+        val delete = stringResource(R.string.messages_delete)
+        Box(Modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction(delete) { MessageStore.remove(message.id); true })
+        }) { ImmersiveMessageCard(message, onClick) }
     }
 }
 
@@ -228,6 +245,6 @@ private fun ImmersiveMessageCard(message: InboxMessage, onClick: () -> Unit) {
                 modifier = Modifier.padding(top = 12.dp),
             )
         }
-        Text(messageTime(message.atMs), style = Immersive.Caption, modifier = Modifier.padding(top = 6.dp))
+        Text(com.music.spotui.ui.components.PhoneDates.time(LocalContext.current, message.atMs), style = Immersive.Caption, modifier = Modifier.padding(top = 6.dp))
     }
 }

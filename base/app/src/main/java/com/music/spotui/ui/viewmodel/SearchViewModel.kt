@@ -32,6 +32,13 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
     private val _results : MutableStateFlow<Response<SearchResults>> = MutableStateFlow(Response.Success(SearchResults()))
     val results : StateFlow<Response<SearchResults>> = _results
 
+    /** The last answer, kept while the next one loads so a page showing it never blanks as a letter is typed. */
+    var latest by androidx.compose.runtime.mutableStateOf(SearchResults())
+        private set
+    /** The words [latest] answers, which is not always what is typed by now. */
+    var latestTerm = ""
+        private set
+
     val likeState = currentSongState.likeState
 
     val currentSongId: State<Int> get() = currentSongState.songId
@@ -101,6 +108,11 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
             if (generation != searchGeneration) return
             val shown = if (result is Response.Success) Response.Success(ContentFilters.apply(result.data)) else result
             _results.value = shown
+            when (shown) {
+                is Response.Success -> { latestTerm = term; latest = shown.data }
+                is Response.Error -> latest = SearchResults()
+                is Response.Loading -> Unit
+            }
             _songs.value = when (shown) {
                 is Response.Success -> Response.Success(shown.data.songs)
                 is Response.Error -> Response.Error(shown.error)

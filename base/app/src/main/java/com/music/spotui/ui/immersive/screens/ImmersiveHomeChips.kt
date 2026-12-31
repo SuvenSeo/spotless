@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.graphicsLayer
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.look.rememberFluidMotion
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.music.spotui.di.rememberSpotlessHapticFeedback
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
@@ -57,7 +55,8 @@ private val ChipShape = RoundedCornerShape(12.dp)
 internal fun ImmersiveChipRow(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = Immersive.Gutter,
-    verticalPadding: Dp = 6.dp,
+    /** None by default: a chip already keeps a 48 dp touch height around the pill it draws. */
+    verticalPadding: Dp = 0.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -93,26 +92,32 @@ internal fun ImmersiveChip(
         val value = animateFloatAsState(if (selected) 1f else 0f, tween(185), label = "filterLift")
         Modifier.graphicsLayer { translationY = -1.5.dp.toPx() * value.value }
     } else Modifier
+    // The touch target is a full 48 dp; the pill drawn inside it keeps its own size. TalkBack is
+    // always told which chip is on, whatever the motion settings.
     Box(
-        modifier = lift.then(if (homeGlass) {
-            Modifier.clip(chipShape).then(if (selected) Modifier.background(Immersive.PressedFill) else Modifier)
-        } else Modifier.clip(chipShape).background(if (selected) Immersive.Text else Immersive.Raised))
-            .then(if (fluid) Modifier.immersiveClickable(onClick = click)
-                else Modifier.clickable(role = Role.Button, onClick = click))
-            .then(if (fluid && !homeGlass) Modifier.semantics { this.selected = selected } else Modifier)
-            .then(if (homeGlass) Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).semantics { this.selected = selected } else Modifier)
-            .padding(horizontal = if (homeGlass) 6.dp else 12.dp, vertical = 6.dp),
+        modifier = lift.heightIn(min = 48.dp)
+            .semantics { this.selected = selected }
+            .immersiveClickable(onClick = click),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = Immersive.Subhead.copy(
-                color = if (selected && !homeGlass) Immersive.Page else Immersive.Text,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-            ),
-            maxLines = if (homeGlass) 2 else 1,
-            overflow = if (homeGlass) TextOverflow.Ellipsis else TextOverflow.Clip,
-        )
+        Box(
+            modifier = (if (homeGlass) {
+                Modifier.clip(chipShape).then(if (selected) Modifier.background(Immersive.PressedFill) else Modifier)
+                    .heightIn(min = 48.dp).widthIn(min = 56.dp)
+            } else Modifier.clip(chipShape).background(if (selected) Immersive.Text else Immersive.Raised))
+                .padding(horizontal = if (homeGlass) 6.dp else 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = Immersive.Subhead.copy(
+                    color = if (selected && !homeGlass) Immersive.Page else Immersive.Text,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                ),
+                maxLines = if (homeGlass) 2 else 1,
+                overflow = if (homeGlass) TextOverflow.Ellipsis else TextOverflow.Clip,
+            )
+        }
     }
 }
 
@@ -155,7 +160,7 @@ internal fun ImmersiveHomeFacets(
         }
         return
     }
-    ImmersiveChipRow(horizontalPadding = horizontalPadding, verticalPadding = if (homeGlass) 4.dp else 6.dp) {
+    ImmersiveChipRow(horizontalPadding = horizontalPadding, verticalPadding = if (homeGlass) 4.dp else 0.dp) {
         if (facet.isEmpty()) {
             ImmersiveChip(labels[""].orEmpty(), selected = true, homeGlass = homeGlass) {}
             for (id in categoryIds) {
@@ -165,15 +170,15 @@ internal fun ImmersiveHomeFacets(
         }
         // Back to everything.
         Box(
-            (if (homeGlass) Modifier.clip(CircleShape).size(48.dp)
-                else Modifier.clip(ChipShape).background(Immersive.Raised))
-                .clickable(role = Role.Button) { select("") }.padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.size(48.dp).immersiveClickable(onClick = { select("") }),
             contentAlignment = Alignment.Center,
         ) {
-            androidx.compose.material3.Icon(
-                androidx.compose.material.icons.Icons.Rounded.Close, contentDescription = labels[""],
-                tint = Immersive.Text, modifier = Modifier.size(18.dp),
-            )
+            Box(if (homeGlass) Modifier else Modifier.clip(ChipShape).background(Immersive.Raised).padding(horizontal = 8.dp, vertical = 7.dp)) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.Rounded.Close, contentDescription = labels[""],
+                    tint = Immersive.Text, modifier = Modifier.size(18.dp),
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             ImmersiveChip(labels[parent] ?: subs.firstOrNull { it.first == parent }?.second.orEmpty(), selected = true,

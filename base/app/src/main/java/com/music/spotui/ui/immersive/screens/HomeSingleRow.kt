@@ -193,7 +193,7 @@ private fun FilterPopup(
                         Text(filter.label, Modifier.weight(1f), style = Immersive.Body.homeText().copy(
                             color = ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp))
                         if (chosen) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp),
-                            tint = Immersive.inkOf(SpotlessHomeGreen))
+                            tint = Immersive.inkOf(HomeAccent))
                     }
                 }
             }

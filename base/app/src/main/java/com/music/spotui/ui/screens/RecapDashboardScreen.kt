@@ -393,7 +393,7 @@ private fun PosterSheet(stats: RecapStats, onClose: () -> Unit) {
                 val bitmap = poster ?: return@PosterAction
                 scope.launch {
                     val ok = withContext(Dispatchers.IO) {
-                        RecapMedia.saveImage(context, bitmap, "myspoti_poster_${stats.year}_${(stats.month ?: 0).toString().padStart(2, '0')}.png")
+                        RecapMedia.saveImage(context, bitmap, "spotless_poster_${stats.year}_${(stats.month ?: 0).toString().padStart(2, '0')}.png")
                     }
                     Toast.makeText(
                         context,
@@ -406,7 +406,7 @@ private fun PosterSheet(stats: RecapStats, onClose: () -> Unit) {
                 val bitmap = poster ?: return@PosterAction
                 scope.launch {
                     val file = withContext(Dispatchers.IO) {
-                        runCatching { ShareCard.write(context, bitmap, "myspoti_poster.png") }.getOrNull()
+                        runCatching { ShareCard.write(context, bitmap, "spotless_poster.png") }.getOrNull()
                     }
                     if (file == null) Toast.makeText(context, context.getString(R.string.recap2_reel_share_failed), Toast.LENGTH_SHORT).show()
                     else ShareCard.handOff(context, file, context.getString(R.string.recap2_poster_chooser))

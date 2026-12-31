@@ -155,7 +155,8 @@ private fun MyNavHostContent(
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveDownloadsScreen(navHostController) else com.music.spotui.ui.screens.DownloadsScreen(navHostController)
         }
         page(Routes.SmartDownloads.route) {
-            com.music.spotui.ui.screens.SmartDownloadsScreen(navHostController)
+            if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveSmartDownloadsScreen(navHostController)
+            else com.music.spotui.ui.screens.SmartDownloadsScreen(navHostController)
         }
         page(Routes.Party.route) {
             com.music.spotui.ui.party.PartyHostScreen(navHostController)
@@ -196,13 +197,15 @@ private fun MyNavHostContent(
 
         // "Your year, actually": the year's deck. A card is an image, so both looks open this one screen.
         page(Routes.YearDeck.route) {
-            com.music.spotui.ui.screens.YearDeckScreen(navHostController)
+            if (isImmersive()) com.music.spotui.ui.screens.ImmersiveYearDeckScreen(navHostController)
+            else com.music.spotui.ui.screens.YearDeckScreen(navHostController)
         }
 
         // Recap 2.0: the month, the year and all time, the reel and the poster. Its own page, so a
         // card can be drawn and captured without the app's chrome around it.
         page(Routes.RecapDashboard.route) {
-            com.music.spotui.ui.screens.RecapDashboardScreen(navHostController)
+            if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveRecapDashboardScreen(navHostController)
+            else com.music.spotui.ui.screens.RecapDashboardScreen(navHostController)
         }
 
         page(Routes.Friends.route) {
@@ -235,7 +238,9 @@ private fun MyNavHostContent(
 
         // Import and export (Settings, the Library's "+"): the review sits between the file and Spotify.
         page("${Routes.Transfer.route}/{tab}", arguments = listOf(navArgument("tab") { defaultValue = "import" })) { entry ->
-            TransferScreen(navHostController, entry.arguments?.getString("tab").orEmpty().ifBlank { "import" })
+            val tab = entry.arguments?.getString("tab").orEmpty().ifBlank { "import" }
+            if (isImmersive()) com.music.spotui.ui.screens.ImmersiveTransferScreen(navHostController, tab)
+            else TransferScreen(navHostController, tab)
         }
 
         // Show mode: the capture self-test and the pulse (Settings > Diagnostics).

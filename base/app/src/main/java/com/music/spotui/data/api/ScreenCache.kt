@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.File
 
@@ -45,6 +46,8 @@ object ScreenCache {
     val home = Entry("home", HomeFeedModel.serializer())
     val libraryRoot = Entry("library_root", ListSerializer(LibraryEntry.serializer()))
     val liked = Entry("liked", ListSerializer(SongsModel.serializer()))
+    /** Search's "Browse all" tiles, each as uri, title, colour and image. */
+    val browse = Entry("browse", ListSerializer(ListSerializer(String.serializer())))
 
     /**
      * When Liked Songs were last read in full from Spotify (not just their newest page): the list

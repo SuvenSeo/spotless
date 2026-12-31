@@ -5,6 +5,7 @@
  */
 package com.music.spotui.ui.immersive.components
 
+import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -25,6 +26,13 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,20 +51,33 @@ import androidx.compose.ui.unit.dp
 import com.bumptech.glide.integration.compose.CrossFade
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
+import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.engine.GlideException
+import com.bumptech.glide.request.RequestListener
+import com.bumptech.glide.request.target.Target
+import com.music.spotui.data.Connection
 import com.music.spotui.data.api.Api
 import com.music.spotui.ui.components.spotifyImageUrl
 import com.music.spotui.ui.immersive.ImmersiveIdentity
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.look.rememberReduceMotion
+import kotlinx.coroutines.flow.first
 
 /**
  * Covers load at [com.bumptech.glide.Priority.LOW]: they are the bulk of every list, and a cover
- * that is on screen is still less urgent than the player's artwork. Hoisted to one value because
+ * that is on screen is still less urgent than the player's artwork. Remembered per cover because
  * Glide's Compose image remembers its request builder by the transform's identity: a fresh lambda
  * per composition built a new builder, and re-ran the request, on every recomposition of a row.
  */
-private val CoverRequest: (com.bumptech.glide.RequestBuilder<android.graphics.drawable.Drawable>) -> com.bumptech.glide.RequestBuilder<android.graphics.drawable.Drawable> =
-    { it.priority(com.bumptech.glide.Priority.LOW) }
+private fun coverRequest(onFailed: () -> Unit): (com.bumptech.glide.RequestBuilder<Drawable>) -> com.bumptech.glide.RequestBuilder<Drawable> = {
+    it.priority(com.bumptech.glide.Priority.LOW).addListener(object : RequestListener<Drawable> {
+        override fun onLoadFailed(e: GlideException?, model: Any?, target: Target<Drawable>, isFirstResource: Boolean): Boolean {
+            onFailed()
+            return false
+        }
+        override fun onResourceReady(resource: Drawable, model: Any, target: Target<Drawable>?, dataSource: DataSource, isFirstResource: Boolean) = false
+    })
+}
 
 /** The hairline every cover carries, so a cover with light edges does not dissolve into the page. */
 fun Modifier.immersiveThumbnailBorder(shape: Shape): Modifier =
@@ -99,6 +120,20 @@ fun ImmersiveCover(
                         tint = Color.White, modifier = Modifier.fillMaxSize(.44f))
                 }
             }
+            // A cover that could not be had shows the placeholder, not an empty plate, and is asked
+            // for again when the network returns.
+            var failed by remember(model) { mutableStateOf(false) }
+            var attempt by remember(model) { mutableIntStateOf(0) }
+            val request = remember(model, attempt) { coverRequest { failed = true } }
+            if (failed) {
+                if (model != Api.HomeCache.LIKED_COVER) ImmersiveCoverPlaceholder(icon = placeholderIcon, modifier = Modifier.matchParentSize())
+                LaunchedEffect(model) {
+                    var wasDown = Connection.offline
+                    snapshotFlow { Connection.offline }.first { down -> (!down && wasDown).also { if (down) wasDown = true } }
+                    failed = false
+                    attempt++
+                }
+            }
             GlideImage(
                 model = model,
                 contentDescription = contentDescription,
@@ -107,7 +142,7 @@ fun ImmersiveCover(
                 // per resolving row means an animator per row across every fling. Rows are short-
                 // lived and their covers are cached, so the fade bought nothing but frame time.
                 modifier = Modifier.fillMaxSize(),
-                requestBuilderTransform = CoverRequest,
+                requestBuilderTransform = request,
             )
         }
     }

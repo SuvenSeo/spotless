@@ -58,25 +58,26 @@ import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import com.music.spotui.data.entity.HomeSubChips
 import com.music.spotui.data.entity.withLikedFirst
-import com.music.spotui.data.preferences.AppFont
 import com.music.spotui.ui.components.pressHint
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
+import com.music.spotui.ui.immersive.components.dimmedAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.components.rememberAway
 import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeAlbumCover
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.navigation.albumRoute
-import com.music.spotui.ui.theme.SpotlessBodyFont
-import com.music.spotui.ui.theme.families
 
-/** Home uses Spotless green; the bar still reads the user's own look. */
+/** The Spotless brand green, for the brand's own surfaces (the updater, the welcome). */
 internal val SpotlessHomeGreen = Color(0xFF02E351)
-private val SpotlessHomeInk = Color(0xFF092517)
-internal val HomeTextFont get() = SpotlessBodyFont
-internal val HomeDisplayFont get() = families(AppFont.CAL_SANS).display
+/** Home follows the look like every other page: the accent and the app font chosen in Settings. */
+internal val HomeAccent: Color get() = Immersive.Accent
+internal val HomeOnAccent: Color get() = Immersive.OnAccent
+internal val HomeTextFont get() = Immersive.Body.fontFamily
+internal val HomeDisplayFont get() = Immersive.Title.fontFamily
 internal fun TextStyle.homeText() = copy(fontFamily = HomeTextFont)
 internal fun TextStyle.homeDisplay() = copy(fontFamily = HomeDisplayFont)
 
@@ -167,10 +168,13 @@ private fun SpotlessHomeFacet(label: String, active: Boolean, click: () -> Unit)
     val fluid = rememberFluidMotion()
     val tint = if (fluid) animateFloatAsState(if (active) 1f else 0f,
         spring(dampingRatio = 1f, stiffness = 710f), label = "home facet") else null
-    val selectedFill = remember { Brush.verticalGradient(listOf(
-        androidx.compose.ui.graphics.lerp(SpotlessHomeGreen, Color.White, 0.44f),
-        SpotlessHomeGreen,
-        androidx.compose.ui.graphics.lerp(SpotlessHomeGreen, Color.Black, 0.17f),
+    val accent = HomeAccent
+    val onAccent = HomeOnAccent
+    val selectedFill = remember(accent, onAccent) { Brush.verticalGradient(listOf(
+        // The highlight only under dark words: white ones on it would wash out.
+        if (onAccent == Color.White) accent else androidx.compose.ui.graphics.lerp(accent, Color.White, 0.44f),
+        accent,
+        androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.12f),
     )) }
     Box(
         Modifier.heightIn(min = 48.dp).semantics { selected = active }
@@ -188,11 +192,11 @@ private fun SpotlessHomeFacet(label: String, active: Boolean, click: () -> Unit)
             contentAlignment = Alignment.Center,
         ) {
             val plain = Immersive.Text
-            val selectedInk = if (active) SpotlessHomeInk else plain
+            val selectedInk = if (active) onAccent else plain
             Text(label, style = Immersive.Caption.homeText().copy(
                 color = selectedInk, fontWeight = FontWeight.Bold, fontSize = 13.sp,
             ), color = ColorProducer {
-                if (tint == null) selectedInk else if (tint.value >= .48f) SpotlessHomeInk else plain
+                if (tint == null) selectedInk else if (tint.value >= .48f) onAccent else plain
             }, maxLines = 1)
         }
     }
@@ -204,6 +208,7 @@ internal fun HomeBrandTitle(title: String, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.myspoti_brand_tile), contentDescription = null, modifier = Modifier.size(32.dp))
         Text(title, style = Immersive.Title.homeDisplay(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        com.music.spotui.ui.immersive.components.OfflineMark()
     }
 }
 
@@ -239,7 +244,7 @@ internal fun HomeShortcutRail(navController: NavController, shortcuts: List<Home
                 val hint = remember(item) { { if (!DataSaver.active) prefetchHomeItem(item) } }
                 val active = rememberHomeCardPlaying(item.contextUri(), playing).value
                 Column(
-                    Modifier.width(cell).pressHint(hint).immersiveClickable(onClick = {
+                    Modifier.width(cell).dimmedAway(rememberAway(item)).pressHint(hint).immersiveClickable(onClick = {
                         if (album != null && continuity != null) continuity.navigate(
                             navController, albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id),
                         ) else onHomeItemClick(navController, item)
@@ -250,12 +255,13 @@ internal fun HomeShortcutRail(navController: NavController, shortcuts: List<Home
                     Box {
                         ImmersiveCover(item.imageUrl,
                             Modifier.size(cell).then(continuity?.artworkModifier() ?: Modifier),
-                            RoundedCornerShape(15.dp),
+                            // Artists are circles here as everywhere else.
+                            if (item is HomeItem.Artist) CircleShape else RoundedCornerShape(15.dp),
                         )
                         if (active) ImmersivePlayingBars(Modifier.align(Alignment.Center))
                     }
                     Text(item.name,
-                        style = Immersive.Caption.homeDisplay().copy(color = if (active) Immersive.inkOf(SpotlessHomeGreen) else Immersive.Text),
+                        style = Immersive.Caption.homeDisplay().copy(color = if (active) Immersive.AccentInk else Immersive.Text),
                         textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -303,7 +309,8 @@ internal fun HomeFrontRow(
                 HomePortraitCard(
                     title = pick.name,
                     caption = pick.cardSubtitle(),
-                    badge = album?.artists?.takeIf { it.isNotBlank() },
+                    // The caption already names the artist.
+                    badge = null,
                     cover = pick.imageUrl,
                     width = width,
                     onOpen = {
@@ -311,7 +318,7 @@ internal fun HomeFrontRow(
                             navController, albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id),
                         ) else onHomeItemClick(navController, pick)
                     },
-                    modifier = Modifier.pressHint(hint),
+                    modifier = Modifier.dimmedAway(rememberAway(pick)).pressHint(hint),
                     artworkModifier = continuity?.artworkModifier() ?: Modifier,
                     contextPlaying = rememberHomeCardPlaying(pick.contextUri(), playingContext).value,
                 )
@@ -393,14 +400,14 @@ private fun HomeResumeButton(sessionPlaying: Boolean, pending: Boolean, onToggle
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(37.dp).frontRowGlass(CircleShape, selected = true)
-            .background(SpotlessHomeGreen.copy(alpha = .96f), CircleShape),
+            .background(HomeAccent.copy(alpha = .96f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (sessionPlaying) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.PlayArrow,
                 contentDescription = stringResource(if (sessionPlaying) R.string.immersive_front_row_open
                     else R.string.immersive_front_row_resume),
-                tint = SpotlessHomeInk, modifier = Modifier.size(22.dp),
+                tint = HomeOnAccent, modifier = Modifier.size(22.dp),
             )
         }
     }

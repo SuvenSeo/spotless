@@ -219,9 +219,10 @@ private fun HeaderTools(style: HomeHeader, reduced: Boolean, friends: () -> Unit
             val photo = ProfileCache.imageUrl
             val initial = ProfileCache.name?.trim()?.firstOrNull()?.uppercase() ?: "•"
             Box(Modifier.size(33.dp).clip(CircleShape).clearAndSetSemantics {}
-                .background(if (style == HomeHeader.GLASS_RAIL) SpotlessHomeGreen else Color(0xFFEEF4F3)),
+                .background(if (style == HomeHeader.GLASS_RAIL) HomeAccent else Color(0xFFEEF4F3)),
                 contentAlignment = Alignment.Center) {
-                Text(initial, style = Immersive.BodyStrong.homeDisplay().copy(color = Color(0xFF0A1515), fontSize = 17.sp),
+                Text(initial, style = Immersive.BodyStrong.homeDisplay().copy(
+                    color = if (style == HomeHeader.GLASS_RAIL) HomeOnAccent else Color(0xFF0A1515), fontSize = 17.sp),
                     maxLines = 1)
                 if (!photo.isNullOrBlank()) ImmersiveCover(photo, Modifier.matchParentSize(), CircleShape,
                     contentDescription = null, border = false)
@@ -305,7 +306,7 @@ private fun HomeFilterStrip(
                 if (reduced) scroll.scrollTo(target) else scroll.animateScrollTo(target, tween(245))
             }
         }
-        val accent = Immersive.inkOf(SpotlessHomeGreen)
+        val accent = Immersive.inkOf(HomeAccent)
         val ink = Immersive.Text
         val fill = remember { Brush.verticalGradient(listOf(Color.White, Color(0xFFDDE5EB))) }
         Row(Modifier.horizontalScroll(scroll).selectableGroup().drawBehind {

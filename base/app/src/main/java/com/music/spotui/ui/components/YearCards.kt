@@ -72,7 +72,7 @@ object YearCards {
     /** Writes the page as a PNG and hands it to the share sheet through the same FileProvider as [ShareCard]. */
     fun share(context: Context, deck: YearDeck, card: YearCard) {
         val app = context.applicationContext
-        val name = "myspoti_year_${card.name.lowercase(Locale.ROOT)}.png"
+        val name = "spotless_year_${card.name.lowercase(Locale.ROOT)}.png"
         val chooser = runCatching { app.getString(R.string.year_deck_share_chooser) }.getOrDefault("Share")
         // The render waits on cover art, so it cannot run on the UI thread.
         Thread {

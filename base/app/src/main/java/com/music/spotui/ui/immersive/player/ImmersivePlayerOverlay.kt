@@ -171,6 +171,13 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     val toHalf = PlayerSheet.half.value
     LaunchedEffect(toHalf, reduce) {
         if (!toHalf) return@LaunchedEffect
+        // Asked for after the phone was turned: the stop is measured for the window as it is now, and
+        // with no room for it the whole player stays as it is.
+        if (primed && PlayerSheet.halfPx <= 0f) {
+            refreshReturnSeat()
+            measureHalf()
+            if (!PlayerSheet.half.value) return@LaunchedEffect
+        }
         halfShown = true
         if (reduce) halfIn.snapTo(1f) else halfIn.animateTo(1f, tween(HALF_CARD_MS))
     }
@@ -179,6 +186,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     LaunchedEffect(halfFits, heightPx) {
         if (heightPx <= 0 || !primed) return@LaunchedEffect
         val was = PlayerSheet.half.value
+        refreshReturnSeat()
         measureHalf()
         if (was && PlayerSheet.open.value && settled.value && held.isNaN()) releaseId++
     }

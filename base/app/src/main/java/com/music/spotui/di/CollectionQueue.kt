@@ -116,13 +116,16 @@ object CollectionQueue {
             undone()
             // Last first: the row each one goes back in front of is there again by then.
             undoLocal.asReversed().forEach { it() }
-            if (undoRemote.isNotEmpty()) SongPlayer.queueSongs(undoRemote.map { it.song }, next = false) { putBack(undoRemote, follower) }
+            if (undoRemote.isNotEmpty()) SongPlayer.queueSongs(undoRemote.map { it.song }, next = false) { count ->
+                if (count == undoRemote.size) putBack(undoRemote, follower)
+            }
         }
     }
 
     /**
      * Songs added again land at the queue's end, as new rows with ids of their own: each is found
-     * there and moved in front of the row it ran ahead of (itself perhaps one of those just added).
+     * there and moved in front of the row it ran ahead of (itself perhaps one of those just added). Only
+     * once they all are there: with one missing, an older copy of the same song would be moved in its place.
      */
     private fun putBack(items: List<SongPlayer.QueueItem>, follower: Map<SongPlayer.QueueItem, SongPlayer.QueueItem?>) {
         val rows = SongPlayer.engineQueue.value.queued.toMutableList()
@@ -144,7 +147,9 @@ object CollectionQueue {
      * not in the context it came from, so it is restored from [before] alone when it had one.
      */
     private fun restore(item: SongPlayer.QueueItem, before: SongPlayer.QueueItem?) {
-        SongPlayer.queueSongs(listOf(item.song), next = false) { putBack(listOf(item), mapOf(item to before)) }
+        SongPlayer.queueSongs(listOf(item.song), next = false) { count ->
+            if (count == 1) putBack(listOf(item), mapOf(item to before))
+        }
     }
 
     /** "Clear queue", once the confirmation is answered: the queued rows go, and the one Undo brings them back in order. */

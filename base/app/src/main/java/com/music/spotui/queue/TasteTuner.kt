@@ -164,11 +164,14 @@ object TasteTuner {
     fun seed(): SongsModel? = SongPlayer.djSong?.let { s -> if (s.spotifyTrackId.isNotBlank()) s else s.copy(spotifyTrackId = SongPlayer.currentTrackId) }
         ?.takeIf { !SongPlayer.isEpisode && it.spotifyTrackId.isNotBlank() }
 
+    private var starting: Job? = null
+
     /** [seed]'s radio, tuned: the song goes on where it is and the songs after it are the ones the settings pick. */
     fun startRadio(seed: SongsModel) {
         if (building) return
         building = true
-        scope.launch {
+        val since = PlaybackFollow.Asked()
+        starting = scope.launch {
             try {
                 val id = Graph.api.radioPlaylistId("spotify:track:${seed.spotifyTrackId}")
                 val page = id?.let {
@@ -178,6 +181,8 @@ object TasteTuner {
                 if (id == null || page == null || radio.isEmpty()) return@launch Feedback.show(Graph.app, R.string.queue_tuner_failed, Feedback.Kind.ERROR)
                 val facts = known()
                 val list = withContext(Dispatchers.Default) { TasteRules.pick(withFamiliar(radio, seed), settings, fact = facts::fact) }
+                // Something else was put on, or the music paused, while the radio was read.
+                if (since.overtaken()) return@launch
                 if (list.isEmpty()) return@launch Feedback.show(Graph.app, R.string.queue_tuner_failed, Feedback.Kind.ERROR)
                 val songs = listOf(seed) + list
                 val still = SongPlayer.currentTrackId == seed.spotifyTrackId
@@ -207,6 +212,7 @@ object TasteTuner {
 
     internal fun forget() {
         tidying?.cancel()
+        starting?.cancel()
         known = null; knownFor = null
         asked.clear(); radios.clear()
     }

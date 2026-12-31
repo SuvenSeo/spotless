@@ -56,4 +56,23 @@ class AlbumRunRulesTest {
         }
         assertEquals(listOf("a"), AlbumRunRules.deal(listOf("a"), notFirst = "a"))
     }
+
+    @Test fun aLateAnswerDoesNotUndoWhatTheListenerDidSince() {
+        fun overtaken(acted: Boolean = true, moved: Boolean = false, wasWanted: Boolean = true, wanted: Boolean = true) =
+            AlbumRunRules.overtaken(acted, moved, wasWanted, wanted)
+        assertTrue(overtaken(moved = true))
+        assertTrue(overtaken(wanted = false))
+        // A seek, or a play while nothing played.
+        assertFalse(overtaken())
+        assertFalse(overtaken(wasWanted = false))
+        // The player went on to the next song by itself.
+        assertFalse(overtaken(acted = false, moved = true, wanted = false))
+    }
+
+    @Test fun onlyTheLastMomentsAreTheEndOfASong() {
+        assertFalse(AlbumRunRules.ending(0, 200_000, 600))
+        assertFalse(AlbumRunRules.ending(199_000, 200_000, 600))
+        assertTrue(AlbumRunRules.ending(199_400, 200_000, 600))
+        assertFalse(AlbumRunRules.ending(10, 0, 600))
+    }
 }

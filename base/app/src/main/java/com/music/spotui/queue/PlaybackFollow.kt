@@ -113,6 +113,20 @@ internal object PlaybackFollow {
     fun repeatsSong(): Boolean = SongPlayer.repeatMode.value.let { it == LocalRepeat.ONE || it == LocalRepeat.ONCE }
     fun handQueueLeft(): Boolean = SongPlayer.engineQueue.value.queued.isNotEmpty()
 
+    /** What played when the listener asked for something that is read first, to tell later whether it is still wanted. */
+    class Asked {
+        private val version = SongPlayer.playbackIntentVersion
+        private val uri = SongPlayer.nowPlaying.value.uri
+        private val wanted = SongPlayer.playbackRequested
+
+        /** The listener picked something else, or paused, since: that is not undone by a late answer. */
+        fun overtaken(): Boolean = AlbumRunRules.overtaken(
+            acted = SongPlayer.playbackIntentVersion != version,
+            moved = SongPlayer.routing || SongPlayer.nowPlaying.value.uri != uri,
+            wasWanted = wanted, wanted = SongPlayer.playbackRequested,
+        )
+    }
+
     /** The account leaves: what it was playing is not carried over to the next one. */
     fun clear() {
         main.removeCallbacks(tick)

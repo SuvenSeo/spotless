@@ -33,10 +33,14 @@ object SavedAlbums {
     fun shuffle() {
         if (reading) return
         reading = true
+        val asked = PlaybackFollow.Asked()
+        val owner = QueueStore.owner()
         scope.launch {
             try {
                 val offline = Connection.offline
                 val albums = withContext(Dispatchers.IO) { if (offline) downloaded() else saved() }
+                // Another account, or something else put on meanwhile: a late answer does not play over it.
+                if (owner != QueueStore.owner() || asked.overtaken()) return@launch
                 when {
                     albums == null -> Feedback.error(Graph.app, R.string.queue_albums_failed) { shuffle() }
                     albums.isEmpty() -> Feedback.show(Graph.app, if (offline) R.string.queue_albums_none_offline else R.string.queue_albums_none, long = true)

@@ -131,14 +131,22 @@ internal class TrackSwipe(private val scope: CoroutineScope) {
     private var felt = false
     private var job: Job? = null
     private var owed: (() -> Unit)? = null
+    /** The change was made and its landing is not over: the cover still stands aside, with no finger on it. */
+    private var landed = false
 
     fun start(touchedWidth: Int) {
-        val landing = owed != null || cover > 0f
+        val landing = owed != null || landed
         job?.cancel()
         settleDebt()
         cover = 0f
         words = 1f
-        if (landing) offset = 0f
+        if (landing) {
+            // A new pull starts from the new song at rest, or a touch back would count as another skip.
+            landed = false
+            offset = 0f
+            side = 0
+            peek = null
+        }
         width = (if (stageWidth > 0) stageWidth else touchedWidth) + gap
         dragged = offset
         felt = false
@@ -178,8 +186,12 @@ internal class TrackSwipe(private val scope: CoroutineScope) {
                 initialVelocity = velocity.coerceIn(-12f * limit, 12f * limit),
             ) { offset = value.coerceIn(-limit, limit) }
             settleDebt()
+            landed = true
             val changed = withTimeoutOrNull(SONG_WAIT_MS) { snapshotFlow { song() }.first { it != before } } != null
-            if (!changed) return@launch springBack(0f)
+            if (!changed) {
+                landed = false
+                return@launch springBack(0f)
+            }
             // The new song's own cover is at rest under the one that came in: it takes over in a fade.
             cover = 1f
             words = 0f
@@ -215,6 +227,7 @@ internal class TrackSwipe(private val scope: CoroutineScope) {
     }
 
     private fun clear() {
+        landed = false
         offset = 0f
         cover = 0f
         words = 1f

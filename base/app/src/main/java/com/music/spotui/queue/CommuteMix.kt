@@ -114,10 +114,13 @@ object CommuteMix {
         if (setup.shows.isEmpty()) return
         if (DataSaver.active || !OfflineStore.networkAllowed(Graph.app)) return Feedback.show(Graph.app, R.string.queue_commute_offline, Feedback.Kind.ERROR, long = true)
         building = true
+        val asked = PlaybackFollow.Asked()
         job = scope.launch {
             try {
                 val plan = setup
                 val mix = withContext(Dispatchers.Default) { build(plan) }
+                // Something else was put on, or the music paused, while the shows were read.
+                if (asked.overtaken()) return@launch
                 if (mix.isEmpty()) return@launch Feedback.show(Graph.app, R.string.queue_commute_nothing, Feedback.Kind.ERROR, long = true)
                 if (mix.none { it.isEpisode }) Feedback.show(Graph.app, R.string.queue_commute_no_news, long = true)
                 play(mix, clearQueue)

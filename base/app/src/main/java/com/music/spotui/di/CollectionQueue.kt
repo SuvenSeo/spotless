@@ -90,13 +90,61 @@ object CollectionQueue {
     }
 
     /**
+     * The queue panel's removals, one row or all that were picked: [items] (in the queue's order) go,
+     * with a single Undo that puts every one of them back in its place. [undone] runs first when it
+     * is taken, for rows the page hid before the queue reported them gone.
+     */
+    fun removeAll(items: List<SongPlayer.QueueItem>, undone: () -> Unit = {}) {
+        if (items.isEmpty()) return
+        val queued = SongPlayer.engineQueue.value.queued
+        val gone = items.toSet()
+        // What each removed row ran ahead of, if that stays or comes back too.
+        val follower = items.associateWith { item -> queued.indexOf(item).takeIf { it >= 0 }?.let { queued.getOrNull(it + 1) } }
+        val undoLocal = ArrayList<() -> Unit>()
+        val undoRemote = ArrayList<SongPlayer.QueueItem>()
+        for (item in items) {
+            if (item.provider == SongPlayer.LOCAL) SongPlayer.removeLocalForUndo(item)?.let { undoLocal += it }
+            else {
+                SongPlayer.removeFromQueue(item)
+                undoRemote += item
+            }
+        }
+        if (undoLocal.isEmpty() && undoRemote.isEmpty()) return undone()
+        val text = if (gone.size == 1) Graph.app.getString(R.string.queue_swipe_removed)
+            else Graph.app.resources.getQuantityString(R.plurals.player_queue_removed, gone.size, gone.size)
+        QueueUndo.post(text) {
+            undone()
+            // Last first: the row each one goes back in front of is there again by then.
+            undoLocal.asReversed().forEach { it() }
+            if (undoRemote.isNotEmpty()) SongPlayer.queueSongs(undoRemote.map { it.song }, next = false) { putBack(undoRemote, follower) }
+        }
+    }
+
+    /**
+     * Songs added again land at the queue's end, as new rows with ids of their own: each is found
+     * there and moved in front of the row it ran ahead of (itself perhaps one of those just added).
+     */
+    private fun putBack(items: List<SongPlayer.QueueItem>, follower: Map<SongPlayer.QueueItem, SongPlayer.QueueItem?>) {
+        val rows = SongPlayer.engineQueue.value.queued.toMutableList()
+        val fresh = HashMap<SongPlayer.QueueItem, SongPlayer.QueueItem>()
+        items.asReversed().forEach { item ->
+            val at = rows.indexOfLast { it.uri == item.uri }
+            if (at >= 0) fresh[item] = rows.removeAt(at)
+        }
+        items.asReversed().forEach { item ->
+            val row = fresh[item] ?: return@forEach
+            val before = follower[item] ?: return@forEach
+            SongPlayer.reorder(row, fresh[before] ?: before, after = false)
+        }
+    }
+
+    /**
      * A removed row back where it was: added again, then placed before the queued row it ran ahead
      * of. Only the queue takes a song back by position — a "Next from" row comes back in the queue,
      * not in the context it came from, so it is restored from [before] alone when it had one.
      */
     private fun restore(item: SongPlayer.QueueItem, before: SongPlayer.QueueItem?) {
-        SongPlayer.queueSongs(listOf(item.song), next = false) { }
-        before?.let { SongPlayer.reorder(item, it, after = false) }
+        SongPlayer.queueSongs(listOf(item.song), next = false) { putBack(listOf(item), mapOf(item to before)) }
     }
 
     /** "Clear queue", once the confirmation is answered: the queued rows go, and the one Undo brings them back in order. */

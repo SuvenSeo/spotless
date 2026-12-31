@@ -600,10 +600,9 @@ fun ImmersiveQueuePanel(
                 picked.clear(); selecting = false
             },
             onRemove = {
-                selectedRows.forEach { row ->
-                    removed += row.key
-                    SongPlayer.removeFromQueue(row.item)
-                }
+                val gone = selectedRows.map { it.key }
+                removed += gone
+                CollectionQueue.removeAll(selectedRows.sortedBy { positions[it.key] }.map { it.item }) { removed -= gone.toSet() }
                 picked.clear(); selecting = false
             },
             modifier = Modifier
@@ -690,8 +689,11 @@ private fun QueueEntry(
 ) {
     val item = row.item
     val remove = {
-        removed += row.key
-        SongPlayer.removeFromQueue(item)
+        // Once: a dismissal can be asked for twice by one swipe.
+        if (row.key !in removed) {
+            removed += row.key
+            CollectionQueue.removeAll(listOf(item)) { removed -= row.key }
+        }
         true
     }
     val playNext = { CollectionQueue.playNext(item); true }
@@ -701,7 +703,9 @@ private fun QueueEntry(
     val laterLabel = stringResource(R.string.immersive_queue_move_later)
     val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
         when (value) {
-            SwipeToDismissBoxValue.StartToEnd -> remove()
+            // Hidden at once by its key; the swipe itself is not kept, or Undo would bring the row
+            // back already swiped away.
+            SwipeToDismissBoxValue.StartToEnd -> { remove(); false }
             // The row springs back rather than staying dismissed: CollectionQueue.playNext shows the
             // new order at once, and a row left in the dismissed state would be drawn as gone
             // through the reports of the order before the move.
@@ -946,7 +950,8 @@ private fun QueueRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(Immersive.RowHeight)
+            // As tall as its two lines ask for: at a large text size both stay whole.
+            .heightIn(min = Immersive.RowHeight)
             .clip(Immersive.CoverMedium)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -960,7 +965,8 @@ private fun QueueRow(
                     selected = true
                     stateDescription = nowPlaying
                 }
-            },
+            }
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!com.music.spotui.ui.screens.curatedTextFirstQueue()) {

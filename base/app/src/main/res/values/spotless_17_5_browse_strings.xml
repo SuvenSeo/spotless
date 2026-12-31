@@ -21,4 +21,79 @@
     <string name="browse_keep_downloading">Keep downloading</string>
     <string name="browse_download_waiting">Waiting</string>
     <string name="browse_download_percent">Downloading %1$d%%</string>
+    <!-- Recap -->
+    <string name="browse_reel_next">Next card</string>
+    <string name="browse_reel_previous">Previous card</string>
+    <string name="browse_recap_start">Your recap starts with the first song you play here.</string>
+    <plurals name="browse_across_listens">
+        <item quantity="one">across %1$d listen in %2$s</item>
+        <item quantity="other">across %1$d listens in %2$s</item>
+    </plurals>
+    <plurals name="browse_plays">
+        <item quantity="one">%1$d play</item>
+        <item quantity="other">%1$d plays</item>
+    </plurals>
+    <plurals name="browse_listens">
+        <item quantity="one">%1$d listen</item>
+        <item quantity="other">%1$d listens</item>
+    </plurals>
+    <plurals name="browse_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="browse_songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <plurals name="browse_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="browse_streak_days">
+        <item quantity="one">%1$d day in a row</item>
+        <item quantity="other">%1$d days in a row</item>
+    </plurals>
+    <plurals name="browse_longest_run">
+        <item quantity="one">Your longest run in this record: %1$d day</item>
+        <item quantity="other">Your longest run in this record: %1$d days</item>
+    </plurals>
+    <plurals name="browse_offline_listens">
+        <item quantity="one">%1$d of these played offline: Spotify\'s own stats never saw it.</item>
+        <item quantity="other">%1$d of these played offline: Spotify\'s own stats never saw them.</item>
+    </plurals>
+    <plurals name="browse_unknown_listens">
+        <item quantity="one">%1$d listen comes from a record that did not say whether the phone was online.</item>
+        <item quantity="other">%1$d listens come from a record that did not say whether the phone was online.</item>
+    </plurals>
+    <!-- Smart downloads -->
+    <plurals name="browse_smart_queued">
+        <item quantity="one">Queued %1$d song</item>
+        <item quantity="other">Queued %1$d songs</item>
+    </plurals>
+    <!-- Pages that could not be read -->
+    <string name="browse_load_failed">Couldn\'t load this. Check your connection.</string>
+    <string name="browse_window_start">Starts</string>
+    <string name="browse_window_end">Ends</string>
+    <!-- Radio -->
+    <string name="browse_radio_artist_hint">Play this artist\'s radio</string>
+    <!-- Playlist doctor: what each button is about to do -->
+    <plurals name="browse_doctor_remove_copies">
+        <item quantity="one">Remove %1$d extra copy from “%2$s”?</item>
+        <item quantity="other">Remove %1$d extra copies from “%2$s”?</item>
+    </plurals>
+    <plurals name="browse_doctor_remove_songs">
+        <item quantity="one">Remove %1$d song from “%2$s”?</item>
+        <item quantity="other">Remove %1$d songs from “%2$s”?</item>
+    </plurals>
+    <string name="browse_doctor_first_stays">The first copy of each song stays.</string>
+    <string name="browse_doctor_merge_title">Merge “%1$s” into “%2$s”?</string>
+    <string name="browse_doctor_adds_none">“%1$s” already has every song.</string>
+    <plurals name="browse_doctor_adds">
+        <item quantity="one">Adds %1$d song to “%2$s”:</item>
+        <item quantity="other">Adds %1$d songs to “%2$s”:</item>
+    </plurals>
+    <plurals name="browse_doctor_then_deletes">
+        <item quantity="one">Then “%1$s” (%2$d song) is deleted. It can be restored from Spotify for 90 days.</item>
+        <item quantity="other">Then “%1$s” (%2$d songs) is deleted. It can be restored from Spotify for 90 days.</item>
+    </plurals>
 </resources>

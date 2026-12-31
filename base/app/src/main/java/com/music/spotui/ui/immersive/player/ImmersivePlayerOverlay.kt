@@ -14,6 +14,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.semantics
@@ -84,9 +87,10 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     val fluid = com.music.spotui.ui.look.rememberFluidMotion()
     val reduceNow by rememberUpdatedState(reduce)
     val studioActive = studioMusicPlayerActive()
-    val continuity = fluid && !reduce && !SongPlayer.isEpisode &&
-        (studioActive || immersiveFullBleedPlayer) &&
-        !com.music.spotui.ui.components.windowSize().twoPane
+    // Every player drawn over a phone's page grows out of the mini player: Original, Full bleed,
+    // Studio and episodes alike. Two panes have no capsule-to-page path of their own.
+    val continuity = fluid && !reduce && !com.music.spotui.ui.components.windowSize().twoPane
+    val widthLeads = !studioActive && immersiveFullBleedPlayer
     var heightPx by remember { mutableIntStateOf(0) }
     var widthPx by remember { mutableIntStateOf(0) }
     // How far down the sheet is (px): 0 open, the rest place away when it is down.
@@ -102,6 +106,8 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     var backOwner by remember { mutableStateOf<Any?>(null) }
     var releaseVelocity by remember { mutableFloatStateOf(0f) }
     var releaseId by remember { mutableIntStateOf(0) }
+    // A finger has caught the player on its way down and still holds it.
+    var caught by remember { mutableStateOf(false) }
     val settled = remember { mutableStateOf(false) }
     var entering by remember { mutableStateOf<FluidMiniAnchor.MiniPull?>(null) }
     fun sheetY(): Float {
@@ -109,8 +115,8 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         val pull = entering ?: return offset.value
         return (restPx() - pull.distance).coerceIn(0f, restPx())
     }
-    val dock = if (fluid) remember(continuity, studioActive, widthPx > heightPx) {
-        FluidPlayerDock(continuity && widthPx <= heightPx, widthLeads = !studioActive) { 1f - sheetY() / restPx().coerceAtLeast(1f) }
+    val dock = if (fluid) remember(continuity, widthLeads, widthPx > heightPx) {
+        FluidPlayerDock(continuity && widthPx <= heightPx, widthLeads = widthLeads) { 1f - sheetY() / restPx().coerceAtLeast(1f) }
     } else null
     androidx.compose.runtime.DisposableEffect(dock) { onDispose { dock?.endHandoff() } }
 
@@ -144,6 +150,8 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         if (close) PlayerSheet.closeFromGesture()
     }
     LaunchedEffect(open, releaseId, reduce, fluid) {
+        // Caught while closing: the finger owns the sheet until it lifts, and its release lands it.
+        if (open && caught && primed) return@LaunchedEffect
         if (!open) {
             if (shown) refreshReturnSeat()
             backOwner = null
@@ -186,6 +194,8 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             settled.value = false
             if (dock?.usingContinuity() != true) PlayerSheet.covering.value = false
             land(restPx(), velocity.coerceAtLeast(0f))
+            // Caught on its very last frame: it is open again, and not put away.
+            if (PlayerSheet.open.value) return@LaunchedEffect
             // A closed sheet is exactly closed, whatever a finger or a cancelled animation left.
             offset.snapTo(restPx())
             dock?.endHandoff()
@@ -304,16 +314,44 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                 alpha = if (!primed) 0f else (1f - (y / rest - 0.75f) / 0.25f).coerceIn(0f, 1f)
             }
             // This detector lives *inside* the translated and clipped layer. A new press on
-            // moving pixels claims the reverse immediately; a press outside hits the real page.
-            .then(if (continuity && !open) Modifier.pointerInput(dock) {
+            // moving pixels catches the closing player in every mode: it stops under the finger,
+            // follows it, and lands where the release sends it. A press outside hits the real page.
+            .pointerInput(sheetDrag) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    if (dock?.usingContinuity() == true && !PlayerSheet.open.value) {
-                        down.consume()
-                        PlayerSheet.showFromGesture()
+                    if (PlayerSheet.open.value || !primed) return@awaitEachGesture
+                    down.consume()
+                    caught = true
+                    held = sheetY()
+                    PlayerSheet.showFromGesture()
+                    val tracker = VelocityTracker()
+                    tracker.addPointerInputChange(down)
+                    var travelled = 0f
+                    var lifted = false
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                                .firstOrNull { it.id == down.id } ?: break
+                            tracker.addPointerInputChange(change)
+                            val dy = change.positionChange().y
+                            change.consume()
+                            if (dy != 0f) {
+                                travelled += kotlin.math.abs(dy)
+                                sheetDrag.drag(dy)
+                            }
+                            if (!change.pressed) {
+                                lifted = true
+                                break
+                            }
+                        }
+                    } finally {
+                        caught = false
+                        // A plain touch brings it back up; a pull decides by its place and speed.
+                        if (lifted && travelled > viewConfiguration.touchSlop) sheetDrag.release(tracker.calculateVelocity().y)
+                        else sheetDrag.cancel()
                     }
                 }
-            } else Modifier)
+            }
             .playerTouchShield()
             .semantics {
                 testTagsAsResourceId = true

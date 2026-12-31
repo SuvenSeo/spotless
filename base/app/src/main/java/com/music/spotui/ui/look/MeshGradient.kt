@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -449,6 +451,21 @@ private fun Color.tuned(): Color {
     hsl[1] = if (hsl[1] < 0.12f) 0f else (hsl[1] * 1.35f).coerceAtMost(1f)
     hsl[2] = hsl[2].coerceIn(0.28f, 0.58f)
     return Color(ColorUtils.HSLToColor(hsl))
+}
+
+/**
+ * The colour words sit on over the mesh of [palette], as one flat estimate: half way between the
+ * field's average and its hardest corner (the [darkest] one for dark words, else the brightest),
+ * under the mesh's own scrim at the height of the player's credits and controls.
+ */
+internal fun meshTextGround(palette: MeshPalette, darkest: Boolean): Color {
+    val field = palette.tunedColors()
+    val hardest = if (darkest) field.minBy { it.luminance() } else field.maxBy { it.luminance() }
+    val count = field.size.toFloat()
+    val average = Color(field.sumOf { it.red.toDouble() }.toFloat() / count,
+        field.sumOf { it.green.toDouble() }.toFloat() / count, field.sumOf { it.blue.toDouble() }.toFloat() / count)
+    val mixed = androidx.compose.ui.graphics.lerp(average, hardest, 0.5f)
+    return Color.Black.copy(alpha = 0.24f).compositeOver(mixed)
 }
 
 private fun Color.dimmed(): Color {

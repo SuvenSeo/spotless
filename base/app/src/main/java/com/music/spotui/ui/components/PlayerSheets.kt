@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -81,6 +82,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -224,19 +227,35 @@ private fun deviceIcon(type: String): ImageVector = when (type.uppercase()) {
 
 // ── Connect: where the music plays ──
 
+/** How often the open Devices sheet looks again (Immersive). */
+private const val DEVICES_REFRESH_MS = 6_000L
+
+/** The Immersive glass sheet does not scroll what is on it: a long list, large text or a phone on its side needs this. */
+@Composable
+private fun Modifier.sheetScroll(): Modifier =
+    if (isImmersive()) verticalScroll(androidx.compose.foundation.rememberScrollState()) else this
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DevicesSheet(onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var devices by remember { mutableStateOf<List<SongPlayer.ConnectDevice>?>(null) }
     var quality by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { devices = SongPlayer.devices() }
+    val immersive = isImmersive()
+    LaunchedEffect(Unit) {
+        devices = SongPlayer.devices()
+        // Immersive: a speaker switched on while the sheet is open turns up in it.
+        while (immersive) {
+            kotlinx.coroutines.delay(DEVICES_REFRESH_MS)
+            devices = SongPlayer.devices()
+        }
+    }
     val remote = SongPlayer.activeDevice.value
     val route = rememberAudioRoute()
     val headphones = remote == null && route.kind != AudioRoute.Kind.SPEAKER
     if (quality) QualitySheet(onDismiss = { quality = false })
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().sheetScroll().navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
                 stringResource(R.string.listen_on),
                 color = LookText, fontSize = 22.sp, fontWeight = FontWeight.Bold,
@@ -329,14 +348,19 @@ fun DevicesSheet(onDismiss: () -> Unit) {
 private fun DeviceRow(icon: ImageVector, name: String, detail: String?, current: Boolean = false, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+            .semantics { if (current) selected = true }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
         Icon(icon, contentDescription = null, tint = if (current) Green else LookText, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(16.dp))
-        Column {
+        val immersive = isImmersive()
+        Column(if (immersive) Modifier.weight(1f) else Modifier) {
             Text(name, color = if (current) Green else LookText, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             if (detail != null) Text(detail, color = LookMuted, fontSize = 13.sp)
         }
+        // The one that plays has a tick too, not a colour alone.
+        if (current && immersive) Icon(Icons.Default.Check, contentDescription = null, tint = Green, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -559,7 +583,7 @@ private object JamLinks {
 fun SleepTimerSheet(onDismiss: () -> Unit) {
     val active = SongPlayer.sleepEndsAt.value != null
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().sheetScroll().navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
                 stringResource(R.string.context_menu_sleep_timer),
                 color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold,

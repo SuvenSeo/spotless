@@ -58,8 +58,16 @@ object Haptics {
 
     fun click() = send(HapticCue.ACTION)
     internal fun transport(source: String) {
-        if (HapticPolicy.deliberateTransport(source)) click()
+        if (!transportFelt && HapticPolicy.deliberateTransport(source)) click()
     }
+
+    /** A swipe has already been felt at its threshold: the skip it makes does not click a second time. */
+    private var transportFelt = false
+    internal fun withoutTransportClick(block: () -> Unit) {
+        transportFelt = true
+        try { block() } finally { transportFelt = false }
+    }
+    internal fun arm() = send(HapticCue.ARM)
     internal fun pick() = send(HapticCue.PICK)
     internal fun detent() = send(HapticCue.DETENT)
     internal fun grab() = send(HapticCue.GRAB)

@@ -44,10 +44,11 @@ internal fun BoxScope.FluidSeekHint(owner: PlayerScrub, durationMs: Long, format
     val seconds by remember(owner, durationMs) {
         derivedStateOf { (durationMs * owner.value.coerceIn(0f, 1f)).toLong() / 1000L }
     }
+    val knob = Immersive.OnArtwork
     Canvas(Modifier.matchParentSize()) {
         val strength = lift.value.coerceIn(0f, 1f)
         val tip = Offset(size.width * owner.value.coerceIn(0f, 1f), size.height / 2f)
-        drawCircle(Color.White, (7f + 4f * strength).dp.toPx(), tip, alpha = strength)
+        drawCircle(knob, (7f + 4f * strength).dp.toPx(), tip, alpha = strength)
     }
     Text(
         text = remember(seconds, format) { format(seconds * 1000L) },

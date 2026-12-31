@@ -62,6 +62,8 @@ internal fun StudioMiniPlayerContent(
     playbackRequested: Boolean,
     blend: SongBlend?,
     textAlpha: () -> Float = { 1f },
+    /** What a swipe along the bar does to the cover and the words. */
+    contentModifier: Modifier = Modifier,
     onOpen: () -> Unit,
     onPrevious: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -83,7 +85,8 @@ internal fun StudioMiniPlayerContent(
         ) {
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp).testTag("studio_mini_open").semantics { contentDescription = description }
-                    .immersiveClickable(onClick = onOpen, role = Role.Button),
+                    .immersiveClickable(onClick = onOpen, role = Role.Button)
+                    .then(contentModifier),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (wide) {

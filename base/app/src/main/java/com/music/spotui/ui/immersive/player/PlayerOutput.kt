@@ -7,12 +7,24 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import app.myspoti.engine.R
+import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.components.activeDeviceLabel
+import com.music.spotui.ui.immersive.Immersive
+import kotlinx.coroutines.delay
 import com.music.spotui.ui.components.AudioRoute
 import com.music.spotui.ui.components.rememberAudioRoute
 
@@ -64,4 +76,41 @@ internal fun rememberOutputGlyph(muted: Boolean): OutputGlyph {
         AudioRoute.Kind.WIRED -> OutputGlyph(Icons.Rounded.Headphones, stringResource(R.string.headphones))
         AudioRoute.Kind.SPEAKER -> OutputGlyph(Icons.Rounded.Cast, stringResource(R.string.immersive_player_devices))
     }
+}
+
+/** Whole minutes until [endsAt] (elapsedRealtime), the one under way counted. */
+internal fun sleepMinutesLeft(endsAt: Long, now: Long): Int =
+    ((endsAt - now).coerceAtLeast(0L) + 59_999L).div(60_000L).toInt()
+
+/** When the sleep timer ends what plays, in words; null while none runs. */
+@Composable
+internal fun sleepTimeLeft(): String? {
+    val endsAt = SongPlayer.sleepEndsAt.value ?: return null
+    if (endsAt < 0L) return stringResource(R.string.player_sleep_ends_with_this)
+    val minutes by produceState(sleepMinutesLeft(endsAt, android.os.SystemClock.elapsedRealtime()), endsAt) {
+        while (true) {
+            value = sleepMinutesLeft(endsAt, android.os.SystemClock.elapsedRealtime())
+            delay(1_000L)
+        }
+    }
+    val shown = minutes.coerceAtLeast(1)
+    return pluralStringResource(R.plurals.player_sleep_ends_in, shown, shown)
+}
+
+/** The quiet line under the player's last row: where the sound goes, and when the sleep timer ends it. */
+@Composable
+internal fun PlayerStatusLine(modifier: Modifier = Modifier) {
+    val device = activeDeviceLabel()
+    val sleep = sleepTimeLeft()
+    val tint = LocalPlayerTint.current
+    val quiet = LocalPlayerQuiet.current
+    Text(
+        text = if (sleep == null) device else stringResource(R.string.player_status_pair, sleep, device),
+        style = Immersive.Caption,
+        color = ColorProducer { tint.value.copy(alpha = quiet) },
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
 }

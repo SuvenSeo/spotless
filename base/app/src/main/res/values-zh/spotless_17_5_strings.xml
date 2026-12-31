@@ -332,7 +332,6 @@
     <string name="outside_nfc_hold">将手机背面贴近空白 NFC 贴纸，并保持一秒不动。</string>
     <string name="outside_nfc_replaces">贴纸上的已有内容将被替换为普通的 Spotify 链接。</string>
     <string name="outside_nfc_done_title">贴纸已就绪</string>
-    <string name="outside_nfc_done">用已解锁的手机触碰贴纸即可打开此页面。如果你有多个音乐应用，Android 可能会询问使用哪一个。</string>
     <string name="outside_nfc_read_only">此贴纸已锁定，无法更改。请换一张。</string>
     <string name="outside_nfc_too_small">此贴纸容量太小，存不下链接。请换一张。</string>
     <string name="outside_nfc_not_supported">这种标签无法存储链接。请尝试 NTAG213 或类似型号的 NFC 贴纸。</string>

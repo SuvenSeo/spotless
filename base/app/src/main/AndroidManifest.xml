@@ -177,7 +177,7 @@
                     android:scheme="https"
                     android:host="spoti.fi" />
             </intent-filter>
-            <!-- A sticker written from an album's or playlist's menu: its page opens, nothing plays by itself. -->
+            <!-- A sticker written from an album's or playlist's menu: its page opens and it plays (see StickerPlay). -->
             <intent-filter>
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
                 <category android:name="android.intent.category.DEFAULT" />

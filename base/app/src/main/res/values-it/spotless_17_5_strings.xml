@@ -361,7 +361,6 @@
     <string name="outside_nfc_hold">Appoggia il retro del telefono a un adesivo NFC vuoto e tienilo fermo per un secondo.</string>
     <string name="outside_nfc_replaces">Tutto ciò che è già sull\'adesivo viene sostituito da un semplice link Spotify.</string>
     <string name="outside_nfc_done_title">Adesivo pronto</string>
-    <string name="outside_nfc_done">Toccalo con un telefono sbloccato per aprire questa pagina. Se hai più app di musica, Android potrebbe chiederti quale usare.</string>
     <string name="outside_nfc_read_only">Questo adesivo è bloccato e non può essere modificato. Provane un altro.</string>
     <string name="outside_nfc_too_small">Questo adesivo è troppo piccolo per il link. Provane un altro.</string>
     <string name="outside_nfc_not_supported">Questo tipo di tag non può contenere un link. Prova un adesivo NFC venduto come NTAG213 o simile.</string>

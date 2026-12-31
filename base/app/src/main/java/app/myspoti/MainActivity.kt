@@ -863,10 +863,12 @@ class MainActivity : AppCompatActivity() {
                     runCatching { MyspotiRuntime.api.player.play(uri) }
                 }
             }
-            // An NFC sticker: the page of its album or playlist, and never a song that starts by itself.
+            // An NFC sticker: the page of its album or playlist. One this app wrote also plays, once per
+            // touch: a recreated activity does not come here, and other Spotify tags only open their page.
             android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED -> {
                 val uri = intent.data?.toString()?.let(::spotifyUri) ?: return
                 if (uri.split(':').getOrNull(1) in setOf("playlist", "album")) com.music.spotui.data.api.InviteLinks.page.value = uri
+                if (signedIn) com.music.spotui.nfc.NfcSticker.toPlay(intent)?.let(com.music.spotui.nfc.StickerPlay::start)
             }
             android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
                 val query = intent.getStringExtra(android.app.SearchManager.QUERY).orEmpty()

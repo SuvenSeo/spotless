@@ -419,7 +419,6 @@
     <string name="outside_nfc_hold">Приложите телефон задней стороной к пустой наклейке NFC и подержите секунду неподвижно.</string>
     <string name="outside_nfc_replaces">Всё, что уже записано на метке, заменит обычная ссылка Spotify.</string>
     <string name="outside_nfc_done_title">Метка готова</string>
-    <string name="outside_nfc_done">Коснитесь её разблокированным телефоном, чтобы открыть эту страницу. Если музыкальных приложений несколько, Android может спросить, какое использовать.</string>
     <string name="outside_nfc_read_only">Эта метка заблокирована, её нельзя изменить. Попробуйте другую.</string>
     <string name="outside_nfc_too_small">На этой метке слишком мало места для ссылки. Попробуйте другую.</string>
     <string name="outside_nfc_not_supported">На метку этого типа нельзя записать ссылку. Попробуйте наклейку NFC с маркировкой NTAG213 или похожую.</string>

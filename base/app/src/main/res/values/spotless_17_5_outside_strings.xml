@@ -31,7 +31,6 @@
     <string name="outside_nfc_hold">Touch the back of the phone to an empty NFC sticker and keep it still for a second.</string>
     <string name="outside_nfc_replaces">Anything already on the sticker is replaced by a plain Spotify link.</string>
     <string name="outside_nfc_done_title">Sticker ready</string>
-    <string name="outside_nfc_done">Touch it with an unlocked phone to open this page. If you have more than one music app, Android may ask which to use.</string>
     <string name="outside_nfc_read_only">This sticker is locked and can\'t be changed. Try another one.</string>
     <string name="outside_nfc_too_small">This sticker is too small for the link. Try another one.</string>
     <string name="outside_nfc_not_supported">This kind of tag can\'t hold a link. Try an NFC sticker sold as NTAG213 or similar.</string>

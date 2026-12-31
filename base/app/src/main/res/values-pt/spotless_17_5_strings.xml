@@ -361,7 +361,6 @@
     <string name="outside_nfc_hold">Encosta a parte de trás do telemóvel a um autocolante NFC vazio e mantém-no quieto durante um segundo.</string>
     <string name="outside_nfc_replaces">O que já estiver no autocolante é substituído por uma simples ligação do Spotify.</string>
     <string name="outside_nfc_done_title">Autocolante pronto</string>
-    <string name="outside_nfc_done">Toca-lhe com um telemóvel desbloqueado para abrir esta página. Se tiveres mais de uma app de música, o Android pode perguntar qual usar.</string>
     <string name="outside_nfc_read_only">Este autocolante está bloqueado e não pode ser alterado. Experimenta outro.</string>
     <string name="outside_nfc_too_small">Este autocolante é demasiado pequeno para a ligação. Experimenta outro.</string>
     <string name="outside_nfc_not_supported">Este tipo de etiqueta não suporta ligações. Experimenta um autocolante NFC do tipo NTAG213 ou semelhante.</string>

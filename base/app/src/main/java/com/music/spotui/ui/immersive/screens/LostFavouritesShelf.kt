@@ -32,6 +32,9 @@ import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.feedback.Feedback
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCard
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth
+import com.music.spotui.ui.immersive.components.dimmedArt
+import com.music.spotui.ui.immersive.components.rememberNeedsConnection
+import com.music.spotui.ui.immersive.components.saidAway
 import com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -105,6 +108,7 @@ internal fun LostFavouritesShelf(navController: NavController, lost: List<Histor
     HomeShelf(title = stringResource(R.string.history_lost_title)) {
         items(cards.size, key = { cards[it].second.spotifyTrackId }) { i ->
             val (song, model) = cards[i]
+            val away = rememberNeedsConnection(model)
             ImmersiveShelfCard(
                 title = model.title,
                 subtitle = stringResource(
@@ -116,7 +120,8 @@ internal fun LostFavouritesShelf(navController: NavController, lost: List<Histor
                 onLongClick = { menu = model },
                 textFont = HomeTextFont,
                 titleFont = HomeDisplayFont,
-                modifier = Modifier.width(ImmersiveShelfCardWidth),
+                artworkModifier = Modifier.dimmedArt(away),
+                modifier = Modifier.width(ImmersiveShelfCardWidth).saidAway(away),
             )
         }
     }

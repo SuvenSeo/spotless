@@ -64,10 +64,14 @@ import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
 import com.music.spotui.ui.immersive.components.dimmedArt
+import com.music.spotui.ui.immersive.components.dimmedUnderWords
 import com.music.spotui.ui.immersive.components.saidAway
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.rememberAway
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.immersive.motion.ImmersiveHomeAlbumCover
 import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeAlbumCover
+import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeCover
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.look.rememberFluidMotion
 import com.music.spotui.ui.navigation.albumRoute
@@ -260,6 +264,29 @@ internal fun HomeShelf(
     }
 }
 
+/**
+ * The cover of a Home card, whatever the card opens (an album, a playlist, an artist, a show), ready
+ * to travel into that page. Hand the card's tap to [openHomeItem].
+ */
+@Composable
+internal fun rememberHomeItemCover(
+    item: HomeItem, corners: CoverCorners, round: Boolean = item is HomeItem.Artist,
+): ImmersiveHomeAlbumCover? {
+    val own = if (round) CoverCorners.Circle else corners
+    return if (item is HomeItem.Album) rememberImmersiveHomeAlbumCover(item.id, item.imageUrl, own)
+    else rememberImmersiveHomeCover(item.imageUrl, own)
+}
+
+/** Opens what a Home card shows, its [cover] going along when it opens a page. */
+internal fun openHomeItem(navController: NavController, item: HomeItem, cover: ImmersiveHomeAlbumCover?) {
+    when {
+        cover == null -> onHomeItemClick(navController, item)
+        item is HomeItem.Album ->
+            cover.navigate(navController, albumRoute(item.name, item.artists.ifBlank { item.subtitle }, item.id))
+        else -> cover.open { onHomeItemClick(navController, item) }
+    }
+}
+
 @Composable
 internal fun HomeShortcutRail(navController: NavController, shortcuts: List<HomeItem>, playing: State<String>) {
     BoxWithConstraints {
@@ -268,16 +295,13 @@ internal fun HomeShortcutRail(navController: NavController, shortcuts: List<Home
         HomeShelf(stringResource(R.string.spotless_home_shortcuts), gap = 8.dp, bottom = 20.dp) {
             items(shortcuts.size, key = { keys[it] }, contentType = { shortcuts[it].cardKind() }) { index ->
                 val item = shortcuts[index]
-                val album = item as? HomeItem.Album
-                val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
+                val continuity = rememberHomeItemCover(item, CoverCorners(15.dp))
                 val hint = remember(item) { { if (!DataSaver.active) prefetchHomeItem(item) } }
                 val active = rememberHomeCardPlaying(item.contextUri(), playing).value
                 val away = rememberAway(item)
                 Column(
                     Modifier.width(cell).saidAway(away).pressHint(hint).immersiveClickable(onClick = {
-                        if (album != null && continuity != null) continuity.navigate(
-                            navController, albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id),
-                        ) else onHomeItemClick(navController, item)
+                        openHomeItem(navController, item, continuity)
                     }),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -333,8 +357,7 @@ internal fun HomeFrontRow(
             }
             items(picks.size, key = { "pick:${keys[it]}" }, contentType = { picks[it].cardKind() }) { index ->
                 val pick = picks[index]
-                val album = pick as? HomeItem.Album
-                val continuity = rememberImmersiveHomeAlbumCover(album?.id, pick.imageUrl)
+                val continuity = rememberHomeItemCover(pick, CoverCorners(22.dp))
                 val hint = remember(pick) { { if (!DataSaver.active) prefetchHomeItem(pick) } }
                 val away = rememberAway(pick)
                 HomePortraitCard(
@@ -344,13 +367,9 @@ internal fun HomeFrontRow(
                     badge = null,
                     cover = pick.imageUrl,
                     width = width,
-                    onOpen = {
-                        if (album != null && continuity != null) continuity.navigate(
-                            navController, albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id),
-                        ) else onHomeItemClick(navController, pick)
-                    },
+                    onOpen = { openHomeItem(navController, pick, continuity) },
                     modifier = Modifier.saidAway(away).pressHint(hint),
-                    artworkModifier = (continuity?.artworkModifier() ?: Modifier).dimmedArt(away),
+                    artworkModifier = Modifier.dimmedUnderWords(away).then(continuity?.artworkModifier() ?: Modifier),
                     contextPlaying = rememberHomeCardPlaying(pick.contextUri(), playingContext).value,
                 )
             }

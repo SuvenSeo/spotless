@@ -71,6 +71,8 @@ import com.music.spotui.ui.immersive.components.ImmersiveSongRowSkeleton
 import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveSongListSkeleton
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.immersive.motion.rememberTravellingCover
 import com.music.spotui.ui.immersive.screens.ImmersiveChip
 import com.music.spotui.ui.immersive.screens.ImmersiveChipRow
 import com.music.spotui.ui.immersive.screens.ImmersiveRowDivider
@@ -263,14 +265,15 @@ private fun GroupRow(group: RecentGroup, expanded: Boolean, onToggle: () -> Unit
         label = "recents chevron",
     )
     val artist = group.context.kind == MediaKind.ARTIST
+    val travel = rememberTravellingCover(group.context.images.best(300)?.url, if (artist) CoverCorners.Circle else CoverCorners(6.dp))
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .immersiveClickable(onClick = onOpen, pressedScale = 0.98f)
+            .immersiveClickable(onClick = travel?.opening(onOpen) ?: onOpen, pressedScale = 0.98f)
             .padding(horizontal = Immersive.Gutter, vertical = 4.dp),
     ) {
-        RecentCover(group.context, round = artist)
+        RecentCover(group.context, round = artist, artwork = travel?.artworkModifier() ?: Modifier)
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
             // A context the server could not name (a withdrawn album) still reads: its count is
             // the only thing left to title the row with, and the subtitle line is then dropped
@@ -328,11 +331,11 @@ private fun PlayRow(item: RecentItem, modifier: Modifier = Modifier, onClick: ()
  * Liked Songs carries a heart badge over its cover.
  */
 @Composable
-private fun RecentCover(context: RecentItem, round: Boolean) {
+private fun RecentCover(context: RecentItem, round: Boolean, artwork: Modifier = Modifier) {
     Box(Modifier.size(52.dp)) {
         ImmersiveCover(
             url = context.images.best(300)?.url,
-            modifier = Modifier.size(52.dp),
+            modifier = Modifier.size(52.dp).then(artwork),
             shape = if (round) CircleShape else Immersive.CoverSmall,
         )
         if (context.uri == LIKED_URI || context.kind == MediaKind.COLLECTION) {

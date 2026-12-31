@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.components
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -18,6 +19,7 @@ import com.music.spotui.data.entity.LibraryEntry
 import com.music.spotui.data.offline.OfflineCollections
 import com.music.spotui.data.offline.OfflineStore
 import com.music.spotui.radio.RadioFeaturePref
+import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.screens.LOCAL_PLAYLIST_PREFIX
 
 /**
@@ -79,4 +81,14 @@ internal fun Modifier.saidAway(away: Boolean): Modifier {
 }
 
 /** Dims the picture of what needs a connection. Its words are left alone, so they stay readable. */
-internal fun Modifier.dimmedArt(away: Boolean): Modifier = if (away) alpha(0.45f) else this
+internal fun Modifier.dimmedArt(away: Boolean): Modifier = if (away) alpha(AWAY_ART_ALPHA) else this
+
+/**
+ * As [dimmedArt], for a picture with words over it: it fades into the scrim those words are read
+ * on rather than into the page, so they only get easier to read.
+ */
+internal fun Modifier.dimmedUnderWords(away: Boolean): Modifier =
+    if (away) background(Immersive.Scrim).alpha(AWAY_ART_ALPHA) else this
+
+/** How much of a picture is left when what it opens needs a connection. */
+internal const val AWAY_ART_ALPHA = 0.45f

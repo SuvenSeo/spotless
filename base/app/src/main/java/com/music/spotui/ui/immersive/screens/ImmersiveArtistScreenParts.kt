@@ -28,6 +28,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.immersive.motion.rememberTravellingCover
 import com.music.spotui.ui.immersive.shell.scrollProjection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -362,12 +364,13 @@ internal fun ArtistTopReleaseCard(
 ) {
     val shape = RoundedCornerShape(28.dp)
     val coverShape = RoundedCornerShape(12.dp)
+    val travel = rememberTravellingCover(album.coverUri, CoverCorners(12.dp))
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Immersive.Gutter)
             .padding(bottom = 22.dp)
-            .immersiveClickable(onClick = onClick, pressedScale = 0.98f)
+            .immersiveClickable(onClick = travel?.opening(onClick) ?: onClick, pressedScale = 0.98f)
             // A light veil rather than a dark panel, which reads as a hole in a black page.
             .clip(shape)
             .background(Immersive.FieldFill, shape)
@@ -377,7 +380,7 @@ internal fun ArtistTopReleaseCard(
     ) {
         ImmersiveCover(
             url = album.coverUri,
-            modifier = Modifier.size(88.dp).immersiveThumbnailBorder(coverShape),
+            modifier = Modifier.size(88.dp).then(travel?.artworkModifier() ?: Modifier).immersiveThumbnailBorder(coverShape),
             shape = coverShape,
         )
         Spacer(Modifier.width(14.dp))

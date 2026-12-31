@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -28,6 +29,7 @@ import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
+import com.music.spotui.data.preferences.GlassStrengthPref
 import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.ui.components.spotifyImageUrl
 import com.music.spotui.ui.immersive.Immersive
@@ -108,21 +110,41 @@ internal fun FrontRowAtmosphere(bitmap: Bitmap?, modifier: Modifier = Modifier) 
     }
 }
 
+/**
+ * How opaque Home's painted glass is on the Clear to Solid scale (Settings > Display). Nothing here
+ * measures what is behind, so even Clear covers enough for the main ink to keep 4.5:1 over a white
+ * picture in dark, or a black one in light.
+ */
+internal fun paintedGlassAlpha(strength: Float, light: Boolean): Float {
+    val s = strength.coerceIn(0f, 1f)
+    val clear = if (light) 0.58f else 0.60f
+    val balanced = if (light) 0.74f else 0.68f
+    return if (s < 0.5f) clear + (balanced - clear) * s * 2f else balanced + (1f - balanced) * (s * 2f - 1f)
+}
+
+/** The body colour of Home's painted glass, before [paintedGlassAlpha]. */
+internal fun paintedGlassBody(light: Boolean): Color = if (light) Color.White else Color(0xFF101016)
+
 /** Gloss and a fine rim over genuine artwork frost. No per-control backdrop recording. */
 @Composable
 internal fun Modifier.frontRowGlass(shape: Shape, selected: Boolean = false, onArtwork: Boolean = false): Modifier {
     val light = Immersive.light && !onArtwork
     val solid = com.music.spotui.ui.immersive.shell.glassIsSolid()
-    val material = remember(light, selected, solid) {
+    val strength = GlassStrengthPref.value
+    val material: Brush = remember(light, solid, strength) {
         if (solid) return@remember Brush.verticalGradient(
             listOf(if (light) Color(0xFFF3F1EE) else Color(0xFF242329),
                 if (light) Color(0xFFE5E3E0) else Color(0xFF141319)),
         )
-        val base = if (light) Color.White else Color(0xFF101016)
+        SolidColor(paintedGlassBody(light).copy(alpha = paintedGlassAlpha(strength, light)))
+    }
+    // The light on its two edges only: the words sit between them.
+    val gloss = remember(selected) {
+        val none = Color.White.copy(alpha = 0f)
         Brush.verticalGradient(
             0f to Color.White.copy(alpha = if (selected) 0.29f else 0.13f),
-            0.22f to base.copy(alpha = if (light) 0.76f else 0.46f),
-            0.83f to base.copy(alpha = if (light) 0.69f else 0.61f),
+            0.22f to none,
+            0.83f to none,
             1f to Color.White.copy(alpha = if (selected) 0.16f else 0.08f),
         )
     }
@@ -134,7 +156,7 @@ internal fun Modifier.frontRowGlass(shape: Shape, selected: Boolean = false, onA
             edge.copy(alpha = if (selected) 0.44f else 0.25f),
         ))
     }
-    return clip(shape).background(material).border(1.dp, rim, shape)
+    return clip(shape).background(material).then(if (solid) Modifier else Modifier.background(gloss)).border(1.dp, rim, shape)
 }
 
 /** Sharp asset owns the only source request. Frost reads its disk cache after it is ready. */

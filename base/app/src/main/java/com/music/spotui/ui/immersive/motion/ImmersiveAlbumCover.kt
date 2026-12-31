@@ -148,12 +148,13 @@ internal class ImmersiveHomeAlbumCover(
     private val page: AlbumArtworkPage,
     private val key: AlbumArtworkKey,
     private val coverUrl: String,
+    private val corners: CoverCorners = HomeCardCorners,
 ) {
     @Composable
-    fun artworkModifier(): Modifier = artworkElement(coordinator, page, key, HomeCardCorners, coordinator.pageCorners)
+    fun artworkModifier(): Modifier = artworkElement(coordinator, page, key, corners, coordinator.pageCorners)
 
     /** Runs [go], which opens what this card shows; if it opened a page, the cover travels there. */
-    fun open(go: () -> Unit) = coordinator.carry(page, key, coverUrl, HomeCardCorners, go)
+    fun open(go: () -> Unit) = coordinator.carry(page, key, coverUrl, corners, go)
 
     /** Only an explicit album card tap can arm continuity, not another link to the same album. */
     fun navigate(navController: NavController, route: String) {
@@ -165,20 +166,22 @@ internal class ImmersiveHomeAlbumCover(
             to.destination.route?.substringBefore('/') == Routes.Album.route &&
             albumArtworkUri(to.arguments?.getString("albumId")) == key.albumUri
         ) {
-            coordinator.arrive(AlbumArtworkVisit(key, coverUrl, to.id, HomeCardCorners))
+            coordinator.arrive(AlbumArtworkVisit(key, coverUrl, to.id, corners))
         }
     }
 }
 
 @Composable
-internal fun rememberImmersiveHomeAlbumCover(albumId: String?, coverUrl: String?): ImmersiveHomeAlbumCover? {
+internal fun rememberImmersiveHomeAlbumCover(
+    albumId: String?, coverUrl: String?, corners: CoverCorners = HomeCardCorners,
+): ImmersiveHomeAlbumCover? {
     val coordinator = LocalAlbumArtworkCoordinator.current ?: return null
     if (!coordinator.enabled.value || coverUrl.isNullOrBlank()) return null
     val page = LocalAlbumArtworkPage.current?.takeIf { it.route == Routes.Home.route } ?: return null
     val uri = albumArtworkUri(albumId) ?: return null
     val token = rememberSaveable(uri) { UUID.randomUUID().toString() }
-    return remember(coordinator, page, uri, token, coverUrl) {
-        ImmersiveHomeAlbumCover(coordinator, page, AlbumArtworkKey(uri, page.entry, token), coverUrl)
+    return remember(coordinator, page, uri, token, coverUrl, corners) {
+        ImmersiveHomeAlbumCover(coordinator, page, AlbumArtworkKey(uri, page.entry, token), coverUrl, corners)
     }
 }
 
@@ -187,13 +190,13 @@ private val HomeCardCorners = CoverCorners(10.dp)
 
 /** The same for a Home card that is not an album (a playlist, an artist, a show): opened with [ImmersiveHomeAlbumCover.open]. */
 @Composable
-internal fun rememberImmersiveHomeCover(coverUrl: String?): ImmersiveHomeAlbumCover? {
+internal fun rememberImmersiveHomeCover(coverUrl: String?, corners: CoverCorners = HomeCardCorners): ImmersiveHomeAlbumCover? {
     val coordinator = LocalAlbumArtworkCoordinator.current?.takeIf { it.canFollow } ?: return null
     if (!coordinator.enabled.value || coverUrl.isNullOrBlank()) return null
     val page = LocalAlbumArtworkPage.current?.takeIf { it.route == Routes.Home.route } ?: return null
     val token = rememberSaveable(coverUrl) { UUID.randomUUID().toString() }
-    return remember(coordinator, page, token, coverUrl) {
-        ImmersiveHomeAlbumCover(coordinator, page, AlbumArtworkKey("", page.entry, token), coverUrl)
+    return remember(coordinator, page, token, coverUrl, corners) {
+        ImmersiveHomeAlbumCover(coordinator, page, AlbumArtworkKey("", page.entry, token), coverUrl, corners)
     }
 }
 

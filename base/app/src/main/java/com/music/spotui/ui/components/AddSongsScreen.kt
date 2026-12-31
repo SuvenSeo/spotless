@@ -96,22 +96,30 @@ fun AddSongsScreen(page: ContextPageModel, onClose: (added: Boolean) -> Unit) {
     var suggestionsRound by remember { mutableStateOf(0) }
     val seen = remember { HashSet<String>() }
     val focus = remember { FocusRequester() }
+    // Said only by the Immersive screen, which tells a failed read from an empty answer.
+    var searchFailed by remember { mutableStateOf(false) }
+    var suggestionsFailed by remember { mutableStateOf(false) }
+    var searchRound by remember { mutableStateOf(0) }
 
     LaunchedEffect(suggestionsRound) {
         suggestions = null
+        suggestionsFailed = false
         val skip = (inList + added + seen).map { "spotify:track:$it" }
-        val got = withContext(Dispatchers.IO) {
-            runCatching { MyspotiRuntime.api.playlists.recommended(page.uri, limit = SUGGESTIONS, skip = skip) }
-                .getOrDefault(emptyList()).map(Graph.api::songOf)
-        }.filter { it.spotifyTrackId !in inList }
+        val read = withContext(Dispatchers.IO) {
+            runCatching { MyspotiRuntime.api.playlists.recommended(page.uri, limit = SUGGESTIONS, skip = skip).map(Graph.api::songOf) }
+        }
+        suggestionsFailed = read.isFailure
+        val got = read.getOrDefault(emptyList()).filter { it.spotifyTrackId !in inList }
         got.forEach { seen += it.spotifyTrackId }
         suggestions = got
     }
-    LaunchedEffect(query) {
+    LaunchedEffect(query, searchRound) {
         val q = query.trim()
+        searchFailed = false
         if (q.isEmpty()) { results = null; return@LaunchedEffect }
         delay(TYPE_PAUSE_MS)
         val r = withContext(Dispatchers.IO) { Graph.api.searchTracks(q).first { it !is Response.Loading } }
+        searchFailed = r is Response.Error
         results = (r as? Response.Success)?.data.orEmpty()
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -119,6 +127,37 @@ fun AddSongsScreen(page: ContextPageModel, onClose: (added: Boolean) -> Unit) {
     val close = { onClose(added.isNotEmpty()) }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         FullScreenDialogEffect()
+        fun add(song: SongsModel) {
+            if (song.spotifyTrackId in inList || song.spotifyTrackId in added) return
+            added += song.spotifyTrackId
+            com.music.spotui.di.Haptics.confirm()
+            com.music.spotui.data.api.SpotifySync.addTrackToPlaylist(context, playlistId, song.spotifyTrackId) { ok ->
+                if (!ok) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    added -= song.spotifyTrackId
+                    com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.playlist_change_refused))
+                }
+            }
+        }
+        if (com.music.spotui.ui.navigation.isImmersive()) {
+            val typed = query.isNotBlank()
+            val songs = if (typed) results else suggestions
+            val failed = if (typed) searchFailed else suggestionsFailed
+            com.music.spotui.ui.immersive.screens.ImmersiveAddSongs(
+                page = page, query = query, onQuery = { query = it }, focus = focus,
+                list = when {
+                    failed -> com.music.spotui.ui.immersive.screens.AddSongsList.Failed
+                    songs == null -> com.music.spotui.ui.immersive.screens.AddSongsList.Loading
+                    else -> com.music.spotui.ui.immersive.screens.AddSongsList.Songs(songs.distinctBy { it.spotifyTrackId })
+                },
+                onRetry = { if (typed) { results = null; searchFailed = false; searchRound++ } else suggestionsRound++ },
+                onRefresh = { suggestionsRound++ },
+                isThere = { it.spotifyTrackId in inList || it.spotifyTrackId in added },
+                added = added.size,
+                onPlay = { SongPlayer.playSong(it.url, context, songs = listOf(it)) },
+                onAdd = ::add, onClose = close,
+            )
+            return@Dialog
+        }
         Column(Modifier.fillMaxSize().background(AppBackground).safeDrawingPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp)) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp).clip(CircleShape).clickable(onClick = close)) {
@@ -166,15 +205,7 @@ fun AddSongsScreen(page: ContextPageModel, onClose: (added: Boolean) -> Unit) {
                     else -> items(list, key = { (if (searching) "r-" else "s-") + it.spotifyTrackId }) { song ->
                         val there = song.spotifyTrackId in inList || song.spotifyTrackId in added
                         AddSongRow(song, there, onPlay = { SongPlayer.playSong(song.url, context, songs = listOf(song)) }) {
-                            if (there) return@AddSongRow
-                            added += song.spotifyTrackId
-                            com.music.spotui.di.Haptics.confirm()
-                            com.music.spotui.data.api.SpotifySync.addTrackToPlaylist(context, playlistId, song.spotifyTrackId) { ok ->
-                                if (!ok) android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    added -= song.spotifyTrackId
-                                    com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.playlist_change_refused))
-                                }
-                            }
+                            add(song)
                         }
                     }
                 }

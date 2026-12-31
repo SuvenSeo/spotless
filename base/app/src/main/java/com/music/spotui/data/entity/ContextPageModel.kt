@@ -19,6 +19,9 @@ data class ContextPageModel(
     val isBlend: Boolean = false,
     /** A member who is not the owner and may leave (`canCancelMembership`). */
     val canLeave: Boolean = false,
+    /** An album's release date as Spotify gives it (ISO 8601, or the year), and its record label. */
+    val releaseDate: String = "",
+    val label: String = "",
     /** Never restored from disk. Only a complete network snapshot may prune offline files. */
     @kotlinx.serialization.Transient val freshForSync: Boolean = false,
     @kotlinx.serialization.Transient val syncSession: Long? = null,

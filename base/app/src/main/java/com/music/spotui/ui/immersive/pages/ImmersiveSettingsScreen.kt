@@ -794,6 +794,8 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                 )
             }
         }
+        // Taste match, live run and the other ways out of the app (OutsideSettingsGroup.kt).
+        outsideSettingsGroup(navController)
         sourcesLink(app.myspoti.extensions.Action.AUDIO_SOURCE, open)
         // Podcasts: SponsorBlock (SponsorBlockGroup.kt).
         sponsorBlockGroup()

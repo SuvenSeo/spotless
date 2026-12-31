@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+package com.music.spotui.ui.immersive.pages
+
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.res.stringResource
+import androidx.navigation.NavController
+import app.myspoti.engine.R
+import com.music.spotui.ui.navigation.TasteMatchRoute
+
+/** Settings > Playback: what reaches outside the app itself. */
+internal fun LazyListScope.outsideSettingsGroup(navController: NavController) {
+    immersiveGroup("outside", headerRes = R.string.outside_settings_header) {
+        row {
+            ImmersiveGroupRow(
+                stringResource(R.string.outside_taste_title),
+                detail = stringResource(R.string.outside_taste_detail),
+                chevron = true,
+                onClick = { navController.navigate(TasteMatchRoute.route) },
+            )
+        }
+    }
+}

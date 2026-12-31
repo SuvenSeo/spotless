@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="outside_settings_header">Friends and out and about</string>
+    <!-- Taste match: two phones compare their most played music by scanning each other's code. -->
+    <string name="outside_taste_title">Taste match</string>
+    <string name="outside_taste_detail">Compare your most played music with a friend by scanning a code.</string>
+    <string name="outside_taste_intro">Your code holds only what is switched on below. Nothing is uploaded: your friend\'s phone reads it off your screen.</string>
+    <string name="outside_taste_show_code">Show my code</string>
+    <string name="outside_taste_hide_code">Hide my code</string>
+    <string name="outside_taste_scan">Scan a friend\'s code</string>
+    <string name="outside_taste_artists">Artists in your code</string>
+    <string name="outside_taste_songs">Songs in your code</string>
+    <string name="outside_taste_shared_footer">Anyone who scans the code can read this list. Your name, your account and how often you played them are not in it.</string>
+    <string name="outside_taste_empty">Your code is made from what you play on this phone. Play a few songs, then come back.</string>
+    <string name="outside_taste_code_label">Your taste match code, for a friend to scan</string>
+    <string name="outside_taste_code_failed">Couldn\'t draw the code. Leave a few songs out and try again.</string>
+    <string name="outside_taste_not_a_code">That isn\'t a taste match code.</string>
+    <string name="outside_taste_no_scanner">Couldn\'t open the code scanner on this phone.</string>
+    <string name="outside_taste_percent">%1$d%% match</string>
+    <string name="outside_taste_percent_detail">Worked out from the top artists and songs in both codes, not from everything you play.</string>
+    <string name="outside_taste_both">You both play</string>
+    <string name="outside_taste_none">Nothing in common in these two lists</string>
+    <string name="outside_taste_swap">Swap a song</string>
+    <string name="outside_taste_for_you">For you: %1$s</string>
+    <string name="outside_taste_for_them">For your friend: %1$s</string>
+    <string name="outside_taste_swap_footer">Tap a song to play it. Your friend sees the same swap after scanning your code.</string>
+    <string name="outside_taste_clear">Clear this match</string>
+</resources>

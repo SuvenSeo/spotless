@@ -372,6 +372,7 @@ internal fun HomeFrontRow(
             }
             items(picks.size, key = { "pick:${keys[it]}" }, contentType = { picks[it].cardKind() }) { index ->
                 val pick = picks[index]
+                val album = pick as? HomeItem.Album
                 val continuity = rememberHomeItemCover(pick, CoverCorners(22.dp))
                 val hint = remember(pick) { { if (!DataSaver.active) prefetchHomeItem(pick) } }
                 val away = rememberAway(pick)

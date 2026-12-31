@@ -9,6 +9,7 @@ package com.music.spotui.ui.immersive.shell
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -25,8 +26,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -38,10 +41,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -59,6 +64,8 @@ import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.studioHomeActive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
+import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
+import com.music.spotui.ui.immersive.shell.backdrop.backdrops.rememberLayerBackdrop
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.Routes
 import kotlin.math.max
@@ -155,8 +162,24 @@ fun Modifier.immersiveChromeScroll(state: ImmersiveChromeState? = LocalImmersive
 /** The minimized tab bar's pill (and the mini player's height beside it). */
 private val PILL_SIZE = 56.dp
 
-/** The gap between the mini player and the tab bar, and between the pill and the mini player. */
+/** The gap between the folded buttons and the mini player, and above the tab bar when the two are apart. */
 private val CHROME_GAP = 8.dp
+
+/** The one dock's corners: half the mini player's height, so parted from the tabs it is the same capsule. */
+private val DockShape = RoundedCornerShape(PILL_SIZE / 2)
+
+/** The tabs are gone this early in the fold (1 / this), before the mini player comes down over them. */
+private const val DOCK_TABS_FADE = 2.5f
+
+/**
+ * Set around the mini player while it is part of the phone's one dock: the dock draws the glass, and
+ * [nextShare] (1 joined, 0 parted) says how much of the Next button the row has room for.
+ */
+@Stable
+internal class MiniDock(val nextShare: () -> Float)
+
+/** The dock the mini player is in, or null where it floats on its own glass. */
+internal val LocalMiniDock = staticCompositionLocalOf<MiniDock?> { null }
 
 /** The shared compact dock's margin inside the usable screen, even on a side cutout. */
 private val MINI_MARGIN = 14.dp
@@ -166,9 +189,11 @@ private val CompactDockMaxWidth = 424.dp
 private val LargeMiniPlayerWidth = 560.dp
 
 /**
- * The Immersive look's bottom chrome: the mini player over the floating tab bar, which folds into
- * a single glass pill (the current tab's glyph) with the mini player inline beside it while
- * [LocalImmersiveChrome] is minimized. Both hide on the player and queue routes.
+ * The Immersive look's bottom chrome. On a phone it is one glass dock: the mini player on top, the
+ * tabs and Search under it. While [LocalImmersiveChrome] is minimized the dock parts: its glass
+ * closes around the mini player, with the current tab on one side of it and Search on the other.
+ * With Spotless 13 or the Studio layout the mini player and the tab bar stay two pieces of glass, and
+ * fold into a pill with the mini player beside it. All of it hides on the player and queue routes.
  *
  * @param miniPlayer the mini player, given the modifier to lay out with; it may draw nothing.
  */
@@ -251,6 +276,13 @@ fun ImmersiveBottomChrome(
     val density = LocalDensity.current
     val pillPx = with(density) { PILL_SIZE.roundToPx() }
     val gapPx = with(density) { CHROME_GAP.roundToPx() }
+    // Those two layouts keep the mini player and the tab bar as separate glass.
+    val joined = !Spotless13LookPref.on && !studioHomeActive()
+    val miniDock = remember(joined) { if (joined) MiniDock { 1f - progress.value } else null }
+    // The dock's glass, recorded for the tabs' selection lens to refract.
+    val dockGlass = rememberLayerBackdrop()
+    // On Search itself the current tab's button already is Search.
+    val searchButton = joined && tabs.selectedTab != Routes.Search.route
     Box(
         modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
@@ -258,33 +290,55 @@ fun ImmersiveBottomChrome(
     ) {
         Layout(
             contents = listOf<@Composable () -> Unit>(
+                { if (joined) DockPlate(dockGlass.takeIf { LocalImmersiveBackdrop.current != null && !reduceMotion }) },
                 {
                     if (showTabs) TabBarContent(
                         selectedTab = tabs.selectedTab,
                         onTabClick = tabs.onTabClick,
                         modifier = Modifier,
                         useCompactGlyphs = true,
+                        dockGlass = if (joined) dockGlass else null,
                     )
                 },
                 {
                     if (showPill) MinimizedTabPill(tabs.selectedTab, onClick = { chrome?.expand() })
                 },
-                // The gap above the bar goes with the capsule rather than being the layout's own:
+                {
+                    if (showPill && searchButton) FoldedDisc(
+                        item = Routes.Search,
+                        description = barLabel(Routes.Search),
+                        tint = Immersive.Text,
+                        role = Role.Tab,
+                        onClick = {
+                            com.music.spotui.di.Haptics.pick()
+                            tabs.onTabClick(Routes.Search)
+                        },
+                    )
+                },
+                // In one dock the capsule sits right on the tabs. Apart,
+                // the gap above the bar goes with the capsule rather than being the layout's own:
                 // the room it takes then opens and closes with it, and the bar glides instead of
                 // stepping the last 8 dp once the capsule has gone.
-                { miniPlayer(Modifier.padding(bottom = CHROME_GAP)) },
+                {
+                    CompositionLocalProvider(LocalMiniDock provides miniDock) {
+                        miniPlayer(if (joined) Modifier else Modifier.padding(bottom = CHROME_GAP))
+                    }
+                },
             ),
             modifier = Modifier
                 .widthIn(max = CompactDockMaxWidth + MINI_MARGIN * 2)
                 .fillMaxWidth()
                 .padding(horizontal = MINI_MARGIN),
-        ) { (tabSlot, pillSlot, miniSlot), constraints ->
+        ) { (plateSlot, tabSlot, pillSlot, searchSlot, miniSlot), constraints ->
             val p = progress.value
             val width = constraints.maxWidth
             val tab = tabSlot.firstOrNull()?.measure(Constraints(maxWidth = width))
             val pill = pillSlot.firstOrNull()?.measure(Constraints.fixed(pillPx, pillPx))
+            val search = searchSlot.firstOrNull()?.measure(Constraints.fixed(pillPx, pillPx))
             val inlineX = pillPx + gapPx
-            val miniWidth = lerp(width.toFloat(), (width - inlineX).toFloat(), p).roundToInt().coerceIn(0, width)
+            // The folded mini player stops short of Search, when that has a button of its own.
+            val inlineWidth = width - inlineX - (if (searchButton) inlineX else 0)
+            val miniWidth = lerp(width.toFloat(), inlineWidth.toFloat(), p).roundToInt().coerceIn(0, width)
             val mini = miniSlot.firstOrNull()?.measure(Constraints(minWidth = miniWidth, maxWidth = miniWidth))
 
             // The tab bar's height whether or not it is still composed, so nothing jumps when it goes.
@@ -292,12 +346,36 @@ fun ImmersiveBottomChrome(
             // Includes the gap under the capsule: it collapses with the capsule (see the slot above).
             val miniHeight = mini?.height ?: 0
             val height = max(max(tabHeight, pillPx), if (miniHeight > 0) tabHeight + miniHeight else 0)
+            // The gap the capsule carries under it.
+            val miniGap = if (joined) 0 else gapPx
+            val miniX = lerp(0f, inlineX.toFloat(), p).roundToInt()
+            val miniY = lerp((height - tabHeight - miniHeight).toFloat(), (height - miniHeight + miniGap).toFloat(), p).roundToInt()
+            // The dock's glass: around everything at rest, around the mini player alone once parted.
+            // With nothing playing it is the tab bar's, and fades as the two buttons take over.
+            val plate = plateSlot.firstOrNull()?.measure(
+                if (miniHeight > 0) {
+                    val plateHeight = lerp((tabHeight + miniHeight).toFloat(), miniHeight.toFloat(), p).roundToInt()
+                    Constraints.fixed(miniWidth, plateHeight.coerceAtLeast(0))
+                } else Constraints.fixed(width, tabHeight),
+            )
             layout(width, height) {
+                if (plate != null) {
+                    if (miniHeight > 0) plate.place(miniX, miniY, zIndex = -2f)
+                    else if (p == 0f) plate.place(0, height - plate.height, zIndex = -2f)
+                    else if (p < 0.999f) plate.placeWithLayer(0, height - plate.height, zIndex = -2f) {
+                        alpha = 1f - progress.value.coerceIn(0f, 1f)
+                    }
+                }
                 // At rest the bar is placed plainly, like the mini player: a glass inside a placement
                 // layer (even an identity one) is not sampled correctly. Only while it folds does it
                 // get the layer for its alpha and scale.
                 if (tab != null && p == 0f) {
                     tab.place(0, height - tab.height)
+                } else if (joined) {
+                    // No glass of their own in the dock: they only step aside for the mini player.
+                    tab?.placeWithLayer(0, height - tab.height) {
+                        alpha = (1f - DOCK_TABS_FADE * progress.value).coerceIn(0f, 1f)
+                    }
                 } else {
                     tab?.placeWithLayer(0, height - tab.height) {
                         val q = progress.value.coerceIn(0f, 1f)
@@ -314,14 +392,26 @@ fun ImmersiveBottomChrome(
                     scaleX = lerp(0.7f, 1f, q)
                     scaleY = scaleX
                 }
-                mini?.place(
-                    x = lerp(0f, inlineX.toFloat(), p).roundToInt(),
-                    // Its own height carries the gap under the capsule, so beside the pill it sits
-                    // that much lower: flush with the pill, as the capsule is flush with the bar.
-                    y = lerp((height - tabHeight - miniHeight).toFloat(), (height - miniHeight + gapPx).toFloat(), p).roundToInt(),
-                )
+                search?.placeWithLayer(width - search.width, height - search.height) {
+                    val q = progress.value.coerceIn(0f, 1f)
+                    alpha = q
+                    scaleX = lerp(0.7f, 1f, q)
+                    scaleY = scaleX
+                }
+                // Apart, its own height carries the gap under the capsule, so beside the pill it sits
+                // that much lower: flush with the pill, as the capsule is flush with the bar.
+                // In the dock it is under the tabs' layer, whose lifted selection stands past their row.
+                mini?.place(miniX, miniY, zIndex = if (joined) -1f else 0f)
             }
         }
+    }
+}
+
+/** The phone dock's glass. What lands between its controls stays in it, not on the page underneath. */
+@Composable
+private fun DockPlate(export: LayerBackdrop?) {
+    CompositionLocalProvider(LocalGlassExport provides export) {
+        Box(Modifier.immersiveBrowsingChromeSurface(DockShape).pointerInput(Unit) { detectTapGestures { } })
     }
 }
 
@@ -330,6 +420,27 @@ fun ImmersiveBottomChrome(
 private fun MinimizedTabPill(selectedTab: String, onClick: () -> Unit) {
     val item = tabItems().firstOrNull { it.route == selectedTab } ?: Routes.Home
     val current = barLabel(item)
+    FoldedDisc(
+        item = item,
+        description = stringResource(R.string.immersive_expand_tab_bar),
+        tint = Immersive.AccentInk,
+        role = Role.Button,
+        onClick = onClick,
+        // TalkBack says which section is open, then what a tap does.
+        modifier = Modifier.semantics { stateDescription = current },
+    )
+}
+
+/** One round glass button beside the folded mini player. */
+@Composable
+private fun FoldedDisc(
+    item: Routes,
+    description: String,
+    tint: Color,
+    role: Role,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val source = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
@@ -338,17 +449,16 @@ private fun MinimizedTabPill(selectedTab: String, onClick: () -> Unit) {
             .clickable(
                 interactionSource = source,
                 indication = com.music.spotui.ui.components.FocusOnlyIndication,
-                role = Role.Button,
+                role = role,
                 onClick = onClick,
             )
-            // TalkBack says which section is open, then what a tap does.
-            .semantics { stateDescription = current },
+            .then(modifier),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(item.icon),
-            contentDescription = stringResource(R.string.immersive_expand_tab_bar),
-            tint = Immersive.AccentInk,
+            contentDescription = description,
+            tint = tint,
             modifier = Modifier.size(25.dp),
         )
     }

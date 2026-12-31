@@ -40,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -84,9 +86,11 @@ import com.bumptech.glide.integration.compose.placeholder
 import com.music.spotui.data.art.Artwork
 import com.music.spotui.ui.immersive.studioMusicPlayerActive
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.components.pressScale
 import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
+import com.music.spotui.ui.immersive.shell.LocalMiniDock
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.PlayerSheet
@@ -108,7 +112,8 @@ private val MINI_RISE = 16.dp
  * pull up) opens the player ([PlayerSheet.show]); a swipe along it changes track. It fades and
  * rises in over the tab bar when a song starts, and fades and sinks when playback stops, taking
  * its room with it. Give it the horizontal margin and the room above the tab bar through
- * [modifier]; it fills the width it is given.
+ * [modifier]; it fills the width it is given. Inside the phone's one dock ([LocalMiniDock]) the
+ * dock draws the glass, and Next steps aside while the dock is parted (a swipe still changes track).
  */
 @OptIn(ExperimentalGlideComposeApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -217,10 +222,19 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         val queueLabel = stringResource(R.string.player_half_show)
         val halfFits = rememberPlayerHalfFits()
         val progress = rememberMiniProgress(playing, "$title|$singer|$cover")
+        val dock = LocalMiniDock.current
+        val showNext by remember(dock) { derivedStateOf { dock == null || dock.nextShare() > 0.001f } }
         Row(
             modifier = mini.heightIn(min = MINI_HEIGHT)
                 .then(positionAnchor)
-                .immersiveBrowsingChromeSurface(shape, interactionSource = capsuleSource)
+                .then(
+                    when {
+                        dock == null -> Modifier.immersiveBrowsingChromeSurface(shape, interactionSource = capsuleSource)
+                        // The dock's glass is not this row's to shrink: the row alone answers a press.
+                        reduceMotion -> Modifier
+                        else -> Modifier.pressScale(capsuleSource, pressedScale = 0.97f)
+                    },
+                )
                 .clickable(
                     interactionSource = capsuleSource,
                     indication = null,
@@ -325,8 +339,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 }
             }
             }
-            Box(
-                transportSlot.clickable(
+            if (showNext) Box(
+                (if (dock == null) Modifier else Modifier.shrinkingSlot(dock.nextShare)).then(transportSlot).clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     role = androidx.compose.ui.semantics.Role.Button,
@@ -346,6 +360,19 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
     }
 }
 
+/** A button that gives its room back as [share] goes from 1 to 0, shrinking and fading with it. */
+private fun Modifier.shrinkingSlot(share: () -> Float): Modifier = layout { measurable, constraints ->
+    val s = share().coerceIn(0f, 1f)
+    val button = measurable.measure(constraints)
+    val width = (button.width * s).roundToInt()
+    layout(width, button.height) {
+        button.placeWithLayer((width - button.width) / 2, 0) {
+            alpha = s
+            scaleX = s
+            scaleY = s
+        }
+    }
+}
 
 /** The neighbouring song in the capsule, cover and words, coming in beside the one that goes. */
 @Composable

@@ -74,6 +74,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.LaunchedEffect
@@ -129,6 +130,9 @@ private val GlassSpring = com.music.spotui.ui.immersive.motion.ImmersiveMotion.g
  * @param tabBarContentModifier surface of the tab pill and of the standalone tab, applied after the
  * default styling (background, clip) but before any content padding. A factory so each surface gets
  * its own instance.
+ * @param standaloneTabModifier the standalone tab's own surface, where it differs from the pill's
+ * @param sharedGlass the recording of the glass around the whole bar, when the bar draws none itself:
+ * what the selection lens refracts
  * @param reduceMotion every move lands at once, with no lift
  * @param contentKey optional key that when changed retriggers the content lambda
  * @param content the content defining the tabs
@@ -138,6 +142,8 @@ internal fun FloatingTabBar(
     selectedTabKey: Any?,
     modifier: Modifier = Modifier,
     tabBarContentModifier: @Composable () -> Modifier = DefaultTabBarContentModifier,
+    standaloneTabModifier: @Composable () -> Modifier = tabBarContentModifier,
+    sharedGlass: LayerBackdrop? = null,
     colors: FloatingTabBarColors = FloatingTabBarDefaults.colors(),
     shapes: FloatingTabBarShapes = FloatingTabBarDefaults.shapes(),
     sizes: FloatingTabBarSizes = FloatingTabBarDefaults.sizes(),
@@ -171,6 +177,7 @@ internal fun FloatingTabBar(
                 colors = colors,
                 reduceMotion = reduceMotion,
                 tabBarContentModifier = tabBarContentModifier,
+                sharedGlass = sharedGlass,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -179,7 +186,7 @@ internal fun FloatingTabBar(
                 standaloneTab = standaloneTab,
                 shapes = shapes,
                 colors = colors,
-                tabBarContentModifier = tabBarContentModifier,
+                tabBarContentModifier = standaloneTabModifier,
                 modifier = Modifier
                     .fillMaxHeight()
                     .aspectRatio(1f),
@@ -230,6 +237,7 @@ private fun ExpandedTabs(
     reduceMotion: Boolean,
     modifier: Modifier,
     tabBarContentModifier: @Composable () -> Modifier,
+    sharedGlass: LayerBackdrop?,
 ) {
     val selectedTabIndex = scope.tabs.indexOfFirst { it.key == selectedTabKey }
     val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
@@ -245,7 +253,8 @@ private fun ExpandedTabs(
     // (recorded below); without it, the plain lifted pill carries the whole motion.
     val page = LocalImmersiveBackdrop.current
     val glassPill = page != null && !reduceMotion
-    val barGlass = rememberLayerBackdrop()
+    val ownGlass = rememberLayerBackdrop()
+    val barGlass = sharedGlass ?: ownGlass
     val tabRow = rememberLayerBackdrop()
 
     var rowSize by remember { mutableStateOf(IntSize.Zero) }

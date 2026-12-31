@@ -37,13 +37,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.FloatState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -54,14 +60,21 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.myspoti.engine.R
 import com.bumptech.glide.integration.compose.CrossFade
@@ -79,15 +92,13 @@ import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.PlayerSheet
 import com.music.spotui.ui.viewmodel.PlayerViewModel
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private val GLYPH_SLOT = 40.dp
 private val GLYPH_SIZE = 32.dp
 private val ART_CORNER = 8.dp
 private val MINI_HEIGHT = 56.dp
-
-/** How far the capsule is swiped along to change track. */
-private val TRACK_SWIPE_THRESHOLD = 72.dp
 
 /** How far the capsule travels as it arrives and as it leaves: enough to read as a rise, not a hop. */
 private val MINI_RISE = 16.dp
@@ -138,8 +149,11 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             measured
         } else null
         // Same cover identity as the full player's continuity check, including enhanced artwork fallback.
-        val handoffModel = if (studioActive) Artwork.cover(null, cover) else cover
-        val artworkFrame = if (anchor != null && (studioActive || immersiveFullBleedPlayer)) rememberGraphicsLayer() else null
+        val handoffModel = Artwork.cover(null, cover)
+        // The song under the finger: it goes aside with a swipe, the next one coming in beside it.
+        val swipe = rememberTrackSwipe { "$title|$singer|$cover" }
+        SideEffect { if (studioActive) swipe.neighbour = { null } }
+        val artworkFrame = if (anchor != null) rememberGraphicsLayer() else null
         if (anchor != null && artworkFrame != null) {
             SideEffect {
                 anchor.previewArtwork = artworkFrame
@@ -159,7 +173,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             val bounds = it.boundsInWindow()
             PlayerSheet.miniTop = bounds.top
             anchor?.bar = bounds
-        }.miniPlayerGestures(anchor)
+        }.miniPlayerGestures(anchor, swipe)
         val coverAnchor = if (anchor == null) Modifier else Modifier.onGloballyPositioned { anchor.cover = it.boundsInWindow() }
         val recordedArt = if (anchor != null && artworkFrame != null) Modifier.recordMiniArtwork(anchor, artworkFrame) else Modifier
         val mini = modifier.semantics { testTagsAsResourceId = true }
@@ -174,6 +188,10 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             StudioMiniPlayerContent(
                 modifier = mini.then(positionAnchor),
                 coverModifier = coverAnchor.then(recordedArt),
+                contentModifier = Modifier.graphicsLayer {
+                    translationX = swipe.offset
+                    alpha = swipe.wordsAlpha()
+                },
                 title = title,
                 artist = singer,
                 cover = cover,
@@ -194,6 +212,9 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         val transportSlot = Modifier.size(GLYPH_SLOT).then(
             if (handoff == null) Modifier else Modifier.graphicsLayer { alpha = handoff.dockedTextAlpha() },
         )
+        val previousLabel = stringResource(R.string.immersive_player_previous)
+        val nextLabel = stringResource(R.string.immersive_player_next)
+        val progress = rememberMiniProgress(playing, "$title|$singer|$cover")
         Row(
             modifier = mini.heightIn(min = MINI_HEIGHT)
                 .then(positionAnchor)
@@ -201,11 +222,25 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 .clickable(
                     interactionSource = capsuleSource,
                     indication = null,
+                    onClickLabel = stringResource(R.string.player_mini_open),
                     role = androidx.compose.ui.semantics.Role.Button,
                 ) { PlayerSheet.showFromGesture() }
+                .semantics {
+                    // The swipe along the capsule, for those who do not see or cannot make it.
+                    customActions = listOf(
+                        CustomAccessibilityAction(previousLabel) { SongPlayer.previous(); true },
+                        CustomAccessibilityAction(nextLabel) { SongPlayer.swipeNext(); true },
+                    )
+                }
+                .miniProgressLine(progress) { anchor?.dockedTextAlpha() ?: 1f }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(Modifier.weight(1f).onSizeChanged { swipe.stageWidth = it.width }.clipToBounds()) {
+            Row(
+                Modifier.fillMaxWidth().graphicsLayer { translationX = swipe.offset },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             Box(
                 Modifier.size(40.dp)
                     .then(coverAnchor)
@@ -228,7 +263,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)
                 .then(if (handoff == null) Modifier else Modifier.clipToBounds())
                 .graphicsLayer {
-                    alpha = (blend?.wordsAlpha() ?: 1f) * (anchor?.dockedTextAlpha() ?: 1f)
+                    alpha = (blend?.wordsAlpha() ?: 1f) * (anchor?.dockedTextAlpha() ?: 1f) * swipe.wordsAlpha()
                     translationX = handoff?.movingDock?.outgoingTextShift() ?: 0f
                 }) {
                 Text(
@@ -246,6 +281,9 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                         modifier = Modifier.titleMarquee(iterations = 1),
                     )
                 }
+            }
+            }
+            if (swipe.side != 0) MiniPeek(swipe, Modifier.matchParentSize())
             }
             // The spinner and the button hand over in a short fade, not in one frame.
             com.music.spotui.ui.components.LoadedFade(buffering) { loading ->
@@ -306,11 +344,66 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
 }
 
 
+/** The neighbouring song in the capsule, cover and words, coming in beside the one that goes. */
+@Composable
+private fun MiniPeek(swipe: TrackSwipe, modifier: Modifier) {
+    val song = swipe.peek ?: return
+    Row(
+        modifier.graphicsLayer {
+            translationX = swipe.peekOffset()
+            alpha = swipe.peekAlpha()
+        }.clearAndSetSemantics {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TrackPeekCover(song, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(ART_CORNER)))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(song.title, style = Immersive.BodyStrong.copy(fontSize = 15.sp, lineHeight = 19.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.singer, style = Immersive.Subhead.copy(lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** How often the capsule's line moves while a song plays: a pixel or two at a time. */
+private const val MINI_PROGRESS_MS = 500L
+
+/** How far the song is (0..1), read a couple of times a second and only while the capsule is on screen. */
+@Composable
+private fun rememberMiniProgress(playing: Boolean, song: Any): FloatState {
+    val progress = remember { mutableFloatStateOf(0f) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(playing, song, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val length = SongPlayer.getDuration()
+                progress.floatValue = if (length > 0L) (SongPlayer.getCurrentPosition().toFloat() / length).coerceIn(0f, 1f) else 0f
+                // Paused, it only has a seek made elsewhere to follow.
+                delay(if (playing) MINI_PROGRESS_MS else 2 * MINI_PROGRESS_MS)
+            }
+        }
+    }
+    return progress
+}
+
+/** A thin line along the capsule's lower edge: how far the song is. Drawn only, and not a control. */
+private fun Modifier.miniProgressLine(progress: FloatState, alpha: () -> Float): Modifier = graphicsLayer().drawBehind {
+    val share = progress.floatValue
+    if (share <= 0f) return@drawBehind
+    val thickness = 2.dp.toPx()
+    val from = size.height / 2f
+    val to = size.width - from
+    if (to <= from) return@drawBehind
+    val y = size.height - thickness / 2f - 1.dp.toPx()
+    val shown = alpha().coerceIn(0f, 1f)
+    drawLine(Immersive.Text.copy(alpha = 0.14f * shown), Offset(from, y), Offset(to, y), thickness, StrokeCap.Round)
+    drawLine(Immersive.Text.copy(alpha = 0.80f * shown), Offset(from, y), Offset(from + (to - from) * share, y), thickness, StrokeCap.Round)
+}
+
 /**
- * A swipe along the capsule changes track (past [TRACK_SWIPE_THRESHOLD]); a pull up opens the
- * player. A tap is left to the capsule's own click.
+ * A swipe along the capsule carries the song with it and changes track (see [TrackSwipe]); a pull
+ * up opens the player. A tap is left to the capsule's own click.
  */
-private fun Modifier.miniPlayerGestures(anchor: FluidMiniAnchor?): Modifier = pointerInput(anchor) {
+private fun Modifier.miniPlayerGestures(anchor: FluidMiniAnchor?, swipe: TrackSwipe): Modifier = pointerInput(anchor, swipe) {
     val threshold = TRACK_SWIPE_THRESHOLD.toPx()
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
@@ -346,16 +439,21 @@ private fun Modifier.miniPlayerGestures(anchor: FluidMiniAnchor?): Modifier = po
             }
             return@awaitEachGesture
         }
-        var dragged = moved.x
-        val finished = drag(slopped.id) { change ->
-            // Signal one committed track change on release, not both arming and release.
-            dragged += change.positionChange().x
-            change.consume()
-        }
-        if (!finished) return@awaitEachGesture
-        when {
-            dragged <= -threshold -> SongPlayer.swipeNext()
-            dragged >= threshold -> SongPlayer.previous()
+        val tracker = VelocityTracker()
+        tracker.addPointerInputChange(down)
+        tracker.addPointerInputChange(slopped)
+        swipe.start(size.width)
+        swipe.move(pastSlop(moved.x, viewConfiguration.touchSlop), threshold)
+        var finished = false
+        try {
+            finished = drag(slopped.id) { change ->
+                tracker.addPointerInputChange(change)
+                swipe.move(change.positionChange().x, threshold)
+                change.consume()
+            }
+        } finally {
+            if (finished) swipe.release(tracker.calculateVelocity().x, threshold, { SongPlayer.swipeNext() }, { SongPlayer.previous() })
+            else swipe.cancel()
         }
     }
 }

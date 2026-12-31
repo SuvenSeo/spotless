@@ -5,4 +5,10 @@
     <string name="entry_setup_allowed">Allowed</string>
     <string name="entry_ready_more_detail">Word-by-word lyrics, official videos and listening stats.</string>
     <string name="entry_ready_ext_detail">Optional add-ons made by the community. Find them in Settings, Extensions.</string>
+
+    <!-- Sign-in -->
+    <string name="entry_login_close">Close sign-in</string>
+    <string name="entry_connecting">Connecting to Spotify</string>
+    <string name="entry_connecting_slow">Still connecting. This can take a minute on a slow phone or network.</string>
+    <string name="entry_welcome_independent">Independent app, not affiliated with Spotify.</string>
 </resources>

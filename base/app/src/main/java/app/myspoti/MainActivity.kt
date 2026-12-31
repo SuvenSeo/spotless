@@ -11,17 +11,8 @@ import android.widget.FrameLayout
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,13 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -147,7 +133,11 @@ class MainActivity : AppCompatActivity() {
                 logoEnabled = com.music.spotui.data.preferences.LaunchAnimationPref.on,
             ) &&
             com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE &&
-            getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode != true
+            getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode != true &&
+            com.music.spotui.ui.immersive.launch.EmeraldLaunchPolicy.isNewVersion(
+                com.music.spotui.data.preferences.LaunchAnimationPref.playedFor(this), app.myspoti.engine.BuildConfig.VERSION_CODE,
+            )
+        if (launchIntro) com.music.spotui.data.preferences.LaunchAnimationPref.setPlayedFor(this, app.myspoti.engine.BuildConfig.VERSION_CODE)
         root = FrameLayout(this)
         val compose = ComposeView(this).apply {
             setContent {
@@ -159,6 +149,8 @@ class MainActivity : AppCompatActivity() {
                     androidx.compose.runtime.LaunchedEffect(orientation, config.smallestScreenWidthDp, config.screenLayout) {
                         requestedOrientation = orientationFor(config)
                     }
+                    val splash = splashFor(com.music.spotui.data.preferences.LookPref.look, com.music.spotui.data.preferences.ThemeModePref.mode)
+                    androidx.compose.runtime.LaunchedEffect(splash) { useSplash(splash) }
                     val frame = if (!tv && !inPip && com.music.spotui.ui.navigation.isImmersive()) {
                         Modifier.phoneSidePadding()
                     } else Modifier
@@ -186,21 +178,28 @@ class MainActivity : AppCompatActivity() {
                                 showLaunchIntro = launchIntro,
                                 onLaunchIntroFinished = { launchIntro = false },
                             )
-                            connecting -> ConnectingScreen()
-                            else -> WelcomeScreen(visible = !showingLogin, onLogin = { showLogin() })
+                            connecting -> com.music.spotui.ui.components.ConnectingScreen()
+                            // Under Spotify's page: still drawn, but TalkBack does not read it there.
+                            else -> Box(if (showingLogin) Modifier.clearAndSetSemantics {} else Modifier) {
+                                WelcomeScreen(visible = !showingLogin, onLogin = { showLogin() })
+                            }
                         }
                         // The sign-in page opening (the app's own screen, never a white page) or not coming (an
                         // error with Try again, never a page that stays blank): over whatever is under it.
                         if (showingLogin) {
                             val load by MyspotiRuntime.host.loginLoad.collectAsState()
                             when {
-                                load == LoginLoad.FAILED || loginProblem -> LoginProblemScreen(onRetry = {
+                                load == LoginLoad.FAILED || loginProblem -> com.music.spotui.ui.components.LoginProblemScreen(onRetry = {
                                     if (load == LoginLoad.FAILED) MyspotiRuntime.host.retryLogin()
                                     else { loginProblem = false; MyspotiRuntime.host.openLogin() }
                                 })
-                                load == LoginLoad.LOADING -> ConnectingScreen()
-                                // On Spotify's page itself: a way to a diagnostic report (the settings are out of reach).
-                                else -> com.music.spotui.ui.components.LoginHelpButton()
+                                load == LoginLoad.LOADING -> com.music.spotui.ui.components.ConnectingScreen()
+                            }
+                            // Above Spotify's page, which leaves this much room for it: back, whose page
+                            // it is, help (the settings are out of reach) and close.
+                            if (!connecting) {
+                                androidx.activity.compose.BackHandler { loginBack() }
+                                com.music.spotui.ui.components.LoginBar(onBack = { loginBack() }, onClose = { closeLogin() })
                             }
                         }
                         // Existing users, once, right after the update: the new look, live.
@@ -259,9 +258,9 @@ class MainActivity : AppCompatActivity() {
         // A new activity while the sign-in page is open (the system let the old one go while the user
         // read the e-mail code): the page is still there and is put back in front as it was left. It
         // used to stay hidden behind the welcome screen, and "Log in" started the flow over.
-        if (!signedIn && MyspotiRuntime.loginRequired.value) {
+        if (!signedIn && MyspotiRuntime.loginRequired.value && !loginClosed) {
             showingLogin = true
-            MyspotiRuntime.host.attach(root, visible = true)
+            attachLogin()
         }
         showLook = debuggable && intent.getBooleanExtra("showLook", false)
         // Debug builds: `am start ... --ez resetLookOffer true` shows the new-look popup again.
@@ -272,23 +271,6 @@ class MainActivity : AppCompatActivity() {
         watchLoginReturn()
         watchLogout()
         watchSwitch()
-        // On the sign-in page of an added account (or of one whose session was gone), back goes to
-        // the account used before instead of leaving the app on a page with no account.
-        // Enabled only then, so back keeps its system behaviour (and its predictive animation) elsewhere.
-        val backToAccount = object : androidx.activity.OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() {
-                if (!com.music.spotui.di.SessionActions.backToPreviousAccount(this@MainActivity)) return
-                MyspotiRuntime.host.accounts.list.value.current?.name?.let {
-                    android.widget.Toast.makeText(this@MainActivity, getString(R.string.accounts_back_to, it), android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        onBackPressedDispatcher.addCallback(this, backToAccount)
-        lifecycleScope.launch {
-            combine(androidx.compose.runtime.snapshotFlow { showingLogin && !connecting }, MyspotiRuntime.host.accounts.list) { login, list ->
-                login && MyspotiRuntime.host.multiProfile && list.others.isNotEmpty()
-            }.collect { backToAccount.isEnabled = it }
-        }
         // Only on a fresh start: on recreation (theme, locale, process restore)
         // the same intent would play its link again. New links arrive in onNewIntent.
         if (savedInstanceState == null) handle(intent)
@@ -522,9 +504,59 @@ class MainActivity : AppCompatActivity() {
 
     /** Spotify's login page, full screen, until the Web Player comes back signed in. */
     private fun showLogin() {
+        loginClosed = false
         showingLogin = true
-        MyspotiRuntime.host.attach(root, visible = true)
+        attachLogin()
         MyspotiRuntime.host.openLogin()
+    }
+
+    /** Spotify's page in front, below the app's own bar. */
+    private fun attachLogin() = MyspotiRuntime.host.attach(root, visible = true,
+        topBarPx = (com.music.spotui.ui.components.LoginBarHeight.value * resources.displayMetrics.density).roundToInt())
+
+    /** Back on the sign-in page: a step back in it, and from its first page out of it. */
+    private fun loginBack() {
+        if (!MyspotiRuntime.host.backInLogin()) closeLogin()
+    }
+
+    /**
+     * Out of the sign-in page. On the page of an added account (or of one whose session was gone) the
+     * account used before takes over again; with no other account, Welcome.
+     */
+    private fun closeLogin() {
+        if (com.music.spotui.di.SessionActions.backToPreviousAccount(this)) {
+            MyspotiRuntime.host.accounts.list.value.current?.name?.let {
+                android.widget.Toast.makeText(this, getString(R.string.accounts_back_to, it), android.widget.Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        Logbook.log("sign-in page closed: back to Welcome")
+        loginClosed = true
+        loginWait?.cancel()
+        connecting = false
+        signedIn = false
+        hideLogin()
+    }
+
+    /** The launch screen of the next start (Android 12+): light for a light Immersive look, dark otherwise. */
+    private fun useSplash(splash: Splash) {
+        if (tv || android.os.Build.VERSION.SDK_INT < 31) return
+        if (prefs.getString(SPLASH_KEY, Splash.DARK.name) == splash.name) return
+        runCatching {
+            splashScreen.setSplashScreenTheme(when (splash) {
+                Splash.DARK -> R.style.Theme_Myspoti
+                Splash.LIGHT -> R.style.Theme_Myspoti_SplashLight
+                Splash.SYSTEM -> R.style.Theme_Myspoti_SplashSystem
+            })
+            prefs.edit().putString(SPLASH_KEY, splash.name).apply()
+        }
+    }
+
+    private companion object {
+        const val SPLASH_KEY = "SplashTheme"
+
+        /** The sign-in page was closed by the user: a recreated activity does not bring it back. */
+        @Volatile var loginClosed = false
     }
 
     private fun hideLogin() {
@@ -580,8 +612,9 @@ class MainActivity : AppCompatActivity() {
             com.music.spotui.di.SessionActions.signedOut.collect { out ->
                 if (out && signedIn) {
                     signedIn = false
+                    loginClosed = false
                     showingLogin = true
-                    MyspotiRuntime.host.attach(root, visible = true)
+                    attachLogin()
                 }
             }
         }
@@ -818,44 +851,15 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-/** Shown between Spotify's login page and the first screen. */
-@androidx.compose.runtime.Composable
-private fun ConnectingScreen() {
-    androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.fillMaxSize().background(com.music.spotui.ui.theme.AppBackground),
-        contentAlignment = androidx.compose.ui.Alignment.Center,
-    ) {
-        androidx.compose.material3.CircularProgressIndicator(color = com.music.spotui.ui.theme.AppAccent)
-        // Reported: a loading that never ends after the sign-in. Past a long wait, a way to a report.
-        var long by androidx.compose.runtime.remember { mutableStateOf(false) }
-        androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(12_000); long = true }
-        if (long) com.music.spotui.ui.components.LoginReportLink(
-            Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 24.dp))
-    }
-}
+/** The launch screens the app can ask Android for. */
+internal enum class Splash { DARK, LIGHT, SYSTEM }
 
-/** The sign-in page did not come (or the player did not start after it): what happened, and a way to go again. */
-@androidx.compose.runtime.Composable
-private fun LoginProblemScreen(onRetry: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().background(com.music.spotui.ui.theme.AppBackground).safeDrawingPadding().padding(28.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(stringResource(R.string.login_failed_title), color = com.music.spotui.ui.theme.AppText, fontFamily = com.music.spotui.ui.theme.AppSans,
-            fontWeight = FontWeight.Bold, fontSize = 20.sp, textAlign = TextAlign.Center)
-        Text(stringResource(R.string.login_failed_detail), color = com.music.spotui.ui.theme.AppText.copy(alpha = 0.6f), fontFamily = com.music.spotui.ui.theme.AppSans,
-            fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 28.dp))
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(50))
-                .background(com.music.spotui.ui.theme.AppAccent).clickable(onClick = onRetry),
-        ) {
-            Text(stringResource(R.string.retry_button), color = Color.Black, fontFamily = com.music.spotui.ui.theme.AppSans,
-                fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        }
-        com.music.spotui.ui.components.LoginReportLink(Modifier.padding(top = 12.dp))
-    }
+/** Classic is always dark; Immersive's launch screen has the colour of the page that follows it. */
+internal fun splashFor(look: com.music.spotui.data.preferences.Look, mode: com.music.spotui.data.preferences.ThemeMode): Splash = when {
+    look != com.music.spotui.data.preferences.Look.IMMERSIVE -> Splash.DARK
+    mode == com.music.spotui.data.preferences.ThemeMode.LIGHT -> Splash.LIGHT
+    mode == com.music.spotui.data.preferences.ThemeMode.SYSTEM -> Splash.SYSTEM
+    else -> Splash.DARK
 }
 
 /**

@@ -867,6 +867,26 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         }
     }
 
+    /** Where the sign-in just opened begins in the page's history: back never goes past it, to the player. */
+    private var loginFirstEntry = Int.MAX_VALUE
+
+    /**
+     * Back on the sign-in page: one step back in it (from "Continue with Google", from the code step).
+     * False when it is on its first page, which the app then closes. Main thread.
+     */
+    fun backInLogin(): Boolean {
+        val v = page ?: return false
+        if (_loginLoad.value == LoginLoad.LOADING || _loginLoad.value == LoginLoad.FAILED) return false
+        val history = runCatching { v.copyBackForwardList() }.getOrNull() ?: return false
+        if (history.currentIndex <= loginFirstEntry || !v.canGoBack()) return false
+        if (!isLoginPage(history.getItemAtIndex(history.currentIndex - 1)?.url)) return false
+        v.goBack()
+        return true
+    }
+
+    /** Room the app keeps for its own bar above the sign-in page, in px, under the status bar. */
+    private var topBarPx = 0
+
     private var loginProbes = 0
     private var loginReloaded = false
 
@@ -874,6 +894,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     private fun beginLoginLoad() {
         loginProbes = 0
         loginReloaded = false
+        loginFirstEntry = Int.MAX_VALUE
         main.removeCallbacks(loginProbe)
         main.removeCallbacks(loginTimeout)
         _loginLoad.value = LoginLoad.LOADING
@@ -887,6 +908,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         _loginLoad.value = state
         if (state != LoginLoad.LOADING) { main.removeCallbacks(loginProbe); main.removeCallbacks(loginTimeout) }
         if (state == LoginLoad.SHOWN || state == LoginLoad.NONE) page?.alpha = 1f
+        if (state == LoginLoad.SHOWN) loginFirstEntry = runCatching { page?.copyBackForwardList()?.currentIndex }.getOrNull() ?: Int.MAX_VALUE
         if (state == LoginLoad.NONE) return
         Logbook.log("sign-in page: ${state.name.lowercase()}")
     }
@@ -968,8 +990,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     /** Set while the page's first build is waiting for the app's first frames. */
     private var buildScheduled = false
 
-    fun attach(container: ViewGroup, visible: Boolean) = main.post {
+    fun attach(container: ViewGroup, visible: Boolean, topBarPx: Int = 0) = main.post {
         this.container = container
+        this.topBarPx = topBarPx
         lastVisible = visible
         // The page is built here, on the first attach, and not with the host (see [page]). Built a
         // beat later: creating the first WebView in the process (Chromium's own start-up, the relays)
@@ -1035,8 +1058,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
                         androidx.core.view.WindowInsetsCompat.Type.displayCutout() or
                         androidx.core.view.WindowInsetsCompat.Type.ime()
                 ) else androidx.core.graphics.Insets.NONE
-                if (lp.topMargin != bars.top || lp.bottomMargin != bars.bottom || lp.leftMargin != bars.left || lp.rightMargin != bars.right) {
-                    lp.setMargins(bars.left, bars.top, bars.right, bars.bottom)
+                val top = bars.top + if (lastVisible) topBarPx else 0
+                if (lp.topMargin != top || lp.bottomMargin != bars.bottom || lp.leftMargin != bars.left || lp.rightMargin != bars.right) {
+                    lp.setMargins(bars.left, top, bars.right, bars.bottom)
                     v.layoutParams = lp
                 }
             }

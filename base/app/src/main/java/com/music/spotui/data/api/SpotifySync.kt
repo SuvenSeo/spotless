@@ -92,7 +92,7 @@ object SpotifySync {
             if (ok && followingUids.isNotEmpty()) runCatching {
                 val rows = allTracks(uri)
                 val back = checkNotNull(rows.lastOrNull { it.uri == "spotify:track:$trackId" }?.uid) { "restored row not found" }
-                val before = restorePlace(followingUids, rows.mapNotNull { it.uid }, back)
+                val before = playlistRestorePlace(followingUids, rows.mapNotNull { it.uid }, back)
                 if (before != null) api.playlists.moveTracks(uri, listOf(back), before)
             }.onFailure { Log.w(TAG, "restored $trackId stays at the bottom of $playlistId: ${it.message}") }
             if (generation != LibraryIndex.generation) { onDone(false); return@launch }
@@ -102,12 +102,6 @@ object SpotifySync {
             }
             onDone(ok)
         }
-    }
-
-    /** The row [restored] goes back just before: the nearest one that stood after it and is still there; null: the bottom. */
-    internal fun restorePlace(followingUids: List<String>, present: List<String>, restored: String): String? {
-        val there = present.toHashSet()
-        return followingUids.firstOrNull { it.isNotBlank() && it != restored && it in there }
     }
 
     /**
@@ -245,4 +239,10 @@ object SpotifySync {
             else null
         }
     }
+}
+
+/** The row [restored] goes back just before: the nearest one that stood after it and is still there; null: the bottom. */
+internal fun playlistRestorePlace(followingUids: List<String>, present: List<String>, restored: String): String? {
+    val there = present.toHashSet()
+    return followingUids.firstOrNull { it.isNotBlank() && it != restored && it in there }
 }

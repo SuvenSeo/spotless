@@ -67,12 +67,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,7 +108,26 @@ object Setup {
     fun finishReady(context: Context) {
         com.music.spotui.data.preferences.setQualityChosen(context)
         setExtensionsSeen(context)
-        prefs(context).edit().putBoolean(KEY, true).putBoolean(ASK_ON_FIRST_USE_KEY, true).apply()
+        prefs(context).edit().putBoolean(KEY, true).putBoolean(ASK_ON_FIRST_USE_KEY, true).remove(SHORT_KEY).apply()
+    }
+    private const val SHORT_KEY = "SetupShortStarted"
+    /** The two-step setup began and its Ready step is still to come: an app closed there comes back to it. */
+    fun shortStarted(context: Context) = prefs(context).getBoolean(SHORT_KEY, false)
+    fun setShortStarted(context: Context, on: Boolean) = prefs(context).edit().putBoolean(SHORT_KEY, on).apply()
+
+    /**
+     * The steps a setup opens on. A first install starts on the look, and Ready follows; one that was
+     * closed on Ready opens there, never on the longer list the look's saved choice would leave.
+     */
+    internal fun firstSteps(
+        needPerms: Boolean, needLook: Boolean, needQuality: Boolean, needExtensions: Boolean, shortStarted: Boolean,
+    ): List<Int> = when {
+        needPerms && needLook -> listOf(STEP_LOOK, STEP_READY)
+        needPerms && shortStarted -> listOf(STEP_READY)
+        else -> listOfNotNull(
+            STEP_INTRO.takeIf { needPerms }, STEP_LOOK.takeIf { needLook }, STEP_QUALITY.takeIf { needQuality },
+            STEP_PERMISSIONS.takeIf { needPerms }, STEP_EXTENSIONS.takeIf { needExtensions },
+        ).ifEmpty { listOf(STEP_PERMISSIONS) }
     }
     private const val ASK_ON_FIRST_USE_KEY = "SetupAskOnFirstUse"
     /** Set up through the Ready step: notifications and Bluetooth are asked when first needed. */
@@ -132,17 +156,12 @@ fun SetupScreen(onDone: () -> Unit) {
     // A first install starts on the look. Immersive then needs only one more step, Ready: the sound
     // quality keeps its default and each permission is asked when it is first needed
     // (FirstUsePermissions). Choosing Classic there goes on with the steps it has always had.
-    val fresh = needPerms && needLook
-    var order by remember {
-        mutableStateOf(
-            if (fresh) listOf(STEP_LOOK, STEP_READY)
-            else listOfNotNull(
-                STEP_INTRO.takeIf { needPerms }, STEP_LOOK.takeIf { needLook }, STEP_QUALITY.takeIf { needQuality },
-                STEP_PERMISSIONS.takeIf { needPerms }, STEP_EXTENSIONS.takeIf { needExtensions },
-            ).ifEmpty { listOf(STEP_PERMISSIONS) },
-        )
+    // All three outlive a recreation (light turning dark, the app put away): the step stays where it was.
+    val fresh = rememberSaveable { needPerms && needLook }
+    var order by rememberSaveable {
+        mutableStateOf(ArrayList(Setup.firstSteps(needPerms, needLook, needQuality, needExtensions, Setup.shortStarted(context))))
     }
-    var index by remember { mutableIntStateOf(0) }
+    var index by rememberSaveable { mutableIntStateOf(0) }
     val steps = order.size
     fun next() { if (index + 1 < order.size) index++ else onDone() }
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
@@ -178,11 +197,13 @@ fun SetupScreen(onDone: () -> Unit) {
                         next()
                     })
                     STEP_LOOK -> com.music.spotui.ui.look.LookStep(onNext = {
+                        val short = com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE
+                        if (fresh) Setup.setShortStarted(context, short)
                         com.music.spotui.data.preferences.LookPref.setChosen(context)
-                        if (fresh) order = if (com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE) listOf(STEP_LOOK, STEP_READY) else listOfNotNull(
+                        if (fresh) order = ArrayList(if (short) listOf(STEP_LOOK, STEP_READY) else listOfNotNull(
                             STEP_LOOK, STEP_INTRO, STEP_QUALITY.takeIf { needQuality }, STEP_PERMISSIONS,
                             STEP_EXTENSIONS.takeIf { needExtensions },
-                        )
+                        ))
                         next()
                     })
                     STEP_READY -> ReadyStep(
@@ -208,12 +229,12 @@ fun SetupScreen(onDone: () -> Unit) {
     }
 }
 
-private const val STEP_INTRO = 0
-private const val STEP_LOOK = 1
-private const val STEP_QUALITY = 2
-private const val STEP_EXTENSIONS = 3
-private const val STEP_PERMISSIONS = 4
-private const val STEP_READY = 5
+internal const val STEP_INTRO = 0
+internal const val STEP_LOOK = 1
+internal const val STEP_QUALITY = 2
+internal const val STEP_EXTENSIONS = 3
+internal const val STEP_PERMISSIONS = 4
+internal const val STEP_READY = 5
 
 /**
  * The second and last step of a first Immersive setup: what Spotless is, in three lines, and a way
@@ -230,8 +251,8 @@ private fun ReadyStep(onStart: () -> Unit, onBrowse: () -> Unit) {
         SetupSubtitle(stringResource(R.string.setup_ready_subtitle), Modifier.riseIn(row++))
         Spacer(Modifier.height(8.dp))
         InfoRow(Icons.Rounded.GraphicEq, stringResource(R.string.setup_intro_spotify_title), stringResource(R.string.setup_intro_spotify_detail), Modifier.riseIn(row++))
-        InfoRow(Icons.Rounded.AutoAwesome, stringResource(R.string.setup_intro_more_title), stringResource(R.string.setup_intro_more_detail), Modifier.riseIn(row++))
-        InfoRow(Icons.Rounded.Extension, stringResource(R.string.setup_intro_ext_title), stringResource(R.string.setup_intro_ext_detail), Modifier.riseIn(row++))
+        InfoRow(Icons.Rounded.AutoAwesome, stringResource(R.string.setup_intro_more_title), stringResource(R.string.entry_ready_more_detail), Modifier.riseIn(row++))
+        InfoRow(Icons.Rounded.Extension, stringResource(R.string.setup_intro_ext_title), stringResource(R.string.entry_ready_ext_detail), Modifier.riseIn(row++))
         Spacer(Modifier.height(12.dp))
         Column(Modifier.riseIn(row), horizontalAlignment = Alignment.CenterHorizontally) {
             SetupButton(stringResource(R.string.setup_ready_start), onStart, Modifier.fillMaxWidth().height(50.dp))
@@ -243,7 +264,8 @@ private fun ReadyStep(onStart: () -> Unit, onBrowse: () -> Unit) {
 /** Where the user is in the steps: the current one a longer green dash. */
 @Composable
 private fun StepDots(count: Int, current: Int, modifier: Modifier = Modifier) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier) {
+    val spoken = stringResource(R.string.entry_setup_step, current + 1, count)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier.clearAndSetSemantics { contentDescription = spoken }) {
         for (i in 0 until count) {
             val reduce = com.music.spotui.ui.look.rememberReduceMotion()
             val w by animateDpAsState(if (i == current) 22.dp else 8.dp, if (reduce) snap() else tween(350), label = "dot")
@@ -368,11 +390,11 @@ private fun ExtensionsStep(onBrowse: () -> Unit, onLater: () -> Unit) {
     }
 }
 
-/** The setup's title, drawn in the chosen look. */
+/** The setup's title, drawn in the chosen look. White in Immersive: its backdrop is the same dark mesh in light and dark. */
 @Composable
 private fun SetupTitle(text: String, modifier: Modifier = Modifier) {
-    if (isImmersive()) Text(text, style = Immersive.Title.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold), modifier = modifier)
-    else Text(text, color = AppText, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = modifier)
+    if (isImmersive()) Text(text, style = Immersive.Title.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White), modifier = modifier.semantics { heading() })
+    else Text(text, color = AppText, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = modifier.semantics { heading() })
 }
 
 @Composable
@@ -447,7 +469,7 @@ private fun SetupRow(title: String, detail: String, on: Boolean, modifier: Modif
             transitionSpec = { (scaleIn(spring(dampingRatio = 0.5f)) + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
             label = "allowed",
         ) { allowed ->
-            if (allowed) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = accent, modifier = Modifier.padding(start = 12.dp).size(28.dp))
+            if (allowed) Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.entry_setup_allowed), tint = accent, modifier = Modifier.padding(start = 12.dp).size(28.dp))
             else TextButton(onClick = onEnable) { Text(stringResource(R.string.setup_enable), color = accent, fontWeight = FontWeight.Bold) }
         }
     }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- Setup -->
+    <string name="entry_setup_step">Step %1$d of %2$d</string>
+    <string name="entry_setup_allowed">Allowed</string>
+    <string name="entry_ready_more_detail">Word-by-word lyrics, official videos and listening stats.</string>
+    <string name="entry_ready_ext_detail">Optional add-ons made by the community. Find them in Settings, Extensions.</string>
+</resources>

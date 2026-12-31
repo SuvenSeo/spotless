@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,14 +22,17 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,13 +43,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import app.myspoti.engine.R
 import com.music.spotui.data.entity.SongsModel
-import com.music.spotui.data.offline.OfflineCollections
 import com.music.spotui.data.offline.OfflineDownloader
 import com.music.spotui.data.offline.OfflineStatus
 import com.music.spotui.data.offline.OfflineStore
@@ -63,6 +68,7 @@ import com.music.spotui.di.LocalPlayer
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.DownloadBadge
 import com.music.spotui.ui.components.FastScrollbar
+import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheet
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveListRow
@@ -72,7 +78,9 @@ import com.music.spotui.ui.immersive.components.ImmersiveRowDividerInset
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.screens.ImmersiveRowDivider
 import com.music.spotui.ui.immersive.shell.ImmersiveLargeTitle
+import com.music.spotui.ui.immersive.shell.ImmersiveBarAction
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.navigation.Routes
@@ -95,7 +103,9 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
     val title = stringResource(R.string.collection_downloaded)
     // The persistent snapshot changes only with the library, never on progress. Sort and
     // resolve local artwork on IO, reusing the results for unchanged songs on the next insert.
-    val snapshot = OfflineStore.tracks.toMap()
+    val stored = OfflineStore.tracks.toMap()
+    val leaving = DownloadRemovals.hidden.toMap()
+    val snapshot = remember(stored, leaving) { if (leaving.isEmpty()) stored else stored - leaving.keys }
     val folder = OfflineStore.folderGeneration
     var content by remember(folder) { mutableStateOf(DownloadRows()) }
     LaunchedEffect(folder, snapshot) {
@@ -126,6 +136,24 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
         }
     }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
+    // Turned when a swiped row has to come back into place (a downloaded list still holds the song).
+    var bounce by remember { mutableIntStateOf(0) }
+    var stopping by remember { mutableStateOf(false) }
+    if (stopping) ImmersiveAlertDialog(
+        onDismissRequest = { stopping = false },
+        title = { Text(stringResource(R.string.downloads_stop_all_title), style = Immersive.Headline) },
+        text = { Text(pluralStringResource(R.plurals.browse_stop_downloads, waiting.size, waiting.size), style = Immersive.Body) },
+        confirmButton = {
+            TextButton(onClick = { stopping = false; OfflineDownloader.stopAll() }) {
+                Text(stringResource(R.string.downloads_stop_all_title), style = Immersive.BodyStrong.copy(color = Immersive.Destructive))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { stopping = false }) {
+                Text(stringResource(R.string.browse_keep_downloading), style = Immersive.BodyStrong.copy(color = Immersive.AccentInk))
+            }
+        },
+    )
     // Reported: the search of the Immersive look found songs in the whole catalogue, not here.
     // The page's own find field, as Local Files has.
     var find by remember { mutableStateOf("") }
@@ -175,7 +203,7 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                 }
                 val (selected, local, media) = prepared
                 val latest = OfflineStore.tracks.toMap()
-                if (latest !== snapshot && selected.rows.any { latest[it.trackId] != it }) return@launch
+                if (latest !== stored && selected.rows.any { latest[it.trackId] != it }) return@launch
                 playingFilter = query
                 LocalPlayer.play(local, selected.index, shuffle = shuffle, context = title,
                     savedOrder = null, preparedItems = media)
@@ -223,7 +251,7 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
-                modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+                modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
             ) {
                 item(key = "downloads:title") {
                     val n = tracks.size
@@ -275,7 +303,7 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                         title = stringResource(R.string.downloads_stop_all_title),
                         detail = stringResource(R.string.downloads_stop_all_detail),
                         icon = true,
-                        onClick = { Haptics.click(); OfflineDownloader.stopAll() },
+                        onClick = { Haptics.click(); stopping = true },
                     )
                 }
                 // Songs still on their way (or that could not be downloaded).
@@ -283,11 +311,14 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                     // Per row, derived: one download's progress tick invalidates its own row, not
                     // every row in flight (a SnapshotStateMap read plain records the whole map).
                     val status by remember(r.trackId) { derivedStateOf { OfflineStore.status[r.trackId] } }
-                    val line = when (status) {
+                    val line = when (val now = status) {
+                        OfflineStatus.Queued -> stringResource(R.string.browse_download_waiting)
+                        is OfflineStatus.Downloading -> if (now.progress < 0f) stringResource(R.string.download_notification_downloading)
+                            else stringResource(R.string.browse_download_percent, (now.progress * 100).toInt().coerceIn(0, 100))
                         OfflineStatus.Unavailable -> stringResource(R.string.download_unavailable)
                         OfflineStatus.Failed ->
                             (OfflineStore.notAnswering[r.trackId]?.let { stringResource(R.string.download_source_not_answering, it) }
-                                ?: stringResource(R.string.download_badge_error_content_description)) + " · " + stringResource(R.string.download_retry)
+                                ?: stringResource(R.string.download_badge_error_content_description))
                         else -> stringResource(R.string.download_notification_downloading)
                     }
                     ImmersiveListRow(
@@ -298,17 +329,23 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                         onClick = { if (status == OfflineStatus.Failed) OfflineDownloader.retry(r.trackId) },
                         modifier = Modifier.animateItem(),
                         trailing = {
-                            DownloadBadge(status, size = 20.dp)
-                            Spacer(Modifier.width(12.dp))
+                            if (status == OfflineStatus.Failed) Text(
+                                stringResource(R.string.download_retry),
+                                style = Immersive.Subhead.copy(color = Immersive.AccentInk, fontWeight = FontWeight.Medium),
+                                modifier = Modifier
+                                    .immersiveClickable(onClick = { Haptics.click(); OfflineDownloader.retry(r.trackId) })
+                                    .heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically)
+                                    .padding(horizontal = 8.dp),
+                            ) else DownloadBadge(status, size = 20.dp)
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.download_cancel),
                                 tint = Immersive.TextSecondary,
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .immersiveClickable(onClick = { Haptics.click(); OfflineDownloader.cancel(r.trackId) }, pressedScale = 0.9f)
-                                    .padding(6.dp),
+                                    .padding(14.dp),
                             )
                         },
                     )
@@ -322,12 +359,8 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                         SongPlayer.nowPlaying.value.uri == "local:${OfflineStore.localIdOf(t.trackId)}"
                     val song = visibleContent.songs[t] ?: return@itemsIndexed
                     Column(Modifier.animateItem()) {
-                        ImmersiveSwipeToRemove(t.trackId, onRemove = {
-                            val gone = OfflineCollections.removeSong(t.trackId)
-                            com.music.spotui.ui.feedback.Feedback.show(
-                                context,
-                                if (gone) context.getString(R.string.toast_undownload) else OfflineCollections.keptMessage(context, t.trackId),
-                            )
+                        ImmersiveSwipeToRemove("${t.trackId}:$bounce", onRemove = {
+                            if (!DownloadRemovals.remove(context, t.trackId)) bounce++
                         }) {
                             ImmersiveSongRow(
                                 song = song,
@@ -343,7 +376,12 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
             }
             FastScrollbar(listState, Modifier.align(Alignment.CenterEnd))
         }
-        ImmersiveTopBar(title = title, listState = listState, onBack = { navController.navigateUp() })
+        ImmersiveTopBar(title = title, listState = listState, onBack = { navController.navigateUp() }) {
+            ImmersiveBarAction(
+                Icons.Rounded.AutoAwesome, stringResource(R.string.settings_smart_downloads_title),
+                onClick = { navController.navigate(Routes.SmartDownloads.route) },
+            )
+        }
     }
 }
 

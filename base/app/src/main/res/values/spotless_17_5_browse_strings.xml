@@ -13,4 +13,12 @@
     <string name="browse_library_search_songs">Search your songs</string>
     <string name="browse_ask_failed">Your songs couldn\'t be read. Try again.</string>
     <string name="browse_delete_phone_playlist">Delete “%1$s”? It is only on this phone. The songs stay.</string>
+    <!-- Downloads -->
+    <plurals name="browse_stop_downloads">
+        <item quantity="one">%d song has not finished. It will have to be downloaded again.</item>
+        <item quantity="other">%d songs have not finished. They will have to be downloaded again.</item>
+    </plurals>
+    <string name="browse_keep_downloading">Keep downloading</string>
+    <string name="browse_download_waiting">Waiting</string>
+    <string name="browse_download_percent">Downloading %1$d%%</string>
 </resources>

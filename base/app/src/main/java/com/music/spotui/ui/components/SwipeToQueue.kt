@@ -69,9 +69,9 @@ import kotlin.math.roundToInt
 
 /**
  * The app's one horizontal gesture, in every list: **right adds, left removes**, both on the same
- * 96dp threshold, and a side with no action has no strip and no movement. The queue page turns it
- * round, because its rows have somewhere to go: **left = sooner** (play next, the queue's front),
- * **right = out**. A row already next to play does not travel left.
+ * 96dp threshold, and a side with no action has no strip and no movement. The Immersive queue
+ * follows it: **right = play next**, **left = out**. The Classic queue page keeps its own way
+ * round: left plays next, right takes out. A row already next to play has no play next side.
  */
 
 /** How far a row travels, either way, before the swipe commits. The same on every surface. */
@@ -254,10 +254,11 @@ private fun addToQueue(song: SongsModel) {
 }
 
 /**
- * A queue page's row: left sends it to play next — the front of the queue, the move a drag to the
- * top makes — and right takes it out of the queue. [next] is the row already next to play, with
- * nowhere sooner to go, so it does not travel left; [before] is the queued row this one ran ahead
- * of, where the Undo puts it back.
+ * A queue page's row: one side sends it to play next — the front of the queue, the move a drag to
+ * the top makes — and the other takes it out of the queue. With [rightPlaysNext] (the Immersive
+ * look) right plays it next and left takes it out, as in every other list; the Classic page has them
+ * the other way round. [next] is the row already next to play, with nowhere sooner to go, so it has
+ * no play next side; [before] is the queued row this one ran ahead of, where the Undo puts it back.
  */
 @Composable
 fun QueueRowSwipe(
@@ -266,12 +267,15 @@ fun QueueRowSwipe(
     next: Boolean,
     style: SwipeStyle = SwipeStyle(),
     enabled: Boolean = true,
+    rightPlaysNext: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val remove = SwipeAction(stringResource(R.string.queue_swipe_remove), Icons.Default.Delete) { CollectionQueue.remove(item, before) }
+    val playNext = if (next) null else SwipeAction(stringResource(R.string.queue_swipe_play_next), Icons.AutoMirrored.Filled.PlaylistPlay) { CollectionQueue.playNext(item) }
     SwipeRow(
         key = item.uid + item.uri,
-        start = SwipeAction(stringResource(R.string.queue_swipe_remove), Icons.Default.Delete) { CollectionQueue.remove(item, before) },
-        end = if (next) null else SwipeAction(stringResource(R.string.queue_swipe_play_next), Icons.AutoMirrored.Filled.PlaylistPlay) { CollectionQueue.playNext(item) },
+        start = if (rightPlaysNext) playNext else remove,
+        end = if (rightPlaysNext) remove else playNext,
         style = style,
         enabled = enabled,
         content = content,

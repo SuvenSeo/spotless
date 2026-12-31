@@ -435,8 +435,8 @@ private fun queueRowKeys(items: List<SongPlayer.QueueItem>): List<String> =
 
 /**
  * The play queue route of the Immersive look: the song playing, then what is queued and what comes
- * next. The same two directions as the Classic page — left sends a row to play next, right takes it
- * out — and Clear asks first.
+ * next. Right sends a row to play next and left takes it out, as in the app's other lists, and
+ * Clear asks first.
  */
 @Composable
 fun ImmersiveQueueScreen(navController: NavController) {
@@ -462,7 +462,7 @@ fun ImmersiveQueueScreen(navController: NavController) {
             itemsIndexed(q.queued, key = { i, _ -> "q:${queuedKeys[i]}" }, contentType = { _, _ -> "queue:row" }) { i, item ->
                 Column(immersiveItemPlacement()) {
                     // The queued row after this one: where the Undo of a removal puts it back.
-                    QueueRowSwipe(item, before = q.queued.getOrNull(i + 1), next = i == 0, style = style) {
+                    QueueRowSwipe(item, before = q.queued.getOrNull(i + 1), next = i == 0, style = style, rightPlaysNext = true) {
                         ImmersiveSongRow(song = item.song, playing = false, onClick = { SongPlayer.skipTo(item) }, onMore = null)
                     }
                 }
@@ -472,8 +472,8 @@ fun ImmersiveQueueScreen(navController: NavController) {
             item(key = "next:header", contentType = "queue:heading") { SectionHeader(stringResource(R.string.next_up)) }
             itemsIndexed(q.nextUp, key = { i, _ -> "n:${nextUpKeys[i]}" }, contentType = { _, _ -> "queue:row" }) { i, item ->
                 Column(immersiveItemPlacement()) {
-                    // A "Next from" row: left sends it to play next, right takes it out.
-                    QueueRowSwipe(item, before = null, next = q.queued.isEmpty() && i == 0, style = style) {
+                    // A "Next from" row: right sends it to play next, left takes it out.
+                    QueueRowSwipe(item, before = null, next = q.queued.isEmpty() && i == 0, style = style, rightPlaysNext = true) {
                         ImmersiveSongRow(song = item.song, playing = false, onClick = { SongPlayer.skipTo(item) }, onMore = null)
                     }
                 }

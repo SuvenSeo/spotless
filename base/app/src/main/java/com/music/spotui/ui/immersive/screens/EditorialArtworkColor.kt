@@ -103,6 +103,20 @@ internal suspend fun loadEditorialArtwork(
 
 internal val LocalEditorialArtwork = compositionLocalOf<EditorialArtworkColor?> { null }
 
+/**
+ * [colour] kept on the theme's side: taken towards black in dark and white in light until its
+ * luminance is within [darkMost] or [lightLeast], so the theme's own words, quiet ones included,
+ * read on it. For pages that carry a picture's colour but keep the theme's ink.
+ */
+internal fun themedGround(colour: Color, light: Boolean, darkMost: Float = .045f, lightLeast: Float = .80f): Color {
+    val end = if (light) Color.White else Color.Black
+    for (step in 0..20) {
+        val candidate = lerp(colour.copy(alpha = 1f), end, step / 20f)
+        if (if (light) candidate.luminance() >= lightLeast else candidate.luminance() <= darkMost) return candidate
+    }
+    return end
+}
+
 /** A page whose cover gives no colour (none, or not read yet): the theme's own page, a step off black or white. */
 internal fun neutralPageColour(): EditorialArtworkColor {
     val grey = Color(0xFF3A3A3A)
@@ -131,10 +145,13 @@ private fun contrastOf(a: Color, b: Color): Float {
  * The light of the page [cover] belongs to, right from its first frame when the cover was seen
  * before (the card it was opened from counts), else as soon as the picture is read: the ground then
  * cross-fades and the ink changes once, where the new one starts to read better than the old.
- * "Reduce motion" sets it in one step. [fixed] is for a page with a colour of its own.
+ * "Reduce motion" sets it in one step. [fixed] is for a page with a colour of its own; [fallback]
+ * is what it stands in while there is no colour to read, the neutral page unless said otherwise.
  */
 @Composable
-internal fun rememberPageLight(cover: String, fixed: EditorialArtworkColor? = null): PageLight {
+internal fun rememberPageLight(
+    cover: String, fixed: EditorialArtworkColor? = null, fallback: EditorialArtworkColor? = null,
+): PageLight {
     val context = LocalContext.current
     val light = Immersive.light
     val reduce = rememberReduceMotion()
@@ -145,7 +162,7 @@ internal fun rememberPageLight(cover: String, fixed: EditorialArtworkColor? = nu
         if (cover.isNotBlank()) (known ?: loadEditorialArtwork(context, cover, light))?.let { found = it }
     }
     // A page whose cover changes under it keeps its colour until the new one is read.
-    val target = fixed ?: known ?: found ?: neutralPageColour()
+    val target = fixed ?: known ?: found ?: fallback ?: neutralPageColour()
     val fade = remember { PageLightFade(target) }
     LaunchedEffect(target, reduce) { fade.to(target, reduce) }
     return fade.light

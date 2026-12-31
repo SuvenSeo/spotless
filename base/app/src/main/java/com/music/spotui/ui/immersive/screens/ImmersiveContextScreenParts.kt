@@ -374,10 +374,13 @@ internal fun ImmersiveArtworkBar(
     onBack: () -> Unit,
     cover: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    /** The page's own colour, read while drawing; null for the look's plain page. */
+    ground: (() -> Color)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    val plain = Immersive.Page
     Box(modifier.fillMaxWidth().holdsPageTouches()) {
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = collapse() }.background(Immersive.Page))
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = collapse() }.drawBehind { drawRect(ground?.invoke() ?: plain) })
         Row(
             modifier = Modifier
                 .fillMaxWidth()

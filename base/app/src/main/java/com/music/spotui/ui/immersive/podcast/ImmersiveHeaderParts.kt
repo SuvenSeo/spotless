@@ -16,8 +16,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -25,6 +23,7 @@ import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.rememberImmersiveOverscrollFactory
 import com.music.spotui.ui.immersive.screens.EditorialArtworkColor
 import com.music.spotui.ui.immersive.screens.rememberPageLight
+import com.music.spotui.ui.immersive.screens.themedGround
 import com.music.spotui.ui.immersive.shell.immersiveTopBarHeight
 import com.music.spotui.ui.immersive.shell.scrollProjection
 
@@ -57,26 +56,16 @@ fun rememberHeaderCollapse(listState: LazyListState): () -> Float {
 @Stable
 internal class HeaderGlow(val colour: () -> Color, val accent: Color, val secondary: Color)
 
-/** [colour] moved towards black or white until the theme's own text reads on it. */
-internal fun themedGlow(colour: Color, light: Boolean): Color {
-    val end = if (light) Color.White else Color.Black
-    for (step in 0..20) {
-        val candidate = lerp(colour.copy(alpha = 1f), end, step / 20f)
-        if (if (light) candidate.luminance() >= .72f else candidate.luminance() <= .08f) return candidate
-    }
-    return end
-}
-
 @Composable
 internal fun rememberHeaderGlow(coverUrl: String): HeaderGlow {
     val page = rememberPageLight(coverUrl)
     val light = Immersive.light
-    val steady = themedGlow(page.palette.ground, light)
+    val steady = themedGround(page.palette.ground, light, darkMost = .08f, lightLeast = .72f)
     val reads = EditorialArtworkColor(steady, if (light) Color.Black else Color.White)
     val accent = reads.readable(Immersive.AccentInk)
     val secondary = reads.readable(Immersive.TextSecondary.compositeOver(steady))
     return remember(page, light, accent, secondary) {
-        HeaderGlow({ themedGlow(page.ground(), light) }, accent, secondary)
+        HeaderGlow({ themedGround(page.ground(), light, darkMost = .08f, lightLeast = .72f) }, accent, secondary)
     }
 }
 

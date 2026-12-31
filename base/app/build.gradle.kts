@@ -98,6 +98,9 @@ android {
         baseline = file("lint-baseline.xml")
         abortOnError = true
         checkReleaseBuilds = false
+        // The findings in words in the build's own log, so a failure says what it is.
+        textReport = true
+        textOutput = file("stdout")
     }
     testOptions {
         unitTests {

@@ -11,4 +11,9 @@
     <string name="entry_connecting">Connecting to Spotify</string>
     <string name="entry_connecting_slow">Still connecting. This can take a minute on a slow phone or network.</string>
     <string name="entry_welcome_independent">Independent app, not affiliated with Spotify.</string>
+
+    <!-- Donations: where they go -->
+    <string name="entry_support_title">Support the Myspoti author</string>
+    <string name="entry_support_body">Spotless is free and built on Myspoti, an open-source app. These links support the author of Myspoti. The money does not go to Spotless.</string>
+    <string name="entry_support_row">Donations go to the author of Myspoti, the app Spotless is built on</string>
 </resources>

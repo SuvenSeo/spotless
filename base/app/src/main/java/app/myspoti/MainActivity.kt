@@ -343,6 +343,11 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        com.music.spotui.data.AppVisible.lastTouchAt = android.os.SystemClock.elapsedRealtime()
+    }
+
     // Leaving the app (Home, recents) while a music video plays: it goes on in a small window.
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()

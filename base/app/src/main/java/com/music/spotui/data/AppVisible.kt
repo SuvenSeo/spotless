@@ -17,4 +17,7 @@ object AppVisible {
     fun set(on: Boolean) {
         if (on != value) value = on
     }
+
+    /** The last touch or key press in the app (elapsedRealtime): something that can wait, waits for a still moment. */
+    @Volatile var lastTouchAt = 0L
 }

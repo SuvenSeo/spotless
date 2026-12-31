@@ -56,6 +56,8 @@ import com.music.spotui.data.DataSaver
 import com.music.spotui.data.offline.OfflineStore
 import com.music.spotui.ui.components.safeTopPadding
 import com.music.spotui.ui.feedback.Feedback
+import com.music.spotui.ui.feedback.TopNotice
+import com.music.spotui.ui.feedback.topNoticeShown
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.screens.SpotlessHomeGreen
 import com.music.spotui.ui.immersive.shell.ImmersiveHeaderContentHeight
@@ -83,7 +85,7 @@ fun OfflinePill(modifier: Modifier = Modifier) {
     }
     val reduce = rememberReduceMotion()
     AnimatedVisibility(
-        visible = Connection.offline,
+        visible = topNoticeShown(TopNotice.OFFLINE, Connection.offline),
         enter = if (reduce) EnterTransition.None else fadeIn() + slideInVertically { -it / 2 },
         exit = if (reduce) ExitTransition.None else fadeOut() + slideOutVertically { -it / 2 },
         modifier = modifier,

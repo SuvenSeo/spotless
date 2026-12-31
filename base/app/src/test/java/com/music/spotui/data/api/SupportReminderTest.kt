@@ -7,8 +7,8 @@ import org.junit.Test
 class SupportReminderTest {
     private val day = 24 * 3_600_000L
 
-    @Test fun firstReminderADayAfterFirstUse() {
-        assertEquals(1_000L + day, SupportReminder.nextAt(1_000L, lastShown = 0L, level = Level.NONE, supportedAt = 0L))
+    @Test fun firstReminderTwoWeeksAfterFirstUse() {
+        assertEquals(1_000L + 14 * day, SupportReminder.nextAt(1_000L, lastShown = 0L, level = Level.NONE, supportedAt = 0L))
     }
 
     @Test fun perksStayOffUntilSupportsCanBeChecked() {
@@ -17,9 +17,9 @@ class SupportReminderTest {
         assertEquals(Level.NONE, SupportReminder.level)
     }
 
-    @Test fun thenEveryEightToTwelveDaysAfterTheLastAnswer() {
+    @Test fun thenEveryThreeToFourMonthsAfterTheLastAnswer() {
         val next = SupportReminder.nextAt(1_000L, lastShown = 50 * day, level = Level.NONE, supportedAt = 0L)
-        org.junit.Assert.assertTrue(next in 58 * day until 62 * day)
+        org.junit.Assert.assertTrue(next in 140 * day until 170 * day)
         // The same answer each time the app asks.
         assertEquals(next, SupportReminder.nextAt(1_000L, lastShown = 50 * day, level = Level.NONE, supportedAt = 0L))
     }
@@ -27,7 +27,7 @@ class SupportReminderTest {
     @Test fun theWaitDiffersBetweenPeople() {
         val waits = (1L..50L).map { SupportReminder.nextAt(it * 7_919_000L, lastShown = 50 * day, level = Level.NONE, supportedAt = 0L) }.toSet()
         org.junit.Assert.assertTrue(waits.size > 40)
-        org.junit.Assert.assertTrue(waits.all { it in 58 * day until 62 * day })
+        org.junit.Assert.assertTrue(waits.all { it in 140 * day until 170 * day })
     }
 
     @Test fun aOneTimeSupporterHearsAgainAfterThreeMonths() {

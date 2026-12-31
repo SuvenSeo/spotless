@@ -81,7 +81,7 @@ fun AddToPlaylistSheet(
     }
     // Filtered in one pass; accent-insensitive like the other "find" fields of the app.
     val shown = remember(playlists, query) {
-        playlists.orEmpty().filter { it.id != excludePlaylistId && matchesFind(query, it.name) }
+        playlists.orEmpty().filter { it.id != excludePlaylistId && matchesFind(query, it.name) }.distinctBy { it.folderUri ?: it.id }
     }
 
     fun addTo(playlist: EditablePlaylist) {

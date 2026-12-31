@@ -71,11 +71,17 @@ class HomeViewModel constructor(private val repository: AppRepository = Graph.re
             return
         }
         fetchHome()
-        val job = homeJob
         viewModelScope.launch {
-            // A feed that never answers must not leave the spinner turning.
-            kotlinx.coroutines.withTimeoutOrNull(REFRESH_SHOWN_MS) { job?.join() }
-            if (homeJob === job || homeJob?.isActive != true) refreshing.value = false
+            // A feed that never answers must not leave the spinner turning, nor may another filter
+            // picked meanwhile: its reading takes the place of this one and is waited for instead.
+            kotlinx.coroutines.withTimeoutOrNull(REFRESH_SHOWN_MS) {
+                while (true) {
+                    val job = homeJob ?: break
+                    job.join()
+                    if (homeJob === job) break
+                }
+            }
+            refreshing.value = false
         }
     }
 

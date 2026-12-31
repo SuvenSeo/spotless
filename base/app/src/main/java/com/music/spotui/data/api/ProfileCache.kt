@@ -7,8 +7,10 @@ import androidx.compose.runtime.setValue
 import app.myspoti.api.best
 import app.myspoti.host.android.MyspotiRuntime
 import com.music.spotui.data.index.LibraryIndex
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** The signed-in profile (name, avatar, user id), fetched once per session. Compose state. */
@@ -70,7 +72,9 @@ object ProfileCache {
                     }
                     duplicates.forEach { host.removeProfile(it) }
                     // Its listen history and its downloads are the ones shown (see OfflineAccounts).
-                    com.music.spotui.data.local.ListenHistory.claim(key)
+                    // Off the main thread: it waits for a record still being read, and an imported one is long.
+                    withContext(Dispatchers.IO) { com.music.spotui.data.local.ListenHistory.claim(key) }
+                    if (generation.get() != requestGeneration || host.profile != profile) continue
                     com.music.spotui.data.offline.OfflineAccounts.claim(context.applicationContext, me.username)
                     if (generation.get() != requestGeneration || host.profile != profile) continue
                     if (!host.loginRequired.value && host.accounts.list.value.current?.key == key) {

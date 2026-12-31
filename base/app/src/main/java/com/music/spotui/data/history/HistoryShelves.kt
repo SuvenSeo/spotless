@@ -44,6 +44,8 @@ internal object LostFavourites {
             .sortedWith(
                 compareByDescending<HistorySong> { it.plays * kotlin.math.ln(1.0 + (nowMs - it.lastMs) / DAY_MS) }.thenBy { it.listen.title },
             )
+            // One song can be written down under two names (another language): it is one card.
+            .distinctBy { it.listen.key }
             .take(SHELF)
     }
 }

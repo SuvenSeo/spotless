@@ -58,6 +58,7 @@ import app.myspoti.engine.R
 import com.music.spotui.data.home.HomeArrangement
 import com.music.spotui.data.home.HomeArrangementPref
 import com.music.spotui.data.home.HomeShelfRef
+import com.music.spotui.data.mix.LivingMix
 import com.music.spotui.data.preferences.HomeLayout
 import com.music.spotui.data.preferences.HomeLayoutPref
 import com.music.spotui.di.rememberSpotlessHapticFeedback
@@ -70,6 +71,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.screens.HomeShelfBoard
 import com.music.spotui.ui.immersive.screens.HomeShelfPreview
+import com.music.spotui.ui.immersive.screens.rememberLivingMixes
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.LivingMixesRoute
 
@@ -85,18 +87,25 @@ internal fun ImmersiveArrangeHomeScreen(navController: NavController) {
     val context = LocalContext.current
     val board by HomeShelfBoard.shelves.collectAsState()
     val arrangement = HomeArrangementPref.current
+    // A mix is named by its own account: one put away in another account is not listed here.
+    val mixes = rememberLivingMixes()
+    val away = remember(arrangement, mixes) {
+        val mine = mixes.mapTo(HashSet()) { it.shelfKey }
+        arrangement.putAway.filter { !it.key.startsWith(LivingMix.SHELF) || it.key in mine }
+    }
     // What Home showed, and what was away when the page opened: Home does not build those, and one
     // brought back must be listed at once. Opened before Home was drawn, the shelves as last known.
-    val known = remember(board) {
+    val known = remember(board, mixes) {
+        val mine = mixes.mapTo(HashSet()) { it.shelfKey }
         val here = board.mapTo(HashSet()) { it.key }
-        board + arrangement.slots.filter { (it.hidden || board.isEmpty()) && it.key !in here }.map { HomeShelfPreview(it.key, it.title) }
+        board + arrangement.slots.filter { (it.hidden || board.isEmpty()) && it.key !in here &&
+            (!it.key.startsWith(LivingMix.SHELF) || it.key in mine) }.map { HomeShelfPreview(it.key, it.title) }
     }
     val shown = remember(known, arrangement) {
         val byKey = known.associateBy { it.key }
         arrangement.visible(known.map { it.ref }).mapNotNull { byKey[it.key] }
     }
     val covers = remember(known) { known.associate { it.key to it.covers } }
-    val away = arrangement.putAway
     // What "Back to Spotify's order" replaced, so the same button can bring it back.
     var replaced by remember { mutableStateOf<HomeArrangement?>(null) }
 

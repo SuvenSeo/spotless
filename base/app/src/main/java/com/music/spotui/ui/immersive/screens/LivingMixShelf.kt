@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,10 +83,10 @@ internal fun rememberLivingMixes(): List<LivingMix> {
 
 /**
  * The songs of [mixes] now, worked out off the main thread and again when the library, the
- * listening or the day changes. Null until the first answer. [settleMs] lets a page draw first.
+ * listening or the day changes. [known] stands until the first answer. [settleMs] lets a page draw first.
  */
 @Composable
-internal fun rememberMixesNow(mixes: List<LivingMix>, settleMs: Long = 0L): List<MixNow>? {
+internal fun rememberMixesNow(mixes: List<LivingMix>, settleMs: Long = 0L, known: List<MixNow>? = null): List<MixNow>? {
     val index by AskLibrary.tracks.collectAsState()
     val rows by LibraryIndex.items.collectAsState()
     val session by LibraryIndex.ready.collectAsState()
@@ -101,7 +102,7 @@ internal fun rememberMixesNow(mixes: List<LivingMix>, settleMs: Long = 0L): List
     val hideExplicit = ContentFilters.hideExplicit
     val hideAi = ContentFilters.hideAiGuess
     val hidden = HiddenSongs.songs
-    val now by produceState<List<MixNow>?>(null, mixes, index, rows, day, hideExplicit, hideAi, hidden) {
+    val now by produceState<List<MixNow>?>(known, mixes, index, rows, day, hideExplicit, hideAi, hidden) {
         if (mixes.isEmpty()) { value = emptyList(); return@produceState }
         // Several rows can change in a moment (a play counted, a download landing): once for them all.
         if (value != null) delay(400)
@@ -123,12 +124,17 @@ private fun AskTrack.toMixSong(): SongsModel = toSong().copy(
     url = SongPlayer.buildSpotifyPlayQuery(trackId, title, artistLine),
 )
 
+/** Home's mixes as last worked out, so Home opened again has them from its first frame and keeps its place. */
+private var lastHomeMixes: List<MixNow>? = null
+
 /** The mixes to draw on Home: those kept there that have a song today. */
 @Composable
 internal fun rememberHomeMixes(): List<MixNow> {
     val all = rememberLivingMixes()
     val kept = remember(all) { all.filter { it.onHome } }
-    val now = rememberMixesNow(kept, settleMs = 1_500L)
+    // Another account's mixes are never in [kept], so what is left of them here is not drawn.
+    val now = rememberMixesNow(kept, settleMs = 1_500L, known = lastHomeMixes)
+    SideEffect { if (now != null) lastHomeMixes = now }
     // A mix just deleted or renamed is not drawn from the last answer.
     return remember(now, kept) { now.orEmpty().filter { it.songs.isNotEmpty() && it.mix in kept } }
 }

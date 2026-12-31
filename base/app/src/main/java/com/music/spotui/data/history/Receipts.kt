@@ -98,7 +98,8 @@ internal object Receipts {
             out += ReceiptMonth(start, heard.size, heard.sumOf { it.playedMs } / 60_000)
             cal.timeInMillis = start
             cal.add(Calendar.MONTH, 1)
-            start = cal.timeInMillis
+            // Where the clocks change at midnight a month can start at one: the next must not inherit it.
+            start = month(cal.timeInMillis)
         }
         return out
     }

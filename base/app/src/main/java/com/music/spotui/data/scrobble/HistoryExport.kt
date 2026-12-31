@@ -92,7 +92,7 @@ object HistoryExport {
     private fun write(context: Context, format: Format): File {
         val listens = ListenHistory.everything()
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-        val file = File(dir, "myspoti-history-${java.time.LocalDate.now()}.${format.extension}")
+        val file = File(dir, "spotless-history-${java.time.LocalDate.now()}.${format.extension}")
         file.bufferedWriter().use { if (format == Format.CSV) writeCsv(listens, it) else writeJson(listens, it) }
         return file
     }

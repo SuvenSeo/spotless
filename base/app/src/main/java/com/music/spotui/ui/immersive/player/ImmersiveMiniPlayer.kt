@@ -220,7 +220,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 .immersiveBrowsingChromeSurface(shape, interactionSource = capsuleSource)
                 .clickable(
                     interactionSource = capsuleSource,
-                    indication = null,
+                    indication = com.music.spotui.ui.components.FocusOnlyIndication,
                     onClickLabel = stringResource(R.string.player_mini_open),
                     role = androidx.compose.ui.semantics.Role.Button,
                 ) { PlayerSheet.showFromGesture() }
@@ -300,7 +300,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 Box(
                     transportSlot.clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
+                        indication = com.music.spotui.ui.components.FocusOnlyIndication,
                         role = androidx.compose.ui.semantics.Role.Button,
                     ) {
                         val active = playing || playbackRequested
@@ -325,7 +325,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             Box(
                 transportSlot.clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
+                    indication = com.music.spotui.ui.components.FocusOnlyIndication,
                     role = androidx.compose.ui.semantics.Role.Button,
                 ) {
                     SongPlayer.swipeNext()

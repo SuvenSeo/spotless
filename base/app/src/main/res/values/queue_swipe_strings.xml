@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The horizontal swipe's vocabulary (a list row's right strip queues it; a queue row's left strip plays it next, its right strip takes it out). See ui/components/SwipeToQueue.kt. -->
+<!-- The horizontal swipe's vocabulary (a list row's right strip queues it; a queue row's two strips play it next and take it out). See ui/components/SwipeToQueue.kt. -->
 <resources>
     <!-- The word on a list row's right strip: the swipe adds the song to the queue. -->
     <string name="queue_swipe_queue">Queue</string>
-    <!-- The word on a queue row's left strip: the swipe sends it to the front of the queue. -->
+    <!-- The word on a queue row's strip: the swipe sends it to the front of the queue. -->
     <string name="queue_swipe_play_next">Play next</string>
-    <!-- The word on a queue row's right strip, wherever a row can be taken out. -->
+    <!-- The word on a queue row's strip, wherever a row can be taken out. -->
     <string name="queue_swipe_remove">Remove</string>
 
     <string name="queue_swipe_playing_next">Playing next</string>

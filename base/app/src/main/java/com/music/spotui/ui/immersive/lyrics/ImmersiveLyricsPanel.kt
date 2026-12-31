@@ -856,7 +856,7 @@ private fun PanelRow(
         .secondaryClick(onHold)
         .lastPress { at, size -> pressAt = at; pressWidth = size.width }
         .combinedClickable(
-            enabled = synced || onHold != null || onPick != null, interactionSource = interaction, indication = null,
+            enabled = synced || onHold != null || onPick != null, interactionSource = interaction, indication = com.music.spotui.ui.components.FocusOnlyIndication,
             onLongClick = onHold,
             onClick = {
                 if (onPick != null) onPick()
@@ -1260,7 +1260,7 @@ private fun GapRow(
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
+                    indication = com.music.spotui.ui.components.FocusOnlyIndication,
                     role = Role.Button,
                 ) {
                     onSeek(row.timeMs)

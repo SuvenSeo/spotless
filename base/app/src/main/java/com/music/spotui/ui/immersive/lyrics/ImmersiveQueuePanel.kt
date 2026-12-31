@@ -184,7 +184,7 @@ private fun openRoute(route: String) {
 
 /**
  * The queue of the player, inside the player: what is playing, then "Next in queue" and
- * "Next from <context>". Tap a row to play it, swipe it left to play it next or right to remove
+ * "Next from <context>". Tap a row to play it, swipe it right to play it next or left to remove
  * it; shuffle and repeat are in the header.
  *
  * The list brings its own side gutter; [contentPadding] is the extra room it keeps clear of
@@ -683,7 +683,7 @@ private fun queueRows(queue: SongPlayer.EngineQueue): List<QRow> {
 }
 
 /**
- * One upcoming row: swiped left to play next or right out of the queue, dragged by its handle
+ * One upcoming row: swiped right to play next or left out of the queue, dragged by its handle
  * ([handle]) to move it. [next] is the row this song plays after, which has nowhere sooner to go.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -709,13 +709,13 @@ private fun QueueEntry(
     val laterLabel = stringResource(R.string.immersive_queue_move_later)
     val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
         when (value) {
-            // Hidden at once by its key; the swipe itself is not kept, or Undo would bring the row
-            // back already swiped away.
-            SwipeToDismissBoxValue.StartToEnd -> { remove(); false }
             // The row springs back rather than staying dismissed: CollectionQueue.playNext shows the
             // new order at once, and a row left in the dismissed state would be drawn as gone
             // through the reports of the order before the move.
-            SwipeToDismissBoxValue.EndToStart -> { playNext(); false }
+            SwipeToDismissBoxValue.StartToEnd -> { playNext(); false }
+            // Hidden at once by its key; the swipe itself is not kept, or Undo would bring the row
+            // back already swiped away.
+            SwipeToDismissBoxValue.EndToStart -> { remove(); false }
             SwipeToDismissBoxValue.Settled -> false
         }
     })
@@ -732,8 +732,8 @@ private fun QueueEntry(
     val alpha by animateFloatAsState(if (dimmed) DIMMED_ALPHA else 1f, tween(160), label = "dim")
     SwipeToDismissBox(
         state = dismiss,
-        enableDismissFromEndToStart = !next,
-        enableDismissFromStartToEnd = true,
+        enableDismissFromStartToEnd = !next,
+        enableDismissFromEndToStart = true,
         // No swipe while the row is carried, or while rows are being picked.
         gesturesEnabled = !dragging && !selecting,
         modifier = Modifier
@@ -750,10 +750,10 @@ private fun QueueEntry(
             val dir = dismiss.dismissDirection
             if (dir != SwipeToDismissBoxValue.Settled) {
                 // On the side the row has moved away from, and saying what that gesture will do.
-                val removing = dir == SwipeToDismissBoxValue.StartToEnd
+                val removing = dir == SwipeToDismissBoxValue.EndToStart
                 Box(
                     Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                    contentAlignment = if (removing) Alignment.CenterStart else Alignment.CenterEnd,
+                    contentAlignment = if (removing) Alignment.CenterEnd else Alignment.CenterStart,
                 ) {
                     Icon(
                         if (removing) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.PlaylistPlay,
@@ -777,8 +777,8 @@ private fun QueueEntry(
                     role = Role.Checkbox
                     toggleableState = androidx.compose.ui.state.ToggleableState(picked)
                 } else customActions = buildList {
-                    add(CustomAccessibilityAction(removeLabel, remove))
                     if (!next) add(CustomAccessibilityAction(nextLabel, playNext))
+                    add(CustomAccessibilityAction(removeLabel, remove))
                     moveEarlier?.let { add(CustomAccessibilityAction(earlierLabel, it)) }
                     moveLater?.let { add(CustomAccessibilityAction(laterLabel, it)) }
                 }
@@ -919,7 +919,7 @@ private fun QueueHeading(
                 if (onClick == null) Modifier
                 else Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = com.music.spotui.ui.components.FocusOnlyIndication, role = Role.Button, onClick = onClick)
                     .semantics { if (linkLabel != null) contentDescription = linkLabel },
             ),
         verticalAlignment = Alignment.CenterVertically,
@@ -961,7 +961,7 @@ private fun QueueRow(
             .clip(Immersive.CoverMedium)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = if (fluid) QUEUE_PRESS else null,
+                indication = if (fluid) QUEUE_PRESS else com.music.spotui.ui.components.FocusOnlyIndication,
                 role = Role.Button,
                 onClick = onClick,
                 onLongClick = onLongClick,

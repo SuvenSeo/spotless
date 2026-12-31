@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="shell_show_lyrics">Show lyrics</string>
+    <string name="shell_close_lyrics">Close lyrics</string>
+</resources>

@@ -625,7 +625,7 @@ private fun AppleMusicPlayer(
                             .clickable(
                                 enabled = dismissReady,
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
+                                indication = com.music.spotui.ui.components.FocusOnlyIndication,
                                 role = Role.Button,
                             ) { if (panel != Panel.NONE) panel = Panel.NONE else actions.close() },
                         contentAlignment = Alignment.TopCenter,
@@ -789,7 +789,7 @@ private fun Modifier.playerDismissAction(panelOpen: Boolean, enabled: Boolean = 
     val label = stringResource(if (panelOpen) R.string.immersive_player_return else R.string.immersive_player_dismiss)
     return semantics { contentDescription = label }
         .halfStopAction(!panelOpen)
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = com.music.spotui.ui.components.FocusOnlyIndication,
             enabled = enabled, role = Role.Button, onClick = onClick)
 }
 
@@ -1735,7 +1735,7 @@ private fun RowScope.OriginalPlayerCredits(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     // The marquee inside the tap target: scrolling leaves the target as it was.
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.openAlbum() }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = com.music.spotui.ui.components.FocusOnlyIndication) { actions.openAlbum() }
                     .titleMarquee(enabled = scrolls, iterations = Int.MAX_VALUE),
             )
             if (state.explicit && !state.adPlaying) {
@@ -1765,7 +1765,7 @@ private fun RowScope.OriginalPlayerCredits(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.openArtist() }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = com.music.spotui.ui.components.FocusOnlyIndication) { actions.openArtist() }
                     .titleMarquee(enabled = scrolls, iterations = Int.MAX_VALUE),
             )
         }
@@ -1781,7 +1781,7 @@ private fun RowScope.OriginalPlayerCredits(
                 .graphicsLayer { alpha = sourceAlpha }
                 .then(
                     if (hasSource) Modifier.combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        interactionSource = remember { MutableInteractionSource() }, indication = com.music.spotui.ui.components.FocusOnlyIndication,
                         role = Role.Button, onClickLabel = stringResource(R.string.quality_sheet_title),
                         onLongClick = onSourceLong, onClick = onSource,
                     )

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -29,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -60,6 +62,11 @@ import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.lyrics.ImmersiveLyricsPanel
+import com.music.spotui.ui.immersive.lyrics.ImmersiveQueuePanel
+import com.music.spotui.ui.immersive.pages.ImmersiveSegmentedControl
+import com.music.spotui.ui.immersive.player.LocalPlayerPanelActive
+import com.music.spotui.ui.navigation.PlayerSheet
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.immersive.screens.openLibraryEntry
 import com.music.spotui.ui.viewmodel.LibraryViewModel
@@ -70,9 +77,9 @@ import com.music.spotui.ui.viewmodel.PlayerViewModel
  *
  * From 600 dp the tabs move from the floating bar at the foot to a rail on the left edge, so the
  * pages keep their full height. From 840 dp the rail opens into a sidebar with the library under the
- * tabs, and while something is playing a pane on the right holds the queue with the mini player at
- * its foot. The pane can be closed ([SidePanePref]); with both open the sidebar folds back to the
- * rail until the page between them keeps a comfortable width.
+ * tabs, and while something is playing a pane on the right holds the queue or the synced
+ * lyrics with the mini player at its foot. The pane can be closed ([SidePanePref]); with both open
+ * the sidebar folds back to the rail until the page between them keeps a comfortable width.
  * Phones never get either: [com.music.spotui.ui.components.WindowSize.large] is false on them in
  * both orientations.
  */
@@ -83,7 +90,7 @@ val ImmersiveRailWidth = 80.dp
 /** The width the sidebar takes from the pages. */
 private val SidebarWidth = 248.dp
 
-/** With the queue pane open, the sidebar needs a window this wide for the page to keep its room. */
+/** With the pane open, the sidebar needs a window this wide for the page to keep its room. */
 private const val SIDEBAR_WITH_PANE_DP = 1080
 
 /** The most library rows the sidebar lists; the Library tab has them all. */
@@ -116,7 +123,7 @@ fun ImmersiveNavRail(navController: NavController, modifier: Modifier = Modifier
         if (!tabs.fullScreen) tabItems().forEach { item ->
             RailTab(item, selected = tabs.selectedTab == item.route, onClick = { tabs.onTabClick(item) })
         }
-        if (!tabs.fullScreen && queueToggleShown()) QueueToggle(labelled = false)
+        if (!tabs.fullScreen && paneToggleShown()) PaneToggle(labelled = false)
     }
 }
 
@@ -145,7 +152,7 @@ private fun ImmersiveSidebar(navController: NavController, tabs: TabNavigation, 
             .map { if (it.spotifyId == Api.HomeCache.LIKED_SONGS_ID) it.copy(name = likedName, subtitle = "") else it }
     }
     // Read here: the list's content below is not composable.
-    val queueToggle = queueToggleShown()
+    val paneToggle = paneToggleShown()
     LazyColumn(
         modifier
             .fillMaxHeight()
@@ -163,7 +170,7 @@ private fun ImmersiveSidebar(navController: NavController, tabs: TabNavigation, 
                 Text(barLabel(item), style = Immersive.BodyStrong, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (queueToggle) item(key = "queue") { QueueToggle(labelled = true) }
+        if (paneToggle) item(key = "pane") { PaneToggle(labelled = true) }
         if (rows.isNotEmpty()) item(key = "library") {
             Text(
                 stringResource(R.string.navigationbar_musicappitems_yourlibrary_title),
@@ -214,28 +221,30 @@ private fun SidebarRow(selected: Boolean, onClick: () -> Unit, role: Role = Role
     )
 }
 
-/** The queue pane can be opened here: a window with room for it, a song loaded, and the pane closed. */
+/** The pane can be opened here: a window with room for it, a song loaded, and the pane closed. */
 @Composable
-private fun queueToggleShown(): Boolean {
+private fun paneToggleShown(): Boolean {
     if (SidePanePref.open || !com.music.spotui.ui.components.windowSize().expanded) return false
     val vm: PlayerViewModel = viewModel()
     return vm.currentSongTitle.value.isNotBlank()
 }
 
-/** Brings the closed queue pane back. */
+/** Brings the closed pane back, on the queue or the lyrics it was closed on. */
 @Composable
-private fun QueueToggle(labelled: Boolean) {
+private fun PaneToggle(labelled: Boolean) {
     val context = LocalContext.current
-    val name = stringResource(R.string.shell_show_queue)
+    val lyrics = SidePanePref.lyrics
+    val name = stringResource(if (lyrics) R.string.shell_show_lyrics else R.string.shell_show_queue)
+    val icon = if (lyrics) Icons.Rounded.Lyrics else Icons.AutoMirrored.Rounded.QueueMusic
     val open = { SidePanePref.set(context, true) }
     if (labelled) SidebarRow(selected = false, onClick = open) {
-        Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Immersive.Text, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = null, tint = Immersive.Text, modifier = Modifier.size(24.dp))
         Text(name, style = Immersive.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
     } else Box(
         Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).immersiveClickable(onClick = open),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = name, tint = Immersive.Text, modifier = Modifier.size(25.dp))
+        Icon(icon, contentDescription = name, tint = Immersive.Text, modifier = Modifier.size(25.dp))
     }
 }
 
@@ -276,8 +285,9 @@ fun immersiveSidePaneShown(navController: NavController): Boolean {
 }
 
 /**
- * The pane beside the pages on wide windows: the queue (what plays, then what comes next), with
- * the mini player at its foot. The full player still rises from the mini player, as on a phone.
+ * The pane beside the pages on wide windows: the queue (what plays, then what comes next) or
+ * the playing song's lyrics, chosen at its top, with the mini player at its foot. The full player
+ * still rises from the mini player, as on a phone.
  */
 @Composable
 fun ImmersiveNowPlayingPane(modifier: Modifier = Modifier) {
@@ -296,14 +306,35 @@ fun ImmersiveNowPlayingPane(modifier: Modifier = Modifier) {
                 .padding(start = 1.dp),
         ) {
             val context = LocalContext.current
-            Box(
-                Modifier.align(Alignment.End).padding(end = 8.dp).size(48.dp).clip(CircleShape)
-                    .immersiveClickable(onClick = { SidePanePref.set(context, false) }),
-                contentAlignment = Alignment.Center,
+            val lyrics = SidePanePref.lyrics
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(Icons.Rounded.Close, stringResource(R.string.shell_close_queue), tint = Immersive.TextSecondary, modifier = Modifier.size(22.dp))
+                ImmersiveSegmentedControl(
+                    options = listOf(stringResource(R.string.immersive_queue_title), stringResource(R.string.immersive_player_lyrics)),
+                    selectedIndex = if (lyrics) 1 else 0,
+                    onSelect = { SidePanePref.showLyrics(context, it == 1) },
+                    modifier = Modifier.weight(1f).selectableGroup(),
+                )
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).immersiveClickable(onClick = { SidePanePref.set(context, false) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        stringResource(if (lyrics) R.string.shell_close_lyrics else R.string.shell_close_queue),
+                        tint = Immersive.TextSecondary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
-            com.music.spotui.ui.immersive.lyrics.ImmersiveQueuePanel(Modifier.weight(1f).fillMaxWidth())
+            // Under the open player the pane is not the one in use: Back and picked lines are the player's.
+            CompositionLocalProvider(LocalPlayerPanelActive provides !PlayerSheet.open.value) {
+                val panel = Modifier.weight(1f).fillMaxWidth()
+                if (lyrics) ImmersiveLyricsPanel(panel, PaddingValues(vertical = 8.dp)) else ImmersiveQueuePanel(panel)
+            }
             com.music.spotui.ui.immersive.player.ImmersiveMiniPlayer(Modifier.padding(12.dp))
         }
     }

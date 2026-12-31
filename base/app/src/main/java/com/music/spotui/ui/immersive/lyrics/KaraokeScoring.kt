@@ -277,7 +277,7 @@ private fun Chip(text: String, modifier: Modifier, interaction: MutableInteracti
         color = Immersive.AccentInk,
         modifier = modifier
             .immersiveGlassSurface(RoundedCornerShape(20.dp), interactionSource = interaction)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = com.music.spotui.ui.components.FocusOnlyIndication, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     )
 }
@@ -296,7 +296,7 @@ internal fun KaraokeScoreRow(take: KaraokeTake, onOpenCard: () -> Unit, modifier
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .immersiveGlassSurface(RoundedCornerShape(20.dp), interactionSource = source)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onOpenCard)
+            .clickable(interactionSource = source, indication = com.music.spotui.ui.components.FocusOnlyIndication, role = Role.Button, onClick = onOpenCard)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(
@@ -369,7 +369,7 @@ private fun SheetAction(text: String, modifier: Modifier, onClick: () -> Unit) {
         color = Immersive.OnArtwork,
         modifier = modifier
             .immersiveGlassSurface(RoundedCornerShape(16.dp), interactionSource = source)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = source, indication = com.music.spotui.ui.components.FocusOnlyIndication, role = Role.Button, onClick = onClick)
             .padding(vertical = 14.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )

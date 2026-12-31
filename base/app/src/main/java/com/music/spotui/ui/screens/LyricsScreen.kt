@@ -249,17 +249,35 @@ internal fun rememberLyricsState(vm: LyricsViewModel, title: String, artist: Str
 
 /**
  * The screen stays on while [active] (the lyrics shown and the song playing), unless turned off in
- * the settings ([com.music.spotui.data.preferences.LyricsKeepAwakePref]). Both looks.
+ * the settings ([com.music.spotui.data.preferences.LyricsKeepAwakePref]). Both looks. Two lyrics
+ * can be up at once (the pane beside the pages and the player over it): the last one to go lets
+ * the screen sleep.
  */
 @Composable
 internal fun KeepScreenOnForLyrics(active: Boolean) {
     val view = androidx.compose.ui.platform.LocalView.current
     val on = active && com.music.spotui.data.preferences.LyricsKeepAwakePref.on
     DisposableEffect(view, on) {
-        if (on) view.keepScreenOn = true
-        onDispose { if (on) view.keepScreenOn = false }
+        if (on) {
+            lyricsAwake[view] = (lyricsAwake[view] ?: 0) + 1
+            view.keepScreenOn = true
+        }
+        onDispose {
+            if (on) {
+                val left = (lyricsAwake[view] ?: 1) - 1
+                if (left > 0) {
+                    lyricsAwake[view] = left
+                } else {
+                    lyricsAwake.remove(view)
+                    view.keepScreenOn = false
+                }
+            }
+        }
     }
 }
+
+/** How many lyrics keep each view's screen on now. Main thread only. */
+private val lyricsAwake = java.util.WeakHashMap<android.view.View, Int>()
 
 /**
  * Keeps the active line about a third down the view, like Spotify. A manual scroll

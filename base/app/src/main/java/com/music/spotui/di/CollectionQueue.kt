@@ -49,7 +49,7 @@ object CollectionQueue {
     }
 
     /**
-     * Left swipe in a queue page: [item] to the front of the queue, the song this one plays next.
+     * The play next swipe in a queue page: [item] to the front of the queue, the song this one plays next.
      * The move is the one a drag to the top of the queue makes — [SongPlayer.reorder] before the
      * queue's first row for a row already queued, [SongPlayer.moveToQueueFront] for one still in
      * "next from". Shown at once through [SongPlayer.showQueueOrder]: Spotify reports a move late
@@ -78,7 +78,7 @@ object CollectionQueue {
         QueueUndo.post(Graph.app.getString(R.string.queue_swipe_playing_next), undo)
     }
 
-    /** Right swipe in a queue page: [item] out of the queue, with the one Undo that puts it back. */
+    /** The remove swipe in a queue page: [item] out of the queue, with the one Undo that puts it back. */
     fun remove(item: SongPlayer.QueueItem, before: SongPlayer.QueueItem?) {
         if (item.provider == SongPlayer.LOCAL) {
             val undo = SongPlayer.removeLocalForUndo(item) ?: return

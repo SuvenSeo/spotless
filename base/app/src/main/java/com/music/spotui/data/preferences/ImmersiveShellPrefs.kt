@@ -24,9 +24,10 @@ object KeepTabsPref {
     }
 }
 
-/** The queue beside the pages on a wide window: open until it is closed there, and remembered. */
+/** The pane beside the pages on a wide window: open until it is closed there, on the queue or the lyrics, both remembered. */
 object SidePanePref {
     private const val KEY = "immersive_side_pane"
+    private const val KEY_LYRICS = "immersive_side_pane_lyrics"
 
     var open by mutableStateOf(shellPrefs(com.music.spotui.di.Graph.app).getBoolean(KEY, true))
         private set
@@ -34,5 +35,14 @@ object SidePanePref {
     fun set(c: Context, value: Boolean) {
         open = value
         shellPrefs(c).edit().putBoolean(KEY, value).apply()
+    }
+
+    /** The pane shows the synced lyrics rather than the queue. */
+    var lyrics by mutableStateOf(shellPrefs(com.music.spotui.di.Graph.app).getBoolean(KEY_LYRICS, false))
+        private set
+
+    fun showLyrics(c: Context, value: Boolean) {
+        lyrics = value
+        shellPrefs(c).edit().putBoolean(KEY_LYRICS, value).apply()
     }
 }

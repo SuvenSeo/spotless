@@ -160,7 +160,7 @@ internal fun KaraokePanel(
                         color = Immersive.AccentInk,
                         modifier = Modifier
                             .immersiveGlassSurface(RoundedCornerShape(20.dp), interactionSource = editSource)
-                            .clickable(interactionSource = editSource, indication = null, role = Role.Button) { editing = true }
+                            .clickable(interactionSource = editSource, indication = com.music.spotui.ui.components.FocusOnlyIndication, role = Role.Button) { editing = true }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }

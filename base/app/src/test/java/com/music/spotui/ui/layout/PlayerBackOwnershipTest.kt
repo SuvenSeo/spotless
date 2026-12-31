@@ -113,6 +113,23 @@ class PlayerBackOwnershipTest {
         player.assertIsDisplayed()
     }
 
+    @Test fun theHalfStopOpensGrowsAndClosesWithBack() {
+        mount(fluid = true, style = PlayerStyle.FULL_BLEED)
+        val half = rule.onNodeWithTag("spotless_half_player")
+        rule.runOnUiThread { PlayerSheet.showHalf() }
+        half.assertIsDisplayed()
+        assertTrue(rule.runOnIdle { PlayerSheet.open.value && PlayerSheet.half.value })
+        rule.runOnUiThread { PlayerSheet.showFromGesture() }
+        half.assertDoesNotExist()
+        player.assertIsDisplayed()
+        rule.runOnUiThread { PlayerSheet.showHalf() }
+        half.assertIsDisplayed()
+        pressBack()
+        player.assertDoesNotExist()
+        assertFalse(rule.runOnIdle { PlayerSheet.half.value })
+        rule.onNodeWithText(underPlayer).assertIsDisplayed()
+    }
+
     private fun keepRouteWhenDismissing(fluid: Boolean, style: PlayerStyle) {
         mount(fluid, style)
         mini.performClick()

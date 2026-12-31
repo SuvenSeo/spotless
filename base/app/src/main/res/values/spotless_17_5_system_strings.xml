@@ -25,4 +25,20 @@
     <string name="settings_glass_strength_title">Glass strength</string>
     <string name="settings_glass_strength_detail">Words stay readable at every step.</string>
     <string name="settings_glass_clear">Clear</string>
+    <string name="party_now_header">Now playing</string>
+    <string name="party_queue_header">Up next</string>
+    <string name="party_code_header">Join code</string>
+    <plurals name="party_people_here">
+        <item quantity="one">%1$d person here</item>
+        <item quantity="other">%1$d people here</item>
+    </plurals>
+    <string name="party_end_ask">End the party?</string>
+    <plurals name="party_end_ask_detail">
+        <item quantity="one">%1$d guest is in the room. Leaving this page closes it, and the code stops working.</item>
+        <item quantity="other">%1$d guests are in the room. Leaving this page closes it, and the code stops working.</item>
+    </plurals>
+    <string name="party_keep_going">Keep going</string>
+    <string name="party_clear_queue_ask">Clear the queue?</string>
+    <string name="party_clear_queue_ask_detail">Every song your guests added is removed.</string>
+    <string name="party_keep_queue">Keep it</string>
 </resources>

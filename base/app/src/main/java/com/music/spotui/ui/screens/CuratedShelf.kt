@@ -345,7 +345,7 @@ private fun RecordShopRule() {
 
 @Composable
 private fun RecordShopSectionTitle(title: String) {
-    Text(title, color = RecordShopInk(), style = Immersive.Title.copy(fontSize = 23.sp),
+    Text(title, color = RecordShopInk(), style = Immersive.Title,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 13.dp, bottom = 4.dp)
             .semantics { heading() })
 }

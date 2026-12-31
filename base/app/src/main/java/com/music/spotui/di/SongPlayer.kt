@@ -567,6 +567,7 @@ object SongPlayer {
     fun clearSession() {
         // The account leaving: the song it was on is recorded before its history goes aside.
         flushListen()
+        com.music.spotui.queue.PlaybackFollow.clear()
         main.removeCallbacksAndMessages(null)
         // A play, pause or skip still waiting (a slow page, a page still loading) belongs to the
         // session that ends: it is dropped, not sent once the next account's page is ready.
@@ -769,6 +770,8 @@ object SongPlayer {
     private val hiddenSkipped = mutableSetOf<String>()
     /** The hidden song the user asked for by hand: it plays, it is not skipped. */
     private var playedByHand = ""
+    /** What the listener put on last themselves, on Spotify ("" once the player went on from it). */
+    internal val pickedByHandUri: String get() = playedByHand
 
     /**
      * A hidden song the player moved on to by itself (the list, the radio, the queue, a skip) is
@@ -1219,6 +1222,7 @@ object SongPlayer {
         // good): its listen is written now, since the next song that would have written it may
         // never come.
         if (wasPlaying && !isPlaying) flushListen()
+        com.music.spotui.queue.PlaybackFollow.onState()
     }
 
     /** The open listen is written and closed: nothing more is added to it when the same song comes back. */
@@ -4161,6 +4165,18 @@ object SongPlayer {
             api.player.moveInQueue(added, t, placeAfter)
             awaitQueue { placed(it, added, t, placeAfter) } != null
         }
+    }
+
+    /** [item] is one of Spotify's own suggestions (autoplay), not of the list or the listener's. */
+    internal fun isSuggestion(item: QueueItem): Boolean = item.provider != LOCAL && apiItem(item)?.provider == "autoplay"
+
+    /** The taste tuner takes suggestions out of what is coming, all in one command; what Spotify does with it is not reported. */
+    internal fun dropComing(items: List<QueueItem>) = queueCommand {
+        val rows = items.mapNotNull(::apiItem)
+        if (rows.isEmpty()) return@queueCommand true
+        api.player.removeFromQueue(rows)
+        awaitQueue { q -> q.nextUp.none { it.uid != null && rows.any { r -> r.uid == it.uid && r.uri == it.uri } } }
+        true
     }
 
     fun removeFromQueue(item: QueueItem) {

@@ -760,6 +760,14 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                     onClick = { navController.navigate(Routes.Party.route) },
                 )
             }
+            row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.queue_ways_title),
+                    detail = stringResource(R.string.queue_ways_detail),
+                    chevron = true,
+                    onClick = { navController.navigate(com.music.spotui.ui.navigation.WaysToPlayRoute.route) },
+                )
+            }
             // The library's own tools: what you can ask of it, and what it has collected.
             row {
                 ImmersiveGroupRow(

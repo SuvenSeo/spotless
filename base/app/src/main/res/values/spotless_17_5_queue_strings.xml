@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- The queue panel's tools, as short chips. -->
+    <string name="queue_tool_played">Played</string>
+    <string name="queue_tool_shuffle_added">Shuffle my songs</string>
+    <string name="queue_tool_save">Save as playlist</string>
+    <string name="queue_tool_stop">Stop after…</string>
+    <string name="queue_tool_tune">Tune</string>
+
+    <plurals name="queue_shuffle_added_done">
+        <item quantity="one">%1$d song you added, shuffled</item>
+        <item quantity="other">%1$d songs you added, shuffled</item>
+    </plurals>
+    <string name="queue_shuffle_added_failed">The same song is in your queue twice. Remove one copy, then shuffle.</string>
+
+    <string name="queue_played_title">Already played</string>
+    <string name="queue_played_detail">Tap a song to hear it again. Your queue goes on after it.</string>
+    <string name="queue_played_empty">Songs you play show here until you close the app.</string>
+
+    <string name="queue_save_title">Save the queue</string>
+    <string name="queue_save_detail">Makes a new playlist in your library.</string>
+    <string name="queue_save_added">Songs you added</string>
+    <string name="queue_save_all">Everything in the queue</string>
+    <plurals name="queue_save_songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="queue_save_nothing">Nothing in the queue can go in a playlist. Phone files can\'t.</string>
+    <string name="queue_save_name">Queue, %1$s</string>
+    <string name="queue_save_confirm">Save</string>
+    <!-- %1$d songs saved to the playlist named %2$s. -->
+    <plurals name="queue_saved">
+        <item quantity="one">%1$d song saved to %2$s</item>
+        <item quantity="other">%1$d songs saved to %2$s</item>
+    </plurals>
+    <string name="queue_saved_open">Open</string>
+    <string name="queue_saved_partly">Only %1$d of %2$d songs were saved. The new playlist is in your library.</string>
+    <string name="queue_save_failed">Couldn\'t save the queue. Try again in a moment.</string>
+
+    <!-- Next to the sleep timer's times. -->
+    <string name="queue_stop_album">End of this album</string>
+    <plurals name="queue_stop_songs">
+        <item quantity="one">After %1$d song</item>
+        <item quantity="other">After %1$d songs</item>
+    </plurals>
+    <string name="queue_stop_songs_detail">Counting the one playing</string>
+    <string name="queue_stop_fewer">Fewer songs</string>
+    <string name="queue_stop_more">More songs</string>
+    <string name="queue_stop_album_on">Ends after %1$s</string>
+    <plurals name="queue_stop_songs_on">
+        <item quantity="one">Ends after %1$d song</item>
+        <item quantity="other">Ends after %1$d songs</item>
+    </plurals>
+
+    <!-- The page that gathers the mix, the walks and shuffle by album. -->
+    <string name="queue_ways_title">Ways to play</string>
+    <string name="queue_ways_detail">Commute mix, shuffle by album, career walks and the taste tuner</string>
+
+    <string name="queue_albums_title">Shuffle by album</string>
+    <string name="queue_albums_detail">Your saved albums in a random order, each played whole.</string>
+    <string name="queue_albums_start">Shuffle my albums</string>
+    <string name="queue_albums_again">Deal them again</string>
+    <string name="queue_albums_playing">Playing %1$s</string>
+    <string name="queue_albums_left_at">Left at %1$s</string>
+    <string name="queue_albums_next">Next album</string>
+    <string name="queue_albums_continue">Continue</string>
+    <string name="queue_albums_stop">Stop after this album</string>
+    <string name="queue_albums_none">Save a few albums to your library first.</string>
+    <string name="queue_albums_none_offline">You\'re offline and none of your saved albums are downloaded.</string>
+    <string name="queue_albums_failed">Couldn\'t read your saved albums. Try again in a moment.</string>
+    <string name="queue_album_failed">Couldn\'t open the next album.</string>
+
+    <string name="queue_walk_title">Career walk</string>
+    <string name="queue_walk_section">Career walks</string>
+    <string name="queue_walk_artist_detail">Every album, first to last</string>
+    <string name="queue_walk_empty">Open an artist and choose Career walk to hear every album in order.</string>
+    <string name="queue_walk_failed">Couldn\'t read this artist\'s albums.</string>
+    <string name="queue_walk_no_albums">No albums here. Turn on singles and EPs to walk those.</string>
+    <!-- "7 of 12 albums heard" -->
+    <plurals name="queue_walk_heard">
+        <item quantity="one">%1$d of %2$d album heard</item>
+        <item quantity="other">%1$d of %2$d albums heard</item>
+    </plurals>
+    <string name="queue_walk_start">Start the walk</string>
+    <string name="queue_walk_continue">Continue with %1$s</string>
+    <string name="queue_walk_singles">Singles and EPs too</string>
+    <string name="queue_walk_skip">Pass over albums already heard</string>
+    <string name="queue_walk_footer">Reissues, deluxe editions and compilations are left out. An album counts as heard after four songs in five, on this phone.</string>
+    <string name="queue_walk_from_here">Play from here</string>
+    <string name="queue_walk_open_album">Open album</string>
+    <string name="queue_walk_restart">Start over from the first album</string>
+    <string name="queue_walk_remove">Remove this walk</string>
+    <string name="queue_walk_remove_detail">Your place and what you heard are forgotten.</string>
+    <string name="queue_walk_finished">That was the last album. You walked it all.</string>
+    <string name="queue_walk_more">Walk options</string>
+    <!-- For TalkBack, one square of the grid: album, year, state. -->
+    <string name="queue_walk_square">%1$s, %2$s, %3$s</string>
+    <string name="queue_walk_square_heard">heard</string>
+    <string name="queue_walk_square_not">not heard</string>
+    <string name="queue_walk_square_part">%1$d of %2$d songs heard</string>
+    <string name="queue_walk_square_here">you are here</string>
+
+    <string name="queue_commute_title">Commute mix</string>
+    <string name="queue_commute_detail">New episodes and songs in turn, as long as your trip</string>
+    <string name="queue_commute_setup">Choose your shows</string>
+    <string name="queue_commute_start">Start the mix</string>
+    <string name="queue_commute_building">Putting it together…</string>
+    <plurals name="queue_commute_shows">
+        <item quantity="one">%1$d show</item>
+        <item quantity="other">%1$d shows</item>
+    </plurals>
+    <!-- "3 shows · 45 min · Liked Songs" -->
+    <string name="queue_commute_summary">%1$s · %2$d min · %3$s</string>
+    <string name="queue_commute_section_shows">Shows</string>
+    <string name="queue_commute_section_length">Length in minutes</string>
+    <string name="queue_commute_section_between">Songs between episodes</string>
+    <string name="queue_commute_section_music">Music</string>
+    <string name="queue_commute_section_last">In this mix</string>
+    <string name="queue_commute_music_from">Songs from</string>
+    <string name="queue_commute_shows_none">Follow a podcast first, then pick it here.</string>
+    <string name="queue_commute_shows_failed">Couldn\'t read your shows.</string>
+    <string name="queue_commute_playlists_failed">Couldn\'t read your playlists.</string>
+    <string name="queue_commute_hidden">Podcasts are hidden in Settings, so the commute mix is off.</string>
+    <string name="queue_commute_offline">You\'re offline. The mix needs a connection to find new episodes.</string>
+    <string name="queue_commute_nothing">Nothing new to play. Pick more shows or another music source.</string>
+    <string name="queue_commute_no_news">No new episodes today, so it\'s all music.</string>
+    <string name="queue_commute_not_started">Spotify didn\'t start the mix. Try again in a moment.</string>
+    <string name="queue_commute_partly">Only %1$d of %2$d items joined your queue.</string>
+    <string name="queue_commute_over">That\'s the end of your commute mix.</string>
+    <plurals name="queue_commute_ready">
+        <item quantity="one">Your mix is ready: %1$d item</item>
+        <item quantity="other">Your mix is ready: %1$d items</item>
+    </plurals>
+    <string name="queue_commute_added_title">Your queue isn\'t empty</string>
+    <plurals name="queue_commute_added_text">
+        <item quantity="one">%1$d song you added would play in the middle of the mix.</item>
+        <item quantity="other">%1$d songs you added would play in the middle of the mix.</item>
+    </plurals>
+    <string name="queue_commute_added_clear">Clear and start</string>
+    <string name="queue_commute_added_keep">Keep them</string>
+
+    <string name="queue_tuner_title">Taste tuner</string>
+    <string name="queue_tuner_detail">How familiar or new your radio and autoplay may be</string>
+    <string name="queue_tuner_on">Tune radio and autoplay</string>
+    <string name="queue_tuner_on_detail">Only changes songs picked for you, never your own lists.</string>
+    <string name="queue_tuner_slider">Familiar to new</string>
+    <string name="queue_tuner_familiar">Familiar</string>
+    <string name="queue_tuner_new">New</string>
+    <string name="queue_tuner_reach_familiar">Artists you know</string>
+    <string name="queue_tuner_reach_mostly_familiar">Mostly artists you know</string>
+    <string name="queue_tuner_reach_plain">As it comes</string>
+    <string name="queue_tuner_reach_mostly_new">Mostly new artists</string>
+    <string name="queue_tuner_reach_new">New artists</string>
+    <string name="queue_tuner_genres">Genres and tags</string>
+    <string name="queue_tuner_genres_none">No genres or tags are known for these songs. Tags you give your songs show here.</string>
+    <string name="queue_tuner_start">Start a radio from %1$s</string>
+    <string name="queue_tuner_failed">Spotify has no radio for this song right now.</string>
+    <plurals name="queue_tuner_started">
+        <item quantity="one">Tuned radio: %1$d song</item>
+        <item quantity="other">Tuned radio: %1$d songs</item>
+    </plurals>
+    <string name="queue_tuner_coming">Coming up</string>
+    <string name="queue_tuner_coming_none">Nothing picked for you is coming up. Start a radio, or let a list run out with autoplay on.</string>
+    <string name="queue_tuner_autoplay_off">Autoplay is off in Settings, so nothing plays after a list ends.</string>
+    <string name="queue_tuner_remove">Remove %1$s</string>
+</resources>

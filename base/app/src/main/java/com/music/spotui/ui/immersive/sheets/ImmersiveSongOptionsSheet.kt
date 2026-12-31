@@ -327,7 +327,7 @@ internal fun ImmersiveSongOptionsSheetCore(
             ImmersiveSheetRow(
                 Icons.Rounded.Bedtime,
                 stringResource(R.string.context_menu_sleep_timer),
-                tinted = SongPlayer.sleepEndsAt.value != null,
+                tinted = SongPlayer.sleepEndsAt.value != null || com.music.spotui.queue.StopAfter.goal != null,
             ) { showSleep = true }
             val quiet = com.music.spotui.data.history.DontCount.shown() != null
             ImmersiveSheetRow(

@@ -675,6 +675,7 @@ class Api constructor(
     /** The radio playlist id for a track or artist uri (for "Go to song radio"). */
     suspend fun radioPlaylistId(seedUri: String): String? =
         if (!ready()) null else runCatching { api.extras.radio(seedUri) }.getOrNull()?.substringAfterLast(':')
+            .also(com.music.spotui.queue.TasteTuner::noteRadio)
 
     /**
      * A browse category: Spotify's own category page when [genre] is a page/genre uri or id,

@@ -8,15 +8,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.myspoti.engine.R
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.queue.StopAfter
 import com.music.spotui.ui.immersive.player.sleepTimeLeft
+import com.music.spotui.ui.immersive.queue.StopAfterRows
 
 /**
  * The sleep timer of the Immersive look: the same choices and the same [SongPlayer.setSleepTimer]
- * call as the Classic [com.music.spotui.ui.components.SleepTimerSheet], in the Immersive sheet kit.
+ * call as the Classic [com.music.spotui.ui.components.SleepTimerSheet], in the Immersive sheet kit, and
+ * the two that count music instead of minutes ([StopAfter]).
  */
 @Composable
 fun ImmersiveSleepTimerSheet(onDismiss: () -> Unit) {
-    val active = SongPlayer.sleepEndsAt.value != null
+    val active = SongPlayer.sleepEndsAt.value != null || StopAfter.goal != null
     val atEnd = SongPlayer.sleepEndsAt.value == -1L
     ImmersiveSheet(onDismiss = onDismiss) {
         // The time left stands under the title while a timer runs.
@@ -27,12 +30,13 @@ fun ImmersiveSleepTimerSheet(onDismiss: () -> Unit) {
             add(stringResource(R.string.context_menu_sleep_timer_end_of_track) to 0)
         }
         options.forEach { (label, minutes) ->
-            ImmersiveSheetOption(label = label, selected = minutes == 0 && atEnd) { SongPlayer.setSleepTimer(minutes); onDismiss() }
+            ImmersiveSheetOption(label = label, selected = minutes == 0 && atEnd) { StopAfter.clear(); SongPlayer.setSleepTimer(minutes); onDismiss() }
         }
+        StopAfterRows(onDone = onDismiss)
         if (active) {
             ImmersiveSheetOption(
                 label = stringResource(R.string.context_menu_sleep_timer_turn_off), selected = false, danger = true,
-            ) { SongPlayer.setSleepTimer(null); onDismiss() }
+            ) { StopAfter.clear(); SongPlayer.setSleepTimer(null); onDismiss() }
         }
         Spacer(Modifier.height(12.dp))
     }

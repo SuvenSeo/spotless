@@ -88,10 +88,12 @@ import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveTopBarHeight
 import com.music.spotui.ui.immersive.motion.ImmersiveAlbumDestinationCover
 import com.music.spotui.ui.immersive.motion.rememberImmersiveDestinationCover
+import com.music.spotui.ui.immersive.queue.careerWalkItem
 import com.music.spotui.ui.navigation.LocalPageSettled
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.albumRoute
 import com.music.spotui.ui.navigation.artistRoute
+import com.music.spotui.ui.navigation.careerWalkRoute
 import com.music.spotui.ui.navigation.likedByArtistRoute
 import com.music.spotui.ui.viewmodel.ArtistViewModel
 
@@ -486,6 +488,7 @@ private fun ArtistOverviewContent(
             artistLikedSongsItem(showLikedSongs, likedCount, displayName) {
                 navController.navigate(likedByArtistRoute(overview.id, displayName))
             }
+            careerWalkItem(overview.id) { navController.navigate(careerWalkRoute(overview.id, displayName)) }
 
             // The latest release, pulled out as a card of its own.
             overview.popularReleases.maxByOrNull { it.time }?.let { latest ->

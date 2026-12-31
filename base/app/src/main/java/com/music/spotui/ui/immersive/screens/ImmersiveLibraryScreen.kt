@@ -260,6 +260,7 @@ fun ImmersiveLibraryScreen(navController: NavController) {
     val gridState = rememberLazyGridState()
     val showingGrid = gridView && !loading && !showsLoading
     val header: @Composable () -> Unit = {
+      Column {
         LibraryHeader(
             title = title,
             gridView = gridView,
@@ -281,6 +282,9 @@ fun ImmersiveLibraryScreen(navController: NavController) {
                 if (gridState.firstVisibleItemIndex > 0) gridState.requestScrollToItem(0)
             },
         )
+        // Under the Albums and Podcasts chips: shuffle by album, the commute mix.
+        if (searchQuery.isBlank()) com.music.spotui.ui.immersive.queue.LibraryWayRow(kind, navController)
+      }
     }
     val avatar = (account as? Response.Success)?.data
 

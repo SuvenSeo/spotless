@@ -440,6 +440,10 @@ fun ImmersiveQueuePanel(
                     }.takeIf { byKey.isNotEmpty() || selecting },
                 )
             }
+            // Hidden while songs are being picked: the bar at the foot has that selection's own actions.
+            if (!selecting && (hasCurrent || order.isNotEmpty())) item(key = "queue-tools", contentType = "queue:tools") {
+                com.music.spotui.ui.immersive.queue.QueueToolsRow(queue, Modifier.padding(top = 4.dp))
+            }
             if (com.music.spotui.extensions.CuratedAppearance.listeningWidgets) item(key = "curated-listening-tools") {
                 com.music.spotui.ui.screens.CuratedListeningWidgets(queue)
             }

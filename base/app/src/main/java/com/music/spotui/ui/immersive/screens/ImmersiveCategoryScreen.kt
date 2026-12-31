@@ -40,6 +40,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveShelfCard
 import com.music.spotui.ui.immersive.components.ImmersiveShimmerBox
 import com.music.spotui.ui.immersive.shell.ImmersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
 import com.music.spotui.ui.screens.ContextViewModel
 import com.music.spotui.ui.viewmodel.CategoryViewModel
@@ -68,7 +69,7 @@ fun ImmersiveCategoryScreen(navController: NavController, genre: String, title: 
                 ),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
-                modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+                modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
             ) {
                 item(key = "category:title", span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.immersiveBleed(Immersive.Gutter)) { ImmersiveLargeTitle(title) }
@@ -93,7 +94,10 @@ fun ImmersiveCategoryScreen(navController: NavController, genre: String, title: 
                         }
                     }
                     else -> item(key = "category:error", span = { GridItemSpan(maxLineSpan) }) {
-                        ImmersiveMessageState(stringResource(R.string.couldnt_load, title))
+                        ImmersiveMessageState(
+                            stringResource(R.string.couldnt_load, title),
+                            actionLabel = stringResource(R.string.home_retry), onAction = { viewModel.retry() },
+                        )
                     }
                 }
             }

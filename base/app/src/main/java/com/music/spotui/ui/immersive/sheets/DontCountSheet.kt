@@ -45,10 +45,11 @@ internal fun dontCountUntil(): String? {
 @Composable
 internal fun DontCountSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val on = DontCount.shown()
     fun start(untilMs: Long?) {
         DontCount.turnOn(untilMs)
-        Feedback.show(context, context.getString(R.string.history_quiet_started))
+        Feedback.show(context, resources.getString(R.string.history_quiet_started))
         onDismiss()
     }
     ImmersiveSheet(onDismiss = onDismiss) {
@@ -62,7 +63,7 @@ internal fun DontCountSheet(onDismiss: () -> Unit) {
         ImmersiveSheetOption(stringResource(R.string.history_quiet_open), selected = on != null && on.untilMs == null) { start(null) }
         if (on != null) ImmersiveSheetOption(stringResource(R.string.history_quiet_stop), selected = false, danger = true) {
             DontCount.turnOff()
-            Feedback.show(context, context.getString(R.string.history_quiet_stopped))
+            Feedback.show(context, resources.getString(R.string.history_quiet_stopped))
             onDismiss()
         }
         Spacer(Modifier.height(12.dp))

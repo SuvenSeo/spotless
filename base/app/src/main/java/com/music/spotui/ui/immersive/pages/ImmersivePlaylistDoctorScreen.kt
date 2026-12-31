@@ -315,77 +315,78 @@ private fun FindingRow(
     confirm: (Ask) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val enabled = busy == null
     // The single action a finding offers, or nothing when Spotify would refuse it.
     var label: String? = null
     var run: (() -> Unit)? = null
     when (finding) {
         is DoctorFinding.Duplicates -> if (finding.uids.isNotEmpty()) {
-            label = context.getString(R.string.doctor_action_clean)
+            label = resources.getString(R.string.doctor_action_clean)
             run = {
                 val n = finding.uids.size
                 confirm(Ask(
-                    context.resources.getQuantityString(R.plurals.browse_doctor_remove_copies, n, n, finding.playlist.name),
-                    context.getString(R.string.browse_doctor_first_stays) + "\n\n" + listed(finding.titles),
-                    context.getString(R.string.doctor_action_remove),
+                    resources.getQuantityString(R.plurals.browse_doctor_remove_copies, n, n, finding.playlist.name),
+                    resources.getString(R.string.browse_doctor_first_stays) + "\n\n" + listed(finding.titles),
+                    resources.getString(R.string.doctor_action_remove),
                 ) {
-                    act(finding.key, context.getString(R.string.doctor_done_removed, n)) {
+                    act(finding.key, resources.getString(R.string.doctor_done_removed, n)) {
                         PlaylistDoctor.removeRows(finding.playlist.id, finding.uids)
                     }
                 })
             }
         }
         is DoctorFinding.Unplayable -> if (finding.uids.isNotEmpty()) {
-            label = context.getString(R.string.doctor_action_remove)
+            label = resources.getString(R.string.doctor_action_remove)
             run = {
                 val n = finding.uids.size
                 // The finding names a few of them; the preview names every row that goes.
                 val gone = finding.uids.toSet()
                 confirm(Ask(
-                    context.resources.getQuantityString(R.plurals.browse_doctor_remove_songs, n, n, finding.playlist.name),
+                    resources.getQuantityString(R.plurals.browse_doctor_remove_songs, n, n, finding.playlist.name),
                     listed(finding.playlist.tracks.filter { it.uid in gone }.map { it.title }),
-                    context.getString(R.string.doctor_action_remove),
+                    resources.getString(R.string.doctor_action_remove),
                 ) {
-                    act(finding.key, context.getString(R.string.doctor_done_removed, n)) {
+                    act(finding.key, resources.getString(R.string.doctor_done_removed, n)) {
                         PlaylistDoctor.removeRows(finding.playlist.id, finding.uids)
                     }
                 })
             }
         }
         is DoctorFinding.SameTwice -> {
-            label = context.getString(R.string.doctor_action_merge)
+            label = resources.getString(R.string.doctor_action_merge)
             run = { confirm(mergeAsk(context, finding.first, finding.second) { target, source ->
-                act(finding.key, context.getString(R.string.doctor_done_merged)) { PlaylistDoctor.merge(target, source) }
+                act(finding.key, resources.getString(R.string.doctor_done_merged)) { PlaylistDoctor.merge(target, source) }
             }) }
         }
         is DoctorFinding.NearIdentical -> {
-            label = context.getString(R.string.doctor_action_merge)
+            label = resources.getString(R.string.doctor_action_merge)
             run = { confirm(mergeAsk(context, finding.first, finding.second) { target, source ->
-                act(finding.key, context.getString(R.string.doctor_done_merged)) { PlaylistDoctor.merge(target, source) }
+                act(finding.key, resources.getString(R.string.doctor_done_merged)) { PlaylistDoctor.merge(target, source) }
             }) }
         }
         is DoctorFinding.Empty -> {
-            label = context.getString(R.string.doctor_action_delete)
-            run = { confirm(Ask(context.getString(R.string.doctor_confirm_delete, finding.playlist.name), "", label.orEmpty()) {
-                act(finding.key, context.getString(R.string.doctor_done_deleted)) { PlaylistDoctor.delete(finding.playlist.id) }
+            label = resources.getString(R.string.doctor_action_delete)
+            run = { confirm(Ask(resources.getString(R.string.doctor_confirm_delete, finding.playlist.name), "", label.orEmpty()) {
+                act(finding.key, resources.getString(R.string.doctor_done_deleted)) { PlaylistDoctor.delete(finding.playlist.id) }
             }) }
         }
         is DoctorFinding.Stale -> {
-            label = context.getString(R.string.doctor_action_delete)
-            run = { confirm(Ask(context.getString(R.string.doctor_confirm_delete, finding.playlist.name), "", label.orEmpty()) {
-                act(finding.key, context.getString(R.string.doctor_done_deleted)) { PlaylistDoctor.delete(finding.playlist.id) }
+            label = resources.getString(R.string.doctor_action_delete)
+            run = { confirm(Ask(resources.getString(R.string.doctor_confirm_delete, finding.playlist.name), "", label.orEmpty()) {
+                act(finding.key, resources.getString(R.string.doctor_done_deleted)) { PlaylistDoctor.delete(finding.playlist.id) }
             }) }
         }
         is DoctorFinding.MissingLocalFile -> if (finding.keys.isNotEmpty()) {
-            label = context.getString(R.string.doctor_action_clean_files)
+            label = resources.getString(R.string.doctor_action_clean_files)
             run = {
                 val n = finding.keys.size
                 confirm(Ask(
-                    context.resources.getQuantityString(R.plurals.browse_doctor_remove_songs, n, n, finding.playlistName),
+                    resources.getQuantityString(R.plurals.browse_doctor_remove_songs, n, n, finding.playlistName),
                     listed(finding.titles),
-                    context.getString(R.string.doctor_action_remove),
+                    resources.getString(R.string.doctor_action_remove),
                 ) {
-                    act(finding.key, context.getString(R.string.doctor_done_removed, n)) {
+                    act(finding.key, resources.getString(R.string.doctor_done_removed, n)) {
                         PlaylistDoctor.removeLocalFiles(finding.playlistId, finding.keys)
                     }
                 })

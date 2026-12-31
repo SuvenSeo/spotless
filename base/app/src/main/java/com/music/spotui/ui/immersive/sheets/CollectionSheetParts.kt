@@ -157,6 +157,7 @@ internal fun CollectionUseGroup(uri: String, known: ContextPageModel?, tools: Co
 @Composable
 private fun CollectionDownloadRow(page: ContextPageModel, tools: CollectionTools, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val state = rememberCollectionDownload(page)
     val removing = state.kept
     ImmersiveSheetRow(
@@ -169,7 +170,7 @@ private fun CollectionDownloadRow(page: ContextPageModel, tools: CollectionTools
         else DownloadAsk.start(context) { quality ->
             com.music.spotui.di.Haptics.confirm()
             OfflineCollections.download(page, quality)
-            com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.download_notification_downloading))
+            com.music.spotui.ui.feedback.Feedback.show(context, resources.getString(R.string.download_notification_downloading))
         }
     }
 }

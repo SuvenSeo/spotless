@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun ImmersiveHistoryHubScreen(navController: NavController) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val state by HistoryImporter.state.collectAsState()
     val changes by HistoryImporter.changes.collectAsState()
     val imported by produceState(0, changes) { value = withContext(Dispatchers.IO) { ListenHistory.importedCount() } }
@@ -125,7 +126,7 @@ internal fun ImmersiveHistoryHubScreen(navController: NavController) {
                 removing = false
                 HistoryImporter.remove { ok ->
                     HistoryImporter.seen()
-                    Feedback.show(context, context.getString(if (ok) R.string.history_import_removed else R.string.history_import_remove_failed))
+                    Feedback.show(context, resources.getString(if (ok) R.string.history_import_removed else R.string.history_import_remove_failed))
                 }
             }) { Text(stringResource(R.string.history_import_remove_yes), style = Immersive.BodyStrong.copy(color = Immersive.Destructive)) }
         },

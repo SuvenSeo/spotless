@@ -118,6 +118,7 @@ fun ArtistOptionsSheet(artistId: String, artistName: String, artistImage: String
 private fun ImmersiveArtistMenu(uri: String, artistId: String, name: String, image: String, banned: Boolean?, onDismiss: () -> Unit) =
     ImmersiveSheet(onDismiss = onDismiss, imageUrl = image) {
         val context = LocalContext.current
+        val resources = androidx.compose.ui.platform.LocalResources.current
         val known = artistId.isNotBlank()
         LaunchedEffect(uri) { if (known) com.music.spotui.di.SongPlayer.requestSaved(uri) }
         val following = com.music.spotui.di.SongPlayer.library[uri] == true
@@ -143,7 +144,7 @@ private fun ImmersiveArtistMenu(uri: String, artistId: String, name: String, ima
                 app.myspoti.host.android.MyspotiRuntime.scope.launch {
                     runCatching { app.myspoti.host.android.MyspotiRuntime.api.extras.setArtistBanned(uri, keepOut) }
                 }
-                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(if (keepOut) R.string.artist_banned else R.string.artist_unbanned, name))
+                com.music.spotui.ui.feedback.Feedback.show(context, resources.getString(if (keepOut) R.string.artist_banned else R.string.artist_unbanned, name))
                 com.music.spotui.di.Haptics.confirm()
                 onDismiss()
             }

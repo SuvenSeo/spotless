@@ -379,6 +379,7 @@ private fun About(stats: RecapStats, all: RecapStats, withImported: Boolean) {
 @Composable
 private fun PosterLayer(stats: RecapStats, onClose: () -> Unit) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     val poster by produceState<Bitmap?>(null, stats) {
         value = withContext(Dispatchers.IO) { runCatching { MonthPoster.bitmap(stats) }.getOrNull() }
@@ -422,7 +423,7 @@ private fun PosterLayer(stats: RecapStats, onClose: () -> Unit) {
                         scope.launch {
                             val file = withContext(Dispatchers.IO) { runCatching { ShareCard.write(context, bitmap, name) }.getOrNull() }
                             if (file == null) said = R.string.recap2_reel_share_failed
-                            else ShareCard.handOff(context, file, context.getString(R.string.recap2_poster_chooser))
+                            else ShareCard.handOff(context, file, resources.getString(R.string.recap2_poster_chooser))
                         }
                     }
                 },

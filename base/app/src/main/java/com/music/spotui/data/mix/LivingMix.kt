@@ -29,7 +29,11 @@ data class LivingMix(
     val onHome: Boolean = true,
 ) {
     /** The key of its shelf on Home; the id never changes, so neither does the shelf's place. */
-    val shelfKey: String get() = "mix:$id"
+    val shelfKey: String get() = SHELF + id
+
+    companion object {
+        const val SHELF = "mix:"
+    }
 }
 
 /** Works a [LivingMix] out from the ask index and the library index. No clock and no storage of its own. */

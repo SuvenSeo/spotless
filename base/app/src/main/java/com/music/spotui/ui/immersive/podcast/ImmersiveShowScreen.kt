@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -58,6 +59,8 @@ import com.music.spotui.ui.immersive.components.immersiveSongListSkeleton
 import com.music.spotui.ui.immersive.screens.ImmersiveAboutText
 import com.music.spotui.ui.immersive.screens.ImmersiveChip
 import com.music.spotui.ui.immersive.screens.ImmersiveChipRow
+import com.music.spotui.ui.immersive.screens.rememberPageLight
+import com.music.spotui.ui.immersive.sheets.LocalSheetPageColour
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
@@ -110,8 +113,10 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
         derivedStateOf { filter.apply(if (oldestFirst) items.reversed() else items) { vm.isFinished(it) } }
     }
 
+    // The episode's menu carries a light tint of the colour the show's header glows in.
+    val pageColour = rememberPageLight(cover).palette.ground.takeIf { cover.isNotBlank() }
     menuSong?.let { sel ->
-        EpisodeOptionsSheet(
+        CompositionLocalProvider(LocalSheetPageColour provides pageColour) { EpisodeOptionsSheet(
             song = sel,
             finished = vm.isFinished(sel),
             onPlay = {
@@ -121,7 +126,7 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
             onMarkFinished = { vm.setFinished(sel, it) },
             onOpen = { navController.navigate(episodeRoute(sel.url.removePrefix("episode:"), sel.title)) },
             onDismiss = { menuSong = null },
-        )
+        ) }
     }
 
     ImmersiveOverscrollHost {

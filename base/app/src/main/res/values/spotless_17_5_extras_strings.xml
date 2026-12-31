@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- The player's half-height stop: the song and the queue under it. For TalkBack. -->
+    <string name="player_half_show">Show song and queue</string>
+    <string name="player_half_expand">Open full player</string>
+    <string name="player_half_mini">Back to mini player</string>
+</resources>

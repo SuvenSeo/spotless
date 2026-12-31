@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import com.music.spotui.di.Haptics
 import kotlinx.coroutines.CoroutineScope
@@ -70,14 +71,57 @@ internal class PlayerScrub {
         }
     }
 
+    /** The handle running on after a flick; it still counts as held until it comes to rest. */
+    private var running: Job? = null
+
     fun drag(to: Float) {
+        stopCoast()
         scrubbing = true
         value = to
     }
 
-    fun cancel() { scrubbing = false }
+    fun cancel() {
+        stopCoast()
+        scrubbing = false
+    }
+
+    /** Lets the handle run on along [run] with its ticks, then calls [settle], once, unless it is caught. */
+    fun coast(scope: CoroutineScope, run: ScrubCoast, settle: () -> Unit) {
+        stopCoast()
+        running = scope.launch {
+            val start = withFrameNanos { it }
+            val ticks = ScrubTicks(value, start / 1_000_000L)
+            while (true) {
+                val now = withFrameNanos { it }
+                val t = (now - start) / 1_000_000_000f
+                value = run.at(t)
+                if (t >= run.seconds) break
+                if (ticks.crossed(value, now / 1_000_000L)) Haptics.detent()
+            }
+            if (run.hitsEnd) Haptics.pick()
+            running = null
+            settle()
+        }
+    }
+
+    /** A finger on a running handle holds it where it is; null when nothing was running. */
+    fun catchCoast(): Float? = if (running == null) null else {
+        stopCoast()
+        value
+    }
+
+    /** The bar or its song is gone: whatever still ran makes no seek. */
+    fun drop() {
+        if (running != null) cancel()
+    }
+
+    private fun stopCoast() {
+        running?.cancel()
+        running = null
+    }
 
     fun release(seekTo: (Float) -> Unit) {
+        stopCoast()
         pendingSeek = value
         seekTo(value)
         scrubbing = false

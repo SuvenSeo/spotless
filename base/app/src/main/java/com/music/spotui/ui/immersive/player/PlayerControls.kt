@@ -267,9 +267,13 @@ internal fun PlayerSeekBar(
             if (f.isFinite()) (f.coerceIn(0f, 1f) * 100f).roundToInt() / 100f else 0f
         }
     }
+    val flick = rememberScrubFlick(owner, durationMs, onRelease)
     Box(modifier.fillMaxWidth()) {
         ThinSlider(
             value = value,
+            onGrab = flick.grab,
+            onFling = flick.fling,
+            holding = owner.scrubbing,
             onValueChange = onDrag,
             onValueChangeFinished = onRelease,
             onValueChangeCancelled = onCancel,

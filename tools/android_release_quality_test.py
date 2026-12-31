@@ -75,7 +75,7 @@ class AndroidReleaseQualityTest(unittest.TestCase):
                   "required_host_tests": ["Fixture#protect"],
                   "baseline_digests": {name: BASE for name in quality.VARIANTS}}
         names = {f"Spotless-{VERSION}-{name}.apk" for name in quality.VARIANTS}
-        ext = {"SHA256SUMS.txt", "Lossless-FLAC-1.2.8.zip"}
+        ext = {"SHA256SUMS.txt", "Lossless-FLAC-1.3.0.zip"}
         names |= {name + ".xz" for name in names} | ext
         names.add(f"Spotless-{VERSION}-ARMv8.apk.from-{BASE}.spdelta.xz")
         assets = [{"name": name, "size": 100, "digest": "sha256:" + "d" * 64} for name in sorted(names)]

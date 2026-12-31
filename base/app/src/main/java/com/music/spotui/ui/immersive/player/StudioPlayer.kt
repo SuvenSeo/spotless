@@ -39,6 +39,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -75,10 +77,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import app.myspoti.engine.R
+import com.music.spotui.data.art.Artwork
 import com.music.spotui.data.preferences.AppFont
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.ClearSystemBars
@@ -98,6 +102,7 @@ import com.music.spotui.ui.immersive.sheets.ImmersiveSheetTitle
 import com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheet
 import com.music.spotui.ui.look.ThinSlider
 import com.music.spotui.ui.look.rememberReduceMotion
+import com.music.spotui.ui.navigation.PlayerSheet
 import com.music.spotui.ui.theme.families
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -144,6 +149,7 @@ internal fun StudioPlayer(
     val adjacent = (queue.queued.firstOrNull() ?: queue.nextUp.firstOrNull())?.song
         ?: SongPlayer.nowPlaying.value.next
     val nextArtwork = adjacent?.takeIf { it.playable && !it.isEpisode }?.coverUri.orEmpty()
+        .let { if (it.isBlank()) it else Artwork.cover(null, it) }
     var panel by remember { mutableStateOf(StudioPlayerPanel.NONE) }
     fun dismiss() { panel = StudioPlayerPanel.NONE }
     // Liked state is restored by the same host as the existing portrait player.
@@ -153,6 +159,7 @@ internal fun StudioPlayer(
         state, actions, nextArtwork, modifier = modifier,
         onQueue = { panel = StudioPlayerPanel.QUEUE },
         onMore = { panel = StudioPlayerPanel.MENU },
+        status = { PlayerStatusLine(style = StudioPlayerPaint.Credits.copy(fontSize = 12.sp, lineHeight = 16.sp)) },
     ) {
         // Anchored to the double-dot control. The menu preserves the routes usually reachable
         // through other buttons in the current player without cluttering Studio's five controls.
@@ -213,10 +220,20 @@ internal fun StudioPlayerCanvas(
     onQueue: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The quiet line that says where the sound goes and when the sleep timer ends it. */
+    status: @Composable () -> Unit = {},
     menu: @Composable BoxScope.() -> Unit = {},
 ) {
     val reduce = rememberReduceMotion()
     val dock = LocalFluidPlayerDock.current
+    val swipe = rememberTrackSwipe { "${state.title}|${state.artist}|${state.fallbackCoverUrl}" }
+    // A tap on the cover leaves the sleeves and the title, a thin line and where the music plays from.
+    var coverOnly by remember { mutableStateOf(false) }
+    val away = rememberCoverOnly(coverOnly)
+    val coverReady = rememberCoverReady()
+    val sheetOpen = PlayerSheet.open.value
+    LaunchedEffect(sheetOpen) { if (!sheetOpen) coverOnly = false }
+    val tint = remember { mutableStateOf(StudioPlayerPaint.Ink) }
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(
@@ -240,6 +257,12 @@ internal fun StudioPlayerCanvas(
         val moreLabel = stringResource(R.string.immersive_player_more)
         val headerSpace = with(LocalDensity.current) { maxOf(91.dp, 52.sp.toDp() + 20.dp) }
         val extraHeader = (headerSpace - 91.dp).coerceAtLeast(0.dp)
+        // From the controls' top to the system bar. The status line goes under the controls when
+        // the rest of it holds a line of text, and otherwise ends what scrolls above them.
+        val footHeight = (maxHeight - insets.calculateBottomPadding() - transportTop).coerceAtLeast(60.dp)
+        val statusRoom = minOf(footHeight - 60.dp, 38.dp)
+        val statusBelow = statusRoom >= with(LocalDensity.current) { 16.sp.toDp() } + 4.dp
+        CompositionLocalProvider(LocalPlayerTint provides tint, LocalPlayerQuiet provides .68f) {
         Column(
             Modifier.fillMaxWidth().height(transportTop).verticalScroll(scroll),
         ) {
@@ -277,21 +300,46 @@ internal fun StudioPlayerCanvas(
             Spacer(Modifier.height((artTop + extraHeader - headerTop - 49.dp).coerceAtLeast(0.dp)))
             StudioSleeves(
                 state = state, actions = actions, nextArtwork = nextArtwork, side = side,
-                left = gutter, artTop = artTop + extraHeader, scroll = scroll, reduce = reduce, dock = dock,
+                left = gutter, artTop = artTop + extraHeader, scroll = scroll, dock = dock, swipe = swipe,
+                onCover = Modifier.coverOnlyTap(enabled = coverReady, on = coverOnly) { coverOnly = !coverOnly },
             )
             Spacer(Modifier.height(creditGap))
-            StudioCredits(state, actions, gutter, reduce, dock)
+            StudioCredits(state, actions, gutter, reduce, dock, swipe)
             Spacer(Modifier.height(waveGap - if (fontScale > 1.25f) 12.dp else 0.dp))
-            StudioSeek(state, actions.seekTo, Modifier.padding(horizontal = 21.dp).studioFade(dock))
+            Box(Modifier.fillMaxWidth()) {
+                StudioSeek(
+                    state, actions.seekTo,
+                    Modifier.padding(horizontal = 21.dp).studioFade(dock).graphicsLayer { alpha = 1f - away.value },
+                )
+                if (coverOnly) CoverOnlyShield { coverOnly = false }
+            }
+            if (!statusBelow) Box(
+                Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 8.dp)
+                    .studioFade(dock).graphicsLayer { alpha = 1f - away.value },
+                contentAlignment = Alignment.Center,
+            ) { status() }
             Spacer(Modifier.height(12.dp))
         }
         // Its own row means the controls stay tappable and have their OS inset even at large type.
-        StudioTransport(
-            state = state, actions = actions, onQueue = onQueue,
-            modifier = Modifier.align(Alignment.TopCenter).offset(y = transportTop).fillMaxWidth()
-                .widthIn(max = 480.dp).padding(horizontal = 22.dp).studioFade(dock)
-                .dragToClose(),
-        )
+        Box(Modifier.offset(y = transportTop).fillMaxWidth().height(footHeight).dragToClose()) {
+            StudioTransport(
+                state = state, actions = actions, onQueue = onQueue,
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .widthIn(max = 480.dp).padding(horizontal = 22.dp).studioFade(dock)
+                    .graphicsLayer { alpha = 1f - away.value },
+            )
+            if (statusBelow) Box(
+                Modifier.padding(start = gutter, end = gutter, top = 60.dp).fillMaxWidth().height(statusRoom)
+                    .studioFade(dock).graphicsLayer { alpha = 1f - away.value },
+                contentAlignment = Alignment.Center,
+            ) { status() }
+            CoverOnlyFoot(
+                state, coverOnly, away, gutter, top = 4.dp, gap = 12.dp, ink = StudioPlayerPaint.Ink,
+                fromStyle = StudioPlayerPaint.Credits.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                nameStyle = StudioPlayerPaint.Credits.copy(lineHeight = 19.sp),
+            ) { coverOnly = false }
+        }
+        }
     }
 }
 
@@ -309,7 +357,9 @@ private fun StudioCredits(
     gutter: Dp,
     reduce: Boolean,
     dock: FluidPlayerDock?,
+    swipe: TrackSwipe,
 ) {
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val like = animateFloatAsState(
         if (state.liked) 1f else 0f,
         if (reduce) snap() else spring(dampingRatio = .58f, stiffness = 440f),
@@ -320,7 +370,13 @@ private fun StudioCredits(
             .graphicsLayer { alpha = state.blend?.wordsAlpha() ?: 1f },
         verticalAlignment = Alignment.Top,
     ) {
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+        Column(
+            Modifier.weight(1f).padding(end = 8.dp).graphicsLayer {
+                // The words go aside with the sleeve, a little less far, and the new song's come in.
+                alpha = swipe.wordsAlpha()
+                translationX = swipe.offset * .6f * direction
+            },
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     state.title.uppercase(),

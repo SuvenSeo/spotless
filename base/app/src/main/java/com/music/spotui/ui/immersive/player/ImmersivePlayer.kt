@@ -427,6 +427,7 @@ private fun AppleMusicPlayer(
             if (cinematic) CinematicLandscapeWash(palette)
             else AppleCoverBackground(palette, sleeveUrl, Modifier.fillMaxSize())
             val shade = remember(tintPalette) { inlinePlayerPlateShade(artLuminance(tintPalette)) }
+            val cover = CoverOnly(rememberCoverReady() && !state.adPlaying, bare, away) { coverOnly = it }
             if (!cinematic) PlayerVeil(ink.veil)
             CompositionLocalProvider(LocalPlayerTint provides tint, LocalPlayerQuiet provides ink.quiet, LocalInlinePlayerPlate provides shade) {
                 if (cinematic) CinematicLandscapePlayer(
@@ -437,7 +438,7 @@ private fun AppleMusicPlayer(
                     onOpenDevices = { showDevices = true },
                     onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
                     onSource = { showQuality = true }, onSourceLong = { showNerd = true },
-                    onDismissPanel = { panel = Panel.NONE }, reveal = { collapse.value }, swipe = swipe,
+                    onDismissPanel = { panel = Panel.NONE }, reveal = { collapse.value }, swipe = swipe, cover = cover,
                 ) else LandscapePlayer(
                     state = state, actions = actions, tint = tint, panel = panel, canvas = canvas,
                     volume = volume,
@@ -447,7 +448,7 @@ private fun AppleMusicPlayer(
                     onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
                     onSource = { showQuality = true }, onSourceLong = { showNerd = true },
                     sidePane = com.music.spotui.ui.components.windowSize().large && maxWidth >= SIDE_PANE_MIN_WIDTH,
-                    onDismissPanel = { panel = Panel.NONE }, reveal = { collapse.value }, swipe = swipe,
+                    onDismissPanel = { panel = Panel.NONE }, reveal = { collapse.value }, swipe = swipe, cover = cover,
                 )
             }
             return@BoxWithConstraints
@@ -869,6 +870,7 @@ private fun CinematicLandscapePlayer(
     onDismissPanel: () -> Unit,
     reveal: () -> Float,
     swipe: TrackSwipe,
+    cover: CoverOnly,
 ) {
     val safe = WindowInsets.safeDrawing
     val panelOpen = panel != Panel.NONE
@@ -928,7 +930,8 @@ private fun CinematicLandscapePlayer(
                                 .testTag("wideFullBleedSleeve")
                                 .clip(RoundedCornerShape(10.dp))
                                 .swipeToChangeTrack(enabled = !panelOpen, actions = actions, swipe = swipe)
-                                .then(if (panelOpen) Modifier.playerDismissAction(true, onClick = onDismissPanel) else Modifier),
+                                .then(if (panelOpen) Modifier.playerDismissAction(true, onClick = onDismissPanel)
+                                    else Modifier.coverOnlyTap(cover.enabled, cover.on) { cover.set(!cover.on) }),
                         ) { TrackSwipeStage(swipe, ContentScale.Fit) {
                             GlideImage(
                                 model = state.coverUrl.takeIf { it.isNotBlank() },
@@ -1004,23 +1007,30 @@ private fun CinematicLandscapePlayer(
                                             sourceInCredits = false, cinematicSize = if (!tight && normalType) 38.sp else 29.sp, swipe = swipe)
                                     }
                                     Spacer(Modifier.height(if (tight) 6.dp else 19.dp))
-                                    OriginalControlsBlock(state, actions, volume, lyricsOpen = false, queueOpen = false,
-                                        showVolume = allowVolume,
-                                        onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue,
-                                        onOpenDevices = onOpenDevices, fullBleed = true, compact = true,
-                                        onSource = onSource, onSourceLong = onSourceLong,
-                                        showTransport = false, showActions = false, cinematic = true)
+                                    CoverOnlyArea(cover, state = state) {
+                                        OriginalControlsBlock(state, actions, volume, lyricsOpen = false, queueOpen = false,
+                                            showVolume = allowVolume,
+                                            onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue,
+                                            onOpenDevices = onOpenDevices, fullBleed = true, compact = true,
+                                            onSource = onSource, onSourceLong = onSourceLong,
+                                            showTransport = false, showActions = false, cinematic = true)
+                                    }
                                 }
-                                if (!panelOpen && active) transport(state, actions, tight || !normalType)
+                                if (!panelOpen && active) CoverOnlyArea(cover) { transport(state, actions, tight || !normalType) }
                             }
                         }
                     }
                 }
             }
             // Stay in the same place through panel entry/exit so a second tap closes its own pane.
-            FullBleedFooter(panel == Panel.LYRICS, panel == Panel.QUEUE, rememberOutputGlyph(muted = rememberMuted(volume)),
-                onToggleLyrics, onOpenDevices, onToggleQueue,
-                modifier = Modifier.align(Alignment.End).widthIn(max = 174.dp))
+            // The status line has the empty side of the same row: it takes no room from the controls.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                CoverOnlyArea(cover, Modifier.weight(1f).padding(end = 12.dp)) { PlayerStatusLine() }
+                CoverOnlyArea(cover, Modifier.widthIn(max = 174.dp)) {
+                    FullBleedFooter(panel == Panel.LYRICS, panel == Panel.QUEUE, rememberOutputGlyph(muted = rememberMuted(volume)),
+                        onToggleLyrics, onOpenDevices, onToggleQueue)
+                }
+            }
         }
         Box(Modifier.align(Alignment.TopCenter).size(width = 72.dp, height = 48.dp)
             .dragToClose().playerDismissAction(panelOpen) { if (panelOpen) onDismissPanel() else actions.close() },
@@ -1051,6 +1061,7 @@ private fun LandscapePlayer(
     onDismissPanel: () -> Unit = {},
     reveal: () -> Float,
     swipe: TrackSwipe,
+    cover: CoverOnly,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val safe = WindowInsets.safeDrawing
@@ -1067,7 +1078,8 @@ private fun LandscapePlayer(
                         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Box(Modifier.size(sleeve).testTag("wideFullBleedSleeve")
                                 .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions, swipe = swipe)
-                                .then(if (panel != Panel.NONE) Modifier.playerDismissAction(true, onClick = onDismissPanel) else Modifier)
+                                .then(if (panel != Panel.NONE) Modifier.playerDismissAction(true, onClick = onDismissPanel)
+                                    else Modifier.coverOnlyTap(cover.enabled, cover.on) { cover.set(!cover.on) })
                                 .appleCoverArtworkFade(extended = true),
                             ) { TrackSwipeStage(swipe, ContentScale.Fit) {
                                 GlideImage(
@@ -1093,6 +1105,7 @@ private fun LandscapePlayer(
                 contentAlignment = Alignment.Center,
             ) {
                 val compact = maxHeight < 365.dp || maxWidth < 268.dp
+                val statusLine = compact && landscapeStatusFits(maxHeight)
                 val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT
                 // The production transport never leaves the tree when a phone panel opens.
                 // The panel replaces the sleeve on a phone; large windows get a third pane.
@@ -1103,22 +1116,26 @@ private fun LandscapePlayer(
                             OriginalPlayerCredits(state, actions, tint, scrolls = panel == Panel.NONE, collapse = { 0f },
                                 onMore = onMore, onSource = onSource, onSourceLong = onSourceLong, sourceInCredits = false, swipe = swipe)
                         }
-                        OriginalControlsBlock(state, actions, volume, panel == Panel.LYRICS, panel == Panel.QUEUE,
-                            showVolume = showVolume,
-                            onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
-                            compact = compact, fullBleed = true, onSource = onSource, onSourceLong = onSourceLong,
-                            showTransport = !compact, showActions = !compact)
+                        CoverOnlyArea(cover, state = state) {
+                            OriginalControlsBlock(state, actions, volume, panel == Panel.LYRICS, panel == Panel.QUEUE,
+                                showVolume = showVolume,
+                                onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
+                                compact = compact, fullBleed = true, onSource = onSource, onSourceLong = onSourceLong,
+                                showTransport = !compact, showActions = !compact, statusLine = statusLine)
+                        }
                     }
                     // In a short window keep transport/footer fixed: only the credits and
                     // timeline may scroll. Large fonts must never hide Pause or Next.
                     if (compact) Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).fillMaxSize()) {
                         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.Center) { controls() }
-                        PlayerTransport(state, actions, appleSkipIcons = true, compact = true)
-                        val episode = LocalPlayerEpisode.current
-                        if (episode != null) EpisodeActionRow(state, episode, panel == Panel.QUEUE, onOpenDevices, onToggleQueue)
-                        else FullBleedFooter(panel == Panel.LYRICS, panel == Panel.QUEUE, rememberOutputGlyph(muted = rememberMuted(volume)),
-                            onToggleLyrics, onOpenDevices, onToggleQueue)
+                        CoverOnlyArea(cover) {
+                            PlayerTransport(state, actions, appleSkipIcons = true, compact = true)
+                            val episode = LocalPlayerEpisode.current
+                            if (episode != null) EpisodeActionRow(state, episode, panel == Panel.QUEUE, onOpenDevices, onToggleQueue)
+                            else FullBleedFooter(panel == Panel.LYRICS, panel == Panel.QUEUE, rememberOutputGlyph(muted = rememberMuted(volume)),
+                                onToggleLyrics, onOpenDevices, onToggleQueue)
+                        }
                     } else Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).fillMaxWidth()
                         .verticalScroll(rememberScrollState())) { controls() }
                 }
@@ -1155,6 +1172,11 @@ private val BESIDE_PANE_MIN_HEIGHT = 300.dp
 
 /** The right-hand column needs about this much height to show the volume bar as well. */
 private val LANDSCAPE_VOLUME_MIN_HEIGHT = 400.dp
+
+/** Whether a low column beside the sleeve has a line to spare for the output and the sleep timer. */
+@Composable
+private fun landscapeStatusFits(height: Dp): Boolean =
+    height >= 280.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
 
 /*
  * The Original player of this look (Settings > Display, Player style > Original): the card the
@@ -1335,6 +1357,7 @@ fun OriginalImmersivePlayer(
                 sidePane = sidePane,
                 onDismissPanel = { panel = OriginalPanel.NONE },
                 swipe = swipe,
+                cover = CoverOnly(rememberCoverReady() && !state.adPlaying, bare, away) { coverOnly = it },
             ) else Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
                 // As the player opens its handle lies over the old mini's tap target, not seen yet:
                 // a second tap there must not turn the opening back.
@@ -1804,6 +1827,8 @@ private fun OriginalControlsBlock(
     showTransport: Boolean = true,
     showActions: Boolean = true,
     cinematic: Boolean = false,
+    /** The output and the sleep timer said even in a compact arrangement that has the room. */
+    statusLine: Boolean = false,
 ) {
     val sourceUnderSeek: (@Composable () -> Unit)? =
         if (fullBleed && !state.adPlaying && com.music.spotui.data.preferences.PlayerSourceLinePref.shown) {
@@ -1842,7 +1867,9 @@ private fun OriginalControlsBlock(
     com.music.spotui.extensions.ExtensionPlayerButtons(extTrack)
     // Keep the polished Full Bleed controls away from the gesture area, on the same page. The
     // room says where the sound goes and when the sleep timer ends it.
-    if (compact || !showActions) Spacer(Modifier.height(if (compact) 8.dp else if (fullBleed) 38.dp else 18.dp))
+    if (statusLine) Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.TopCenter) {
+        PlayerStatusLine()
+    } else if (compact || !showActions) Spacer(Modifier.height(if (compact) 8.dp else if (fullBleed) 38.dp else 18.dp))
     else Box(Modifier.fillMaxWidth().heightIn(min = if (fullBleed) 38.dp else 26.dp), contentAlignment = Alignment.TopCenter) {
         PlayerStatusLine()
     }
@@ -1916,6 +1943,7 @@ private fun OriginalLandscapePlayer(
     sidePane: Boolean = false,
     onDismissPanel: () -> Unit = {},
     swipe: TrackSwipe,
+    cover: CoverOnly,
 ) {
     Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
         // The handle: always hands its drags to the sheet.
@@ -1964,7 +1992,8 @@ private fun OriginalLandscapePlayer(
                                         .swipeToChangeTrack(enabled = true, actions = actions, swipe = swipe)
                                         // A panel open beside the sleeve has no glyph of its own to
                                         // close it: a tap on the sleeve does what the portrait's does.
-                                        .then(if (panel != OriginalPanel.NONE) Modifier.playerDismissAction(true, onClick = onDismissPanel) else Modifier),
+                                        .then(if (panel != OriginalPanel.NONE) Modifier.playerDismissAction(true, onClick = onDismissPanel)
+                                            else Modifier.coverOnlyTap(cover.enabled, cover.on) { cover.set(!cover.on) }),
                                 ) { TrackSwipeStage(swipe) {
                                     GlideImage(
                                         model = state.coverUrl.takeIf { it.isNotBlank() },
@@ -1985,6 +2014,7 @@ private fun OriginalLandscapePlayer(
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     // The volume bar is the first thing to go when the window is low: the hardware keys do it too.
                     val compact = maxHeight < 350.dp
+                    val statusLine = compact && landscapeStatusFits(maxHeight)
                     val showVolume = !compact && com.music.spotui.data.preferences.PlayerVolumePref.on &&
                         maxHeight >= ORIGINAL_LANDSCAPE_VOLUME_MIN_HEIGHT
                     PlayerPanelTransition(targetState = if (beside) panel else OriginalPanel.NONE, modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
@@ -1998,23 +2028,27 @@ private fun OriginalLandscapePlayer(
                                             onMore = onMore, onSource = onSource, onSourceLong = onSourceLong, swipe = swipe)
                                     }
                                     Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
-                                    OriginalControlsBlock(
-                                        state = state, actions = actions, volume = volume,
-                                        lyricsOpen = panel == OriginalPanel.LYRICS, queueOpen = panel == OriginalPanel.QUEUE, showVolume = showVolume,
-                                        onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
-                                        compact = compact, showTransport = !compact, showActions = !compact,
-                                    )
+                                    CoverOnlyArea(cover, state = state) {
+                                        OriginalControlsBlock(
+                                            state = state, actions = actions, volume = volume,
+                                            lyricsOpen = panel == OriginalPanel.LYRICS, queueOpen = panel == OriginalPanel.QUEUE, showVolume = showVolume,
+                                            onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
+                                            compact = compact, showTransport = !compact, showActions = !compact, statusLine = statusLine,
+                                        )
+                                    }
                                 }
                                 if (compact) Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).fillMaxWidth().fillMaxHeight()) {
                                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                                         controls()
                                     }
-                                    val episode = LocalPlayerEpisode.current
-                                    if (episode != null) EpisodeTransportRow(state, episode, actions.playPause, compact = true)
-                                    else PlayerControlsTransport(state, actions, compact = true)
-                                    if (episode != null) EpisodeActionRow(state, episode, panel == OriginalPanel.QUEUE, onOpenDevices, onToggleQueue)
-                                    else OriginalControlsActions(state, actions, volume, panel == OriginalPanel.LYRICS, panel == OriginalPanel.QUEUE,
-                                        onToggleLyrics, onToggleQueue, onOpenDevices)
+                                    CoverOnlyArea(cover) {
+                                        val episode = LocalPlayerEpisode.current
+                                        if (episode != null) EpisodeTransportRow(state, episode, actions.playPause, compact = true)
+                                        else PlayerControlsTransport(state, actions, compact = true)
+                                        if (episode != null) EpisodeActionRow(state, episode, panel == OriginalPanel.QUEUE, onOpenDevices, onToggleQueue)
+                                        else OriginalControlsActions(state, actions, volume, panel == OriginalPanel.LYRICS, panel == OriginalPanel.QUEUE,
+                                            onToggleLyrics, onToggleQueue, onOpenDevices)
+                                    }
                                 } else Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
                                     controls()
                                 }

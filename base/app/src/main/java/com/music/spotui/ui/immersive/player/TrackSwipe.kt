@@ -276,13 +276,14 @@ internal fun rememberTrackSwipe(song: () -> Any): TrackSwipe {
  * A swipe along the cover changes track: to the left the next song, to the right the previous one.
  * Only a mostly sideways move is taken (and consumed); a vertical one is left untouched for
  * [dragToClose] and a tap for the cover's click. Off while [enabled] is false (the cover is the
- * header's thumbnail under an open panel).
+ * header's thumbnail under an open panel). [direction] is -1 where the next song waits on the left
+ * (Studio's sleeves in a right-to-left language): the pull is then read the other way round.
  */
 @Composable
-internal fun Modifier.swipeToChangeTrack(enabled: Boolean, actions: ImmersivePlayerActions, swipe: TrackSwipe): Modifier {
+internal fun Modifier.swipeToChangeTrack(enabled: Boolean, actions: ImmersivePlayerActions, swipe: TrackSwipe, direction: Int = 1): Modifier {
     val on by rememberUpdatedState(enabled)
     val current by rememberUpdatedState(actions)
-    return pointerInput(swipe) {
+    return pointerInput(swipe, direction) {
         val threshold = TRACK_SWIPE_THRESHOLD.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -295,16 +296,16 @@ internal fun Modifier.swipeToChangeTrack(enabled: Boolean, actions: ImmersivePla
             tracker.addPointerInputChange(down)
             tracker.addPointerInputChange(slopped)
             swipe.start(size.width)
-            swipe.move(pastSlop((slopped.position - down.position).x, viewConfiguration.touchSlop), threshold)
+            swipe.move(pastSlop((slopped.position - down.position).x, viewConfiguration.touchSlop) * direction, threshold)
             var finished = false
             try {
                 finished = drag(slopped.id) { change ->
                     tracker.addPointerInputChange(change)
-                    swipe.move(change.positionChange().x, threshold)
+                    swipe.move(change.positionChange().x * direction, threshold)
                     change.consume()
                 }
             } finally {
-                if (finished) swipe.release(tracker.calculateVelocity().x, threshold, { current.next() }, { current.previous() })
+                if (finished) swipe.release(tracker.calculateVelocity().x * direction, threshold, { current.next() }, { current.previous() })
                 else swipe.cancel()
             }
         }

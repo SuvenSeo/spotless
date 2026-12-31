@@ -95,6 +95,20 @@ class StudioPlayerNativeTest {
         }
     }
 
+    @Test fun aTapOnTheSleevePutsTheControlsAwayAndNoneIsPressedUnseen() {
+        var played = 0
+        rule.setContent {
+            StudioPlayerCanvas(sample, ImmersivePlayerActions(playPause = { played++ }), "", {}, {})
+        }
+        rule.onNodeWithTag("studio_sleeves").performClick()
+        rule.waitForIdle()
+        // The first touch where Play stood brings the controls back; the second one plays.
+        rule.onNodeWithTag("studio_play").performClick()
+        rule.runOnIdle { assertEquals(0, played) }
+        rule.onNodeWithTag("studio_play").performClick()
+        rule.runOnIdle { assertEquals(1, played) }
+    }
+
     @Test fun unavailableDurationHasNoSeekTarget() {
         rule.setContent {
             StudioPlayerCanvas(sample.copy(durationMs = 0L, buffering = true), ImmersivePlayerActions(), "", {}, {})

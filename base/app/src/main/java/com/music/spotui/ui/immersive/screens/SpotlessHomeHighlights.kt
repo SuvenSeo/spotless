@@ -232,7 +232,9 @@ internal fun HomeBrandTitle(title: String, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.myspoti_brand_tile), contentDescription = null, modifier = Modifier.size(32.dp))
-        Text(title, style = Immersive.Title.homeDisplay(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // The title gives way to the marks on a narrow screen.
+        Text(title, style = Immersive.Title.homeDisplay(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false))
         com.music.spotui.ui.immersive.components.OfflineMark()
         com.music.spotui.ui.immersive.sheets.DontCountMark()
     }

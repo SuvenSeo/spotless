@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.Density
 import androidx.navigation.compose.rememberNavController
@@ -50,6 +51,8 @@ class HomeHeaderPickerTest {
     @org.junit.After fun essentialsAgain() = com.music.spotui.data.preferences.SettingsEssentialsPref.set(app, true)
     private val app get() = RuntimeEnvironment.getApplication()
     private fun option(header: HomeHeader) = rule.onNodeWithTag("home-header-${header.name}")
+    // The row is below the looks, so its group has to be scrolled into the list first.
+    private fun showTopBarRow() = rule.onNodeWithTag("spotless_display_settings_list").performScrollToKey("group:home-screen")
 
     @Test fun displayHasOnePickerAndRemembersTheSelectionOnReturn() {
         val open = mutableStateOf(true)
@@ -64,6 +67,7 @@ class HomeHeaderPickerTest {
                 LayoutChecks.host { if (open.value) ImmersiveSettingsScreen(nav) }
             }
             rule.onNodeWithText(display).performClick()
+            showTopBarRow()
             rule.onNodeWithText(title).performScrollTo().assert(hasText(app.getString(R.string.home_header_current))).performClick()
             option(HomeHeader.CURRENT).assertIsSelected()
             option(HomeHeader.GLASS_RAIL).performClick().assertIsSelected()
@@ -71,6 +75,7 @@ class HomeHeaderPickerTest {
             rule.runOnIdle { open.value = false }
             rule.runOnIdle { open.value = true }
             rule.onNodeWithText(display).performClick()
+            showTopBarRow()
             rule.onNodeWithText(title).performScrollTo().assert(hasText(app.getString(R.string.home_header_glass_rail))).performClick()
             option(HomeHeader.GLASS_RAIL).assertIsSelected()
             option(HomeHeader.CURRENT).performClick().assertIsSelected()

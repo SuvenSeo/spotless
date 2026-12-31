@@ -12,9 +12,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** A sheet's tint of the page it is opened from never costs its words their contrast. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class SheetTintTest {
     private val pages = listOf(
         Color.White, Color.Black, Color.Red, Color.Yellow, Color.Blue, Color.Green, Color.Magenta,

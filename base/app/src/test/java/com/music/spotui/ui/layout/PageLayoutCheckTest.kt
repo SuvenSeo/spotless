@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -124,10 +125,10 @@ class PageLayoutCheckTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(find).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(find).assertExists()
         rule.onNodeWithText(app.getString(R.string.context_menu_download)).assertExists()
-        rule.onNodeWithText(app.getString(R.string.filter_and_sort_sort_section_title)).performClick()
+        rule.onNodeWithText(app.getString(R.string.filter_and_sort_sort_section_title)).performScrollTo().performClick()
         val sortTitle = app.getString(R.string.track_sort_title)
         rule.waitUntil(5_000) { rule.onAllNodesWithText(sortTitle).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText(sortTitle).performClick()
+        rule.onNodeWithText(sortTitle).performScrollTo().performClick()
         rule.onNodeWithText(sortTitle).assertDoesNotExist()
     }
 

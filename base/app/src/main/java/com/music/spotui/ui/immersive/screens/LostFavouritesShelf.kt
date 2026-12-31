@@ -43,12 +43,17 @@ import java.util.Locale
 /** Home draws its own feed first; the shelf stands well below it and can wait. */
 private const val AFTER_HOME_MS = 1_500L
 
+/** The last shelf worked out and the session it belongs to, for Home drawn again after another page. */
+private var lastLost: Pair<Long, List<HistorySong>>? = null
+
 /** The songs of the "Lost favourites" shelf, empty (and so no shelf) until there are any. */
 @Composable
 internal fun rememberLostFavourites(): List<HistorySong> {
     val account by LibraryIndex.ready.collectAsState()
     val changes by HistoryImporter.changes.collectAsState()
-    return produceState(emptyList<HistorySong>(), account, changes) {
+    // Home opened again shows it from the first frame: a shelf that joins later moves the place it was left at.
+    val known = lastLost?.takeIf { it.first == account }?.second.orEmpty()
+    return produceState(known, account, changes) {
         val token = account
         if (token == null) { value = emptyList(); return@produceState }
         delay(AFTER_HOME_MS)
@@ -59,9 +64,14 @@ internal fun rememberLostFavourites(): List<HistorySong> {
                 .getOrDefault(emptyList())
         }
         if (LibraryIndex.session != token) return@produceState
-        value = lost
+        val before = value.associate { it.listen.key to it.listen.cover }
+        value = lost.withCovers(before.filterValues { it.isNotBlank() }.mapKeys { it.key.substringAfterLast(':') })
+        lastLost = token to value
         val covers = HistoryCovers.find(lost)
-        if (covers.isNotEmpty() && LibraryIndex.session == token) value = lost.withCovers(covers)
+        if (covers.isNotEmpty() && LibraryIndex.session == token) {
+            value = lost.withCovers(covers)
+            lastLost = token to value
+        }
     }.value
 }
 

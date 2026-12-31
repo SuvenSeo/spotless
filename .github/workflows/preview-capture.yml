@@ -1,0 +1,206 @@
+# Pictures and recordings of the real floating chrome in Liquid Glass, drawn by Android's own
+# graphics on an emulator. Push any branch named capture/<something>; the files land in
+# shots/capture-<something>/ on the preview-shots branch. Nothing here signs or publishes the app.
+name: Preview capture
+
+on:
+  push:
+    branches: ['capture/**']
+
+concurrency:
+  group: preview-capture-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    name: Capture Liquid Glass on Android API 34
+    if: github.repository == 'SuvenSeo/spotless'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: base
+    env:
+      # Where the test leaves its files on the emulator, and where they are collected here.
+      DEVICE_SHOTS: /data/local/tmp/spotless-shots
+      TEST_CLASS: com.music.spotui.ui.immersive.shell.LiquidGlassCaptureTest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-read-only: true
+      - name: Bootstrap the verified Android updater dependency
+        run: |
+          set -euo pipefail
+          # Scope this to the already pinned XZ for Java artifact. No source or runtime version change.
+          verified="$RUNNER_TEMP/spotless-verified-maven"
+          coord=org/tukaani/xz/1.12
+          jar=xz-1.12.jar
+          digest=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b
+          mkdir -p "$verified/$coord"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 60 "$repo/$coord/$jar" -o "$verified/$coord/$jar.part" &&
+               printf '%s  %s\n' "$digest" "$verified/$coord/$jar.part" | sha256sum -c; then
+              mv "$verified/$coord/$jar.part" "$verified/$coord/$jar"
+              break
+            fi
+          done
+          test -s "$verified/$coord/$jar"
+          echo "SPOTLESS_VERIFIED_MAVEN=$verified" >> "$GITHUB_ENV"
+          initdir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$initdir"
+          cat > "$initdir/spotless-xz-verified.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              if (settings.rootProject.name != "Myspoti") return
+              def repos = settings.dependencyResolutionManagement.repositories
+              repos.exclusiveContent {
+                  forRepository {
+                      repos.maven {
+                          name = "SpotlessVerifiedXz"
+                          url = new File(System.getenv("SPOTLESS_VERIFIED_MAVEN")).toURI()
+                          metadataSources { artifact() }
+                      }
+                  }
+                  filter { includeVersion("org.tukaani", "xz", "1.12") }
+              }
+          }
+          GRADLE
+      - name: Build the debug app and its device tests
+        run: |
+          set -euo pipefail
+          # The app has no x86_64 libraries (build.gradle.kts leaves them out): the emulator image translates arm64.
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=arm64-v8a
+      - name: Boot the emulator
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted && test -e /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager 'emulator' "$image"
+          printf 'no\n' | avdmanager create avd -n spotless-capture -k "$image" --force
+          # The size of a current phone: the default is a 320 x 640 screen.
+          config="$(find "$HOME" -path '*/spotless-capture.avd/config.ini' -print -quit 2>/dev/null || true)"
+          test -n "$config"
+          sed -i -E '/^(hw\.lcd\.(width|height|density)|hw\.ramSize|hw\.keyboard)[ =]/d' "$config"
+          printf '%s\n' hw.lcd.width=1080 hw.lcd.height=2340 hw.lcd.density=440 hw.ramSize=4096 hw.keyboard=yes >> "$config"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd spotless-capture -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/capture-emulator.log" 2>&1 &
+          timeout 480 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/capture-emulator.log"; exit 1; }
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          adb shell getprop ro.product.cpu.abilist
+          adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a
+          adb shell wm size
+          adb shell wm density
+          # Offline, animations at their real speed, awake, and no system dialog over the pictures.
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell settings put global window_animation_scale 1.0
+          adb shell settings put global transition_animation_scale 1.0
+          adb shell settings put global animator_duration_scale 1.0
+          adb shell settings put global hide_error_dialogs 1
+          adb shell svc power stayon true
+          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
+          adb shell input keyevent 82
+          adb shell rm -rf "$DEVICE_SHOTS"
+          # The first minute after boot is the busiest one.
+          sleep 45
+      - name: Capture the pictures and recordings
+        id: capture
+        run: |
+          set -euo pipefail
+          if ! ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pabis=arm64-v8a \
+            -Pandroid.testInstrumentationRunnerArguments.class="$TEST_CLASS"; then
+            python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for path in Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml"):
+              for case in ET.parse(path).iter("testcase"):
+                  for error in case:
+                      if error.tag in {"failure", "error"}:
+                          print(case.attrib, error.get("message"), (error.text or "")[:4000])
+          PYTHON
+            exit 1
+          fi
+      - name: Collect the files
+        if: ${{ !cancelled() && steps.capture.outcome != 'skipped' }}
+        run: |
+          set -euo pipefail
+          shots="$RUNNER_TEMP/shots"
+          mkdir -p "$shots"
+          adb logcat -d > "$RUNNER_TEMP/capture-logcat.txt" || true
+          grep -E 'glass: |FATAL EXCEPTION' "$RUNNER_TEMP/capture-logcat.txt" | head -40 || true
+          adb pull "$DEVICE_SHOTS/." "$shots"
+          # An empty file is a capture that failed, not a picture.
+          find "$shots" -type f -size -2k -print -delete
+          test -n "$(find "$shots" -type f -print -quit)"
+      - name: Upload the pictures and recordings
+        if: ${{ !cancelled() && steps.capture.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: liquid-glass-preview
+          path: ${{ runner.temp }}/shots
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Upload the logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: liquid-glass-preview-logs
+          path: |
+            ${{ runner.temp }}/capture-emulator.log
+            ${{ runner.temp }}/capture-logcat.txt
+            base/app/build/outputs/androidTest-results/**/*.xml
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Commit the files to the preview-shots branch
+        if: ${{ !cancelled() && steps.capture.outcome != 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shots="$RUNNER_TEMP/shots"
+          test -n "$(find "$shots" -type f -print -quit)"
+          slug="$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '-')"
+          # In the name of whoever made the commit that is being captured.
+          name="$(git log -1 --format=%an)"
+          email="$(git log -1 --format=%ae)"
+          tree="$RUNNER_TEMP/preview-shots"
+          git init -q -b preview-shots "$tree"
+          cd "$tree"
+          git config user.name "$name"
+          git config user.email "$email"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          saved=
+          for attempt in 1 2 3 4 5 6; do
+            # Start again from the branch as it is now; ls-remote answers 2 when there is none yet.
+            found=0
+            git ls-remote --exit-code --heads origin preview-shots > /dev/null || found=$?
+            if [ "$found" = 0 ]; then
+              git fetch -q --depth 1 origin preview-shots && git checkout -q -f -B preview-shots FETCH_HEAD || { sleep 10; continue; }
+            elif [ "$found" != 2 ]; then
+              sleep 10; continue
+            fi
+            rm -rf "shots/$slug"
+            mkdir -p "shots/$slug"
+            cp -R "$shots/." "shots/$slug/"
+            git add -A "shots/$slug"
+            git diff --cached --quiet || git commit -q -m "Add preview pictures of $GITHUB_REF_NAME (${GITHUB_SHA:0:8})"
+            if git push -q origin HEAD:refs/heads/preview-shots; then saved=1; break; fi
+            sleep $((attempt * 5))
+          done
+          test -n "$saved"
+          echo "Saved on preview-shots:"
+          (cd "shots/$slug" && find . -type f -printf '%f  %k KB\n' | sort | sed "s|^|shots/$slug/|") | tee -a "$GITHUB_STEP_SUMMARY"

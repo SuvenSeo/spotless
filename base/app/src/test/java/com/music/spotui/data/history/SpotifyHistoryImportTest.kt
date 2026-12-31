@@ -119,6 +119,16 @@ class SpotifyHistoryImportTest {
         assertEquals(0, read("[]").run { files + broken })
     }
 
+    @Test fun aZipCutShortKeepsWhatCameBeforeAndSaysSo() {
+        val whole = zip(
+            "Streaming_History_Audio_2019_0.json" to "[${line()}]",
+            "Streaming_History_Audio_2021_1.json" to "[${(0 until 400).joinToString(",") { line(ts = Instant.ofEpochSecond(1_622_534_400L + it * 977L).toString(), ms = 30_000L + it * 7_919L) }}]",
+        )
+        val reader = SpotifyHistoryReader().apply { read(ByteArrayInputStream(whole.copyOf(whole.size / 2))) }
+        assertTrue(reader.plays.isNotEmpty())
+        assertTrue(reader.broken > 0)
+    }
+
     @Test fun playsMadeWhileDontCountThisWasOnStayOut() {
         val end = Instant.parse("2021-03-04T18:30:00Z").toEpochMilli()
         val spans = listOf(QuietSpan(end - 100_000, end + 5_000))

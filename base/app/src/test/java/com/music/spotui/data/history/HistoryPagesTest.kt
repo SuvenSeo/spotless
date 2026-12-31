@@ -38,6 +38,14 @@ class HistoryPagesTest {
         assertTrue(r.songs.isEmpty())
     }
 
+    @Test fun aMonthThatStartsAtOneDoesNotHideTheMonthsAfterIt() {
+        // Paraguay put its clocks forward at midnight on 1 October 2017.
+        val west = TimeZone.getTimeZone("America/Asuncion")
+        fun there(m: Int) = Calendar.getInstance(west).apply { clear(); set(2017, m - 1, 5, 12, 0) }.timeInMillis
+        val r = Receipts.of(listOf(play(there(10)), play(there(11))), ReceiptSubject(ReceiptKind.SONG, "Song", "A"), there(12), west)!!
+        assertEquals(listOf(1, 1, 0), r.months.map { it.plays })
+    }
+
     @Test fun aPauseIsStillOnePlay() {
         val start = at(2026, 11, 2)
         val r = Receipts.of(listOf(play(start, minutes = 2), play(start + 3 * 60_000, minutes = 2)),
@@ -84,6 +92,11 @@ class HistoryPagesTest {
         val lost = LostFavourites.of(listens, now, zone) { it == "Hidden" }
         assertEquals(listOf("Long gone", "Loved"), lost.map { it.listen.title })
         assertEquals(12, lost.first().plays)
+    }
+
+    @Test fun aSongWrittenDownUnderTwoNamesIsOneCard() {
+        val listens = loved("Song", 12, at(2025, 6, 1), key = "spotify:track:x") + loved("Lied", 9, at(2023, 6, 1), key = "spotify:track:x")
+        assertEquals(1, LostFavourites.of(listens, now, zone).size)
     }
 
     @Test fun sixMonthsIsTheLine() {

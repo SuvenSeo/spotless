@@ -79,7 +79,14 @@ internal class SpotifyHistoryReader(
     private fun readZip(stream: InputStream) {
         val zip = ZipInputStream(stream)
         while (true) {
-            val entry = zip.nextEntry ?: break
+            val entry = try {
+                zip.nextEntry
+            } catch (e: java.io.IOException) {
+                // A zip cut short (a download that stopped): the plays read before the cut stay.
+                if (plays.isEmpty()) throw e
+                broken++
+                null
+            } ?: break
             when {
                 entry.isDirectory -> Unit
                 isExtended(entry.name) -> readJson(zip)

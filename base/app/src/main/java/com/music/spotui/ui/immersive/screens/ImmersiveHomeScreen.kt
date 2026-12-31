@@ -580,7 +580,7 @@ private fun toggleFrontRowSession(session: FrontRowSession) {
 }
 
 /** How tall the facets bar is at the smallest text size, and how far it sits under the header. */
-private fun homeFacetsHeight(homeGlass: Boolean) = if (homeGlass) 56.dp else 44.dp
+private fun homeFacetsHeight(homeGlass: Boolean) = if (homeGlass) 56.dp else 48.dp
 private val HomeFacetsBarGap = 6.dp
 
 /** The facets bar's corner: between a chip's (12 dp) and a sheet's (28 dp). */

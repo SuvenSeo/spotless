@@ -181,7 +181,7 @@ fun ImmersiveToggleChip(
                         }
                         .clickable(
                             interactionSource = source,
-                            indication = null,
+                            indication = com.music.spotui.ui.components.FocusOnlyIndication,
                             enabled = !loading,
                             role = Role.Button,
                             onClick = onClick,
@@ -195,7 +195,7 @@ fun ImmersiveToggleChip(
                         .immersiveGlassSurface(CircleShape, interactionSource = source)
                         .clickable(
                             interactionSource = source,
-                            indication = null,
+                            indication = com.music.spotui.ui.components.FocusOnlyIndication,
                             enabled = !loading,
                             role = Role.Button,
                             onClick = onClick,

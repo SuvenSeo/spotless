@@ -919,7 +919,7 @@ private fun QueueHeading(
                 if (onClick == null) Modifier
                 else Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = com.music.spotui.ui.components.FocusOnlyIndication, role = Role.Button, onClick = onClick)
                     .semantics { if (linkLabel != null) contentDescription = linkLabel },
             ),
         verticalAlignment = Alignment.CenterVertically,

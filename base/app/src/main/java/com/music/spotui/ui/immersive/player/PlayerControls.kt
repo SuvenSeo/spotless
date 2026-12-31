@@ -1034,7 +1034,7 @@ private fun OriginalPillSegment(
             .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+                indication = com.music.spotui.ui.components.FocusOnlyIndication,
             ) {
                 Haptics.click()
                 onClick()

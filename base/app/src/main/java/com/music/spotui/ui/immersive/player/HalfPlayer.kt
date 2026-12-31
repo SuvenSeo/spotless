@@ -174,7 +174,7 @@ private fun HalfPlayerHandle(actions: ImmersivePlayerActions) {
             }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null, role = Role.Button, onClick = PlayerSheet::showFromGesture,
+                indication = com.music.spotui.ui.components.FocusOnlyIndication, role = Role.Button, onClick = PlayerSheet::showFromGesture,
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -191,7 +191,7 @@ private fun HalfPlayerSong(state: ImmersivePlayerState, actions: ImmersivePlayer
         Row(
             Modifier.weight(1f).clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+                indication = com.music.spotui.ui.components.FocusOnlyIndication,
                 onClickLabel = stringResource(R.string.player_half_expand),
                 role = Role.Button,
                 onClick = PlayerSheet::showFromGesture,

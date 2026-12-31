@@ -93,7 +93,7 @@ internal fun SourceMarkRow(mark: SourceMark, label: String, onSource: () -> Unit
     Row(
         modifier = Modifier.heightIn(min = 28.dp).then(
             if (label.isBlank()) Modifier else Modifier.combinedClickable(
-                interactionSource = remember { MutableInteractionSource() }, indication = null,
+                interactionSource = remember { MutableInteractionSource() }, indication = com.music.spotui.ui.components.FocusOnlyIndication,
                 role = Role.Button, onClickLabel = stringResource(R.string.quality_sheet_title),
                 onLongClickLabel = stringResource(R.string.nerd_title),
                 onLongClick = onSourceLong, onClick = onSource,

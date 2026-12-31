@@ -58,7 +58,7 @@ internal fun rememberCoverOnly(on: Boolean): State<Float> = animateFloatAsState(
 @Composable
 internal fun Modifier.coverOnlyTap(enabled: Boolean, on: Boolean, onToggle: () -> Unit): Modifier = clickable(
     interactionSource = remember { MutableInteractionSource() },
-    indication = null,
+    indication = com.music.spotui.ui.components.FocusOnlyIndication,
     enabled = enabled,
     onClickLabel = stringResource(if (on) R.string.player_controls_show else R.string.player_controls_hide),
     role = Role.Button,
@@ -91,7 +91,7 @@ internal fun BoxScope.CoverOnlyFoot(state: ImmersivePlayerState, on: Boolean, aw
         Modifier.matchParentSize()
             .then(
                 if (on) Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() }, indication = null,
+                    interactionSource = remember { MutableInteractionSource() }, indication = com.music.spotui.ui.components.FocusOnlyIndication,
                     onClickLabel = stringResource(R.string.player_controls_show), role = Role.Button, onClick = onShow,
                 ) else Modifier,
             )

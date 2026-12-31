@@ -20,4 +20,8 @@ object AppVisible {
 
     /** The last touch or key press in the app (elapsedRealtime): something that can wait, waits for a still moment. */
     @Volatile var lastTouchAt = 0L
+        private set
+
+    /** Also called for a tap in a sheet or a dialog: those are windows of their own, and the activity never hears of it. */
+    fun touched() { lastTouchAt = android.os.SystemClock.elapsedRealtime() }
 }

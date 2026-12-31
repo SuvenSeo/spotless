@@ -350,7 +350,7 @@ internal fun ImmersiveHomeContent(
     // feed does not redraw a card's blur.
     val usesRecording = LocalImmersiveBackdrop.current != null || LocalImmersiveFrostPage.current != null
     val atmosphere = if (usesRecording) rememberImmersiveBackdrop() else null
-    val accent = if (previous) Immersive.Accent else SpotlessHomeGreen
+    val accent = if (previous) Immersive.Accent else HomeAccent
     val wash = remember(accent, Immersive.Page) { homeWash(accent) }
     // A theme change re-records the wash rather than keeping old ink behind shelf glass.
     if (atmosphere != null) LaunchedEffect(wash, atmosphere) { atmosphere.moves++ }
@@ -693,11 +693,13 @@ private const val HOME_WASH_SPAN = 0.62f
  */
 private fun homeWash(accent: Color): Brush {
     val base = Immersive.Page
+    // The stops run over the whole page, and only its first HOME_WASH_SPAN is drawn: the tint has
+    // to be gone by then, or it ends in a hard line across the page (plain to see in light).
     return Brush.verticalGradient(
         0f to base,
-        0.22f to lerp(base, accent, 0.16f),
-        0.62f to lerp(base, accent, 0.05f),
-        1f to base,
+        0.36f * HOME_WASH_SPAN to lerp(base, accent, 0.16f),
+        0.70f * HOME_WASH_SPAN to lerp(base, accent, 0.05f),
+        HOME_WASH_SPAN to base,
     )
 }
 

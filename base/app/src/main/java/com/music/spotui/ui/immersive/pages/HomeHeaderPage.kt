@@ -29,7 +29,7 @@ import app.myspoti.engine.R
 import com.music.spotui.data.preferences.HomeHeader
 import com.music.spotui.data.preferences.HomeHeaderPref
 import com.music.spotui.ui.immersive.Immersive
-import com.music.spotui.ui.immersive.screens.SpotlessHomeGreen
+import com.music.spotui.ui.immersive.screens.HomeAccent
 import com.music.spotui.ui.immersive.shell.immersiveTabBarHeight
 import com.music.spotui.ui.look.rememberReduceMotion
 
@@ -80,7 +80,7 @@ internal fun HomeHeaderPage(back: () -> Unit) {
 @Composable
 private fun HeaderMiniature(header: HomeHeader, modifier: Modifier) {
     val ink = Immersive.Text
-    val accent = Immersive.inkOf(SpotlessHomeGreen)
+    val accent = Immersive.inkOf(HomeAccent)
     val base = Immersive.Page
     Box(modifier.clip(RoundedCornerShape(12.dp)).drawWithCache {
         val unit = size.minDimension / 64f

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Spotless 17.5.0: Home, Search, Library, Downloads, Radio, Recap and the pages around them. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="browse_offline_mark">Offline</string>
     <!-- Search -->
     <string name="browse_search_on_phone">On this phone</string>
     <string name="browse_search_offline_empty">You\'re offline, and nothing on this phone matches “%1$s”.</string>

@@ -196,7 +196,7 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
                 modifier = if (immersive) Modifier.background(com.music.spotui.ui.immersive.Immersive.Page) else Modifier,
             )
         }
-        // Immersive, 840 dp and wider, with a song loaded: the queue and the mini player beside the page.
+        // Immersive, 840 dp and wider, with a song loaded: the queue or the lyrics, and the mini player, beside the page.
         if (immersive && com.music.spotui.ui.immersive.shell.immersiveSidePaneShown(navController)) {
             com.music.spotui.ui.immersive.shell.ImmersiveNowPlayingPane()
         }
@@ -206,7 +206,7 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
         else com.music.spotui.ui.navigation.PlayerOverlay(navController)
         // "Not interested" and its Undo, over the pages and the players.
         com.music.spotui.ui.components.HiddenSongUndo()
-        // The app's one Undo for the queue's gestures (a queue row: left = play next, right = out), over both looks.
+        // The app's one Undo for the queue's gestures (a queue row: play next, or out), over both looks.
         com.music.spotui.ui.components.QueueUndoBar()
         // A sponsor read skipped in a podcast (SponsorBlock), and its Undo.
         com.music.spotui.podcast.SponsorSkipUndo()

@@ -102,10 +102,13 @@ internal fun sleepTimeLeft(): String? {
 internal fun PlayerStatusLine(modifier: Modifier = Modifier) {
     val device = activeDeviceLabel()
     val sleep = sleepTimeLeft()
+    // "Don't count this" is said first: it is the one a person forgets they left on.
+    val quietPlays = com.music.spotui.ui.immersive.sheets.dontCountUntil()
+    val line = if (sleep == null) device else stringResource(R.string.player_status_pair, sleep, device)
     val tint = LocalPlayerTint.current
     val quiet = LocalPlayerQuiet.current
     Text(
-        text = if (sleep == null) device else stringResource(R.string.player_status_pair, sleep, device),
+        text = if (quietPlays == null) line else stringResource(R.string.player_status_pair, quietPlays, line),
         style = Immersive.Caption,
         color = ColorProducer { tint.value.copy(alpha = quiet) },
         textAlign = TextAlign.Center,

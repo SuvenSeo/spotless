@@ -209,6 +209,7 @@ internal fun HomeBrandTitle(title: String, modifier: Modifier = Modifier) {
         Image(painterResource(R.drawable.myspoti_brand_tile), contentDescription = null, modifier = Modifier.size(32.dp))
         Text(title, style = Immersive.Title.homeDisplay(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         com.music.spotui.ui.immersive.components.OfflineMark()
+        com.music.spotui.ui.immersive.sheets.DontCountMark()
     }
 }
 

@@ -422,6 +422,7 @@ fun ImmersiveLargeTitle(
             }
         }
         com.music.spotui.ui.immersive.components.OfflineMark()
+        com.music.spotui.ui.immersive.sheets.DontCountMark()
         if (trailing != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End, content = trailing)
         }

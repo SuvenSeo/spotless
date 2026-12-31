@@ -408,9 +408,9 @@ private fun SettingsRoot(
             row { ImmersiveGroupRow(stringResource(R.string.settings_section_data), icon = Icons.Rounded.SignalCellularAlt, chevron = true, onClick = { open(SettingsPage.Data) }) }
             row {
                 ImmersiveGroupRow(
-                    stringResource(R.string.history_title), detail = stringResource(R.string.history_detail),
+                    stringResource(R.string.history_hub_title), detail = stringResource(R.string.history_hub_detail),
                     icon = Icons.Rounded.Analytics, chevron = true,
-                    onClick = { navController.navigate(com.music.spotui.ui.navigation.Routes.History.route) },
+                    onClick = { navController.navigate(com.music.spotui.ui.navigation.YourHistoryRoute.route) },
                 )
             }
             row { ImmersiveGroupRow(stringResource(R.string.settings_section_storage), icon = Icons.Rounded.Storage, chevron = true, onClick = { open(SettingsPage.Storage) }) }

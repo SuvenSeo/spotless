@@ -132,6 +132,9 @@ private fun ImmersiveArtistMenu(uri: String, artistId: String, name: String, ima
                 onDismiss()
             },
         ))
+        com.music.spotui.ui.immersive.sheets.ReceiptGroup(
+            com.music.spotui.data.history.ReceiptSubject(com.music.spotui.data.history.ReceiptKind.ARTIST, name), image, onDismiss = onDismiss,
+        )
         ImmersiveSheetGroup(null) {
             ImmersiveSheetRow(
                 Icons.Rounded.Block, stringResource(if (banned == true) R.string.artist_unban else R.string.artist_ban), enabled = banned != null,

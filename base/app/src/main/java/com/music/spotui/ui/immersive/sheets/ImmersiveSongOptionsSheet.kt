@@ -20,9 +20,11 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Share
@@ -56,7 +58,10 @@ import com.music.spotui.ui.immersive.sheets.ImmersiveSleepTimerSheet as SleepTim
 import com.music.spotui.ui.components.SpeedSheet
 import com.music.spotui.ui.components.SpotifyCode
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.data.history.ReceiptKind
+import com.music.spotui.data.history.ReceiptSubject
 import com.music.spotui.ui.navigation.albumRoute
+import com.music.spotui.ui.navigation.receiptRoute
 import kotlinx.coroutines.launch
 
 /**
@@ -125,6 +130,8 @@ internal fun ImmersiveSongOptionsSheetCore(
     var showNerd by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
+    var showDontCount by remember { mutableStateOf(false) }
+    if (showDontCount) { DontCountSheet(onDismiss = { showDontCount = false; onDismiss() }); return }
     if (showQuality) { com.music.spotui.ui.components.QualitySheet(onDismiss = { showQuality = false; onDismiss() }); return }
     if (showDevices) { com.music.spotui.ui.components.DevicesSheet(onDismiss = { showDevices = false; onDismiss() }); return }
     if (showNerd) { com.music.spotui.ui.components.StatsForNerdsSheet(onDismiss = { showNerd = false; onDismiss() }); return }
@@ -277,6 +284,13 @@ internal fun ImmersiveSongOptionsSheetCore(
                 onDismiss()
                 playerViewModel.goToArtist(song.spotifyTrackId, song.singer) { route -> navigate(route) }
             }
+            // The song's own listening record; a station and an episode have none.
+            if (!isRadio && episodeKey == null && song.title.isNotBlank()) {
+                ImmersiveSheetRow(Icons.Rounded.Insights, stringResource(R.string.history_receipt_open)) {
+                    onDismiss()
+                    navigate(receiptRoute(ReceiptSubject(ReceiptKind.SONG, song.title, song.singer, song.spotifyTrackId), song.coverUri))
+                }
+            }
             ImmersiveSheetRow(Icons.Rounded.Info, stringResource(R.string.track_credits), enabled = hasId) { showCredits = true }
             if (nowPlaying && hasId && !song.url.startsWith("episode:")) {
                 ImmersiveSheetRow(Icons.Rounded.Lightbulb, stringResource(R.string.lyrics_meaning_title)) { showMeaning = true }
@@ -315,6 +329,11 @@ internal fun ImmersiveSongOptionsSheetCore(
                 stringResource(R.string.context_menu_sleep_timer),
                 tinted = SongPlayer.sleepEndsAt.value != null,
             ) { showSleep = true }
+            val quiet = com.music.spotui.data.history.DontCount.shown() != null
+            ImmersiveSheetRow(
+                Icons.Rounded.VisibilityOff, stringResource(R.string.history_quiet_title),
+                tinted = quiet, value = if (quiet) stringResource(R.string.collection_on) else null,
+            ) { showDontCount = true }
             // A stable way to reach the picker during a lookup, after a failure, or with the source line hidden.
             ImmersiveSheetRow(Icons.Rounded.GraphicEq, stringResource(R.string.quality_sheet_title)) { showQuality = true }
             // The app's own playback (extensions, downloads, files): its equalizer, speed and silences.

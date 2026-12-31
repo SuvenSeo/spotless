@@ -90,7 +90,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The period's figures, the whole record's, and the songs behind the ranked rows (by title and artist). */
-private class RecapPage(val stats: RecapStats, val all: RecapStats, val songs: Map<Pair<String, String>, SongsModel>)
+private class RecapPage(val stats: RecapStats, val all: RecapStats, val songs: Map<Pair<String, String>, SongsModel>, val withImported: Boolean)
 
 /**
  * Recap 2.0 in the Immersive look: the month (or one gone by), the year and everything kept on this
@@ -121,7 +121,7 @@ internal fun ImmersiveRecapDashboardScreen(navController: NavController) {
                 val key = l.title to l.artist
                 if (key in wanted && key !in songs) l.toHomeSong()?.let { songs[key] = it }
             }
-            RecapPage(stats, if (period == RecapPeriod.ALL) stats else RecapStats.build(listens, RecapPeriod.ALL, now), songs)
+            RecapPage(stats, if (period == RecapPeriod.ALL) stats else RecapStats.build(listens, RecapPeriod.ALL, now), songs, listens.any { it.imported })
         }
     }
     val stats = page?.stats
@@ -165,6 +165,14 @@ internal fun ImmersiveRecapDashboardScreen(navController: NavController) {
                     onAction = { navController.navigate(Routes.Search.route) { launchSingleTop = true } },
                 )
             }
+            immersiveGroup("recap:import") {
+                row {
+                    ImmersiveGroupRow(
+                        title = stringResource(R.string.history_import_title), detail = stringResource(R.string.history_import_detail),
+                        chevron = true, onClick = { navController.navigate(com.music.spotui.ui.navigation.YourHistoryRoute.route) },
+                    )
+                }
+            }
             return@ImmersivePage
         }
         item(key = "recap:totals") { Totals(s) }
@@ -190,7 +198,15 @@ internal fun ImmersiveRecapDashboardScreen(navController: NavController) {
             item(key = "recap:memories") { SectionHeader(stringResource(R.string.recap2_on_this_day)) }
             items(s.memories, key = { "recap:memory:${it.monthsAgo}" }) { m -> MemoryRow(m, m.top?.let(playTrack)) }
         }
-        item(key = "recap:note") { About(s, now.all) }
+        item(key = "recap:note") { About(s, now.all, now.withImported) }
+        if (!now.withImported) immersiveGroup("recap:import") {
+            row {
+                ImmersiveGroupRow(
+                    title = stringResource(R.string.history_import_title), detail = stringResource(R.string.history_import_detail),
+                    chevron = true, onClick = { navController.navigate(com.music.spotui.ui.navigation.YourHistoryRoute.route) },
+                )
+            }
+        }
     }
 
     if (reel && stats != null && stats.listens > 0) FullScreenLayer(onClose = { reel = false }) {
@@ -337,14 +353,14 @@ private fun MemoryRow(memory: Memory, onClick: (() -> Unit)?) {
 
 /** What these figures count, where they stop, and how far back the record goes. */
 @Composable
-private fun About(stats: RecapStats, all: RecapStats) {
+private fun About(stats: RecapStats, all: RecapStats, withImported: Boolean) {
     Column(
         Modifier.padding(horizontal = Immersive.Gutter).padding(top = 22.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val note = Immersive.Caption.copy(color = Immersive.TextTertiary)
         Text(stringResource(R.string.recap2_account_title), style = Immersive.BodyStrong, modifier = Modifier.semantics { heading() })
-        Text(stringResource(R.string.recap2_account_note), style = note)
+        Text(stringResource(if (withImported) R.string.history_recap_note_imported else R.string.recap2_account_note), style = note)
         stats.firstListenMs?.let { first ->
             val date = remember(first) { android.text.format.DateFormat.getMediumDateFormat(Graph.app).format(Date(first)) }
             Text(stringResource(R.string.recap2_account_since, date), style = note)

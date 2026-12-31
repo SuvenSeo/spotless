@@ -200,6 +200,10 @@ private fun ImmersiveAlbumMenu(
     )
     com.music.spotui.ui.immersive.sheets.CollectionUseGroup(uri, known, tools, onDismiss)
     com.music.spotui.ui.immersive.sheets.CollectionArrangeGroup(tools, onDismiss)
+    if (album) com.music.spotui.ui.immersive.sheets.ReceiptGroup(
+        com.music.spotui.data.history.ReceiptSubject(com.music.spotui.data.history.ReceiptKind.ALBUM, name, known?.ownerName.orEmpty()),
+        coverUri, albumId = uri.substringAfterLast(':'), onDismiss = onDismiss,
+    )
     if (album) com.music.spotui.extensions.ExtensionMenuEntries(app.myspoti.extensions.Surface.ALBUM_MENU, uri, name, known?.ownerName.orEmpty(), onDone = onDismiss)
     Spacer(Modifier.height(12.dp))
 }

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- Your history: the page behind Settings > History. -->
+    <string name="history_hub_title">Your history</string>
+    <string name="history_hub_detail">Import, receipts, the Time Machine and scrobbling</string>
+    <string name="history_hub_look_back">Look back</string>
+    <string name="history_hub_time_machine_detail">Play an hour of any day again, and set up scrobbling.</string>
+    <string name="history_hub_recap_detail">Your month, your year and everything so far.</string>
+
+    <!-- Don't count this. -->
+    <string name="history_quiet_title">Don\'t count this</string>
+    <string name="history_quiet_detail">What plays stays out of recap, streaks, DJ lines and scrobbles.</string>
+    <string name="history_quiet_note">What plays stays out of your recap, streaks, DJ lines and scrobbles, the song playing now too. Spotify still sees these plays.</string>
+    <string name="history_quiet_footer">Spotify still sees these plays.</string>
+    <string name="history_quiet_1_hour">For 1 hour</string>
+    <string name="history_quiet_3_hours">For 3 hours</string>
+    <string name="history_quiet_tomorrow">Until tomorrow</string>
+    <string name="history_quiet_tomorrow_detail">Ends at 6 in the morning</string>
+    <string name="history_quiet_open">Until I turn it off</string>
+    <string name="history_quiet_stop">Count plays again</string>
+    <string name="history_quiet_on">Not counting plays</string>
+    <!-- %1$s is a time, or a weekday and a time: "Not counting plays until 14:05". -->
+    <string name="history_quiet_on_until">Not counting plays until %1$s</string>
+    <!-- TalkBack, for the mark beside a page's title. -->
+    <string name="history_quiet_mark">%1$s. Change</string>
+    <string name="history_quiet_started">Plays aren\'t counted now. Spotify still sees them.</string>
+    <string name="history_quiet_stopped">Plays are counted again</string>
+
+    <!-- Importing Spotify's own history. -->
+    <string name="history_import_title">Import your Spotify history</string>
+    <string name="history_import_detail">Years of plays for your recap, receipts and Ask.</string>
+    <string name="history_import_how">Ask Spotify for your \"Extended streaming history\" on its Account privacy page. It arrives by email, often after a few days. Then choose the zip, or its Streaming_History_Audio files, here.</string>
+    <string name="history_import_privacy">Only the songs, the times and how long you listened are kept, on this phone. Your IP address, country, devices and user name are never stored.</string>
+    <string name="history_import_choose">Choose files</string>
+    <string name="history_import_more">Add more files</string>
+    <string name="history_import_reading">Reading your history…</string>
+    <string name="history_import_joining">Adding your plays…</string>
+    <plurals name="history_import_found">
+        <item quantity="one">%1$s play found so far</item>
+        <item quantity="other">%1$s plays found so far</item>
+    </plurals>
+    <plurals name="history_import_added">
+        <item quantity="one">%1$s play added</item>
+        <item quantity="other">%1$s plays added</item>
+    </plurals>
+    <string name="history_import_added_none">Nothing new to add</string>
+    <plurals name="history_import_already">
+        <item quantity="one">%1$s was already in your history</item>
+        <item quantity="other">%1$s were already in your history</item>
+    </plurals>
+    <plurals name="history_import_short">
+        <item quantity="one">%1$s under 30 seconds left out</item>
+        <item quantity="other">%1$s under 30 seconds left out</item>
+    </plurals>
+    <plurals name="history_import_private">
+        <item quantity="one">%1$s from a private session left out</item>
+        <item quantity="other">%1$s from private sessions left out</item>
+    </plurals>
+    <plurals name="history_import_quiet">
+        <item quantity="one">%1$s from \"Don\'t count this\" left out</item>
+        <item quantity="other">%1$s from \"Don\'t count this\" left out</item>
+    </plurals>
+    <string name="history_import_incomplete">One file broke off part of the way. What could be read is in.</string>
+    <string name="history_import_not_history">Those files hold no Spotify listening history. Look for names that start with Streaming_History_Audio.</string>
+    <string name="history_import_short_kind">That is Spotify\'s one-year history, which leaves out what we need. Ask Spotify for the \"Extended streaming history\" instead.</string>
+    <string name="history_import_unreadable">Couldn\'t read that file. Try downloading it from Spotify again.</string>
+    <string name="history_import_not_saved">Couldn\'t save the plays. Check that you\'re signed in and the phone has space.</string>
+    <plurals name="history_import_have">
+        <item quantity="one">%1$s imported play</item>
+        <item quantity="other">%1$s imported plays</item>
+    </plurals>
+    <string name="history_import_remove">Remove imported plays</string>
+    <string name="history_import_remove_detail">Your own plays in Spotless stay.</string>
+    <string name="history_import_remove_ask">Remove the imported plays?</string>
+    <string name="history_import_remove_text">Your recap, receipts and Ask go back to what Spotless heard itself. You can import the files again.</string>
+    <string name="history_import_remove_yes">Remove</string>
+    <string name="history_import_removed">Imported plays removed</string>
+    <string name="history_import_remove_failed">Couldn\'t remove the imported plays</string>
+
+    <!-- The recap's note on what it counts, once a Spotify history was imported. -->
+    <string name="history_recap_note_imported">Counted here: everything Spotless played on this phone, and the Spotify history you imported. What Spotify\'s own app played after that file was made is not in these figures.</string>
+
+    <!-- Receipts. -->
+    <string name="history_receipt_title">Receipt</string>
+    <string name="history_receipt_open">See your receipt</string>
+    <string name="history_receipt_none">You haven\'t played this in Spotless yet.</string>
+    <string name="history_receipt_scope">Counts only the plays Spotless knows about: thirty seconds or more, on this phone.</string>
+    <string name="history_receipt_scope_imported">Counts only the plays Spotless knows about: the ones on this phone and the Spotify history you imported.</string>
+    <string name="history_receipt_first">First play</string>
+    <string name="history_receipt_last">Last play</string>
+    <string name="history_receipt_plays">Plays</string>
+    <string name="history_receipt_minutes">Minutes</string>
+    <string name="history_receipt_months">Month by month</string>
+    <string name="history_receipt_songs">Your songs</string>
+    <!-- TalkBack, for one bar of the graph: "March 2024: 5 plays". -->
+    <string name="history_receipt_bar">%1$s: %2$s</string>
+
+    <!-- Lost favourites, a shelf on Home. -->
+    <string name="history_lost_title">Lost favourites</string>
+    <!-- "41 plays · Mar 2024": how often, and the last time. -->
+    <string name="history_lost_card">%1$s · %2$s</string>
+
+    <!-- Trip soundtrack. -->
+    <string name="history_trip_title">Trip soundtrack</string>
+    <string name="history_trip_detail">Pick the days, and keep what you played as a playlist.</string>
+    <string name="history_trip_intro">Pick the days of a trip to see the songs you played then.</string>
+    <string name="history_trip_pick">Pick dates</string>
+    <string name="history_trip_change">Change dates</string>
+    <string name="history_trip_done">Done</string>
+    <string name="history_trip_empty">Spotless knows of no songs played on those days.</string>
+    <!-- The words on the cover and the name of the playlist. -->
+    <string name="history_trip_cover">Trip</string>
+    <!-- "Trip, 3 – 9 Aug 2026": the playlist\'s first name. -->
+    <string name="history_trip_name">Trip, %1$s</string>
+    <plurals name="history_trip_songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <!-- "The 100 you played most, of 240". -->
+    <string name="history_trip_most">The %1$d you played most, of %2$d</string>
+    <string name="history_trip_save">Save as playlist</string>
+    <string name="history_trip_save_name">Name your playlist</string>
+    <string name="history_trip_save_yes">Save</string>
+    <string name="history_trip_saving">Saving…</string>
+    <string name="history_trip_open">Open playlist</string>
+    <plurals name="history_trip_saved">
+        <item quantity="one">Saved to Spotify with %1$d song</item>
+        <item quantity="other">Saved to Spotify with %1$d songs</item>
+    </plurals>
+    <string name="history_trip_saved_part">Saved with %1$d of %2$d songs. The rest didn\'t go through.</string>
+    <string name="history_trip_save_failed">Couldn\'t save the playlist</string>
+    <plurals name="history_trip_phone_only">
+        <item quantity="one">%1$d song is only on this phone and stays out of the playlist.</item>
+        <item quantity="other">%1$d songs are only on this phone and stay out of the playlist.</item>
+    </plurals>
+</resources>

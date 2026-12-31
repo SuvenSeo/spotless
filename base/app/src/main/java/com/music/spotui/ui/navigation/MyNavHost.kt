@@ -195,6 +195,28 @@ private fun MyNavHostContent(
             com.music.spotui.ui.screens.HistoryScreen(navHostController)
         }
 
+        // "Your history": the import, "Don't count this", receipts and the trip soundtrack (see HistoryRoutes).
+        page(YourHistoryRoute.route) {
+            com.music.spotui.ui.immersive.pages.ImmersiveHistoryHubScreen(navHostController)
+        }
+        page(TripSoundtrackRoute.route) {
+            com.music.spotui.ui.immersive.pages.ImmersiveTripSoundtrackScreen(navHostController)
+        }
+        page(
+            ReceiptRoute.PATTERN,
+            arguments = listOf("name", "artist", "id", "cover").map { navArgument(it) { defaultValue = "" } },
+        ) { entry ->
+            fun arg(name: String) = entry.arguments?.getString(name).orEmpty()
+            val kind = com.music.spotui.data.history.ReceiptKind.entries.firstOrNull { it.name == arg("kind") }
+                ?: com.music.spotui.data.history.ReceiptKind.SONG
+            val song = kind == com.music.spotui.data.history.ReceiptKind.SONG
+            com.music.spotui.ui.immersive.pages.ImmersiveReceiptScreen(
+                navHostController,
+                com.music.spotui.data.history.ReceiptSubject(kind, arg("name"), arg("artist"), if (song) arg("id") else ""),
+                cover = arg("cover"), albumId = if (song) "" else arg("id"),
+            )
+        }
+
         // "Your year, actually": the year's deck. A card is an image, so both looks open this one screen.
         page(Routes.YearDeck.route) {
             if (isImmersive()) com.music.spotui.ui.screens.ImmersiveYearDeckScreen(navHostController)

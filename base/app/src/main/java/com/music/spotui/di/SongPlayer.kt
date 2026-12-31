@@ -1230,8 +1230,11 @@ object SongPlayer {
             durationMs = s.durationMs.toLong().takeIf { it > 0L },
             context = listenContext, episode = listenEpisode, online = listenOnline,
         )
-        com.music.spotui.data.local.ListenHistory.record(listen)
-        com.music.spotui.data.scrobble.Scrobbler.onListen(listen)
+        // "Don't count this" was on while it played: neither the record nor a scrobbler hears of it.
+        if (!com.music.spotui.data.history.DontCount.covers(listen.startedAtMs, listen.endedAtMs)) {
+            com.music.spotui.data.local.ListenHistory.record(listen)
+            com.music.spotui.data.scrobble.Scrobbler.onListen(listen)
+        }
         listenKey = ""; listenSong = null; listenPlayedMs = 0; listenTickAt = 0; listenWasPlaying = false
     }
 

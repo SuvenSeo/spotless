@@ -28,6 +28,8 @@
     <!-- Bit-perfect USB asks Android to hand a USB DAC the song as the file holds it (a normal permission, granted at install). -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- An album or playlist link on an NFC sticker (granted at install); no phone needs NFC for the app. -->
+    <uses-permission android:name="android.permission.NFC" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
@@ -39,6 +41,7 @@
          a TV is landscape and may be on Ethernet only. -->
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
 
     <application
         android:name="app.myspoti.MyspotiApplication"
@@ -170,6 +173,19 @@
                 <data
                     android:scheme="https"
                     android:host="spoti.fi" />
+            </intent-filter>
+            <!-- A sticker written from an album's or playlist's menu: its page opens, nothing plays by itself. -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data
+                    android:scheme="https"
+                    android:host="open.spotify.com"
+                    android:pathPrefix="/album/" />
+                <data
+                    android:scheme="https"
+                    android:host="open.spotify.com"
+                    android:pathPrefix="/playlist/" />
             </intent-filter>
         </activity>
 

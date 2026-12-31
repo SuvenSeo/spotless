@@ -842,6 +842,11 @@ class MainActivity : AppCompatActivity() {
                     runCatching { MyspotiRuntime.api.player.play(uri) }
                 }
             }
+            // An NFC sticker: the page of its album or playlist, and never a song that starts by itself.
+            android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED -> {
+                val uri = intent.data?.toString()?.let(::spotifyUri) ?: return
+                if (uri.split(':').getOrNull(1) in setOf("playlist", "album")) com.music.spotui.data.api.InviteLinks.page.value = uri
+            }
             android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
                 val query = intent.getStringExtra(android.app.SearchManager.QUERY).orEmpty()
                 if (query.isNotBlank()) lifecycleScope.launch { AutoBrowser.playFromSearch(query) }

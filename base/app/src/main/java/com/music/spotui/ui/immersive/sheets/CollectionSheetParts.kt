@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.runtime.Composable
@@ -126,9 +127,10 @@ internal fun CollectionQuickActions(
     })
 }
 
-/** "Listen": play next, keep it on the phone, smart shuffle. */
+/** "Listen": play next, keep it on the phone, smart shuffle, put it on an NFC sticker. */
 @Composable
-internal fun CollectionUseGroup(uri: String, known: ContextPageModel?, tools: CollectionTools?, onDismiss: () -> Unit) {
+internal fun CollectionUseGroup(uri: String, known: ContextPageModel?, tools: CollectionTools?, onDismiss: () -> Unit, name: String = "") {
+    val context = LocalContext.current
     ImmersiveSheetGroup(stringResource(R.string.sheet_group_use)) {
         ImmersiveSheetRow(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(R.string.context_menu_play_next)) {
             CollectionQueue.queue(uri, next = true, known = known)
@@ -141,6 +143,13 @@ internal fun CollectionUseGroup(uri: String, known: ContextPageModel?, tools: Co
                 Icons.Rounded.AutoAwesome, stringResource(R.string.smart_shuffle_title), tinted = tools.smart,
                 value = if (tools.smart) stringResource(R.string.collection_on) else null,
             ) { onDismiss(); toggle() }
+        }
+        val stickers = remember { com.music.spotui.nfc.NfcSticker.available(context) }
+        if (stickers && com.music.spotui.nfc.NfcSticker.link(uri) != null) ImmersiveSheetRow(
+            Icons.Rounded.Nfc, stringResource(R.string.outside_nfc_row),
+        ) {
+            onDismiss()
+            com.music.spotui.nfc.NfcSticker.request.value = com.music.spotui.nfc.StickerTarget(uri, name.ifBlank { known?.name.orEmpty() })
         }
     }
 }

@@ -25,4 +25,19 @@
     <string name="outside_taste_for_them">For your friend: %1$s</string>
     <string name="outside_taste_swap_footer">Tap a song to play it. Your friend sees the same swap after scanning your code.</string>
     <string name="outside_taste_clear">Clear this match</string>
+    <!-- NFC stickers: an album or playlist link on a tag. -->
+    <string name="outside_nfc_row">Put on an NFC sticker</string>
+    <string name="outside_nfc_title">Hold a sticker to your phone</string>
+    <string name="outside_nfc_hold">Touch the back of the phone to an empty NFC sticker and keep it still for a second.</string>
+    <string name="outside_nfc_replaces">Anything already on the sticker is replaced by a plain Spotify link.</string>
+    <string name="outside_nfc_done_title">Sticker ready</string>
+    <string name="outside_nfc_done">Touch it with an unlocked phone to open this page. If you have more than one music app, Android may ask which to use.</string>
+    <string name="outside_nfc_read_only">This sticker is locked and can\'t be changed. Try another one.</string>
+    <string name="outside_nfc_too_small">This sticker is too small for the link. Try another one.</string>
+    <string name="outside_nfc_not_supported">This kind of tag can\'t hold a link. Try an NFC sticker sold as NTAG213 or similar.</string>
+    <string name="outside_nfc_lost">The sticker moved away too soon. Hold it to the phone again.</string>
+    <string name="outside_nfc_off">NFC is off on this phone.</string>
+    <string name="outside_nfc_turn_on">Open NFC settings</string>
+    <string name="outside_nfc_another">Write another</string>
+    <string name="outside_nfc_cancel">Cancel</string>
 </resources>

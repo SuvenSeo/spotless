@@ -16,5 +16,8 @@
     <string name="player_lyrics_offline_detail">The lyrics come back once you\'re connected.</string>
     <string name="player_lyrics_failed_title">Couldn\'t get the lyrics</string>
     <string name="player_lyrics_failed_detail">The lyrics service did not answer.</string>
+    <!-- What a tap on the cover does, for TalkBack. -->
+    <string name="player_controls_hide">Hide the controls</string>
+    <string name="player_controls_show">Show the controls</string>
     <string name="player_lyrics_resume">Resume lyrics</string>
 </resources>

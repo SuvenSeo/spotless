@@ -761,7 +761,7 @@ private fun playerContextName(playerViewModel: PlayerViewModel): String =
 
 /** "Lecture à partir de <type>" + context name, or the queue (like the official app). */
 @Composable
-private fun playingFromLabels(np: SongPlayer.NowPlaying, fallbackName: String): Pair<String, String> {
+internal fun playingFromLabels(np: SongPlayer.NowPlaying, fallbackName: String): Pair<String, String> {
     if (np.provider == "queue") return stringResource(R.string.context_type_description_play_queue) to ""
     val type = np.contextUri.split(":").getOrNull(1).orEmpty()
     val name = contextDisplayName(np, fallbackName)

@@ -401,6 +401,13 @@ private fun AppleMusicPlayer(
     val lyricsOpen = panel == Panel.LYRICS
     val queueOpen = panel == Panel.QUEUE
 
+    // A tap on the cover leaves only the cover, a thin line and where the music plays from.
+    var coverOnly by remember { mutableStateOf(false) }
+    val bare = coverOnly && panel == Panel.NONE && !state.adPlaying
+    val away = rememberCoverOnly(bare)
+    val sheetOpen = PlayerSheet.open.value
+    LaunchedEffect(panel, sheetOpen) { if (panel != Panel.NONE || !sheetOpen) coverOnly = false }
+
     // The song's Canvas, in the top cover area only, never behind the credits.
     val dock = LocalFluidPlayerDock.current
     val continuity = dock?.continuousDock == true
@@ -475,6 +482,8 @@ private fun AppleMusicPlayer(
                     val headerTop = statusBar + ORIGINAL_DISMISS_STRIP + ORIGINAL_ART_BOX_TOP_PAD
                     val contentWidth = minOf((maxWidth - gutter * 2).coerceAtLeast(1.dp), PLAYER_MAX_WIDTH)
                     val left = (maxWidth - contentWidth) / 2
+                    // Not while the player is still opening: a second tap on the mini lands here.
+                    val coverReady by remember(dock) { derivedStateOf { (dock?.controlsOpacity() ?: 1f) >= 0.99f } }
                     fun p() = collapse.value.coerceIn(0f, 1f)
                     fun coverRight() = lerp(maxWidth, left + ORIGINAL_THUMB_SIZE, p())
                     fun coverBottom() = lerp(fullArtHeight, headerTop + ORIGINAL_THUMB_SIZE, p())
@@ -527,7 +536,7 @@ private fun AppleMusicPlayer(
                             .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions, swipe = swipe)
                             .then(if (panel != Panel.NONE) Modifier.immersiveClickable(
                                 pressedScale = 0.97f, onClick = { panel = Panel.NONE },
-                            ) else Modifier),
+                            ) else Modifier.coverOnlyTap(enabled = coverReady && !state.adPlaying, on = bare) { coverOnly = !coverOnly }),
                     ) {
                         Box(
                             Modifier.fillMaxSize().appleCoverArtworkFade(extended = extendedArt) {
@@ -625,13 +634,14 @@ private fun AppleMusicPlayer(
                     }
                 }
 
+                Box(Modifier.align(Alignment.CenterHorizontally)) {
                 Column(
                     Modifier.widthIn(max = PLAYER_MAX_WIDTH + gutter * 2).fillMaxWidth()
-                        .align(Alignment.CenterHorizontally).padding(horizontal = gutter)
-                        .then(if (continuity) Modifier.graphicsLayer {
-                            alpha = dock?.controlsOpacity() ?: 1f
-                            translationY = if (panel == Panel.NONE) -(dock?.transportLift() ?: 0f) else 0f
-                        } else Modifier),
+                        .padding(horizontal = gutter)
+                        .graphicsLayer {
+                            alpha = (dock?.takeIf { continuity }?.controlsOpacity() ?: 1f) * (1f - away.value)
+                            translationY = if (continuity && panel == Panel.NONE) -(dock?.transportLift() ?: 0f) else 0f
+                        },
                 ) {
                     OriginalControlsBlock(
                         state = state, actions = actions, volume = volume, lyricsOpen = lyricsOpen, queueOpen = queueOpen,
@@ -643,6 +653,8 @@ private fun AppleMusicPlayer(
                         onSource = { showQuality = true },
                         onSourceLong = { showNerd = true },
                     )
+                }
+                CoverOnlyFoot(state, bare, away, gutter) { coverOnly = false }
                 }
             }
         }
@@ -1223,6 +1235,12 @@ fun OriginalImmersivePlayer(
     var showNerd by remember { mutableStateOf(false) }
     val lyricsOpen = panel == OriginalPanel.LYRICS
     val queueOpen = panel == OriginalPanel.QUEUE
+    // A tap on the cover leaves only the cover, a thin line and where the music plays from.
+    var coverOnly by remember { mutableStateOf(false) }
+    val bare = coverOnly && panel == OriginalPanel.NONE && !state.adPlaying
+    val away = rememberCoverOnly(bare)
+    val sheetOpen = PlayerSheet.open.value
+    LaunchedEffect(panel, sheetOpen) { if (panel != OriginalPanel.NONE || !sheetOpen) coverOnly = false }
     // "Cover": the sleeve is a full-width crop of the page rather than a card (see the layout below).
     // 10.4.1: always false here. The Settings row that set Player background is gone, but a phone
     // that had Cover stored still carries that value, and it used to turn this restored Original
@@ -1347,6 +1365,8 @@ fun OriginalImmersivePlayer(
                     val groupTop = spare / 2
                     // Functions of the collapse, called at placement and measure: composition never reads them.
                     fun p() = collapse.value
+                    // Not while the player is still opening: a second tap on the mini lands here.
+                    val coverReady by remember(dock) { derivedStateOf { (dock?.controlsOpacity() ?: 1f) >= 0.99f } }
                     // The Cover ground is not a card: the artwork is a full-width crop across the top
                     // of the page whose foot dissolves into the wash, the way a full-bleed player
                     // shows it, so the words and the controls sit on the colour and never on the
@@ -1424,7 +1444,8 @@ fun OriginalImmersivePlayer(
                                 drawContent()
                             } else Modifier)
                             .dragToClose()
-                            .then(if (panel != OriginalPanel.NONE) Modifier.playerDismissAction(true) { panel = OriginalPanel.NONE } else Modifier),
+                            .then(if (panel != OriginalPanel.NONE) Modifier.playerDismissAction(true) { panel = OriginalPanel.NONE }
+                                else Modifier.coverOnlyTap(enabled = coverReady && !state.adPlaying, on = bare) { coverOnly = !coverOnly }),
                     ) {
                         GlideImage(
                             model = state.coverUrl.takeIf { it.isNotBlank() },
@@ -1509,13 +1530,13 @@ fun OriginalImmersivePlayer(
 
                 // ---- Bottom: scrubber, transport, volume, toggles ----
                 // One block, measured at its natural height and pinned to the foot of the player.
+                Box(Modifier.align(Alignment.CenterHorizontally)) {
                 Column(
                     modifier = Modifier
                         .widthIn(max = PLAYER_MAX_WIDTH + ORIGINAL_PLAYER_GUTTER * 2)
                         .fillMaxWidth()
                         .padding(horizontal = ORIGINAL_PLAYER_GUTTER)
-                        .align(Alignment.CenterHorizontally)
-                        .then(if (continuity) Modifier.graphicsLayer { alpha = dock?.controlsOpacity() ?: 1f } else Modifier),
+                        .graphicsLayer { alpha = (dock?.takeIf { continuity }?.controlsOpacity() ?: 1f) * (1f - away.value) },
                 ) {
                     OriginalControlsBlock(
                         state = state, actions = actions, volume = volume, lyricsOpen = lyricsOpen, queueOpen = queueOpen,
@@ -1525,6 +1546,8 @@ fun OriginalImmersivePlayer(
                         onToggleQueue = { panel = if (queueOpen) OriginalPanel.NONE else OriginalPanel.QUEUE },
                         onOpenDevices = { showDevices = true },
                     )
+                }
+                CoverOnlyFoot(state, bare, away, ORIGINAL_PLAYER_GUTTER) { coverOnly = false }
                 }
             }
         }

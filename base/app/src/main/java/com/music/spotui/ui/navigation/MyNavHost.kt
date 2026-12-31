@@ -68,7 +68,7 @@ fun MyNavHost(
     val immersive = isImmersive()
     val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
     com.music.spotui.ui.components.ArtistChooserHost()
-    ImmersiveAlbumCoverHost(immersive && !reduceMotion, fluid = immersive && rememberFluidMotion()) {
+    ImmersiveAlbumCoverHost(immersive && !reduceMotion, fluid = immersive && rememberFluidMotion(), nav = navHostController) {
         MyNavHostContent(navHostController, modifier, immersive, reduceMotion)
     }
 }

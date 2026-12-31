@@ -51,6 +51,8 @@ import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.offline.OfflineStatus
 import com.music.spotui.ui.components.DownloadBadge
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.immersive.motion.rememberTravellingCover
 
 /** The cover of a row, and the height that lines the rows up (4 dp above and below it make [Immersive.RowHeight]). */
 private val RowCover = 52.dp
@@ -207,10 +209,11 @@ fun ImmersiveListRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val titleColor = if (playing) itemInk?.accent ?: Immersive.AccentInk else itemInk?.primary ?: Immersive.Text
+    val travel = rememberTravellingCover(imageUrl, if (round) CoverCorners.Circle else CoverCorners(6.dp))
     RowScaffold(
         title = title,
         subtitle = subtitle.orEmpty(),
-        onClick = onClick,
+        onClick = travel?.opening(onClick) ?: onClick,
         onLongClick = onMore,
         modifier = modifier,
         titleColor = titleColor,
@@ -220,7 +223,7 @@ fun ImmersiveListRow(
             Box(Modifier.size(RowCover)) {
                 ImmersiveCover(
                     imageUrl,
-                    Modifier.matchParentSize(),
+                    Modifier.matchParentSize().then(travel?.artworkModifier() ?: Modifier),
                     if (round) CircleShape else Immersive.CoverSmall,
                 )
                 if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))

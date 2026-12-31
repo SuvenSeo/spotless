@@ -138,7 +138,8 @@ import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.immersive.components.ImmersiveCircleButton
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.motion.ImmersiveAlbumDestinationCover
-import com.music.spotui.ui.immersive.motion.rememberImmersiveAlbumDestinationCover
+import com.music.spotui.ui.immersive.motion.rememberImmersiveDestinationCover
+import com.music.spotui.ui.immersive.motion.CoverCorners
 import com.music.spotui.ui.navigation.LocalPageSettled
 import com.music.spotui.ui.immersive.components.ImmersiveExplicitBadge
 import com.music.spotui.ui.immersive.components.ImmersiveListRow
@@ -209,7 +210,7 @@ fun ImmersiveContextScreen(navController: NavController, type: String, id: Strin
     // During composition, so a cached page is there for the very first frame.
     remember(type, id) { vm.load(type, id) }
     val resp by vm.page.collectAsState()
-    val sharedCover = if (type == "album") rememberImmersiveAlbumDestinationCover(id) else null
+    val sharedCover = if (type == "album" || type == "playlist") rememberImmersiveDestinationCover() else null
     ImmersiveContextPage(navController, vm, resp, sharedCover, pageType = type)
 }
 
@@ -373,7 +374,7 @@ internal fun ContextLoading(
                                 ImmersiveShimmerBox(Modifier.size(compactLikedStage(sleeve) * .68f), AppleSleeveShape)
                             } else if (sharedCover == null) ImmersiveShimmerBox(Modifier.size(inset), AppleSleeveShape)
                             else ImmersiveCover(
-                                sharedCover.coverUrl, Modifier.size(inset).then(sharedCover.artworkModifier()),
+                                sharedCover.coverUrl, Modifier.size(inset).then(sharedCover.artworkModifier(CoverCorners(8.dp))),
                                 AppleSleeveShape, border = false,
                             )
                             Spacer(Modifier.height(if (editorial) 14.dp else 18.dp))
@@ -848,7 +849,7 @@ private fun ImmersiveContextContent(
                 if (apple) AppleContextHeader(
                     navController = navController,
                     artworkUrl = mainCoverUrl,
-                    artworkModifier = sharedCover?.artworkModifier() ?: Modifier,
+                    artworkModifier = sharedCover?.artworkModifier(CoverCorners(if (hero != null) 0.dp else 8.dp)) ?: Modifier,
                     p = p,
                     likedArtwork = if (useLikedStack) ({
                         LikedRecentMarquee(recent, active = animateRecent && settled && !showFilters,

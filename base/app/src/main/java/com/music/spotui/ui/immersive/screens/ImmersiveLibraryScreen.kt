@@ -102,6 +102,8 @@ import com.music.spotui.data.preferences.setLibraryGridView
 import com.music.spotui.ui.components.FastScrollbar
 import com.music.spotui.ui.components.pressHint
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.immersive.motion.rememberTravellingCover
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.ImmersiveMoreButton
@@ -657,8 +659,10 @@ internal fun LibraryList(
                 val key = LibraryOrder.key(entry)
                 val dragged = dragKey == key
                 val movable = reorderLevel != null && index >= pinned
+                val travel = rememberTravellingCover(entry.coverUri, CoverCorners(6.dp))
                 LibraryEntryRow(
                     entry = entry,
+                    coverModifier = travel?.artworkModifier() ?: Modifier,
                     onMenu = { onMenu(entry) },
                     modifier = Modifier
                         // Same modifier chain while dragging: changing its shape would rebuild the
@@ -682,7 +686,7 @@ internal fun LibraryList(
                         .background(if (dragged) Immersive.Raised else androidx.compose.ui.graphics.Color.Transparent, Immersive.CoverMedium)
                         .libraryMoveActions(moves, index, key, dragKey != null)
                         .pressHint { prefetchLibraryEntry(entry) }
-                        .immersiveClickable(onClick = { openLibraryEntry(entry, navController) }, pressedScale = 0.98f)
+                        .immersiveClickable(onClick = { openLibraryEntry(entry, navController) }.let { travel?.opening(it) ?: it }, pressedScale = 0.98f)
                         // Inside the clickable, so a long press that ends without moving opens nothing.
                         .then(
                             if (!movable) Modifier else Modifier.pointerInput(key, moves) {
@@ -709,14 +713,15 @@ internal fun LibraryList(
             if (artists.isNotEmpty()) {
                 item(key = "library:artists-header") { SectionHeader(stringResource(R.string.song_dna_search_chip_followed_artists)) }
                 itemsIndexed(artists, key = { _, a -> "artist:${a.id.ifBlank { a.name }}" }, contentType = { _, _ -> "artist" }) { _, artist ->
+                    val travel = rememberTravellingCover(artist.coverUri, CoverCorners.Circle)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .immersiveClickable(onClick = { navController.navigate(artistRoute(artist.name, artist.id)) }, pressedScale = 0.98f)
+                            .immersiveClickable(onClick = { navController.navigate(artistRoute(artist.name, artist.id)) }.let { travel?.opening(it) ?: it }, pressedScale = 0.98f)
                             .padding(horizontal = Immersive.Gutter, vertical = 4.dp),
                     ) {
-                        ImmersiveCover(artist.coverUri, Modifier.size(52.dp), CircleShape)
+                        ImmersiveCover(artist.coverUri, Modifier.size(52.dp).then(travel?.artworkModifier() ?: Modifier), CircleShape)
                         Column(Modifier.padding(start = 14.dp)) {
                             Text(
                                 text = artist.name,
@@ -747,7 +752,7 @@ internal fun LibraryList(
 
 /** One row of the library: a cover, the name, the creator or kind, a pin mark and the menu. */
 @Composable
-private fun LibraryEntryRow(entry: LibraryEntry, onMenu: () -> Unit, modifier: Modifier = Modifier) {
+private fun LibraryEntryRow(entry: LibraryEntry, onMenu: () -> Unit, modifier: Modifier = Modifier, coverModifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -757,7 +762,7 @@ private fun LibraryEntryRow(entry: LibraryEntry, onMenu: () -> Unit, modifier: M
         val shape = Immersive.CoverSmall
         LibraryEntryCover(
             entry,
-            Modifier.size(52.dp).clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape),
+            Modifier.size(52.dp).then(coverModifier).clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape),
         )
         Column(modifier = Modifier.padding(start = 14.dp).weight(1f)) {
             Text(
@@ -899,6 +904,7 @@ internal fun LibraryGrid(
             val dragged = dragKey == key
             val movable = reorderLevel != null && index >= pinned
             val shape = Immersive.CoverMedium
+            val travel = rememberTravellingCover(entry.coverUri, CoverCorners(10.dp))
             Column(
                 modifier = Modifier
                     // Same modifier chain while dragging (see the list view).
@@ -921,7 +927,7 @@ internal fun LibraryGrid(
                     }
                     .libraryMoveActions(moves, index, key, dragKey != null)
                     .pressHint { prefetchLibraryEntry(entry) }
-                    .immersiveClickable(onClick = { openLibraryEntry(entry, navController) })
+                    .immersiveClickable(onClick = { openLibraryEntry(entry, navController) }.let { travel?.opening(it) ?: it })
                     .then(
                         if (!movable) Modifier else Modifier.pointerInput(key, moves) {
                             try {
@@ -944,7 +950,8 @@ internal fun LibraryGrid(
             ) {
                 LibraryEntryCover(
                     entry,
-                    Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape),
+                    Modifier.fillMaxWidth().aspectRatio(1f).then(travel?.artworkModifier() ?: Modifier)
+                        .clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape),
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -971,11 +978,12 @@ internal fun LibraryGrid(
                 Box(Modifier.immersiveBleed(Immersive.Gutter)) { SectionHeader(stringResource(R.string.song_dna_search_chip_followed_artists)) }
             }
             itemsIndexed(artists, key = { _, a -> "artist:${a.id.ifBlank { a.name }}" }, contentType = { _, _ -> "artist" }) { _, artist ->
+                val travel = rememberTravellingCover(artist.coverUri, CoverCorners.Circle)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.immersiveClickable(onClick = { navController.navigate(artistRoute(artist.name, artist.id)) }),
+                    modifier = Modifier.immersiveClickable(onClick = { navController.navigate(artistRoute(artist.name, artist.id)) }.let { travel?.opening(it) ?: it }),
                 ) {
-                    ImmersiveCover(artist.coverUri, Modifier.fillMaxWidth().aspectRatio(1f), CircleShape)
+                    ImmersiveCover(artist.coverUri, Modifier.fillMaxWidth().aspectRatio(1f).then(travel?.artworkModifier() ?: Modifier), CircleShape)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = artist.name,

@@ -125,7 +125,8 @@ internal fun Modifier.immersiveGlassSurface(
     }
     if (liquid && page != null && state != null && state === LocalImmersiveHaze.current) {
         // Not clipped here: the glass clips itself, and its shadow falls outside the shape.
-        return this.immersiveLiquidGlass(shape, page, tint = tint ?: GlassTint, press = press)
+        val touch = rememberGlassTouch(interactionSource)
+        return this.immersiveLiquidGlass(shape, page, tint = tint ?: GlassTint, press = press, touch = touch)
     }
     val pressed = if (press == null) this else this.graphicsLayer {
         val s = 1f - 0.04f * press()

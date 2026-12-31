@@ -26,7 +26,6 @@ import com.music.spotui.ui.immersive.shell.backdrop.Backdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.drawBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.effects.lens
-import com.music.spotui.ui.immersive.shell.backdrop.highlight.Highlight
 import com.music.spotui.ui.immersive.shell.backdrop.shadow.Shadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -505,6 +504,7 @@ internal fun GlassSelectionPill(
     modifier: Modifier,
 ) {
     val shape = remember { RoundedCornerShape(percent = 50) }
+    val glassRim = rememberGlassRim(Immersive.light)
     val backdrop = remember(page, barGlass, tabRow, fillColor) {
         SelectionPillBackdrop(PageBackdrop(page), barGlass, tabRow) {
             fillColor.copy(alpha = fillColor.alpha * (1f - motion.material))
@@ -525,7 +525,7 @@ internal fun GlassSelectionPill(
             },
             highlight = {
                 val alpha = motion.material * rimOf(motion.glassPresence)
-                if (alpha > 0f) Highlight.Default.copy(alpha = alpha) else null
+                if (alpha > 0f) glassRim()?.copy(alpha = alpha) else null
             },
             shadow = {
                 val alpha = motion.material * rimOf(motion.glassPresence)

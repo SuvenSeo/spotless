@@ -13,8 +13,8 @@ import android.graphics.Shader
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.music.spotui.data.preferences.GlassIntensity
-import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectChromeShaderString
-import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectRefractionWithDispersionShaderString
+import com.music.spotui.ui.immersive.shell.backdrop.internal.MergedLiquidShaderString
+import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectLiquidShaderString
 import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Test
@@ -62,12 +62,32 @@ class ChromeGlassOpticsShaderTest {
         }
     }
 
-    @Test fun adaptationDoesNotAddAnotherTextureSampleToTheExistingLens() {
+    @Test fun theMaterialReadsThePageOnceAndSplitsOnlyAtTheEdge() {
         val sample = Regex("content\\.eval\\(")
-        val baselineCount = sample.findAll(RoundedRectRefractionWithDispersionShaderString).count()
-        val candidateCount = sample.findAll(RoundedRectChromeShaderString).count()
-        assertEquals(8, baselineCount)
-        assertEquals(baselineCount, candidateCount)
+        // Green at the refracted point, and red and blue beside it where the edge bends.
+        assertEquals(3, sample.findAll(RoundedRectLiquidShaderString).count())
+        assertEquals(3, sample.findAll(MergedLiquidShaderString).count())
+    }
+
+    @Test fun thePartingDockDrawsGlassInsideItsShapesAndOnlyShadowOutside() {
+        val shader = RuntimeShader(MergedLiquidShaderString).apply {
+            setInputShader("content", LinearGradient(0f, 0f, 1f, 0f, NativeColor.RED, NativeColor.RED, Shader.TileMode.CLAMP))
+            setFloatUniform("offset", 0f, 0f)
+            setFloatUniform("box0", 64f, 22f, 30f, 18f)
+            setFloatUniform("box1", 14f, 22f, 12f, 12f)
+            setFloatUniform("box2", 114f, 22f, 12f, 12f)
+            setFloatUniform("radii", 18f, 12f, 12f)
+            setFloatUniform("fuse", 6f)
+            setFloatUniform("shadow", 4f, 0.2f)
+            material(Color(0xFF1C1C22).copy(alpha = 0.17f), light = false, groundLuma = 0.268f)
+        }
+        val body = render(shader, 64, 22)
+        val disc = render(shader, 14, 22)
+        val gap = render(shader, 64, 1)
+        assertEquals(255, NativeColor.alpha(body))
+        assertEquals(255, NativeColor.alpha(disc))
+        assertTrue(NativeColor.red(body) > NativeColor.blue(body))
+        assertTrue("shadow alpha=${NativeColor.alpha(gap)}", NativeColor.alpha(gap) < 80)
     }
 
     private fun contrast(pixel: Int, light: Boolean): Double {
@@ -83,21 +103,31 @@ class ChromeGlassOpticsShaderTest {
     private fun sample(source: Int, light: Boolean, y: Int = 22, intensity: GlassIntensity = GlassIntensity.BALANCED): Int {
         val tint = if (light) Color.White.copy(alpha = .67f) else Color(0xFF1C1C22).copy(alpha = .54f)
         val optics = ChromeGlassOptics.forChrome(tint, intensity, light)
-        val shader = RuntimeShader(RoundedRectChromeShaderString).apply {
+        val shader = RuntimeShader(RoundedRectLiquidShaderString).apply {
             setInputShader("content", LinearGradient(0f, 0f, 1f, 0f, source, source, Shader.TileMode.CLAMP))
-            setFloatUniform("size", 128f, 44f)
             setFloatUniform("offset", 0f, 0f)
+            setFloatUniform("size", 128f, 44f)
             setFloatUniform("cornerRadii", 22f, 22f, 22f, 22f)
-            setFloatUniform("refractionHeight", 16f)
-            setFloatUniform("refractionAmount", -25f)
-            setFloatUniform("depthEffect", 1f)
-            setFloatUniform("chromaticAberration", .58f)
-            setColorUniform("chromeTint", tint.copy(alpha = optics.baseAlpha).toArgb())
-            setFloatUniform("chromeOptics", if (light) 1f else 0f, optics.groundLuma, 2.4f)
+            setFloatUniform("zoom", 0.05f)
+            material(tint.copy(alpha = optics.veil), light, optics.groundLuma)
         }
+        return render(shader, 64, y)
+    }
+
+    private fun RuntimeShader.material(body: Color, light: Boolean, groundLuma: Float) {
+        setFloatUniform("bezel", 16f)
+        setFloatUniform("bend", 30f)
+        setFloatUniform("dispersion", 0.12f)
+        setColorUniform("bodyTint", body.toArgb())
+        setFloatUniform("tone", if (light) 1f else 0f, groundLuma, 0.05f, 0f)
+        setFloatUniform("light", -0.5f, -0.866f, if (light) 0.8f else 1f)
+        setFloatUniform("touch", 64f, 22f, 0f)
+    }
+
+    private fun render(shader: RuntimeShader, x: Int, y: Int): Int {
         // Compose also supplies a recording canvas for this material. Android forbids drawing
         // RuntimeShader to a plain bitmap's software canvas, even when the shader itself is valid.
-        val node = RenderNode("Chrome glass proof").apply { setPosition(0, 0, 128, 44) }
+        val node = RenderNode("Liquid glass proof").apply { setPosition(0, 0, 128, 44) }
         val canvas = node.beginRecording()
         canvas.drawRect(0f, 0f, 128f, 44f, Paint().apply { this.shader = shader })
         node.endRecording()
@@ -110,7 +140,7 @@ class ChromeGlassOpticsShaderTest {
         )
         try {
             val bitmap = frame.copy(Bitmap.Config.ARGB_8888, false)
-            return try { bitmap.getPixel(64, y) } finally { bitmap.recycle() }
+            return try { bitmap.getPixel(x, y) } finally { bitmap.recycle() }
         } finally { frame.recycle() }
     }
 }

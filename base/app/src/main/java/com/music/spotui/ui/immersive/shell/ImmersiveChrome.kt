@@ -41,6 +41,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -272,10 +273,15 @@ fun ImmersiveBottomChrome(
     }
     val showTabs by remember { derivedStateOf { progress.value < 0.999f } }
     val showPill by remember { derivedStateOf { progress.value > 0.001f } }
+    val moving by remember { derivedStateOf { progress.value > 0.001f && progress.value < 0.999f } }
+    // Set as the dock is laid out: there is a mini player for the glass to close around.
+    var miniPresent by remember { mutableStateOf(false) }
+    val parting = remember { PartingGlass() }
 
     val density = LocalDensity.current
     val pillPx = with(density) { PILL_SIZE.roundToPx() }
     val gapPx = with(density) { CHROME_GAP.roundToPx() }
+    val marginPx = with(density) { PARTING_MARGIN.roundToPx() }
     // Those two layouts keep the mini player and the tab bar as separate glass.
     val joined = !Spotless13LookPref.on && !studioHomeActive()
     val miniDock = remember(joined) { if (joined) MiniDock { 1f - progress.value } else null }
@@ -283,6 +289,8 @@ fun ImmersiveBottomChrome(
     val dockGlass = rememberLayerBackdrop()
     // On Search itself the current tab's button already is Search.
     val searchButton = joined && tabs.selectedTab != Routes.Search.route
+    // While it parts, one piece of liquid glass draws the plate and the buttons budding off it.
+    val flowing = canPartAsLiquid() && joined && miniPresent && moving
     Box(
         modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
@@ -290,7 +298,13 @@ fun ImmersiveBottomChrome(
     ) {
         Layout(
             contents = listOf<@Composable () -> Unit>(
-                { if (joined) DockPlate(dockGlass.takeIf { LocalImmersiveBackdrop.current != null && !reduceMotion }) },
+                {
+                    if (flowing) {
+                        LiquidPartingPlate(parting)
+                    } else if (joined) {
+                        DockPlate(dockGlass.takeIf { LocalImmersiveBackdrop.current != null && !reduceMotion })
+                    }
+                },
                 {
                     if (showTabs) TabBarContent(
                         selectedTab = tabs.selectedTab,
@@ -301,7 +315,7 @@ fun ImmersiveBottomChrome(
                     )
                 },
                 {
-                    if (showPill) MinimizedTabPill(tabs.selectedTab, onClick = { chrome?.expand() })
+                    if (showPill) MinimizedTabPill(tabs.selectedTab, glass = !flowing, onClick = { chrome?.expand() })
                 },
                 {
                     if (showPill && searchButton) FoldedDisc(
@@ -309,6 +323,7 @@ fun ImmersiveBottomChrome(
                         description = barLabel(Routes.Search),
                         tint = Immersive.Text,
                         role = Role.Tab,
+                        glass = !flowing,
                         onClick = {
                             com.music.spotui.di.Haptics.pick()
                             tabs.onTabClick(Routes.Search)
@@ -352,15 +367,29 @@ fun ImmersiveBottomChrome(
             val miniY = lerp((height - tabHeight - miniHeight).toFloat(), (height - miniHeight + miniGap).toFloat(), p).roundToInt()
             // The dock's glass: around everything at rest, around the mini player alone once parted.
             // With nothing playing it is the tab bar's, and fades as the two buttons take over.
+            miniPresent = miniHeight > 0
+            val plateHeight = lerp((tabHeight + miniHeight).toFloat(), miniHeight.toFloat(), p).roundToInt()
             val plate = plateSlot.firstOrNull()?.measure(
-                if (miniHeight > 0) {
-                    val plateHeight = lerp((tabHeight + miniHeight).toFloat(), miniHeight.toFloat(), p).roundToInt()
-                    Constraints.fixed(miniWidth, plateHeight.coerceAtLeast(0))
-                } else Constraints.fixed(width, tabHeight),
+                when {
+                    flowing -> Constraints.fixed(width + 2 * marginPx, height + 2 * marginPx)
+                    miniHeight > 0 -> Constraints.fixed(miniWidth, plateHeight.coerceAtLeast(0))
+                    else -> Constraints.fixed(width, tabHeight)
+                },
             )
+            if (flowing) {
+                val q = p.coerceIn(0f, 1f)
+                // The buttons as they are placed below: growing about their own centres.
+                val radius = pillPx / 2f * lerp(0.7f, 1f, q)
+                val y = height - pillPx / 2f
+                parting.plate = Rect(miniX.toFloat(), miniY.toFloat(), (miniX + miniWidth).toFloat(), (miniY + plateHeight).toFloat())
+                parting.left = Rect(Offset(pillPx / 2f, y), radius)
+                parting.right = if (search != null) Rect(Offset(width - pillPx / 2f, y), radius) else Rect.Zero
+                parting.parted = q
+            }
             layout(width, height) {
                 if (plate != null) {
-                    if (miniHeight > 0) plate.place(miniX, miniY, zIndex = -2f)
+                    if (flowing) plate.place(-marginPx, -marginPx, zIndex = -2f)
+                    else if (miniHeight > 0) plate.place(miniX, miniY, zIndex = -2f)
                     else if (p == 0f) plate.place(0, height - plate.height, zIndex = -2f)
                     else if (p < 0.999f) plate.placeWithLayer(0, height - plate.height, zIndex = -2f) {
                         alpha = 1f - progress.value.coerceIn(0f, 1f)
@@ -417,7 +446,7 @@ private fun DockPlate(export: LayerBackdrop?) {
 
 /** The folded tab bar: the current tab's glyph on a glass disc; a tap unfolds it. */
 @Composable
-private fun MinimizedTabPill(selectedTab: String, onClick: () -> Unit) {
+private fun MinimizedTabPill(selectedTab: String, glass: Boolean, onClick: () -> Unit) {
     val item = tabItems().firstOrNull { it.route == selectedTab } ?: Routes.Home
     val current = barLabel(item)
     FoldedDisc(
@@ -425,6 +454,7 @@ private fun MinimizedTabPill(selectedTab: String, onClick: () -> Unit) {
         description = stringResource(R.string.immersive_expand_tab_bar),
         tint = Immersive.AccentInk,
         role = Role.Button,
+        glass = glass,
         onClick = onClick,
         // TalkBack says which section is open, then what a tap does.
         modifier = Modifier.semantics { stateDescription = current },
@@ -440,12 +470,14 @@ private fun FoldedDisc(
     role: Role,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    glass: Boolean = true,
 ) {
     val source = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .size(PILL_SIZE)
-            .immersiveBrowsingChromeSurface(CircleShape, interactionSource = source)
+            // Without its own glass while the parting draws one piece for all.
+            .then(if (glass) Modifier.immersiveBrowsingChromeSurface(CircleShape, interactionSource = source) else Modifier)
             .clickable(
                 interactionSource = source,
                 indication = com.music.spotui.ui.components.FocusOnlyIndication,

@@ -13,6 +13,7 @@
 package com.music.spotui.ui.immersive.shell
 
 import android.os.Build
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -23,6 +24,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -41,9 +43,10 @@ import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.rememberLayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.drawBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.effects.blur
-import com.music.spotui.ui.immersive.shell.backdrop.effects.chromeLens
 import com.music.spotui.ui.immersive.shell.backdrop.effects.colorControls
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.Highlight
+import com.music.spotui.ui.immersive.shell.backdrop.highlight.HighlightStyle
+import com.music.spotui.ui.immersive.shell.backdrop.effects.liquidLens
 import com.music.spotui.ui.immersive.shell.backdrop.shadow.Shadow
 import com.music.spotui.ui.look.rememberReduceMotion
 
@@ -145,10 +148,16 @@ private val StaticSourceShift = 6.dp
 internal val LocalGlassExport = compositionLocalOf<LayerBackdrop?> { null }
 
 /**
- * Resolution the glass records and processes its backdrop at: a third, as BitChord (nine times
- * fewer pixels through the colour matrix, the blur and the lens; the blur hides the upscale).
+ * Resolution the floating chrome and round buttons record and process their backdrop at: a half,
+ * so the bend at the edge stays crisp. The lens reads the page three times a pixel, not eight.
  */
-private const val GLASS_RESOLUTION_SCALE = 0.33f
+internal const val GLASS_RESOLUTION_SCALE = 0.5f
+
+/**
+ * Cards, sheets and the frost: a third, as BitChord. They are large and many, and their heavier
+ * blur hides the coarser upscale.
+ */
+private const val PANEL_RESOLUTION_SCALE = 0.33f
 
 /** Surfaces up to this size (dp, smaller side) are "thin" glass: bars, pills, buttons. */
 private const val THIN_DP = 56f
@@ -171,8 +180,32 @@ private const val LARGE_TINT_ALPHA = 0.60f
 private val GlassShadow: Shadow get() =
     Shadow(radius = 18.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.12f else 0.22f))
 
-/** A brighter, thicker specular rim than the library's default, like iOS 26's glass edge. */
-private val GlassHighlight = Highlight(width = 0.75f.dp, alpha = 0.9f)
+/**
+ * The specular rim: two arcs of light on the edges facing towards and away from [GlassLight], which
+ * follow the phone as it tilts. Read while drawing, so a tilt redraws without recomposing.
+ */
+@Composable
+internal fun rememberGlassRim(light: Boolean): () -> Highlight? = remember(light) {
+    {
+        val to = GlassLight.toLight
+        Highlight(
+            width = 0.8f.dp,
+            alpha = if (light) 0.9f else 0.65f,
+            style = HighlightStyle.Default(
+                // Below Android 13 there is no shader to shape the arcs: a fainter, even ring.
+                color = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Color.White else Color.White.copy(alpha = 0.35f),
+                angle = Math.toDegrees(kotlin.math.atan2(to.y, to.x).toDouble()).toFloat(),
+                falloff = 2.4f,
+            ),
+        )
+    }
+}
+
+/** Surfaces up to this size grow the most when pressed. */
+private val PRESS_SMALL = 72.dp
+
+/** The floating chrome's blur: enough to keep its labels calm, little enough to stay clear. */
+internal const val CHROME_BLUR_DP = 4.5f
 
 /** How much the lens bulges while the glass is pressed (fraction of its refraction). */
 private const val PRESS_BULGE = 0.35f
@@ -211,7 +244,8 @@ internal fun Modifier.immersiveLiquidGlass(
     lens: Boolean = true,
     rim: Boolean = true,
     press: (() -> Float)? = null,
-): Modifier = immersiveGlassMaterial(shape, page, tint, lens, rim, press, chrome = false)
+    touch: (() -> Offset)? = null,
+): Modifier = immersiveGlassMaterial(shape, page, tint, lens, rim, press, touch, chrome = false)
 
 /** The floating chrome's adaptive body and edge live inside its existing lens shader. */
 @Composable
@@ -220,7 +254,10 @@ internal fun Modifier.immersiveAdaptiveChrome(
     page: LayerBackdrop,
     tint: Color,
     interactionSource: androidx.compose.foundation.interaction.InteractionSource?,
-): Modifier = immersiveGlassMaterial(shape, page, tint, true, true, rememberGlassPress(interactionSource), chrome = true)
+): Modifier = immersiveGlassMaterial(
+    shape, page, tint, lens = true, rim = true,
+    press = rememberGlassPress(interactionSource), touch = rememberGlassTouch(interactionSource), chrome = true,
+)
 
 @Composable
 private fun Modifier.immersiveGlassMaterial(
@@ -230,6 +267,7 @@ private fun Modifier.immersiveGlassMaterial(
     lens: Boolean,
     rim: Boolean,
     press: (() -> Float)?,
+    touch: (() -> Offset)?,
     chrome: Boolean,
 ): Modifier {
     // Solid wins over a page: the raised material, opaque, no lens and no blur.
@@ -251,26 +289,42 @@ private fun Modifier.immersiveGlassMaterial(
     val diffusion = diffusionAt(strength)
     // Stable across recompositions: a new lambda per call would rebuild the effect chain.
     val lightGlass = Immersive.light
-    val optics = if (bend) remember(tint, strength, lightGlass, chrome) {
-        ChromeGlassOptics.forChrome(tint, strength, lightGlass).copy(edge = chrome)
+    val scale = if (chrome || shape == CircleShape) GLASS_RESOLUTION_SCALE else PANEL_RESOLUTION_SCALE
+    val optics = if (bend) remember(tint, strength, lightGlass) {
+        ChromeGlassOptics.forChrome(tint, strength, lightGlass)
     } else null
-    val effects = remember(bend, press, diffusion, lightGlass, optics, adaptive, strength) {
+    val effects = remember(bend, press, touch, diffusion, lightGlass, optics, adaptive, strength, chrome, scale) {
         val block: com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope.() -> Unit = {
-            val k = GLASS_RESOLUTION_SCALE
+            val k = scale
             val minDp = size.minDimension / k / density
-            val depth = ((minDp - THIN_DP) / (LARGE_DP - THIN_DP)).coerceIn(0f, 1f)
-            // Vibrancy, and a touch darker so a bright cover behind never washes the text out;
-            // in light a touch brighter, so a dark cover behind never washes the near-black out.
-            colorControls(brightness = if (lightGlass) 0.22f else -0.03f, saturation = if (lightGlass) 0.8f else 1.6f)
-            blur(mix(3.5f, 14f, depth) * density * k * diffusion)
+            // The floating chrome is thin glass however tall it stands: clear, so the page
+            // shows bending through it, not frosted like a sheet.
+            val depth = if (chrome) 0f else ((minDp - THIN_DP) / (LARGE_DP - THIN_DP)).coerceIn(0f, 1f)
+            // Vibrancy: the colours behind the glass come through richer than they are.
+            colorControls(brightness = if (lightGlass) 0.08f else 0f, saturation = if (lightGlass) 1.25f else 1.7f)
+            blur((if (chrome) CHROME_BLUR_DP else mix(2.5f, 18f, depth)) * density * k * diffusion)
             if (bend) {
-                val bulge = 1f + PRESS_BULGE * (press?.invoke() ?: 0f)
-                val height = mix((minDp * 0.42f).coerceAtMost(22f), 30f, depth)
-                val amount = height * mix(1.7f, 1.2f, depth) * bulge
+                val pressed = press?.invoke() ?: 0f
+                val bezel = mix((minDp * 0.45f).coerceAtMost(22f), 30f, depth)
+                val reach = bezel * mix(2.1f, 1.3f, depth) * (1f + PRESS_BULGE * pressed)
                 if (optics != null) {
                     // The chrome's body is one weight; every other surface's follows its size.
                     val body = if (chrome) optics else optics.copy(baseAlpha = glassBodyAlpha(minDp, tint, adaptive, strength))
-                    chromeLens(height * density * k, amount * density * k, body)
+                    val at = touch?.invoke()?.takeIf { it.isSpecified }?.let { it * k }
+                        ?: Offset(size.width / 2f, size.height / 2f)
+                    liquidLens(
+                        bezel = bezel * density * k,
+                        bend = reach * density * k,
+                        zoom = if (chrome && minDp > PRESS_SMALL.value) 0.03f else mix(0.06f, 0f, depth),
+                        dispersion = 0.12f,
+                        optics = body,
+                        // A tilt re-records the glass that reads it here, so only the bars and
+                        // buttons do; every surface's rim still follows the light.
+                        light = if (scale == GLASS_RESOLUTION_SCALE) GlassLight.toLight else GlassLight.DEFAULT,
+                        lightStrength = if (lightGlass) 0.8f else 1f,
+                        touch = at,
+                        press = pressed,
+                    )
                 }
             }
         }
@@ -288,7 +342,9 @@ private fun Modifier.immersiveGlassMaterial(
     val layerBlock = remember(press) {
         press?.let { p ->
             val block: GraphicsLayerScope.() -> Unit = {
-                val s = 1f - 0.04f * p()
+                // Glass swells under a finger, a button more than a plate.
+                val grow = if (size.minDimension <= PRESS_SMALL.toPx()) 0.06f else 0.012f
+                val s = 1f + grow * p()
                 scaleX = s
                 scaleY = s
             }
@@ -299,12 +355,12 @@ private fun Modifier.immersiveGlassMaterial(
         backdrop = backdrop,
         shape = { shape },
         effects = effects,
-        highlight = if (rim && !chrome) ({ GlassHighlight }) else null,
+        highlight = if (rim) rememberGlassRim(lightGlass) else null,
         shadow = if (rim) ({ GlassShadow }) else null,
         layerBlock = layerBlock,
         onDrawSurface = if (optics == null) surface else null,
         exportedBackdrop = export,
-        backdropScale = GLASS_RESOLUTION_SCALE,
+        backdropScale = scale,
         redrawAfterPx = shiftPx,
     )
 }
@@ -319,7 +375,7 @@ internal fun Modifier.immersivePageFrost(page: LayerBackdrop, tint: Color, blur:
     val backdrop = remember(page) { PageBackdrop(page) }
     val effects = remember(blur) {
         val block: com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope.() -> Unit = {
-            blur(blur * density * GLASS_RESOLUTION_SCALE)
+            blur(blur * density * PANEL_RESOLUTION_SCALE)
         }
         block
     }
@@ -340,7 +396,7 @@ internal fun Modifier.immersivePageFrost(page: LayerBackdrop, tint: Color, blur:
         highlight = null,
         shadow = null,
         onDrawSurface = surface,
-        backdropScale = GLASS_RESOLUTION_SCALE,
+        backdropScale = PANEL_RESOLUTION_SCALE,
         redrawAfterPx = shiftPx,
     )
 }
@@ -359,6 +415,19 @@ internal fun rememberGlassPress(source: androidx.compose.foundation.interaction.
         label = "glassPress",
     )
     return remember(progress) { { progress.value } }
+}
+
+/** Where the finger last came down on [source], in the surface's px: where a pressed glass lights up. */
+@Composable
+internal fun rememberGlassTouch(source: androidx.compose.foundation.interaction.InteractionSource?): (() -> Offset)? {
+    if (source == null) return null
+    val at = remember(source) { androidx.compose.runtime.mutableStateOf(Offset.Unspecified) }
+    androidx.compose.runtime.LaunchedEffect(source) {
+        source.interactions.collect {
+            if (it is androidx.compose.foundation.interaction.PressInteraction.Press) at.value = it.pressPosition
+        }
+    }
+    return remember(at) { { at.value } }
 }
 
 /**

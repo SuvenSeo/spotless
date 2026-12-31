@@ -15,12 +15,15 @@ package com.music.spotui.ui.immersive.shell.backdrop.effects
 import androidx.annotation.FloatRange
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
 import com.music.spotui.ui.immersive.shell.ChromeGlassOptics
 import com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope
-import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectChromeShaderString
+import com.music.spotui.ui.immersive.shell.backdrop.internal.MergedLiquidShaderString
+import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectLiquidShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectRefractionShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectRefractionWithDispersionShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RuntimeShaderEffect
@@ -31,20 +34,90 @@ fun BackdropEffectScope.lens(
     @FloatRange(from = 0.0) refractionAmount: Float,
     depthEffect: Boolean = false,
     chromaticAberration: Boolean = false
-) = roundedLens(refractionHeight, refractionAmount, depthEffect, chromaticAberration, null)
+) = roundedLens(refractionHeight, refractionAmount, depthEffect, chromaticAberration)
 
-internal fun BackdropEffectScope.chromeLens(
-    refractionHeight: Float,
-    refractionAmount: Float,
+/**
+ * Spotless's Liquid Glass lens over a rounded surface: a curved edge of [bezel] that reads the page
+ * from up to [bend] further in, a middle magnified by [zoom], colours split by [dispersion] where
+ * they bend, and the [optics] body lit from [light] (screen coordinates, towards the light).
+ * [touch] (layer px) glows while [press] is above zero. Lengths are layer pixels.
+ */
+internal fun BackdropEffectScope.liquidLens(
+    bezel: Float,
+    bend: Float,
+    zoom: Float,
+    dispersion: Float,
     optics: ChromeGlassOptics,
-) = roundedLens(refractionHeight, refractionAmount, depthEffect = true, chromaticAberration = true, optics = optics)
+    light: Offset,
+    lightStrength: Float,
+    touch: Offset = Offset.Zero,
+    press: Float = 0f,
+) {
+    if (!isRuntimeShaderSupported()) return
+    if (bezel <= 0f || bend <= 0f) return
+    // The lens only reads inwards, so the blur's margin is not needed past the bezel.
+    if (padding > 0f) padding = (padding - bezel).fastCoerceAtLeast(0f)
+    val radii = cornerRadii ?: throwUnsupportedSDFException()
+    val shader = obtainRuntimeShader("Liquid", RoundedRectLiquidShaderString).apply {
+        setFloatUniform("size", size.width, size.height)
+        setFloatUniform("offset", -padding, -padding)
+        setFloatUniform("cornerRadii", radii)
+        setFloatUniform("bezel", bezel)
+        setFloatUniform("bend", bend)
+        setFloatUniform("zoom", zoom)
+        setFloatUniform("dispersion", dispersion)
+        setColorUniform("bodyTint", optics.tint.copy(alpha = optics.veil))
+        setFloatUniform("tone", if (optics.light) 1f else 0f, optics.groundLuma, optics.lift, 0f)
+        setFloatUniform("light", light.x, light.y, lightStrength)
+        setFloatUniform("touch", touch.x, touch.y, press.coerceIn(0f, 1f))
+    }
+    effect(RuntimeShaderEffect(shader, "content"))
+}
+
+/**
+ * The Liquid Glass lens over up to three rounded shapes that flow into one ([boxes], centre and
+ * half size in layer px, with their corner [radii]), joined by a smooth union of width [fuse].
+ * The shader draws its own edge and soft shadow, since no outline follows a shape that flows.
+ */
+internal fun BackdropEffectScope.mergedLiquidLens(
+    boxes: List<Rect>,
+    radii: FloatArray,
+    fuse: Float,
+    bezel: Float,
+    bend: Float,
+    dispersion: Float,
+    optics: ChromeGlassOptics,
+    light: Offset,
+    lightStrength: Float,
+    shadowReach: Float,
+    shadowStrength: Float,
+) {
+    if (!isRuntimeShaderSupported()) return
+    val shader = obtainRuntimeShader("MergedLiquid", MergedLiquidShaderString).apply {
+        setFloatUniform("offset", -padding, -padding)
+        repeat(3) { i ->
+            val box = boxes.getOrElse(i) { Rect.Zero }
+            setFloatUniform("box$i", box.center.x, box.center.y, box.width / 2f, box.height / 2f)
+        }
+        setFloatUniform("radii", radii[0], radii[1], radii[2])
+        setFloatUniform("fuse", fuse)
+        setFloatUniform("shadow", shadowReach, shadowStrength)
+        setFloatUniform("bezel", bezel)
+        setFloatUniform("bend", bend)
+        setFloatUniform("dispersion", dispersion)
+        setColorUniform("bodyTint", optics.tint.copy(alpha = optics.veil))
+        setFloatUniform("tone", if (optics.light) 1f else 0f, optics.groundLuma, optics.lift, 0f)
+        setFloatUniform("light", light.x, light.y, lightStrength)
+        setFloatUniform("touch", 0f, 0f, 0f)
+    }
+    effect(RuntimeShaderEffect(shader, "content"))
+}
 
 private fun BackdropEffectScope.roundedLens(
     refractionHeight: Float,
     refractionAmount: Float,
     depthEffect: Boolean,
     chromaticAberration: Boolean,
-    optics: ChromeGlassOptics?,
 ) {
     if (!isRuntimeShaderSupported()) return
     if (refractionHeight <= 0f || refractionAmount <= 0f) return
@@ -57,9 +130,7 @@ private fun BackdropEffectScope.roundedLens(
     val effect =
         if (cornerRadii != null) {
             val shader =
-                if (optics != null) {
-                    obtainRuntimeShader("ChromeLens", RoundedRectChromeShaderString)
-                } else if (!chromaticAberration) {
+                if (!chromaticAberration) {
                     obtainRuntimeShader(
                         "Refraction",
                         RoundedRectRefractionShaderString
@@ -78,15 +149,7 @@ private fun BackdropEffectScope.roundedLens(
                 setFloatUniform("refractionAmount", -refractionAmount)
                 setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
                 if (chromaticAberration) {
-                    setFloatUniform("chromaticAberration", if (optics == null) 1f else 0.58f)
-                }
-                if (optics != null) {
-                    setColorUniform("chromeTint", optics.tint.copy(alpha = optics.baseAlpha))
-                    // At least a pixel on the downsampled layer to avoid a jagged rim.
-                    setFloatUniform("chromeOptics", if (optics.light) 1f else 0f,
-                        optics.groundLuma,
-                        // No width leaves the edge to the shared highlight.
-                        if (optics.edge) (2.15f * density * contentScale).coerceAtLeast(1.05f) else 0.001f)
+                    setFloatUniform("chromaticAberration", 1f)
                 }
             }
             RuntimeShaderEffect(shader, "content")

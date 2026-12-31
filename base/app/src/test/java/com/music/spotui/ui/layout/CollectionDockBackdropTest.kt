@@ -153,8 +153,8 @@ class CollectionDockBackdropTest {
             reduce.value = true
         }
         val reduced = read("blue-reduced")
-        assertSources(hasGlass = false, hasFrost = true)
-        assertTrue("Reduce Motion bypasses the enhancement: $reduced", reduced.mini != samples.last().mini && reduced.home != samples.last().home)
+        // Still glass is not motion: "Remove animations" keeps the material.
+        assertSources(hasGlass = true, hasFrost = false)
         reduced.assertContrast(light = true)
 
         assertTrue(live.toString(), blue(live.mini) - red(live.mini) >= 12)
@@ -164,7 +164,7 @@ class CollectionDockBackdropTest {
 
     private fun assertSources(hasGlass: Boolean, hasFrost: Boolean) = rule.runOnIdle {
         assertTrue("only the selected path records page pixels", (glass.recordedSize().width > 0) == hasGlass)
-        assertTrue("Frosted and Reduce Motion use the frost recording", (frost.recordedSize().width > 0) == hasFrost)
+        assertTrue("Frosted uses the frost recording", (frost.recordedSize().width > 0) == hasFrost)
     }
 
     private fun mount(type: String, light: Boolean) {

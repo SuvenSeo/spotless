@@ -121,6 +121,7 @@ import com.music.spotui.ui.immersive.shell.rememberImmersiveBackdrop
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.immersive.shell.immersiveAlbumShelfSurface
+import com.music.spotui.ui.immersive.shell.immersiveCardSurface
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.LocalBarControlSize
@@ -813,7 +814,7 @@ private fun HeroSection(navController: NavController, section: HomeSection, play
                         artworkModifier = continuity?.artworkModifier() ?: Modifier,
                         // The same plate as a shelf card, its artwork inset as theirs is.
                         modifier = Modifier.width(cardWidth).pressHint(hint)
-                            .immersiveGlassSurface(Immersive.Card)
+                            .immersiveCardSurface(Immersive.Card)
                             .padding(HomeCardInset),
                         playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value,
                     )
@@ -838,7 +839,7 @@ internal fun ShelfSection(
             val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
             val card = Modifier.width(if (compact) 112.dp else com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth).pressHint(hint)
             val plate = if (compact) card else if (item is HomeItem.Album) card.immersiveAlbumShelfSurface(Immersive.Card)
-                else card.immersiveGlassSurface(Immersive.Card)
+                else card.immersiveCardSurface(Immersive.Card)
             ImmersiveShelfCard(
                 title = item.name,
                 subtitle = item.cardSubtitle(),
@@ -906,7 +907,7 @@ private fun ShortcutTile(
     // Keep the old sizing, gesture and glass order when the edition is off.
     val target = modifier.heightIn(min = if (compact) 48.dp else 56.dp).pressHint(hint)
     val plate = if (compact) target.clip(Immersive.CoverMedium).background(Immersive.Raised.copy(alpha = 0.78f))
-        else target.immersiveGlassSurface(Immersive.CoverMedium)
+        else target.immersiveCardSurface(Immersive.CoverMedium)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = plate.immersiveClickable(onClick = {
@@ -1003,7 +1004,7 @@ private fun OfflineDownloadsShelf(navController: NavController) {
                 textFont = HomeTextFont,
                 titleFont = HomeDisplayFont,
                 onClick = { navController.navigate(Routes.Downloads.route) },
-                modifier = card.immersiveGlassSurface(Immersive.Card).padding(HomeCardInset),
+                modifier = card.immersiveCardSurface(Immersive.Card).padding(HomeCardInset),
             )
         }
         items(lists.size, key = { lists[it].first.uri }) { i ->
@@ -1022,7 +1023,7 @@ private fun OfflineDownloadsShelf(navController: NavController) {
                         else -> playlistRoute(id, c.name)
                     })
                 },
-                modifier = card.immersiveGlassSurface(Immersive.Card).padding(HomeCardInset),
+                modifier = card.immersiveCardSurface(Immersive.Card).padding(HomeCardInset),
             )
         }
     }

@@ -46,7 +46,7 @@ internal fun AdaptiveLiquidGlassRow() {
             AdaptiveGlassSetting.NEEDS_GLASS -> R.string.settings_adaptive_liquid_glass_needs_glass
             AdaptiveGlassSetting.LEGACY_LOOK -> R.string.settings_adaptive_liquid_glass_legacy_look
             AdaptiveGlassSetting.UNSUPPORTED -> R.string.settings_adaptive_liquid_glass_unsupported
-            AdaptiveGlassSetting.REDUCED -> R.string.settings_liquid_glass_reduced
+            AdaptiveGlassSetting.REDUCED -> R.string.settings_glass_eased
         }),
     )
 }

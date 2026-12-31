@@ -274,6 +274,18 @@ class FullBleedPanelEntryTest {
         control(R.string.immersive_player_play).assertIsDisplayed()
     }
 
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun aTapOnTheWideSleevePutsTheControlsAwayAndBack() {
+        show(reduce = true)
+        rule.onNodeWithTag("wideFullBleedSleeve").performTouchInput { click() }
+        draw(400)
+        control(R.string.immersive_player_play).performTouchInput { click() }
+        draw(400)
+        assertEquals("A control out of sight is not pressed", 0, transportTaps)
+        control(R.string.immersive_player_play).assertIsDisplayed().performTouchInput { click() }
+        assertEquals(1, transportTaps)
+    }
+
     @Test @Config(qualifiers = "w740dp-h320dp-land-xhdpi")
     fun cinematicShortAndLargeTextKeepAccessibleTouchAndKeyboardTransport() {
         show(reduce = true, fontScale = 1.7f)

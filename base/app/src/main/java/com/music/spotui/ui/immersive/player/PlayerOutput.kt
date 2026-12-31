@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import app.myspoti.engine.R
@@ -100,7 +101,7 @@ internal fun sleepTimeLeft(): String? {
 
 /** The quiet line under the player's last row: where the sound goes, and when the sleep timer ends it. */
 @Composable
-internal fun PlayerStatusLine(modifier: Modifier = Modifier) {
+internal fun PlayerStatusLine(modifier: Modifier = Modifier, style: TextStyle = Immersive.Caption) {
     val device = activeDeviceLabel()
     val sleep = sleepTimeLeft()
     // "Don't count this" is said first: it is the one a person forgets they left on.
@@ -110,7 +111,7 @@ internal fun PlayerStatusLine(modifier: Modifier = Modifier) {
     val quiet = LocalPlayerQuiet.current
     Text(
         text = if (quietPlays == null) line else stringResource(R.string.player_status_pair, quietPlays, line),
-        style = Immersive.Caption,
+        style = style,
         color = ColorProducer { tint.value.copy(alpha = quiet) },
         textAlign = TextAlign.Center,
         maxLines = 1,

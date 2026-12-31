@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,11 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -45,6 +50,17 @@ import kotlinx.coroutines.delay
 
 private const val COVER_ONLY_PROGRESS_MS = 500L
 private const val COVER_ONLY_FADE_MS = 260
+
+/** The cover standing alone, as the player hands it to its arrangement on its side. */
+internal class CoverOnly(val enabled: Boolean, val on: Boolean, val away: State<Float>, val set: (Boolean) -> Unit)
+
+/** False while the player is still opening: a second tap on the mini lands on the cover. */
+@Composable
+internal fun rememberCoverReady(): Boolean {
+    val dock = LocalFluidPlayerDock.current
+    val ready by remember(dock) { derivedStateOf { (dock?.controlsOpacity() ?: 1f) >= 0.99f } }
+    return ready
+}
 
 /** How far the controls are put away for the cover (0 all there, 1 gone). Read while drawing. */
 @Composable
@@ -65,13 +81,51 @@ internal fun Modifier.coverOnlyTap(enabled: Boolean, on: Boolean, onToggle: () -
     onClick = onToggle,
 )
 
+/** Over controls that are out of sight: none is pressed unseen, and a tap brings them back. */
+@Composable
+internal fun BoxScope.CoverOnlyShield(onShow: () -> Unit) {
+    val label = stringResource(R.string.player_controls_show)
+    Box(
+        Modifier.matchParentSize().semantics { contentDescription = label }.clickable(
+            interactionSource = remember { MutableInteractionSource() }, indication = null,
+            role = Role.Button, onClick = onShow,
+        ),
+    )
+}
+
+/** Controls that go away for the cover. With [state], the thin line and the source stay in their place. */
+@Composable
+internal fun CoverOnlyArea(
+    cover: CoverOnly,
+    modifier: Modifier = Modifier,
+    state: ImmersivePlayerState? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Box(modifier) {
+        Column(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - cover.away.value }, content = content)
+        if (state != null) CoverOnlyFoot(state, cover.on, cover.away, 0.dp, top = 8.dp, gap = 8.dp) { cover.set(false) }
+        else if (cover.on) CoverOnlyShield { cover.set(false) }
+    }
+}
+
 /**
  * What stays in the controls' place while only the cover is up: where the music plays from, and a
  * thin line for how far it is. It lies over the controls and takes their touches, so none of them
  * is pressed unseen; a tap anywhere on it brings them back.
  */
 @Composable
-internal fun BoxScope.CoverOnlyFoot(state: ImmersivePlayerState, on: Boolean, away: State<Float>, gutter: Dp, onShow: () -> Unit) {
+internal fun BoxScope.CoverOnlyFoot(
+    state: ImmersivePlayerState,
+    on: Boolean,
+    away: State<Float>,
+    gutter: Dp,
+    top: Dp = 22.dp,
+    gap: Dp = 18.dp,
+    ink: Color = Immersive.OnArtwork,
+    fromStyle: TextStyle = Immersive.Caption,
+    nameStyle: TextStyle = Immersive.Subhead,
+    onShow: () -> Unit,
+) {
     val drawn by remember(away) { derivedStateOf { away.value > 0.01f } }
     if (!on && !drawn) return
     val latest by rememberUpdatedState(state)
@@ -86,7 +140,6 @@ internal fun BoxScope.CoverOnlyFoot(state: ImmersivePlayerState, on: Boolean, aw
     val (from, name) = playingFromLabels(SongPlayer.nowPlaying.value, "")
     val tint = LocalPlayerTint.current
     val quiet = LocalPlayerQuiet.current
-    val ink = Immersive.OnArtwork
     Box(
         Modifier.matchParentSize()
             .then(
@@ -100,7 +153,7 @@ internal fun BoxScope.CoverOnlyFoot(state: ImmersivePlayerState, on: Boolean, aw
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(Modifier.fillMaxWidth(), Arrangement.Top, Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(top))
             Box(
                 Modifier.fillMaxWidth().height(3.dp).drawBehind {
                     val y = size.height / 2f
@@ -112,10 +165,10 @@ internal fun BoxScope.CoverOnlyFoot(state: ImmersivePlayerState, on: Boolean, aw
                     if (share > 0f) drawLine(ink.copy(alpha = 0.90f), Offset(inset, y), Offset(inset + reach * share, y), size.height, StrokeCap.Round)
                 },
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(gap))
             Text(
                 text = from,
-                style = Immersive.Caption,
+                style = fromStyle,
                 color = ColorProducer { tint.value.copy(alpha = quiet) },
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -123,7 +176,7 @@ internal fun BoxScope.CoverOnlyFoot(state: ImmersivePlayerState, on: Boolean, aw
             )
             if (name.isNotBlank()) Text(
                 text = name,
-                style = Immersive.Subhead,
+                style = nameStyle,
                 color = ColorProducer { tint.value },
                 textAlign = TextAlign.Center,
                 maxLines = 1,

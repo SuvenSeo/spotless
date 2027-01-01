@@ -2,6 +2,7 @@ package com.music.spotui.ui.immersive.people
 
 import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.components.rememberKept
+import com.music.spotui.ui.immersive.components.ImmersiveDropdownMenu
 import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.Text
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -240,7 +240,7 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
                             contentDescription = stringResource(R.string.profile_more_options),
                             onClick = { barMenu = true },
                         )
-                        DropdownMenu(expanded = barMenu, onDismissRequest = { barMenu = false }, containerColor = Immersive.Raised) {
+                        ImmersiveDropdownMenu(expanded = barMenu, onDismiss = { barMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(if (b) R.string.profile_unblock else R.string.profile_block), style = Immersive.Body) },
                                 onClick = {

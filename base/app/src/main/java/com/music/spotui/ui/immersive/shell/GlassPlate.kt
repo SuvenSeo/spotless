@@ -9,6 +9,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.border
+import androidx.compose.ui.unit.dp
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.HighlightElement
 import com.music.spotui.ui.immersive.shell.backdrop.internal.ShapeProvider
@@ -27,6 +29,8 @@ internal fun Modifier.immersiveGlassPlate(shape: Shape, fill: Color = glassPlate
         .clip(shape)
         .background(fill)
         .background(if (light) PlateSheenLight else PlateSheenDark)
+        // A white plate on the pale page has only this line to tell where it ends.
+        .then(if (light) Modifier.border(0.5.dp, Immersive.GlassEdge, shape) else Modifier)
 }
 
 /** The live glass's specular rim on its own, over whatever a control already draws. */

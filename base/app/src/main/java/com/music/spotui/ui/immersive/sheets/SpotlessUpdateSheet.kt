@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.BuildConfig
 import app.myspoti.engine.R
+import com.music.spotui.ui.immersive.shell.glassRim
 import com.music.spotui.data.api.AppUpdater
 import com.music.spotui.data.api.ReleaseHistory
 import com.music.spotui.data.api.ReleaseHistoryView
@@ -323,7 +324,7 @@ private fun UpdateDetails(release: UpdateChecker.Release, state: AppUpdater.Stat
 
 @Composable
 private fun ReleaseActionButton(action: ReleaseAction, primary: Boolean, compact: Boolean) {
-    val shape = if (primary) Modifier.background(SpotlessHomeGreen, CircleShape) else Modifier
+    val shape = if (primary) Modifier.glassRim(CircleShape).background(SpotlessHomeGreen, CircleShape) else Modifier
     val top = if (primary) 8.dp else if (compact) 2.dp else 5.dp
     Text(
         action.label,

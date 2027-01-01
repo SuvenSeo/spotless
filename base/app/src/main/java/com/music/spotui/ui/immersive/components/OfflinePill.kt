@@ -3,8 +3,6 @@ package com.music.spotui.ui.immersive.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -32,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -44,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import app.myspoti.engine.R
+import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.data.Connection
 import com.music.spotui.data.DataSaver
 import com.music.spotui.data.offline.OfflineStore
@@ -155,7 +153,6 @@ internal fun FluidConnectionPill(
         ConnectionCue.AVAILABLE -> R.string.fluid_network_returned
     }
     val shape = RoundedCornerShape(20.dp)
-    val plate = if (restored) HomeAccent.copy(alpha = .09f).compositeOver(Immersive.Raised) else Immersive.Raised
     Box(
         modifier.fillMaxSize().navigationBarsPadding().padding(bottom = Immersive.BottomChrome, start = 16.dp, end = 16.dp),
         contentAlignment = Alignment.BottomCenter,
@@ -166,8 +163,8 @@ internal fun FluidConnectionPill(
                     alpha = progress.value
                     translationY = (1f - progress.value) * 5.dp.toPx()
                 }
-                .background(plate, shape)
-                .border(.5.dp, Immersive.GlassEdge, shape)
+                // It floats over the page and the bars, so it is the same glass as they are.
+                .immersiveGlassSurface(shape)
                 .padding(horizontal = 15.dp, vertical = 9.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -176,7 +173,7 @@ internal fun FluidConnectionPill(
             Icon(
                 if (restored) Icons.Rounded.CheckCircle else Icons.Rounded.CloudOff,
                 contentDescription = null,
-                tint = if (restored) Immersive.inkOn(HomeAccent, plate) else Immersive.TextSecondary,
+                tint = if (restored) Immersive.inkOn(HomeAccent, Immersive.GlassGround) else Immersive.TextSecondary,
                 modifier = Modifier.size(16.dp),
             )
             Text(stringResource(text), style = Immersive.Subhead, color = Immersive.Text)

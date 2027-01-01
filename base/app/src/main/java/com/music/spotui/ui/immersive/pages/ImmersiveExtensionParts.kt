@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.myspoti.engine.R
 import app.myspoti.extensions.StoreAction
+import com.music.spotui.ui.immersive.shell.glassRim
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
@@ -144,6 +145,7 @@ internal fun ImmersiveStateButton(
         StoreAction.INSTALLED -> Triple(R.string.extensions_up_to_date, Immersive.Raised, Immersive.TextSecondary)
         StoreAction.INCOMPATIBLE -> Triple(R.string.extensions_install, Immersive.Raised, Immersive.TextTertiary)
     }
+    val shape = if (large) Immersive.Button else CircleShape
     val click = when (action) {
         StoreAction.INSTALL, StoreAction.UPDATE -> onInstall
         StoreAction.INSTALLED -> onOpen
@@ -152,7 +154,9 @@ internal fun ImmersiveStateButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = sizing
-            .clip(if (large) Immersive.Button else CircleShape)
+            // The page's one large button is glass; the small ones stand in a list, one to a row, and stay flat.
+            .then(if (large) Modifier.glassRim(shape) else Modifier)
+            .clip(shape)
             .background(fill)
             .immersiveClickable(onClick = click, enabled = action != StoreAction.INCOMPATIBLE)
             .padding(horizontal = if (large) 20.dp else 14.dp),

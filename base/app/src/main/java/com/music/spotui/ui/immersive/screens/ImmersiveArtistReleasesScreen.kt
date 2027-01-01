@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import app.myspoti.engine.R
+import com.music.spotui.ui.immersive.shell.glassRim
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.AlbumsModel
 import com.music.spotui.ui.immersive.Immersive
@@ -179,14 +181,16 @@ private fun ReleaseRow(album: AlbumsModel, onClick: () -> Unit) {
     )
 }
 
-/** A filter pill: the accent when it is on, the raised grey when it is not. */
+/** A filter pill: the accent when it is on, a clear glass plate when it is not. */
 @Composable
 private fun ReleaseFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .immersiveClickable(onClick = onClick)
-            .clip(CircleShape)
-            .background(if (selected) Immersive.Accent else Immersive.Raised)
+            .then(
+                if (selected) Modifier.glassRim(CircleShape).clip(CircleShape).background(Immersive.Accent)
+                else Modifier.immersiveGlassPlate(CircleShape),
+            )
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -9,6 +9,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import com.music.spotui.ui.immersive.shell.glassPlateFill
+import com.music.spotui.ui.immersive.shell.glassRim
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.look.rememberFluidMotion
 import androidx.compose.foundation.horizontalScroll
@@ -77,6 +81,8 @@ internal fun ImmersiveChip(
     selected: Boolean,
     shape: androidx.compose.ui.graphics.Shape = ChipShape,
     homeGlass: Boolean = false,
+    /** The glass of a chip that is off; a chip on a floating bar asks for a heavier one. */
+    plate: Color = glassPlateFill(),
     onClick: () -> Unit,
 ) {
     val haptics = rememberSpotlessHapticFeedback()
@@ -102,9 +108,11 @@ internal fun ImmersiveChip(
     ) {
         Box(
             modifier = (if (homeGlass) {
-                Modifier.clip(chipShape).then(if (selected) Modifier.background(Immersive.PressedFill) else Modifier)
+                Modifier.then(if (selected) Modifier.glassRim(chipShape) else Modifier)
+                    .clip(chipShape).then(if (selected) Modifier.background(Immersive.PressedFill) else Modifier)
                     .heightIn(min = 48.dp).widthIn(min = 56.dp)
-            } else Modifier.clip(chipShape).background(if (selected) Immersive.Text else Immersive.Raised))
+            } else if (selected) Modifier.glassRim(chipShape).clip(chipShape).background(Immersive.Text)
+            else Modifier.immersiveGlassPlate(chipShape, plate))
                 .padding(horizontal = if (homeGlass) 6.dp else 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -144,6 +152,8 @@ internal fun ImmersiveHomeFacets(
 ) {
     val parent = com.music.spotui.data.entity.HomeSubChips.parentOf(facet) ?: facet
     val subs = com.music.spotui.data.entity.HomeSubChips.byParent[parent].orEmpty()
+    // These chips stand on a bar with the page moving under it: enough body to keep their words apart from it.
+    val plate = Immersive.Raised.copy(alpha = 0.60f)
     val categoryIds = listOfNotNull("music-chip", "podcasts-chip".takeIf { podcasts }, "audiobooks-chip".takeIf { podcasts })
     if (homeGlass && facet.isEmpty()) {
         // Let large fonts and long translations wrap whole chips rather than clipping the last
@@ -162,9 +172,9 @@ internal fun ImmersiveHomeFacets(
     }
     ImmersiveChipRow(horizontalPadding = horizontalPadding, verticalPadding = if (homeGlass) 4.dp else 0.dp) {
         if (facet.isEmpty()) {
-            ImmersiveChip(labels[""].orEmpty(), selected = true, homeGlass = homeGlass) {}
+            ImmersiveChip(labels[""].orEmpty(), selected = true, homeGlass = homeGlass, plate = plate) {}
             for (id in categoryIds) {
-                ImmersiveChip(labels[id].orEmpty(), selected = false, homeGlass = homeGlass) { select(id) }
+                ImmersiveChip(labels[id].orEmpty(), selected = false, homeGlass = homeGlass, plate = plate) { select(id) }
             }
             return@ImmersiveChipRow
         }
@@ -173,7 +183,7 @@ internal fun ImmersiveHomeFacets(
             Modifier.size(48.dp).immersiveClickable(onClick = { select("") }),
             contentAlignment = Alignment.Center,
         ) {
-            Box(if (homeGlass) Modifier else Modifier.clip(ChipShape).background(Immersive.Raised).padding(horizontal = 8.dp, vertical = 7.dp)) {
+            Box(if (homeGlass) Modifier else Modifier.immersiveGlassPlate(ChipShape, plate).padding(horizontal = 8.dp, vertical = 7.dp)) {
                 androidx.compose.material3.Icon(
                     androidx.compose.material.icons.Icons.Rounded.Close, contentDescription = labels[""],
                     tint = Immersive.Text, modifier = Modifier.size(18.dp),
@@ -182,7 +192,7 @@ internal fun ImmersiveHomeFacets(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             ImmersiveChip(labels[parent] ?: subs.firstOrNull { it.first == parent }?.second.orEmpty(), selected = true,
-                shape = if (subs.isEmpty()) ChipShape else JoinedStart, homeGlass = homeGlass) { select(parent) }
+                shape = if (subs.isEmpty()) ChipShape else JoinedStart, homeGlass = homeGlass, plate = plate) { select(parent) }
             val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
             subs.forEachIndexed { i, (id, label) ->
                 // Slides out of the picked chip the first time it shows.
@@ -192,7 +202,7 @@ internal fun ImmersiveHomeFacets(
                     enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start) + androidx.compose.animation.fadeIn(),
                 ) {
                     ImmersiveChip(label, selected = facet == id,
-                        shape = if (i == subs.lastIndex) JoinedEnd else RoundedCornerShape(4.dp), homeGlass = homeGlass) { select(id) }
+                        shape = if (i == subs.lastIndex) JoinedEnd else RoundedCornerShape(4.dp), homeGlass = homeGlass, plate = plate) { select(id) }
                 }
             }
         }

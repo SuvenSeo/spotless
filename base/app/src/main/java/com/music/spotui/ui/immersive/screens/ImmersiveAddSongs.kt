@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import app.myspoti.engine.R
+import com.music.spotui.ui.immersive.shell.glassRim
 import com.music.spotui.data.entity.ContextPageModel
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.ui.immersive.Immersive
@@ -172,7 +173,7 @@ internal fun ImmersiveAddSongs(
                 )
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.immersiveClickable(onClick = onClose).height(46.dp).clip(CircleShape)
+                    modifier = Modifier.immersiveClickable(onClick = onClose).height(46.dp).glassRim(CircleShape).clip(CircleShape)
                         .background(ink.primary).padding(horizontal = 26.dp),
                 ) { Text(stringResource(R.string.done), style = Immersive.BodyStrong.copy(color = light.palette.ground)) }
             }

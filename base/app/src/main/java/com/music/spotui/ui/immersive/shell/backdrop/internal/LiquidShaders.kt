@@ -31,7 +31,7 @@ float3 readable(float3 rgb, float open) {
     float pale = tone.x;
     float3 c = pale > 0.5 ? float3(1.0) - rgb : rgb;
     float limit = pale > 0.5 ? 1.0 - tone.y : tone.y;
-    limit += (1.0 - limit) * 0.6 * open;
+    limit += (1.0 - limit) * 0.3 * open;
     // A breath of light so the glass still shows over a flat black (or white) page.
     c = c + (float3(1.0) - c) * tone.z;
     float l = dot(c, LUMA);
@@ -64,17 +64,18 @@ float3 liquid(half4 under, float2 n, float inside, float2 at, float2 halfSize) {
     back *= back;
     float ring = (inside - bezel * 0.55) / max(bezel * 0.35, 1.0);
     float shade = exp(-ring * ring);
-    c *= 1.0 - shade * (0.10 * back + 0.035) * (tone.x > 0.5 ? 0.45 : 1.0);
-    float3 glint = mix(float3(1.0), c, 0.35);
-    float shine = pool * (0.26 * key + 0.15 * back + 0.035) * light.z;
+    c *= 1.0 - shade * (0.05 * back + 0.015) * (tone.x > 0.5 ? 0.45 : 1.0);
+    // Apple's edge light is near white: a little of the page's colour, never a coloured halo.
+    float3 glint = mix(float3(1.0), c, 0.12);
+    float shine = pool * (0.15 * key + 0.09 * back + 0.015) * light.z;
     c += (glint - c) * clamp(shine, 0.0, 1.0);
 
-    // A finger lights the glass from where it touches.
+    // A finger lights the glass from where it touches, and the light spreads as the press deepens.
     if (touch.z > 0.0) {
         float2 d = at - touch.xy;
-        float reach = max(min(halfSize.x, halfSize.y) * 1.8, 1.0);
+        float reach = max(min(halfSize.x, halfSize.y) * (0.9 + 1.5 * touch.z), 1.0);
         float glow = touch.z * exp(-dot(d, d) / (reach * reach));
-        c += (float3(1.0) - c) * glow * (tone.x > 0.5 ? 0.35 : 0.20);
+        c += (float3(1.0) - c) * glow * (tone.x > 0.5 ? 0.40 : 0.26);
     }
     return c;
 }

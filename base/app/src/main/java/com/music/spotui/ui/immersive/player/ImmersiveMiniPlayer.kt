@@ -32,7 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -339,7 +339,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipNext,
+                    imageVector = Icons.Rounded.FastForward,
                     contentDescription = stringResource(R.string.immersive_player_next),
                     tint = Immersive.Text,
                     modifier = Modifier.size(GLYPH_SIZE),

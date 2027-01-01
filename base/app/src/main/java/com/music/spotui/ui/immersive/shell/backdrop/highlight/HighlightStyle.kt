@@ -58,7 +58,9 @@ interface HighlightStyle {
         override val color: Color = Color.White.copy(alpha = 0.5f),
         override val blendMode: BlendMode = BlendMode.Plus,
         val angle: Float = 45f,
-        @param:FloatRange(from = 0.0) val falloff: Float = 1f
+        @param:FloatRange(from = 0.0) val falloff: Float = 1f,
+        /** The least the rim shows anywhere round the shape, 0..1 (Spotless). */
+        @param:FloatRange(from = 0.0, to = 1.0) val floor: Float = 0f,
     ) : HighlightStyle {
 
         override fun DrawScope.createShader(
@@ -75,6 +77,7 @@ interface HighlightStyle {
                     setColorUniform("color", color.copy(alpha = 1f))
                     setFloatUniform("angle", angle * (PI / 180f).toFloat())
                     setFloatUniform("falloff", falloff)
+                    setFloatUniform("rimFloor", floor)
                 }
             } else {
                 null

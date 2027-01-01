@@ -1,5 +1,6 @@
 package com.music.spotui.ui.immersive.pages
 
+import com.music.spotui.ui.immersive.components.ImmersiveGlassSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -65,17 +64,7 @@ internal fun ImmersiveExtRow(
 /** A switch in the Immersive colours, for the end of a row that also opens something. */
 @Composable
 internal fun ImmersiveSwitch(checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onChecked,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = Color.White,
-            checkedTrackColor = Immersive.Accent,
-            uncheckedThumbColor = Color.White,
-            uncheckedTrackColor = Immersive.SwitchTrack,
-            uncheckedBorderColor = Color.Transparent,
-        ),
-    )
+    ImmersiveGlassSwitch(checked = checked, onCheckedChange = onChecked)
 }
 
 /** A bare 32 dp icon button for the end of a row (a bin, an arrow, a refresh). */

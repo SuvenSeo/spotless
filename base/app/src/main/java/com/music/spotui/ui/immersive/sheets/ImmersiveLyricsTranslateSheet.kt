@@ -7,6 +7,9 @@
  */
 package com.music.spotui.ui.immersive.sheets
 
+import com.music.spotui.ui.immersive.components.ImmersiveGlassSwitch
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,8 +21,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -159,11 +160,12 @@ private fun TranslateSwitchRow(
 ) {
     // The sheet's accent is a State: read where the switch paints it, so only this row follows its fade.
     val accent = LocalImmersiveSheetAccent.current
+    val source = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, interactionSource = source, indication = LocalIndication.current, onValueChange = onCheckedChange)
             .heightIn(min = 52.dp)
             .padding(horizontal = 22.dp, vertical = 10.dp),
     ) {
@@ -179,20 +181,12 @@ private fun TranslateSwitchRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        Switch(
+        ImmersiveGlassSwitch(
             checked = checked,
-            onCheckedChange = null,
             enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = accent.value,
-                uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = Immersive.SwitchTrack,
-                uncheckedBorderColor = Color.Transparent,
-                disabledCheckedTrackColor = accent.value.copy(alpha = 0.4f),
-                disabledUncheckedTrackColor = Immersive.SwitchTrackOff,
-                disabledUncheckedBorderColor = Color.Transparent,
-            ),
+            interactionSource = source,
+            onDrag = onCheckedChange,
+            onColor = { accent.value },
         )
     }
 }

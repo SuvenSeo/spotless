@@ -274,7 +274,7 @@ internal fun TabBarContent(
         ) {
             // Search is the odd one out: a circle of its own beside the pill.
             pillTabs.forEach { item ->
-                val tint = if (selectedTab == item.route) Immersive.AccentInk else Immersive.Text.copy(alpha = 0.65f)
+                val tint = if (selectedTab == item.route) Immersive.AccentInk else Immersive.Text.copy(alpha = TAB_REST_ALPHA)
                 tab(
                     key = item.route,
                     icon = {
@@ -306,7 +306,7 @@ internal fun TabBarContent(
                 icon = {
                     TabIcon(
                         Routes.Search,
-                        if (selectedTab == Routes.Search.route) Immersive.AccentInk else Immersive.Text.copy(alpha = 0.65f),
+                        if (selectedTab == Routes.Search.route) Immersive.AccentInk else Immersive.Text.copy(alpha = TAB_REST_ALPHA),
                         named = true,
                         selected = selectedTab == Routes.Search.route,
                         useCompactGlyphs = useCompactGlyphs,
@@ -350,6 +350,9 @@ private fun tabLabel(item: Routes): String =
 @Composable
 internal fun barLabel(item: Routes): String =
     if (item == Routes.Library) stringResource(R.string.aa_library) else tabLabel(item)
+
+/** A tab not in use: nearly the full label colour, as Apple's bars, so only the accent sets the current one apart. */
+private const val TAB_REST_ALPHA = 0.88f
 
 private const val TAB_GLYPH_SLOT_DP = 25f
 private const val COMPACT_TAB_GLYPH_DP = 31f

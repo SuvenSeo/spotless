@@ -179,7 +179,7 @@ internal val GlassClearTint: Color get() = GlassTint.copy(alpha = if (Immersive.
 private const val LARGE_TINT_ALPHA = 0.48f
 
 private val GlassShadow: Shadow get() =
-    Shadow(radius = 18.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.12f else 0.22f))
+    Shadow(radius = 24.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.14f else 0.20f))
 
 /**
  * The specular rim: two arcs of light on the edges facing towards and away from [GlassLight], which
@@ -202,14 +202,44 @@ internal fun rememberGlassRim(light: Boolean): () -> Highlight? = remember(light
     }
 }
 
+/**
+ * The rim of the floating glass: a thin neutral line all round that brightens where it faces the
+ * light and away from it. Controls drawn into a page keep [rememberGlassRim].
+ */
+@Composable
+internal fun rememberMaterialRim(light: Boolean): () -> Highlight? = remember(light) {
+    {
+        val to = GlassLight.toLight
+        Highlight(
+            width = 0.9f.dp,
+            alpha = if (light) 0.95f else 0.6f,
+            style = HighlightStyle.Default(
+                color = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Color.White else Color.White.copy(alpha = 0.35f),
+                angle = Math.toDegrees(kotlin.math.atan2(to.y, to.x).toDouble()).toFloat(),
+                falloff = 3.2f,
+                floor = 0.22f,
+            ),
+        )
+    }
+}
+
 /** Surfaces up to this size grow the most when pressed. */
 private val PRESS_SMALL = 72.dp
 
-/** The floating chrome's blur: enough to keep its labels calm, little enough to stay clear. */
-internal const val CHROME_BLUR_DP = 4.5f
+/** The floating chrome's blur, as Apple's regular glass: the page stays there as soft shape and colour. */
+internal const val CHROME_BLUR_DP = 9f
 
 /** How much the lens bulges while the glass is pressed (fraction of its refraction). */
 private const val PRESS_BULGE = 0.35f
+
+/** The curved edge of a thin bar or button, dp: a narrow rim, so the middle is left undistorted. */
+internal const val CHROME_BEZEL_MAX_DP = 16f
+
+/** How far the very edge of a thin surface reads inwards, in bezels. */
+internal const val CHROME_BEND = 1.25f
+
+/** How much richer than the page its colours come through the glass. */
+internal fun glassSaturation(light: Boolean): Float = if (light) 1.2f else 1.35f
 
 /** How far the glass diffuses the page behind it, on the Clear to Solid scale ([GlassStrengthPref]). */
 internal fun diffusionAt(strength: Float): Float = mix(0.85f, 1.15f, strength.coerceIn(0f, 1f))
@@ -301,14 +331,14 @@ private fun Modifier.immersiveGlassMaterial(
             // The floating chrome is thin glass however tall it stands: clear, so the page
             // shows bending through it, not frosted like a sheet.
             val depth = if (chrome) 0f else ((minDp - THIN_DP) / (LARGE_DP - THIN_DP)).coerceIn(0f, 1f)
-            // Vibrancy: the colours behind the glass come through richer than they are.
-            colorControls(brightness = if (lightGlass) 0.08f else 0f, saturation = if (lightGlass) 1.25f else 1.7f)
-            blur((if (chrome) CHROME_BLUR_DP else mix(2.5f, 13f, depth)) * density * k * diffusion)
+            // Vibrancy: the colours behind the glass come through a little richer than they are.
+            colorControls(brightness = if (lightGlass) 0.1f else 0f, saturation = glassSaturation(lightGlass))
+            blur((if (chrome) CHROME_BLUR_DP else mix(5f, 15f, depth)) * density * k * diffusion)
             if (bend) {
                 val pressed = press?.invoke() ?: 0f
-                // Sheets keep a deep curved edge, so the page visibly bends round them.
-                val bezel = mix((minDp * 0.45f).coerceAtMost(22f), 36f, depth)
-                val reach = bezel * mix(2.1f, 1.6f, depth) * (1f + PRESS_BULGE * pressed)
+                // Apple bends the page only at the rim: gently on bars, a little wider on sheets.
+                val bezel = mix((minDp * 0.28f).coerceAtMost(CHROME_BEZEL_MAX_DP), 26f, depth)
+                val reach = bezel * mix(CHROME_BEND, 1.1f, depth) * (1f + PRESS_BULGE * pressed)
                 if (optics != null) {
                     // The chrome's body is one weight; every other surface's follows its size.
                     val body = if (chrome) optics else optics.copy(
@@ -321,8 +351,9 @@ private fun Modifier.immersiveGlassMaterial(
                     liquidLens(
                         bezel = bezel * density * k,
                         bend = reach * density * k,
-                        zoom = if (chrome && minDp > PRESS_SMALL.value) 0.03f else mix(0.06f, 0f, depth),
-                        dispersion = 0.12f,
+                        zoom = 0f,
+                        // No colour fringes: Apple's glass has none to see, and it reads the page once.
+                        dispersion = 0f,
                         optics = body,
                         // A tilt re-records the glass that reads it here, so only the bars and
                         // buttons do; every surface's rim still follows the light.
@@ -348,8 +379,8 @@ private fun Modifier.immersiveGlassMaterial(
     val layerBlock = remember(press) {
         press?.let { p ->
             val block: GraphicsLayerScope.() -> Unit = {
-                // Glass swells under a finger, a button more than a plate.
-                val grow = if (size.minDimension <= PRESS_SMALL.toPx()) 0.06f else 0.012f
+                // Glass flexes up under a finger, a button more than a plate.
+                val grow = if (size.minDimension <= PRESS_SMALL.toPx()) 0.10f else 0.025f
                 val s = 1f + grow * p()
                 scaleX = s
                 scaleY = s
@@ -361,7 +392,7 @@ private fun Modifier.immersiveGlassMaterial(
         backdrop = backdrop,
         shape = { shape },
         effects = effects,
-        highlight = if (rim) rememberGlassRim(lightGlass) else null,
+        highlight = if (rim) rememberMaterialRim(lightGlass) else null,
         shadow = if (rim) ({ GlassShadow }) else null,
         layerBlock = layerBlock,
         onDrawSurface = if (optics == null) surface else null,

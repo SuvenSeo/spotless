@@ -69,7 +69,7 @@ import com.music.spotui.ui.look.rememberReduceMotion
  * The sheets' corners (BitChord's `SHEET_SHAPE`, now on all four): a sheet is a tray floating an
  * [SHEET_EDGE_INSET] above the bottom of the window, so its bottom corners are seen.
  */
-val ImmersiveSheetShape = RoundedCornerShape(28.dp)
+val ImmersiveSheetShape = RoundedCornerShape(34.dp)
 
 /** How far a sheet floats from the sides of the window, and its corner radius' own air. */
 val SHEET_EDGE_INSET = 8.dp

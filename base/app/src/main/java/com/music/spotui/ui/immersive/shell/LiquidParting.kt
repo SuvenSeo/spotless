@@ -65,7 +65,7 @@ internal fun LiquidPartingPlate(glass: PartingGlass, modifier: Modifier = Modifi
     val effects = remember(glass, optics, strength, light) {
         val block: com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope.() -> Unit = {
             val k = GLASS_RESOLUTION_SCALE
-            colorControls(brightness = if (light) 0.08f else 0f, saturation = if (light) 1.25f else 1.7f)
+            colorControls(brightness = if (light) 0.1f else 0f, saturation = glassSaturation(light))
             blur(CHROME_BLUR_DP * density * k * diffusionAt(strength))
             val margin = PARTING_MARGIN.roundToPx()
             val boxes = listOf(glass.plate, glass.left, glass.right).map {
@@ -77,9 +77,9 @@ internal fun LiquidPartingPlate(glass: PartingGlass, modifier: Modifier = Modifi
                 boxes = boxes,
                 radii = floatArrayOf(corner, boxes[1].width / 2f, boxes[2].width / 2f),
                 fuse = (FUSE_JOINED.toPx() + (FUSE_PARTED.toPx() - FUSE_JOINED.toPx()) * t) * k,
-                bezel = 22.dp.toPx() * k,
-                bend = 46.dp.toPx() * k,
-                dispersion = 0.12f,
+                bezel = CHROME_BEZEL_MAX_DP.dp.toPx() * k,
+                bend = (CHROME_BEZEL_MAX_DP * CHROME_BEND).dp.toPx() * k,
+                dispersion = 0f,
                 optics = optics,
                 light = GlassLight.toLight,
                 lightStrength = if (light) 0.8f else 1f,

@@ -22,6 +22,8 @@ internal data class ChromeGlassOptics(
     val veil: Float get() = (baseAlpha * share).coerceIn(0f, 1f)
 
     companion object {
+        private const val CHROME_SHARE = 0.68f
+
         /** The floating chrome's body, a touch lighter than its tint because the shader adds what is missing. */
         fun forChrome(tint: Color, strength: Float, light: Boolean) = ChromeGlassOptics(
             tint = tint,
@@ -29,7 +31,8 @@ internal data class ChromeGlassOptics(
             // A hair inside the readable limit on the light palette, where near-black ink is the thinner.
             groundLuma = groundLumaAt(strength, light) + if (light) 0.008f else 0f,
             light = light,
-            share = 0.5f + 0.5f * (strength * 2f - 1f).coerceIn(0f, 1f),
+            // Apple's regular glass carries a fair share of its body, so words hold over any cover.
+            share = CHROME_SHARE + (1f - CHROME_SHARE) * (strength * 2f - 1f).coerceIn(0f, 1f),
         )
 
         fun forChrome(tint: Color, intensity: GlassIntensity, light: Boolean) =

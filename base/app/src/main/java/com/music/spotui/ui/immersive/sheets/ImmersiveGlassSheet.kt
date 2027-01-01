@@ -1,5 +1,10 @@
 package com.music.spotui.ui.immersive.sheets
 
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.LocalOverscrollFactory
@@ -131,6 +136,12 @@ internal fun ImmersiveSheetOnGlass(
         // an option turning into a second line) travels to its new height on the look's spring:
         // the glass edge moves with it, and nothing below it snaps to its new place.
         val reduceMotion = rememberReduceMotion()
+        val page = Immersive.Page
+        val solid = animateFloatAsState(
+            targetValue = if (sheetState.hasPartiallyExpandedState && sheetState.targetValue == SheetValue.Expanded) FULL_SHEET_SOLID else 0f,
+            animationSpec = if (reduceMotion) snap() else tween(ImmersiveMotion.MEDIUM_MS),
+            label = "fullSheet",
+        )
         CompositionLocalProvider(
             LocalImmersiveSheetAccent provides accent,
             // The sheet is its own ground: a tinted page's ink stays with the page behind it.
@@ -156,6 +167,12 @@ internal fun ImmersiveSheetOnGlass(
                         },
                     )
                     .immersiveGlassSurface(ImmersiveSheetShape, tint = tint)
+                    // As iOS's sheets: pulled up to full height the glass turns more solid, so a long
+                    // list reads on its own ground.
+                    .drawBehind {
+                        val a = solid.value
+                        if (a > 0f) drawOutline(ImmersiveSheetShape.createOutline(size, layoutDirection, this), page.copy(alpha = a))
+                    }
                     .animateContentSize(if (reduceMotion) snap() else ImmersiveMotion.sizeSpring()),
             ) {
                 // Drawn rather than taken from BottomSheetDefaults, whose handle carries 22 dp of
@@ -172,6 +189,9 @@ internal fun ImmersiveSheetOnGlass(
         }
     }
 }
+
+/** How much of the page colour a sheet pulled to full height takes on over its glass. */
+private const val FULL_SHEET_SOLID = 0.55f
 
 /**
  * The grab handle, as a control: a tap opens a half-open sheet and closes an open one, and TalkBack

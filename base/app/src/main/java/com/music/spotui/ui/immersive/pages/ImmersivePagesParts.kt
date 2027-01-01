@@ -5,6 +5,15 @@
  */
 package com.music.spotui.ui.immersive.pages
 
+import com.music.spotui.ui.immersive.shell.rememberGlassRim
+import kotlin.math.abs
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -99,22 +108,48 @@ internal fun ImmersiveSegmentedControl(
 ) {
     val haptics = rememberSpotlessHapticFeedback()
     val reduceMotion = rememberReduceMotion()
+    // One thumb that slides between the options, as iOS's segmented control: it stretches with its
+    // speed on the way and settles with a little give.
+    val thumb = remember { Animatable(selectedIndex.toFloat()) }
+    LaunchedEffect(selectedIndex, reduceMotion) {
+        val target = selectedIndex.coerceAtLeast(0).toFloat()
+        if (reduceMotion) thumb.snapTo(target)
+        else thumb.animateTo(target, ImmersiveMotion.spring(response = 0.34f, damping = 0.74f))
+    }
+    val accent = Immersive.Accent
+    val sheen = rememberGlassRim(Immersive.light)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .immersiveGlassPlate(CircleShape)
             // Enough of a margin for the track to read as a track: at 2 dp the selected pill sat
             // flush against the container's own edge and the two shapes merged into one.
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(4.dp)
+            .drawBehind {
+                val count = options.size
+                if (count == 0 || selectedIndex < 0) return@drawBehind
+                val gap = SEGMENT_GAP.toPx()
+                val width = (size.width - gap * (count - 1)) / count
+                val stretch = (abs(thumb.velocity) * 0.035f).coerceAtMost(0.22f)
+                val grown = width * (1f + stretch)
+                var left = thumb.value * (width + gap) - (grown - width) / 2f
+                if (layoutDirection == LayoutDirection.Rtl) left = size.width - left - grown
+                val round = CornerRadius(size.height / 2f)
+                drawRoundRect(accent, Offset(left, 0f), Size(grown, size.height), round)
+                // The thumb's own curve of light, only as a thin line along its top.
+                sheen()?.let {
+                    drawRoundRect(
+                        Brush.verticalGradient(0f to Color.White.copy(alpha = 0.55f), 0.5f to Color.Transparent),
+                        Offset(left + 0.5.dp.toPx(), 0.5.dp.toPx()),
+                        Size(grown - 1.dp.toPx(), size.height - 1.dp.toPx()),
+                        round, style = Stroke(1.dp.toPx()), alpha = it.alpha,
+                    )
+                }
+            },
+        horizontalArrangement = Arrangement.spacedBy(SEGMENT_GAP),
     ) {
         options.forEachIndexed { index, label ->
             val chosen = index == selectedIndex
-            val pill by animateColorAsState(
-                targetValue = if (chosen) Immersive.Accent else Color.Transparent,
-                animationSpec = if (reduceMotion) snap() else tween(ImmersiveMotion.FADE_MS),
-                label = "segment pill",
-            )
             val labelColor by animateColorAsState(
                 targetValue = if (chosen) Immersive.OnAccentLabel else Immersive.TextSecondary,
                 animationSpec = if (reduceMotion) snap() else tween(ImmersiveMotion.FADE_MS),
@@ -123,9 +158,7 @@ internal fun ImmersiveSegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .then(if (chosen) Modifier.glassRim(CircleShape) else Modifier)
                     .clip(CircleShape)
-                    .background(pill)
                     .selectable(selected = chosen, role = Role.Tab) {
                         if (!chosen) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -144,6 +177,8 @@ internal fun ImmersiveSegmentedControl(
         }
     }
 }
+
+private val SEGMENT_GAP = 2.dp
 
 /** The track of a settings card's own segment row. */
 @Composable

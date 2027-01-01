@@ -128,10 +128,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.navigation.NavController
 import app.myspoti.engine.R
-import com.bumptech.glide.integration.compose.CrossFade
-import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
-import com.bumptech.glide.integration.compose.GlideImage
-import com.bumptech.glide.integration.compose.placeholder
 import com.music.spotui.ui.components.DevicesSheet
 import com.music.spotui.ui.components.episodeClock
 import com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheet
@@ -161,30 +157,6 @@ import com.music.spotui.ui.look.rememberPauseScale
 import com.music.spotui.ui.components.StarAction
 import com.music.spotui.ui.screens.PlayerCloseChevron
 import kotlin.math.abs
-
-/** Hoisted: Glide's Compose image remembers its request builder by this function's
- * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
-@Composable
-private fun rememberPlayerCoverRequest(state: ImmersivePlayerState, px: Int):
-    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> {
-    val fallback = state.fallbackCoverUrl.takeIf { it.isNotBlank() && it != state.coverUrl }
-    return remember(fallback, px) {
-        { request ->
-            request.override(px).apply {
-                if (fallback != null) {
-                    val original = clone().load(fallback).override(COVER_DECODE_PX)
-                    thumbnail(original)
-                    error(original.clone())
-                }
-            }
-        }
-    }
-}
-
-/** Hoisted so a volume or position recomposition cannot restart the Glide request. */
-private val CoverRequest:
-    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
-    { it.override(COVER_DECODE_PX) }
 
 // Sizes and gaps of the portrait layout, as the player this follows has them.
 private val THUMB_SIZE = 54.dp
@@ -328,7 +300,7 @@ internal val immersivePlayerBackdrop: PlayerGround
  * stay where they are. [navController] is for the "more" sheet (artist, album, playlists…):
  * without it the button is not shown.
  */
-@OptIn(ExperimentalGlideComposeApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ImmersivePlayer(
     state: ImmersivePlayerState,
@@ -366,7 +338,7 @@ fun ImmersivePlayer(
  * Wide windows share this exact player, its local artwork wash, state and actions. Only the
  * layout changes: the sleeve moves beside the controls, leaving room for an inline panel.
  */
-@OptIn(ExperimentalGlideComposeApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppleMusicPlayer(
     state: ImmersivePlayerState,
@@ -385,7 +357,7 @@ private fun AppleMusicPlayer(
     val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
     val light = Immersive.light
     val ink = remember(tintPalette, light) { frostPlayerInk(tintPalette, light, Immersive.OnArtwork, Immersive.Scrim) }
-    val tint = animateColorAsState(ink.tint, tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "appleTint")
+    val tint = animateColorAsState(ink.tint, tintFade(), label = "appleTint")
     val swipe = rememberTrackSwipe { "${state.title}|${state.artist}|${state.fallbackCoverUrl}" }
     val volume = rememberPlayerVolume()
 
@@ -548,15 +520,14 @@ private fun AppleMusicPlayer(
                                 drawContent()
                             } else Modifier),
                         ) { TrackSwipeStage(swipe) {
-                            GlideImage(
-                                model = sleeveUrl.takeIf { it.isNotBlank() },
+                            PlayerCover(
+                                url = sleeveUrl,
+                                fallbackUrl = state.fallbackCoverUrl,
                                 contentDescription = stringResource(R.string.fullbleed_artwork_description),
-                                contentScale = ContentScale.Crop,
-                                transition = CrossFade,
-                                loading = if (continuity) null else placeholder(R.drawable.placeholder),
-                                failure = if (continuity) null else placeholder(R.drawable.placeholder),
                                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (1f - canvasOpen.value) * heroAlpha() },
-                                requestBuilderTransform = rememberPlayerCoverRequest(state, rememberSleeveDecodePx()),
+                                decodePx = rememberSleeveDecodePx(),
+                                skip = swipe.side != 0 || state.blend != null,
+                                placeholders = !continuity,
                             )
                             PlayerCanvasFrame(
                                 canvas = canvas,
@@ -690,10 +661,16 @@ internal fun creditsAlpha(p: Float): Float =
 /** The lyrics or the queue come in last, when the cover and the title have cleared their place. */
 internal fun panelArrival(p: Float): Float = ((p - 0.80f) / 0.20f).coerceIn(0f, 1f)
 
+/** The player warming into another sleeve's colours; a cut under "reduce motion". */
+@Composable
+private fun <T> tintFade(): androidx.compose.animation.core.AnimationSpec<T> =
+    if (com.music.spotui.ui.look.rememberReduceMotion()) androidx.compose.animation.core.snap()
+    else tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS)
+
 /** Takes a too bright (in light, too dark) backdrop down behind the words, not behind the cover. */
 @Composable
 private fun PlayerVeil(strength: Float, dock: FluidPlayerDock? = null) {
-    val veil = animateFloatAsState(strength, tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "playerVeil")
+    val veil = animateFloatAsState(strength, tintFade(), label = "playerVeil")
     val scrim = Immersive.Scrim
     val fade = remember(scrim) { Brush.verticalGradient(0f to scrim.copy(alpha = 0f), 0.46f to scrim) }
     Box(Modifier.fillMaxSize().drawBehind {
@@ -852,7 +829,6 @@ private fun CinematicLandscapeWash(palette: MeshPalette) {
  * On lyrics/queue the sleeve shrinks and the same transport moves beneath it, leaving the
  * right column to the panel. No overlays consume the body hit targets or obscure the control row.
  */
-@OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 private fun CinematicLandscapePlayer(
     state: ImmersivePlayerState,
@@ -935,15 +911,14 @@ private fun CinematicLandscapePlayer(
                                     else if (landscapeStatusFits(windowHeight)) Modifier.coverOnlyTap(cover.enabled, cover.on) { cover.set(!cover.on) }
                                     else Modifier),
                         ) { TrackSwipeStage(swipe, ContentScale.Fit) {
-                            GlideImage(
-                                model = state.coverUrl.takeIf { it.isNotBlank() },
+                            PlayerCover(
+                                url = state.coverUrl,
+                                fallbackUrl = state.fallbackCoverUrl,
                                 contentDescription = stringResource(R.string.fullbleed_artwork_description),
-                                contentScale = ContentScale.Fit,
-                                transition = CrossFade,
-                                loading = placeholder(R.drawable.placeholder),
-                                failure = placeholder(R.drawable.placeholder),
                                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvas.open.value },
-                                requestBuilderTransform = rememberPlayerCoverRequest(state, rememberSleeveDecodePx()),
+                                decodePx = rememberSleeveDecodePx(),
+                                skip = swipe.side != 0 || state.blend != null,
+                                contentScale = ContentScale.Fit,
                             )
                             PlayerCanvasFrame(canvas, PlayerSheet.open.value && state.playing && !state.buffering && !panelOpen,
                                 Modifier.fillMaxSize().graphicsLayer { alpha = canvas.open.value })
@@ -1044,7 +1019,6 @@ private fun CinematicLandscapePlayer(
 }
 
 
-@OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 private fun LandscapePlayer(
     state: ImmersivePlayerState,
@@ -1084,14 +1058,14 @@ private fun LandscapePlayer(
                                     else Modifier.coverOnlyTap(cover.enabled, cover.on) { cover.set(!cover.on) })
                                 .appleCoverArtworkFade(extended = true),
                             ) { TrackSwipeStage(swipe, ContentScale.Fit) {
-                                GlideImage(
-                                    model = state.coverUrl.takeIf { it.isNotBlank() },
+                                PlayerCover(
+                                    url = state.coverUrl,
+                                    fallbackUrl = state.fallbackCoverUrl,
                                     contentDescription = stringResource(R.string.fullbleed_artwork_description),
-                                    contentScale = ContentScale.Fit,
-                                    transition = CrossFade, loading = placeholder(R.drawable.placeholder),
-                                    failure = placeholder(R.drawable.placeholder),
                                     modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvas.open.value },
-                                    requestBuilderTransform = rememberPlayerCoverRequest(state, rememberSleeveDecodePx()),
+                                    decodePx = rememberSleeveDecodePx(),
+                                    skip = swipe.side != 0 || state.blend != null,
+                                    contentScale = ContentScale.Fit,
                                 )
                                 PlayerCanvasFrame(canvas, PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
                                     Modifier.fillMaxSize().graphicsLayer { alpha = canvas.open.value })
@@ -1228,7 +1202,7 @@ private object OriginalPanel {
  * stay where they are. [navController] is for the "more" sheet (artist, album, playlists…):
  * without it the button is not shown.
  */
-@OptIn(ExperimentalGlideComposeApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OriginalImmersivePlayer(
     state: ImmersivePlayerState,
@@ -1247,7 +1221,7 @@ fun OriginalImmersivePlayer(
     val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
     val light = Immersive.light
     val ink = remember(tintPalette, light) { meshPlayerInk(tintPalette, light, Immersive.OnArtwork, Immersive.Scrim) }
-    val tint = animateColorAsState(ink.tint, tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "playerTint")
+    val tint = animateColorAsState(ink.tint, tintFade(), label = "playerTint")
     val swipe = rememberTrackSwipe { "${state.title}|${state.artist}|${state.fallbackCoverUrl}" }
     swipe.gap = with(androidx.compose.ui.platform.LocalDensity.current) { ORIGINAL_PEEK_GAP.toPx() }
     // The card grows out of the mini player's own thumbnail (see FluidPlayerDock).
@@ -1342,7 +1316,9 @@ fun OriginalImmersivePlayer(
         }
         // An AutoMix mix: the content draws in with it and springs back after it, the backdrop stays.
         Box(Modifier.fillMaxSize().mixSqueeze(mixMotion)) {
-        CompositionLocalProvider(LocalPlayerTint provides tint, LocalPlayerQuiet provides ink.quiet) {
+        // The panels' round buttons match the plates of the player they are in, as in Full bleed.
+        val shade = remember(tintPalette) { inlinePlayerPlateShade(artLuminance(tintPalette)) }
+        CompositionLocalProvider(LocalPlayerTint provides tint, LocalPlayerQuiet provides ink.quiet, LocalInlinePlayerPlate provides shade) {
             if (landscape) OriginalLandscapePlayer(
                 state = state,
                 actions = actions,
@@ -1475,18 +1451,14 @@ fun OriginalImmersivePlayer(
                             .then(if (panel != OriginalPanel.NONE) Modifier.playerDismissAction(true) { panel = OriginalPanel.NONE }
                                 else Modifier.coverOnlyTap(enabled = coverReady && !state.adPlaying, on = bare) { coverOnly = !coverOnly }),
                     ) {
-                        GlideImage(
-                            model = state.coverUrl.takeIf { it.isNotBlank() },
+                        PlayerCover(
+                            url = state.coverUrl,
+                            fallbackUrl = state.fallbackCoverUrl,
                             contentDescription = stringResource(R.string.fullbleed_artwork_description),
-                            contentScale = ContentScale.Crop,
-                            transition = CrossFade,
-                            loading = if (continuity) null else placeholder(R.drawable.placeholder),
-                            failure = if (continuity) null else placeholder(R.drawable.placeholder),
                             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = heroAlpha() },
-                            // The box shrinks to the 60dp header thumbnail and grows back: Glide sizes the
-                            // request from the constraints it first sees, so without a fixed size a cover
-                            // first measured (or reloaded) while collapsed stays a small bitmap.
-                            requestBuilderTransform = rememberPlayerCoverRequest(state, originalCoverSize(state)),
+                            decodePx = originalCoverSize(state),
+                            skip = swipe.side != 0 || state.blend != null,
+                            placeholders = !continuity,
                         )
                         SongBlendCover(blend, Modifier.fillMaxSize().graphicsLayer { alpha = heroAlpha() }) { it.override(ORIGINAL_COVER_DECODE_PX) }
                         if (coverPage) Box(
@@ -1705,7 +1677,11 @@ private fun RowScope.OriginalPlayerCredits(
     val sourceShown = sourceInCredits && com.music.spotui.data.preferences.PlayerSourceLinePref.shown
     val sourceLabel = if (sourceShown && !state.adPlaying) playerQualityCaption(state) else ""
     val hasSource = sourceLabel.isNotBlank() && !state.adPlaying
-    val sourceAlpha by animateFloatAsState(if (hasSource) 1f else 0f, tween(250), label = "sourceLine")
+    val sourceAlpha by animateFloatAsState(
+        if (hasSource) 1f else 0f,
+        if (com.music.spotui.ui.look.rememberReduceMotion()) androidx.compose.animation.core.snap() else tween(250),
+        label = "sourceLine",
+    )
     val cinematic = cinematicSize != TextUnit.Unspecified
     val titleSize = if (cinematic) cinematicSize else 20.sp
     val lineH = if (cinematic) cinematicSize * 1.12f else if (state.adPlaying) 24.sp else 22.sp
@@ -1927,7 +1903,6 @@ private fun OriginalControlsActions(
  * are up), on the right the credits, the scrubber, every transport control and the bottom row.
  * The right side scrolls if a small window cannot hold it, so no control is out of reach.
  */
-@OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 private fun OriginalLandscapePlayer(
     state: ImmersivePlayerState,
@@ -1997,15 +1972,13 @@ private fun OriginalLandscapePlayer(
                                         .then(if (panel != OriginalPanel.NONE) Modifier.playerDismissAction(true, onClick = onDismissPanel)
                                             else Modifier.coverOnlyTap(cover.enabled, cover.on) { cover.set(!cover.on) }),
                                 ) { TrackSwipeStage(swipe) {
-                                    GlideImage(
-                                        model = state.coverUrl.takeIf { it.isNotBlank() },
+                                    PlayerCover(
+                                        url = state.coverUrl,
+                                        fallbackUrl = state.fallbackCoverUrl,
                                         contentDescription = stringResource(R.string.fullbleed_artwork_description),
-                                        contentScale = ContentScale.Crop,
-                                        transition = CrossFade,
-                                        loading = placeholder(R.drawable.placeholder),
-                                        failure = placeholder(R.drawable.placeholder),
                                         modifier = Modifier.fillMaxSize(),
-                                        requestBuilderTransform = rememberPlayerCoverRequest(state, originalCoverSize(state)),
+                                        decodePx = originalCoverSize(state),
+                                        skip = swipe.side != 0 || state.blend != null,
                                     )
                                     SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(ORIGINAL_COVER_DECODE_PX) }
                                 } }

@@ -174,11 +174,12 @@ private val DockShape = RoundedCornerShape(PILL_SIZE / 2)
 private const val DOCK_TABS_FADE = 2.5f
 
 /**
- * Set around the mini player while it is part of the phone's one dock: the dock draws the glass, and
- * [nextShare] (1 joined, 0 parted) says how much of the Next button the row has room for.
+ * Set around the phone's mini player where it shares the folded row with the tab and Search:
+ * [nextShare] (1 open, 0 folded) says how much of the Next button the row has room for, and
+ * [drawsGlass] that the one-piece dock draws its glass for it.
  */
 @Stable
-internal class MiniDock(val nextShare: () -> Float)
+internal class MiniDock(val nextShare: () -> Float, val drawsGlass: Boolean = true)
 
 /** The dock the mini player is in, or null where it floats on its own glass. */
 internal val LocalMiniDock = staticCompositionLocalOf<MiniDock?> { null }
@@ -192,10 +193,10 @@ private val LargeMiniPlayerWidth = 560.dp
 
 /**
  * The Immersive look's bottom chrome. On a phone the mini player floats over the tab bar and Search,
- * and while [LocalImmersiveChrome] is minimized the bar folds into a pill with the mini player beside
- * it. With [OneDockPref] they are one glass dock that parts as a page scrolls: its glass closes around
- * the mini player, with the current tab on one side of it and Search on the other. All of it hides on
- * the player and queue routes.
+ * and while [LocalImmersiveChrome] is minimized they fold into one row: the current tab, the mini
+ * player, Search. With [OneDockPref] they are one glass dock that parts as a page scrolls: its glass
+ * closes around the mini player as the other two bud off it. All of it hides on the player and queue
+ * routes.
  *
  * @param miniPlayer the mini player, given the modifier to lay out with; it may draw nothing.
  */
@@ -284,12 +285,18 @@ fun ImmersiveBottomChrome(
     val gapPx = with(density) { CHROME_GAP.roundToPx() }
     val marginPx = with(density) { PARTING_MARGIN.roundToPx() }
     // The one dock is a choice; Spotless 13 and Studio keep the mini player and the tabs apart.
-    val joined = OneDockPref.on && !Spotless13LookPref.on && !studioHomeActive()
-    val miniDock = remember(joined) { if (joined) MiniDock { 1f - progress.value } else null }
+    val ownBar = Spotless13LookPref.on || studioHomeActive()
+    val joined = OneDockPref.on && !ownBar
+    // Search has a button of its own in the folded row. On Search itself the current tab's button
+    // already is Search.
+    val searchButton = !ownBar && tabs.selectedTab != Routes.Search.route
+    val miniDock = remember(joined, searchButton) {
+        if (joined || searchButton) MiniDock({ 1f - progress.value }, drawsGlass = joined) else null
+    }
+    // Apart, the folded button takes over from the bar's own Search circle as soon as it moves.
+    val searchHandedOver = remember { { progress.value > 0.001f } }
     // The dock's glass, recorded for the tabs' selection lens to refract.
     val dockGlass = rememberLayerBackdrop()
-    // On Search itself the current tab's button already is Search.
-    val searchButton = joined && tabs.selectedTab != Routes.Search.route
     // While it parts, one piece of liquid glass draws the plate and the buttons budding off it.
     val flowing = canPartAsLiquid() && joined && miniPresent && moving
     Box(
@@ -313,6 +320,7 @@ fun ImmersiveBottomChrome(
                         modifier = Modifier,
                         useCompactGlyphs = true,
                         dockGlass = if (joined) dockGlass else null,
+                        searchHidden = searchHandedOver.takeIf { searchButton && !joined },
                     )
                 },
                 {
@@ -424,8 +432,14 @@ fun ImmersiveBottomChrome(
                 }
                 search?.placeWithLayer(width - search.width, height - search.height) {
                     val q = progress.value.coerceIn(0f, 1f)
-                    alpha = q
-                    scaleX = lerp(0.7f, 1f, q)
+                    if (joined) {
+                        alpha = q
+                        scaleX = lerp(0.7f, 1f, q)
+                    } else {
+                        // Starts where the bar's own circle stood, at its size, and settles to the pill's.
+                        transformOrigin = TransformOrigin(1f, 1f)
+                        scaleX = lerp(tabHeight / search.height.toFloat(), 1f, q)
+                    }
                     scaleY = scaleX
                 }
                 // Apart, its own height carries the gap under the capsule, so beside the pill it sits

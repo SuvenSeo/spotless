@@ -126,7 +126,17 @@ class CompactDockLayoutTest {
         mount(oneDock = false)
         assertEquals(pixels(8.dp), search.bounds().top - mini.bounds().bottom, 1f)
         rule.runOnIdle { chrome.minimize() }
-        assertEquals(rule.onRoot().bounds().right - pixels(14.dp), mini.bounds().right, 1f)
+        // Folded, the current tab, the mini player and Search share one row.
+        val pill = fold.bounds()
+        val inline = mini.bounds()
+        val button = search.bounds()
+        assertEquals(rule.onRoot().bounds().right - pixels(14.dp), button.right, 1f)
+        assertEquals(pixels(56.dp), button.width, 1f)
+        assertEquals(pixels(8.dp), button.left - inline.right, 1f)
+        assertEquals(pixels(8.dp), inline.left - pill.right, 1f)
+        assertEquals(inline.bottom, button.bottom, 1f)
+        search.performClick()
+        rule.onNodeWithText("destination: ${Routes.Search.route}").assertIsDisplayed()
     }
 
     private fun SemanticsNodeInteraction.bounds() = assertIsDisplayed().fetchSemanticsNode().boundsInRoot

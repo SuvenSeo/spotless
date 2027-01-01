@@ -224,6 +224,8 @@ internal fun TabBarContent(
     modifier: Modifier,
     useCompactGlyphs: Boolean = false,
     dockGlass: LayerBackdrop? = null,
+    /** True while another button stands for the Search circle, which then draws nothing. */
+    searchHidden: (() -> Boolean)? = null,
 ) {
     // Held for the same reason the content lambda below is keyed: it is captured once per key.
     val currentOnTabClick by androidx.compose.runtime.rememberUpdatedState(onTabClick)
@@ -239,9 +241,14 @@ internal fun TabBarContent(
         if (dockGlass != null) ({ Modifier }) else ({ Modifier.immersiveBrowsingChromeSurface(pillShape) })
     // In the dock Search has no circle of glass, so being on it shows as it does on the other tabs.
     val searchFill = if (selectedTab == Routes.Search.route) Immersive.PressedFill else Color.Transparent
-    val searchSurface: @Composable () -> Modifier = if (dockGlass == null) glassSurface else ({
-        Modifier.drawBehind { drawCircle(searchFill, radius = (size.minDimension / 2f - PILL_INSET.toPx()).coerceAtLeast(0f)) }
-    })
+    val searchSurface: @Composable () -> Modifier = when {
+        dockGlass != null -> ({
+            Modifier.drawBehind { drawCircle(searchFill, radius = (size.minDimension / 2f - PILL_INSET.toPx()).coerceAtLeast(0f)) }
+        })
+        // A draw modifier, not a layer: a glass inside a layer is not sampled correctly at rest.
+        searchHidden != null -> ({ Modifier.drawWithContent { if (!searchHidden()) drawContent() }.then(glassSurface()) })
+        else -> glassSurface
+    }
 
     BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.BottomCenter) {
         val showLabels = rememberShowTabLabels(labels)

@@ -107,8 +107,9 @@ private val MINI_RISE = 16.dp
  * pull up) opens the player ([PlayerSheet.show]); a swipe along it changes track. It fades and
  * rises in over the tab bar when a song starts, and fades and sinks when playback stops, taking
  * its room with it. Give it the horizontal margin and the room above the tab bar through
- * [modifier]; it fills the width it is given. Inside the phone's one dock ([LocalMiniDock]) the
- * dock draws the glass, and Next steps aside while the dock is parted (a swipe still changes track).
+ * [modifier]; it fills the width it is given. In the phone's folded row ([LocalMiniDock]) Next steps
+ * aside to make room for Search (a swipe still changes track), and inside the one-piece dock the
+ * dock draws the glass.
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -221,7 +222,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 .then(positionAnchor)
                 .then(
                     when {
-                        dock == null -> Modifier.immersiveBrowsingChromeSurface(shape, interactionSource = capsuleSource)
+                        dock?.drawsGlass != true -> Modifier.immersiveBrowsingChromeSurface(shape, interactionSource = capsuleSource)
                         // The dock's glass is not this row's to shrink: the row alone answers a press.
                         reduceMotion -> Modifier
                         else -> Modifier.pressScale(capsuleSource, pressedScale = 0.97f)

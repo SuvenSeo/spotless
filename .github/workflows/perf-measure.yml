@@ -85,34 +85,8 @@ jobs:
       - name: Boot the emulator
         run: |
           set -euo pipefail
-          test "$RUNNER_ENVIRONMENT" = github-hosted && test -e /dev/kvm
-          image='system-images;android-34;google_apis;x86_64'
-          sdkmanager 'emulator' "$image"
-          printf 'no\n' | avdmanager create avd -n spotless-perf -k "$image" --force
-          config="$(find "$HOME" -path '*/spotless-perf.avd/config.ini' -print -quit 2>/dev/null || true)"
-          test -n "$config"
-          sed -i -E '/^(hw\.lcd\.(width|height|density)|hw\.ramSize|hw\.keyboard)[ =]/d' "$config"
-          printf '%s\n' hw.lcd.width=1080 hw.lcd.height=2340 hw.lcd.density=440 hw.ramSize=4096 hw.keyboard=yes >> "$config"
-          cat > "$RUNNER_TEMP/boot-emulator.sh" <<'BOOT'
-          set -euo pipefail
-          timeout 20 adb emu kill > /dev/null 2>&1 || true
-          pkill -9 -f 'qemu-system|emulator.*spotless-perf' || true
-          sleep 5
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          nohup "$ANDROID_HOME/emulator/emulator" -avd spotless-perf -no-window -no-snapshot -no-audio -no-boot-anim -gpu "${EMU_GPU:-swangle_indirect}" >> "$RUNNER_TEMP/perf-emulator.log" 2>&1 &
-          timeout 480 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/perf-emulator.log"; exit 1; }
-          adb shell cmd connectivity airplane-mode enable
-          adb shell svc wifi disable
-          adb shell svc data disable
-          adb shell settings put global window_animation_scale 1.0
-          adb shell settings put global transition_animation_scale 1.0
-          adb shell settings put global animator_duration_scale 1.0
-          adb shell settings put global hide_error_dialogs 1
-          adb shell svc power stayon true
-          adb shell input keyevent 82
-          sleep 45
-          BOOT
-          bash "$RUNNER_TEMP/boot-emulator.sh"
+          bash ../tools/perf/avd.sh
+          bash ../tools/perf/boot.sh
           mkdir -p "$RUNNER_TEMP/perf"
           echo "GPU: ANGLE on SwiftShader (software). Android 14 emulator, 1080x2340, x86_64 translating arm64." > "$RUNNER_TEMP/perf/about.txt"
       - name: Frames drawn by the screens
@@ -134,7 +108,7 @@ jobs:
             echo "::endgroup::"
             if [[ "$(timeout 20 adb get-state 2>/dev/null)" != device ]]; then
               echo "::warning::The emulator stopped during $screen; starting it again"
-              bash "$RUNNER_TEMP/boot-emulator.sh"
+              bash ../tools/perf/boot.sh
             fi
           done
           adb logcat -d -v raw -s PerfProbe:I | grep '|' >> "$RUNNER_TEMP/perf/screens.txt"
@@ -154,7 +128,7 @@ jobs:
         run: |
           set -uo pipefail
           export EMU_GPU=swiftshader_indirect
-          bash "$RUNNER_TEMP/boot-emulator.sh"
+          bash ../tools/perf/boot.sh
           adb install -r -g -t "$RUNNER_TEMP/apks/debug.apk"
           adb logcat -c
           timeout 420 adb shell am instrument -w -e class 'com.music.spotui.ui.immersive.shell.LiquidGlassCaptureTest#screensDark' -e screens home app.spotless.music.beta.dev.test/androidx.test.runner.AndroidJUnitRunner | tail -30 > "$RUNNER_TEMP/perf/swiftshader-home.txt"

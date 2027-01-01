@@ -17,32 +17,8 @@ say "apk bytes: $(stat -c %s "$apk")"
 say "dex bytes: $(unzip -l "$apk" | awk '$4 ~ /^classes[0-9]*\.dex$/ {s+=$1} END {print s}')"
 say "profile bytes: $(unzip -l "$apk" | awk '$4 == "assets/dexopt/baseline.prof" {print $1}')"
 
-prefs=/data/data/$pkg/shared_prefs
-work=$(mktemp -d)
-cat > "$work/myspoti_prefs.xml" <<'XML'
-<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
-<map>
-    <boolean name="LoggedIn" value="true" />
-    <boolean name="SetupDone" value="true" />
-    <boolean name="SetupExtensionsSeen" value="true" />
-</map>
-XML
-cat > "$work/settings_prefs.xml" <<'XML'
-<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
-<map>
-    <string name="look">IMMERSIVE</string>
-    <boolean name="look_chosen" value="true" />
-    <boolean name="look_offered" value="true" />
-    <int name="look_decided" value="2" />
-    <boolean name="quality_chosen" value="true" />
-</map>
-XML
 uid=$(sh_ stat -c %u /data/data/$pkg)
-sh_ mkdir -p $prefs
-adb push "$work/myspoti_prefs.xml" $prefs/ > /dev/null
-adb push "$work/settings_prefs.xml" $prefs/ > /dev/null
-sh_ chown -R "$uid:$uid" $prefs
-sh_ restorecon -R $prefs > /dev/null
+bash "$(dirname "$0")/onboarded.sh" $pkg
 
 launch() { sh_ am start -W -n $activity | awk '/TotalTime/ {print $2}'; }
 

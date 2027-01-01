@@ -487,6 +487,7 @@ class LiquidGlassCaptureTest {
             if (at != null && at.y < lowest) return settle()
             drag(pagePoint(0.68f), pagePoint(0.40f), 500, holdMs = 200)
         }
+        shoot("missing-$label")
         error("\"$name\" never came up")
     }
 

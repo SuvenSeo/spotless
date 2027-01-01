@@ -5,6 +5,10 @@
  */
 package com.music.spotui.ui.immersive.pages
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.lazy.LazyItemScope
 import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import com.music.spotui.ui.immersive.sheets.ImmersiveGlassSheet
 import androidx.compose.animation.animateColorAsState
@@ -145,7 +149,13 @@ internal fun ImmersiveSegmentedControl(
  * on the Immersive page colour.
  */
 @Composable
-internal fun ImmersiveSwipeToRemove(key: Any, onRemove: () -> Unit, content: @Composable () -> Unit) {
+internal fun ImmersiveSwipeToRemove(
+    key: Any,
+    onRemove: () -> Unit,
+    /** What the swipe does, said on the strip's bin and offered as an action to a screen reader. */
+    label: String = stringResource(R.string.context_menu_undownload),
+    content: @Composable () -> Unit,
+) {
     val haptic = rememberSpotlessHapticFeedback()
     val scope = rememberCoroutineScope()
     val reduceMotion = rememberReduceMotion()
@@ -154,7 +164,10 @@ internal fun ImmersiveSwipeToRemove(key: Any, onRemove: () -> Unit, content: @Co
     var armed by remember(key) { mutableStateOf(false) }
     var width by remember { mutableFloatStateOf(0f) }
 
-    Box(modifier = Modifier.fillMaxWidth().onSizeChanged { width = it.width.toFloat() }) {
+    Box(
+        modifier = Modifier.fillMaxWidth().onSizeChanged { width = it.width.toFloat() }
+            .semantics { customActions = listOf(CustomAccessibilityAction(label) { onRemove(); true }) },
+    ) {
         if (offset.value < 0f) {
             Box(
                 contentAlignment = Alignment.CenterEnd,
@@ -164,7 +177,7 @@ internal fun ImmersiveSwipeToRemove(key: Any, onRemove: () -> Unit, content: @Co
             ) {
                 Icon(
                     Icons.Rounded.DeleteOutline,
-                    contentDescription = stringResource(R.string.context_menu_undownload),
+                    contentDescription = label,
                     tint = Color.White,
                     modifier = Modifier.padding(horizontal = 24.dp).size(26.dp),
                 )
@@ -200,6 +213,11 @@ internal fun ImmersiveSwipeToRemove(key: Any, onRemove: () -> Unit, content: @Co
         ) { content() }
     }
 }
+
+/** A row that can leave its list: it fades out and the rows under it close the gap; a plain cut under "reduce motion". */
+@Composable
+internal fun LazyItemScope.removableRow(): Modifier =
+    if (rememberReduceMotion()) Modifier else Modifier.animateItem()
 
 /** A name prompt (new playlist, rename a folder or a playlist) in the Immersive look. */
 @Composable

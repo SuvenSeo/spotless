@@ -1,5 +1,6 @@
 package com.music.spotui.ui.immersive.pages
 
+import com.music.spotui.ui.immersive.components.rememberKept
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,9 +81,11 @@ fun ImmersiveNewReleasesScreen(navController: NavController) {
     val offline = com.music.spotui.data.Connection.offline
     var attempt by remember { mutableIntStateOf(0) }
     // A page that could not be read says so, with a Retry; it is not a page with nothing new.
+    // What was read is kept while the page is on the back stack, for its rows and its place on Back.
     var followedFailed by remember { mutableStateOf(false) }
     var latestFailed by remember { mutableStateOf(false) }
-    val followed by produceState<List<ReleaseTile>?>(null, attempt, offline) {
+    val followedKept = rememberKept("releases:followed") { mutableStateOf<List<ReleaseTile>?>(null) }
+    val followed by produceState(followedKept.value, attempt, offline) {
         if (value.isNullOrEmpty()) value = null
         val read = runCatching {
             MyspotiRuntime.api.home.whatsNew(0, 50).items.map { a ->
@@ -93,14 +96,17 @@ fun ImmersiveNewReleasesScreen(navController: NavController) {
         }
         followedFailed = read.isFailure && value.isNullOrEmpty()
         value = read.getOrNull() ?: value ?: emptyList()
+        followedKept.value = value
     }
-    val latest by produceState<List<ReleaseTile>?>(null, attempt, offline) {
+    val latestKept = rememberKept("releases:latest") { mutableStateOf<List<ReleaseTile>?>(null) }
+    val latest by produceState(latestKept.value, attempt, offline) {
         if (value.isNullOrEmpty()) value = null
         val read = runCatching {
             Graph.api.newReleases().map { ReleaseTile(it.spotifyId, it.name, it.artists, it.coverUri, it.artists) }
         }
         latestFailed = read.isFailure && value.isNullOrEmpty()
         value = read.getOrNull() ?: value ?: emptyList()
+        latestKept.value = value
     }
     // Large windows: more releases per row (two on phones).
     val cols = com.music.spotui.ui.components.windowSize().columns(2, 220.dp)
@@ -201,8 +207,9 @@ fun ImmersiveEpisodesScreen(navController: NavController) {
 fun ImmersiveNewEpisodesScreen(navController: NavController) {
     val offline = com.music.spotui.data.Connection.offline
     var attempt by remember { mutableIntStateOf(0) }
-    val episodes by produceState<List<com.music.spotui.data.entity.SongsModel>?>(null, attempt, offline) {
-        if (value.isNullOrEmpty()) { value = null; value = Graph.api.getNewEpisodes() }
+    val kept = rememberKept("new-episodes") { mutableStateOf<List<com.music.spotui.data.entity.SongsModel>?>(null) }
+    val episodes by produceState(kept.value, attempt, offline) {
+        if (value.isNullOrEmpty()) { value = null; value = Graph.api.getNewEpisodes(); kept.value = value }
     }
     ImmersivePage(title = stringResource(R.string.new_episodes_title), onBack = { navController.popBackStack() }) {
         val list = episodes

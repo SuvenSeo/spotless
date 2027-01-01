@@ -1,5 +1,6 @@
 package com.music.spotui.ui.immersive.pages
 
+import com.music.spotui.ui.immersive.components.rememberKept
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -108,9 +109,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun ImmersiveFriendsScreen(navController: NavController) {
     var attempt by remember { mutableIntStateOf(0) }
-    var state by remember { mutableStateOf<Result<List<FriendActivity>>?>(null) }
+    // Kept while the page is on the back stack: Back from a profile finds the list where it was left.
+    var state by rememberKept("friends") { mutableStateOf<Result<List<FriendActivity>>?>(null) }
     LaunchedEffect(attempt) {
-        state = runCatching { MyspotiRuntime.api.users.friendActivity() }
+        val read = runCatching { MyspotiRuntime.api.users.friendActivity() }
+        // A list already on screen is not taken down by a read that failed.
+        if (read.isSuccess || state?.getOrNull() == null) state = read
         // What the screen got, in the log: the two sources merged can still leave a short list, and
         // a report from a short one is the only way to tell "Spotify sent five" from "we dropped five".
         state?.getOrNull()?.let { app.myspoti.host.android.Logbook.log("friends: ${it.size} rows") }
@@ -298,7 +302,8 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
                     Column(immersiveItemPlacement()) {
                         ImmersiveListRow(
                             title = t.title, subtitle = t.artist.ifBlank { null }, imageUrl = t.artUri.toString(), round = false,
-                            playing = current,
+                            playing = current && SongPlayer.isPlaying(),
+                            current = current,
                             // The whole folder plays from this song, even when the list is filtered.
                             onClick = { tracks?.let { all -> LocalPlayer.play(all, all.indexOf(t).coerceAtLeast(0)) } },
                             onMore = { adding = t },

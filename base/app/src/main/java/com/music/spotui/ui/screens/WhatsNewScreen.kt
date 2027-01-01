@@ -91,6 +91,9 @@ private const val MAX_ITEMS = 200
 internal class WhatsNewFeed {
     var sections by mutableStateOf<WhatsNewSections?>(null)
     var failure by mutableStateOf<String?>(null)
+
+    /** What [sections] answers, for a feed kept across visits. */
+    var asked: Pair<WhatsNewContent, Int>? = null
 }
 
 /**
@@ -99,9 +102,11 @@ internal class WhatsNewFeed {
  * [attempt] loads it again (a retry).
  */
 @Composable
-internal fun rememberWhatsNewFeed(content: WhatsNewContent, attempt: Int): WhatsNewFeed {
-    val feed = remember { WhatsNewFeed() }
+internal fun rememberWhatsNewFeed(content: WhatsNewContent, attempt: Int, kept: WhatsNewFeed? = null): WhatsNewFeed {
+    val feed = kept ?: remember { WhatsNewFeed() }
     LaunchedEffect(content, attempt) {
+        val asking = content to attempt
+        if (feed.sections != null && feed.asked == asking) return@LaunchedEffect
         feed.failure = null
         feed.sections = null
         // The whole feed at once (a few months, 72 entries on a real account): "New" and
@@ -119,6 +124,7 @@ internal fun rememberWhatsNewFeed(content: WhatsNewContent, attempt: Int): Whats
         }
             .onSuccess { items ->
                 // Split before marking: what was unseen stays under "New" on this visit.
+                feed.asked = asking
                 feed.sections = whatsNewSections(items)
                 val unseen = items.filter { it.state == WhatsNewState.NEW }.map { it.id }
                 if (unseen.isNotEmpty()) runCatching { MyspotiRuntime.api.home.markWhatsNewSeen(unseen) }

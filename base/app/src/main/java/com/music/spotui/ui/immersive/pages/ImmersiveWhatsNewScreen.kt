@@ -1,5 +1,10 @@
 package com.music.spotui.ui.immersive.pages
 
+import com.music.spotui.ui.immersive.motion.rememberTravellingCover
+import com.music.spotui.ui.immersive.motion.CoverCorners
+import com.music.spotui.ui.screens.WhatsNewFeed
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
+import com.music.spotui.ui.immersive.components.rememberKept
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -81,7 +86,8 @@ import com.music.spotui.ui.screens.whatsNewSubtitle
 fun ImmersiveWhatsNewScreen(navController: NavController) {
     var content by rememberSaveable { mutableStateOf(WhatsNewContent.ALL) }
     var attempt by rememberSaveable { mutableStateOf(0) }
-    val feed = rememberWhatsNewFeed(content, attempt)
+    // Kept while the page is on the back stack: Back from a release finds the list, "New" still new.
+    val feed = rememberWhatsNewFeed(content, attempt, rememberKept("whatsnew:feed") { WhatsNewFeed() })
     val listState = rememberLazyListState()
     val title = stringResource(R.string.whats_new_title)
     val subtitle = stringResource(R.string.whats_new_subtitle)
@@ -90,7 +96,7 @@ fun ImmersiveWhatsNewScreen(navController: NavController) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
         ) {
             immersiveLargeTitle(title, subtitle = subtitle)
             item(key = "whatsnew:pills", contentType = "pills") {
@@ -148,13 +154,14 @@ private fun WhatsNewRow(item: WhatsNewItem, onClick: () -> Unit) {
     val playback = whatsNewPlayback(item)
     var menu by remember { mutableStateOf(false) }
     if (menu) WhatsNewOptionsSheet(item, saved) { menu = false }
+    val travel = rememberTravellingCover(item.coverUrl, CoverCorners(6.dp))
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .immersiveClickable(onClick = onClick, pressedScale = 0.98f)
+            .immersiveClickable(onClick = travel?.opening(onClick) ?: onClick, pressedScale = 0.98f)
             .padding(start = Immersive.Gutter, end = Immersive.Gutter, top = 8.dp, bottom = 4.dp),
     ) {
-        ImmersiveCover(item.coverUrl, Modifier.size(52.dp), Immersive.CoverSmall)
+        ImmersiveCover(item.coverUrl, Modifier.size(52.dp).then(travel?.artworkModifier() ?: Modifier), Immersive.CoverSmall)
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
             Text(
                 item.title, style = Immersive.Body.copy(fontWeight = FontWeight.Medium, color = if (playback.current) Immersive.AccentInk else Immersive.Text),

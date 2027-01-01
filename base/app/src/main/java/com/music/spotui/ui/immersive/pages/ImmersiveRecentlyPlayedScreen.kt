@@ -5,6 +5,7 @@
  */
 package com.music.spotui.ui.immersive.pages
 
+import com.music.spotui.ui.immersive.components.rememberKept
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
@@ -113,10 +114,11 @@ private val ChevronRing: Color get() = if (Immersive.light) Color.Black.copy(alp
  */
 @Composable
 fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
-    var entries by remember { mutableStateOf<List<RecentEntry>?>(null) }
+    // Kept while the page is on the back stack: Back from an album finds the list where it was left.
+    var entries by rememberKept("recents:entries") { mutableStateOf<List<RecentEntry>?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     // The list holds thousands of rows: the next pages load as the end comes into view.
-    var nextOffset by remember { mutableStateOf<Int?>(null) }
+    var nextOffset by rememberKept("recents:next") { mutableStateOf<Int?>(null) }
     var loadingMore by remember { mutableStateOf(false) }
     // The pill and the unfolded contexts survive a recreation; the loaded entries load again.
     var podcasts by rememberSaveable { mutableStateOf(false) }
@@ -128,6 +130,8 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
     val reduceMotion = rememberReduceMotion()
 
     LaunchedEffect(generation) {
+        // The first page alone would cut short a list being read further down: it waits for the top.
+        if (entries != null && listState.firstVisibleItemIndex > 0) return@LaunchedEffect
         failure = null
         runCatching { MyspotiRuntime.api.recents.recentEntries(0, PAGE) }
             .onSuccess { page ->
@@ -173,6 +177,7 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
         if (reduceMotion) null
         else spring<IntOffset>(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
     }
+    val fade = remember(reduceMotion) { if (reduceMotion) null else spring<Float>(stiffness = Spring.StiffnessMediumLow) }
     ImmersivePageFrame {
         LazyColumn(
             state = listState,
@@ -203,13 +208,13 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
                         item(key = "day:${section.dayMs}", contentType = "day") {
                             SectionHeader(
                                 title = dayLabel(section.dayMs),
-                                modifier = Modifier.animateItem(placementSpec = place).padding(top = 8.dp),
+                                modifier = Modifier.animateItem(fadeInSpec = fade, placementSpec = place, fadeOutSpec = fade).padding(top = 8.dp),
                             )
                         }
                         section.groups.forEachIndexed { groupIndex, group ->
                             val key = group.context.uri
                             item(key = "row:$key", contentType = "group") {
-                                Column(Modifier.animateItem(placementSpec = place)) {
+                                Column(Modifier.animateItem(fadeInSpec = fade, placementSpec = place, fadeOutSpec = fade)) {
                                     GroupRow(
                                         group = group,
                                         expanded = key in expanded,
@@ -231,7 +236,7 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
                                     contentType = { _, _ -> "play" },
                                 ) { _, play ->
                                     // Unfolded plays fade in and push the rows below down.
-                                    PlayRow(play, Modifier.animateItem(placementSpec = place)) {
+                                    PlayRow(play, Modifier.animateItem(fadeInSpec = fade, placementSpec = place, fadeOutSpec = fade)) {
                                         SongPlayer.playSong(playUri(play), contextUri = group.context.uri)
                                     }
                                 }

@@ -1,5 +1,7 @@
 package com.music.spotui.ui.immersive.pages
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.music.spotui.ui.immersive.components.rememberKept
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -107,7 +109,8 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
     val leaving = DownloadRemovals.hidden.toMap()
     val snapshot = remember(stored, leaving) { if (leaving.isEmpty()) stored else stored - leaving.keys }
     val folder = OfflineStore.folderGeneration
-    var content by remember(folder) { mutableStateOf(DownloadRows()) }
+    // Kept while the page is on the back stack: its rows are there, and its place, when Back returns.
+    var content by rememberKept("downloads:$folder") { mutableStateOf(DownloadRows()) }
     LaunchedEffect(folder, snapshot) {
         val previous = content
         val next = withContext(Dispatchers.IO) {
@@ -156,7 +159,7 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
     )
     // Reported: the search of the Immersive look found songs in the whole catalogue, not here.
     // The page's own find field, as Local Files has.
-    var find by remember { mutableStateOf("") }
+    var find by rememberSaveable { mutableStateOf("") }
     var results by remember(folder) { mutableStateOf(Triple("", content, emptyList<OfflineTrack>())) }
     LaunchedEffect(content, find) {
         val source = content
@@ -170,8 +173,10 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
         }
         results = Triple(query, source, filtered)
     }
-    val shown = if (find.isBlank()) tracks else results.third
-    val visibleContent = if (find.isBlank()) content else results.second
+    // Before the first answer there is nothing found yet, which is not "nothing found".
+    val unfiltered = find.isBlank() || results.first.isBlank()
+    val shown = if (unfiltered) tracks else results.third
+    val visibleContent = if (unfiltered) content else results.second
     val scope = rememberCoroutineScope()
     var preparation by remember { mutableStateOf<Job?>(null) }
     var playingFilter by remember(folder) { mutableStateOf("") }
@@ -254,8 +259,9 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                 modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
             ) {
                 item(key = "downloads:title") {
-                    val n = tracks.size
-                    val size = Formatter.formatShortFileSize(context, content.bytes)
+                    // Off the store itself: the rows are a moment behind, and read "0 songs" until then.
+                    val n = snapshot.size
+                    val size = Formatter.formatShortFileSize(context, remember(snapshot) { snapshot.values.sumOf { it.bytes } })
                     ImmersiveLargeTitle(
                         title = title,
                         subtitle = pluralStringResource(R.plurals.local_files_count, n, n) + " · " +
@@ -327,7 +333,7 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                         imageUrl = r.coverUrl,
                         round = false,
                         onClick = { if (status == OfflineStatus.Failed) OfflineDownloader.retry(r.trackId) },
-                        modifier = Modifier.animateItem(),
+                        modifier = removableRow(),
                         trailing = {
                             if (status == OfflineStatus.Failed) Text(
                                 stringResource(R.string.download_retry),
@@ -358,7 +364,7 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                     val current = LocalPlayer.active.value &&
                         SongPlayer.nowPlaying.value.uri == "local:${OfflineStore.localIdOf(t.trackId)}"
                     val song = visibleContent.songs[t] ?: return@itemsIndexed
-                    Column(Modifier.animateItem()) {
+                    Column(removableRow()) {
                         ImmersiveSwipeToRemove("${t.trackId}:$bounce", onRemove = {
                             if (!DownloadRemovals.remove(context, t.trackId)) bounce++
                         }) {

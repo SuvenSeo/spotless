@@ -1,5 +1,8 @@
 package com.music.spotui.ui.immersive.people
 
+import androidx.compose.runtime.mutableIntStateOf
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
+import com.music.spotui.ui.immersive.components.rememberKept
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,12 +41,17 @@ import com.music.spotui.ui.navigation.profileRoute
  */
 @Composable
 fun ImmersiveFollowListScreen(navController: NavController, userId: String, followers: Boolean) {
-    var people by remember(userId, followers) { mutableStateOf<List<UserRef>?>(null) }
-    LaunchedEffect(userId, followers) {
+    // Kept while the page is on the back stack: Back from a profile finds the list where it was left.
+    var people by rememberKept("follow:$userId:$followers") { mutableStateOf<List<UserRef>?>(null) }
+    // A list that could not be read says so: it is not a person nobody follows.
+    var failed by remember(userId, followers) { mutableStateOf(false) }
+    var attempt by remember(userId, followers) { mutableIntStateOf(0) }
+    LaunchedEffect(userId, followers, attempt) {
+        failed = false
         val uri = "spotify:user:$userId"
-        people = runCatching {
+        runCatching {
             if (followers) MyspotiRuntime.api.users.followers(uri) else MyspotiRuntime.api.users.following(uri)
-        }.getOrDefault(emptyList())
+        }.onSuccess { people = it }.onFailure { failed = true }
     }
     val list = people
     val listState = rememberLazyListState()
@@ -54,10 +62,17 @@ fun ImmersiveFollowListScreen(navController: NavController, userId: String, foll
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
-                modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+                modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
             ) {
                 immersiveLargeTitle(title = title)
                 when {
+                    list == null && failed -> item(key = "failed") {
+                        ImmersiveMessageState(
+                            message = stringResource(R.string.page_load_failed),
+                            actionLabel = stringResource(R.string.retry_button),
+                            onAction = { attempt++ },
+                        )
+                    }
                     list == null -> immersiveSongListSkeleton(count = 8, keyPrefix = "skeleton:follow", circular = true)
                     list.isEmpty() -> item(key = "empty") { ImmersiveMessageState(stringResource(R.string.profile_list_empty)) }
                     else -> items(list, key = { it.uri }) { u ->

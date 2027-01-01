@@ -451,31 +451,34 @@ private val HeaderOverscan = 32.dp
 
 private val HeaderShape = RoundedCornerShape(bottomStart = HeaderCorner, bottomEnd = HeaderCorner)
 
+/** How far the scroll edge fades past the bar's own height. */
+private val ScrollEdgeFade = 24.dp
+
 /**
- * The glass panel of the top bar and the floating header: Liquid Glass (lens, live blur of the page
- * scrolling under it, rim, tint) or the frost on Android < 13 / with the switch off, in a shape
- * with rounded bottom corners and a square top. The panel is laid out [HeaderOverscan] taller than
- * its slot and shifted above the screen, so its top edge, rim and top corners are never visible
- * and the lens bends along the bottom curve only. It is a sibling of the page (never inside the
- * recorded node), so it cannot sample itself. [visible] (0..1, read in the draw phase) fades it in
- * as content scrolls under; with "reduce motion" it snaps instead.
+ * The ground of the top bar and the floating header. With Liquid Glass it is a scroll edge: the page
+ * scrolling under is blurred and washed into the page colour, fading out below the bar, and the
+ * bar's buttons are the glass. With the frost (Android < 13 or the switch off) it is a frosted panel
+ * with rounded bottom corners, laid out [HeaderOverscan] taller than its slot and shifted above the
+ * screen so its top edge is never seen. It is a sibling of the page (never inside the recorded
+ * node), so it cannot sample itself. [visible] (0..1, read in the draw phase) fades it in as content
+ * scrolls under; with "reduce motion" it snaps instead.
  */
 @Composable
 internal fun ImmersiveTopGlass(visible: () -> Float, modifier: Modifier, hazeState: HazeState?) {
     val page = LocalImmersiveBackdrop.current
     val reduce = rememberReduceMotion()
     val overscan = with(LocalDensity.current) { HeaderOverscan.roundToPx() }
-    val shape = remember(overscan) { HeaderShape }
+    val live = page != null && hazeState != null && hazeState === LocalImmersiveHaze.current && !GlassDevice.solid
+    val below = if (live) with(LocalDensity.current) { ScrollEdgeFade.roundToPx() } else 0
     val glass = when {
-        page != null && hazeState != null && hazeState === LocalImmersiveHaze.current ->
-            Modifier.immersiveLiquidGlass(shape, page)
-        hazeState != null -> Modifier.clip(shape).immersiveFrost(hazeState, tint = Immersive.Page.copy(alpha = 0.55f))
-        else -> Modifier.background(Immersive.Page.copy(alpha = 0.94f), shape)
+        live -> Modifier.immersiveScrollEdge(requireNotNull(page))
+        hazeState != null -> Modifier.clip(HeaderShape).immersiveFrost(hazeState, tint = Immersive.Page.copy(alpha = 0.55f))
+        else -> Modifier.background(Immersive.Page.copy(alpha = 0.94f), HeaderShape)
     }
     Box(
         modifier
             .layout { measurable, c ->
-                val p = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, c.maxHeight + overscan))
+                val p = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, c.maxHeight + overscan + below))
                 layout(c.maxWidth, c.maxHeight) { p.place(0, -overscan) }
             }
             .graphicsLayer {

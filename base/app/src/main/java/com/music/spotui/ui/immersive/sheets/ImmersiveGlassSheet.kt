@@ -121,6 +121,8 @@ internal fun ImmersiveSheetOnGlass(
         // nothing to clip or to hang a handle on, which is why they are drawn below.
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
+        // A lighter dim than Material's, so the page still shows through the sheet's glass.
+        scrimColor = Color.Black.copy(alpha = if (Immersive.light) 0.18f else 0.24f),
         dragHandle = null,
         contentWindowInsets = { WindowInsets.displayCutout },
     ) {

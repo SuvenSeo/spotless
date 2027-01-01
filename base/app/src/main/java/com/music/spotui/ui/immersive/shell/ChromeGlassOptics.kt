@@ -16,11 +16,10 @@ internal data class ChromeGlassOptics(
     val light: Boolean,
     /** The share of [baseAlpha] laid over the page: half up to a half strength, all of it at Solid. */
     val share: Float = 0.5f,
+    /** A breath of light added to the page, so the glass still shows over a flat black one. */
+    val lift: Float = 0.05f,
 ) {
     val veil: Float get() = (baseAlpha * share).coerceIn(0f, 1f)
-
-    /** A breath of light added to the page, so the glass still shows over a flat black one. */
-    val lift: Float get() = 0.05f
 
     companion object {
         /** The floating chrome's body, a touch lighter than its tint because the shader adds what is missing. */

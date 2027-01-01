@@ -193,3 +193,24 @@ half4 main(float2 coord) {
     c += (float3(1.0) - c) * clamp(edge * (0.10 + 0.55 * facing) * light.z, 0.0, 1.0);
     return half4(half3(c * cover), half(cover + dark * (1.0 - cover)));
 }"""
+
+/**
+ * The page fading away under a top bar, as iOS 26's scroll edge: the blurred page washed with the
+ * page colour, thickest behind the words, thinning to nothing at the bottom so there is no seam.
+ */
+@Language("AGSL")
+internal const val ScrollEdgeShaderString = """
+uniform shader content;
+uniform float2 size;
+uniform float2 offset;
+layout(color) uniform half4 ground;
+
+half4 main(float2 coord) {
+    float y = clamp((coord.y + offset.y) / max(size.y, 1.0), 0.0, 1.0);
+    half4 under = content.eval(coord);
+    float wash = 0.94 * (1.0 - smoothstep(0.55, 1.0, y));
+    float hold = 1.0 - smoothstep(0.74, 1.0, y);
+    float3 page = clamp(float3(under.rgb) / max(float(under.a), 0.001), 0.0, 1.0);
+    float3 rgb = mix(page, float3(ground.rgb), wash);
+    return half4(half3(rgb * hold), half(hold));
+}"""

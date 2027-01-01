@@ -47,6 +47,7 @@ import com.music.spotui.ui.immersive.shell.backdrop.effects.colorControls
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.Highlight
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.HighlightStyle
 import com.music.spotui.ui.immersive.shell.backdrop.effects.liquidLens
+import com.music.spotui.ui.immersive.shell.backdrop.effects.scrollEdge
 import com.music.spotui.ui.immersive.shell.backdrop.shadow.Shadow
 import com.music.spotui.ui.look.rememberReduceMotion
 
@@ -175,7 +176,7 @@ internal val GlassTint: Color get() = Immersive.GlassGround.copy(alpha = if (Imm
 internal val GlassClearTint: Color get() = GlassTint.copy(alpha = if (Immersive.light) 0.28f else 0.22f)
 
 /** Alpha of the body on large glass: more opaque, there is text on it. */
-private const val LARGE_TINT_ALPHA = 0.60f
+private const val LARGE_TINT_ALPHA = 0.48f
 
 private val GlassShadow: Shadow get() =
     Shadow(radius = 18.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.12f else 0.22f))
@@ -302,14 +303,19 @@ private fun Modifier.immersiveGlassMaterial(
             val depth = if (chrome) 0f else ((minDp - THIN_DP) / (LARGE_DP - THIN_DP)).coerceIn(0f, 1f)
             // Vibrancy: the colours behind the glass come through richer than they are.
             colorControls(brightness = if (lightGlass) 0.08f else 0f, saturation = if (lightGlass) 1.25f else 1.7f)
-            blur((if (chrome) CHROME_BLUR_DP else mix(2.5f, 18f, depth)) * density * k * diffusion)
+            blur((if (chrome) CHROME_BLUR_DP else mix(2.5f, 13f, depth)) * density * k * diffusion)
             if (bend) {
                 val pressed = press?.invoke() ?: 0f
-                val bezel = mix((minDp * 0.45f).coerceAtMost(22f), 30f, depth)
-                val reach = bezel * mix(2.1f, 1.3f, depth) * (1f + PRESS_BULGE * pressed)
+                // Sheets keep a deep curved edge, so the page visibly bends round them.
+                val bezel = mix((minDp * 0.45f).coerceAtMost(22f), 36f, depth)
+                val reach = bezel * mix(2.1f, 1.6f, depth) * (1f + PRESS_BULGE * pressed)
                 if (optics != null) {
                     // The chrome's body is one weight; every other surface's follows its size.
-                    val body = if (chrome) optics else optics.copy(baseAlpha = glassBodyAlpha(minDp, tint, adaptive, strength))
+                    val body = if (chrome) optics else optics.copy(
+                        baseAlpha = glassBodyAlpha(minDp, tint, adaptive, strength),
+                        // A sheet lifts a touch more, so it reads as glass over a black page too.
+                        lift = if (lightGlass) optics.lift else optics.lift + 0.035f * depth,
+                    )
                     val at = touch?.invoke()?.takeIf { it.isSpecified }?.let { it * k }
                         ?: Offset(size.width / 2f, size.height / 2f)
                     liquidLens(
@@ -362,6 +368,37 @@ private fun Modifier.immersiveGlassMaterial(
         exportedBackdrop = export,
         backdropScale = scale,
         redrawAfterPx = shiftPx,
+    )
+}
+
+/**
+ * The top bar's scroll edge: the page scrolling under the bar, blurred and washed into the page
+ * colour, fading out at the bottom with no rim and no seam. The bar's buttons are the glass.
+ */
+@Composable
+internal fun Modifier.immersiveScrollEdge(page: LayerBackdrop): Modifier {
+    val backdrop = remember(page) { PageBackdrop(page) }
+    val ground = Immersive.Page
+    val effects = remember(ground) {
+        val block: com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope.() -> Unit = {
+            blur(10.dp.toPx() * PANEL_RESOLUTION_SCALE)
+            scrollEdge(ground)
+        }
+        block
+    }
+    // Below Android 13 there is no shader to fade it: a plain wash of the page colour over the blur.
+    val wash = remember(ground) {
+        val block: DrawScope.() -> Unit = { drawRect(color = ground.copy(alpha = 0.82f), size = size) }
+        block
+    }
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = { androidx.compose.ui.graphics.RectangleShape },
+        effects = effects,
+        highlight = null,
+        shadow = null,
+        onDrawSurface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) null else wash,
+        backdropScale = PANEL_RESOLUTION_SCALE,
     )
 }
 

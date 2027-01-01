@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
@@ -27,6 +28,7 @@ import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectLiquidSh
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectRefractionShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectRefractionWithDispersionShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RuntimeShaderEffect
+import com.music.spotui.ui.immersive.shell.backdrop.internal.ScrollEdgeShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.isRuntimeShaderSupported
 
 fun BackdropEffectScope.lens(
@@ -109,6 +111,17 @@ internal fun BackdropEffectScope.mergedLiquidLens(
         setFloatUniform("tone", if (optics.light) 1f else 0f, optics.groundLuma, optics.lift, 0f)
         setFloatUniform("light", light.x, light.y, lightStrength)
         setFloatUniform("touch", 0f, 0f, 0f)
+    }
+    effect(RuntimeShaderEffect(shader, "content"))
+}
+
+/** Fades the (already blurred) page into [ground] towards the top, and away at the bottom. */
+internal fun BackdropEffectScope.scrollEdge(ground: Color) {
+    if (!isRuntimeShaderSupported()) return
+    val shader = obtainRuntimeShader("ScrollEdge", ScrollEdgeShaderString).apply {
+        setFloatUniform("size", size.width, size.height)
+        setFloatUniform("offset", -padding, -padding)
+        setColorUniform("ground", ground)
     }
     effect(RuntimeShaderEffect(shader, "content"))
 }

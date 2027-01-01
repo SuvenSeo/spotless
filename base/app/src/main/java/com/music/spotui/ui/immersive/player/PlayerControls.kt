@@ -46,6 +46,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1141,6 +1143,8 @@ internal fun OriginalActionRow(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onOpenDevices: () -> Unit,
+    /** Written with how far the capsule stands from the middle, for the line that names the output under it. */
+    capsuleShift: MutableFloatState? = null,
 ) {
     val modes = com.music.spotui.data.preferences.PlayerModesPref.on
     val capsule = com.music.spotui.data.preferences.PlayerCapsulePref.shown
@@ -1178,6 +1182,7 @@ internal fun OriginalActionRow(
                     highlighted = lyricsOpen,
                 )
             }
+            if (!capsule && capsuleShift != null) SideEffect { capsuleShift.floatValue = 0f }
             // Laid out across the whole row and placed by hand: centred at 0, flush with the
             // lyrics glyph's left edge at 1. Not there at all with "Capsule in the player" off.
             if (capsule) Box(
@@ -1186,6 +1191,7 @@ internal fun OriginalActionRow(
                     layout(constraints.maxWidth, placeable.height) {
                         val centred = (constraints.maxWidth - placeable.width) / 2f
                         placeable.place((centred * (1f - toStart.value)).roundToInt(), 0)
+                        capsuleShift?.floatValue = -centred * toStart.value
                     }
                 },
             ) {

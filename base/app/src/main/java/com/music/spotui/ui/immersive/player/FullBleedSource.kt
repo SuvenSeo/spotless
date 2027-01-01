@@ -73,7 +73,7 @@ internal fun FullBleedSourceCaption(state: ImmersivePlayerState, onSource: () ->
         }
         input
     } else null
-    val mark = sourceMark(current, local, uri, state.trackId, mime)
+    val mark = SourceMark.LOSSLESS // Preview picture only: the made-up song has no file.
     val label = when {
         mark == SourceMark.LOSSLESS -> stringResource(R.string.lossless_badge)
         mark == SourceMark.SPOTIFY -> stringResource(R.string.player_source_spotify_plain)

@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -179,7 +180,10 @@ class LiquidGlassCaptureTest {
             frames("$name $state still") { SystemClock.sleep(PROBE_MS) }
             frames("$name $state held") { held { SystemClock.sleep(PROBE_MS) } }
         }
-        if (!scrolls) return
+        if (!scrolls) {
+            shoot("probe-$name")
+            return
+        }
         frames("$name scrolling") {
             repeat(3) {
                 drag(pagePoint(0.70f), pagePoint(0.30f), 700)
@@ -190,6 +194,10 @@ class LiquidGlassCaptureTest {
                 SystemClock.sleep(900)
             }
         }
+        // At rest part way down, to compare the look of two builds pixel by pixel.
+        drag(pagePoint(0.62f), pagePoint(0.40f), 1_200, holdMs = 300)
+        settle()
+        shoot("probe-$name")
     }
 
     /**
@@ -198,11 +206,13 @@ class LiquidGlassCaptureTest {
      */
     private fun frames(label: String, block: () -> Unit) {
         val spent = ArrayList<Long>()
+        val gpu = ArrayList<Long>()
         val thread = HandlerThread("frames").apply { start() }
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
             val ui = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION) + metrics.getMetric(FrameMetrics.ANIMATION_DURATION) +
                 metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) + metrics.getMetric(FrameMetrics.DRAW_DURATION)
-            synchronized(spent) { spent += ui / 1_000L }
+            val drawn = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) else 0L
+            synchronized(spent) { spent += ui / 1_000L; gpu += drawn / 1_000L }
         }
         val window = checkNotNull(activity).window
         onMain { window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper)) }
@@ -215,12 +225,14 @@ class LiquidGlassCaptureTest {
         }
         val seconds = (SystemClock.uptimeMillis() - began) / 1000.0
         val sorted = synchronized(spent) { spent.sorted() }
-        fun at(share: Double) = if (sorted.isEmpty()) 0.0 else sorted[((sorted.size - 1) * share).toInt()] / 1000.0
+        val drawn = synchronized(spent) { gpu.sorted() }
+        fun List<Long>.at(share: Double) = if (isEmpty()) 0.0 else this[((size - 1) * share).toInt()] / 1000.0
         Log.i(
             "PerfProbe",
             String.format(
-                Locale.US, "%s | frames %d | per second %.1f | main thread ms p50 %.1f p90 %.1f p99 %.1f",
-                label, sorted.size, sorted.size / seconds, at(0.50), at(0.90), at(0.99),
+                Locale.US, "%s | frames %d | per second %.1f | main thread ms p50 %.1f p90 %.1f p99 %.1f | gpu ms p50 %.1f p90 %.1f | gpu total ms %.0f",
+                label, sorted.size, sorted.size / seconds, sorted.at(0.50), sorted.at(0.90), sorted.at(0.99),
+                drawn.at(0.50), drawn.at(0.90), drawn.sum() / 1000.0,
             ),
         )
         throwCrash()

@@ -138,6 +138,7 @@ jobs:
             fi
           done
           adb logcat -d -v raw -s PerfProbe:I | grep '|' >> "$RUNNER_TEMP/perf/screens.txt"
+          adb pull /data/local/tmp/spotless-shots "$RUNNER_TEMP/perf/shots" || true
           cat "$RUNNER_TEMP/perf/screens.txt"
       - name: Start-up work on the main thread
         if: ${{ !cancelled() }}

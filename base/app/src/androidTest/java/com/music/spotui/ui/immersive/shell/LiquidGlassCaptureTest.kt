@@ -8,12 +8,16 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import android.view.FrameMetrics
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.Surface
+import android.view.Window
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
@@ -96,7 +100,11 @@ import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.theme.SpotuiTheme
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.math.sqrt
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
@@ -146,6 +154,112 @@ class LiquidGlassCaptureTest {
     @Test fun screensLight() {
         screens(ThemeMode.LIGHT, "light", everything = false)
         playerScreens(ThemeMode.LIGHT, "light", fullBleed = false)
+    }
+
+    /**
+     * How much the app's own screens draw, in numbers, for before and after: run one at a time with
+     * "-e screens home". Each line goes to the log under "PerfProbe".
+     */
+    @Test fun probeScreens() = eachScreen(ThemeMode.DARK, "probe") { visit ->
+        visit("home", { screen = CaptureScreen.HOME }) { probe("home", scrolls = true) }
+        visit("playlist", { screen = CaptureScreen.PLAYLIST }) { probe("playlist", scrolls = true) }
+        visit("search", { screen = CaptureScreen.SEARCH }) { probe("search", scrolls = true) }
+        visit("settings", { screen = CaptureScreen.SETTINGS }) { probe("settings", scrolls = true) }
+        visit("player", { openPlayer(PlayerStyle.ORIGINAL) }) { probe("player", scrolls = false) }
+        visit("player-full-bleed", { openPlayer(PlayerStyle.FULL_BLEED) }) { probe("player-full-bleed", scrolls = false) }
+    }
+
+    private fun probe(name: String, scrolls: Boolean) {
+        val cover = coverFile()
+        // A song playing, the phone lying still and then held in a hand; the same again paused.
+        for (playing in listOf(true, false)) {
+            onMain { Graph.currentSongState.updateSongState(cover, SONG, ARTIST, playing, 4242, 0, "Colour Study") }
+            SystemClock.sleep(6_000)
+            val state = if (playing) "playing" else "paused"
+            frames("$name $state still") { SystemClock.sleep(PROBE_MS) }
+            frames("$name $state held") { held { SystemClock.sleep(PROBE_MS) } }
+        }
+        if (!scrolls) return
+        frames("$name scrolling") {
+            repeat(3) {
+                drag(pagePoint(0.70f), pagePoint(0.30f), 700)
+                SystemClock.sleep(900)
+            }
+            repeat(3) {
+                drag(pagePoint(0.30f), pagePoint(0.70f), 700)
+                SystemClock.sleep(900)
+            }
+        }
+    }
+
+    /**
+     * Counts the frames the window draws while [block] runs, and what the main thread spent on each.
+     * Every frame is work for the GPU and the display, so a still screen should draw next to none.
+     */
+    private fun frames(label: String, block: () -> Unit) {
+        val spent = ArrayList<Long>()
+        val thread = HandlerThread("frames").apply { start() }
+        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+            val ui = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION) + metrics.getMetric(FrameMetrics.ANIMATION_DURATION) +
+                metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) + metrics.getMetric(FrameMetrics.DRAW_DURATION)
+            synchronized(spent) { spent += ui / 1_000L }
+        }
+        val window = checkNotNull(activity).window
+        onMain { window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper)) }
+        val began = SystemClock.uptimeMillis()
+        try {
+            block()
+        } finally {
+            onMain { window.removeOnFrameMetricsAvailableListener(listener) }
+            thread.quitSafely()
+        }
+        val seconds = (SystemClock.uptimeMillis() - began) / 1000.0
+        val sorted = synchronized(spent) { spent.sorted() }
+        fun at(share: Double) = if (sorted.isEmpty()) 0.0 else sorted[((sorted.size - 1) * share).toInt()] / 1000.0
+        Log.i(
+            "PerfProbe",
+            String.format(
+                Locale.US, "%s | frames %d | per second %.1f | main thread ms p50 %.1f p90 %.1f p99 %.1f",
+                label, sorted.size, sorted.size / seconds, at(0.50), at(0.90), at(0.99),
+            ),
+        )
+        throwCrash()
+    }
+
+    /**
+     * Runs [block] while the tilt light is fed a phone held in a hand: a slow sway of a degree or two
+     * with a little tremor, made up from a fixed seed and put through the same glide as the sensor's
+     * readings.
+     */
+    private fun held(block: () -> Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val glide = LightGlide(lightAngle(GlassLight.toLight))
+        val random = java.util.Random(7)
+        val began = SystemClock.uptimeMillis()
+        val motion = object : Runnable {
+            override fun run() {
+                val t = (SystemClock.uptimeMillis() - began) / 1000.0
+                val roll = 1.2 * sin(2 * PI * 0.23 * t) + 0.8 * sin(2 * PI * 0.61 * t + 1) +
+                    0.25 * sin(2 * PI * 8.7 * t) + 0.1 * random.nextGaussian()
+                val lean = 45 + 1.5 * sin(2 * PI * 0.17 * t + 2) + 0.2 * sin(2 * PI * 9.3 * t) + 0.1 * random.nextGaussian()
+                val x = (9.81 * sin(Math.toRadians(roll))).toFloat()
+                val z = (9.81 * sin(Math.toRadians(lean))).toFloat()
+                val y = sqrt(9.81f * 9.81f - x * x - z * z)
+                lightAngleFor(x, y, z, Surface.ROTATION_0)?.let { target ->
+                    glide.next(target, System.nanoTime())?.let { GlassLight.toLight = lightAt(it) }
+                }
+                main.postDelayed(this, 33)
+            }
+        }
+        main.post(motion)
+        try {
+            block()
+        } finally {
+            onMain {
+                main.removeCallbacks(motion)
+                GlassLight.toLight = GlassLight.DEFAULT
+            }
+        }
     }
 
     private fun screens(mode: ThemeMode, theme: String, everything: Boolean) = eachScreen(mode, theme) { visit ->
@@ -542,6 +656,9 @@ class LiquidGlassCaptureTest {
 
         /** About the tab bar's height at the default text size, in dp: enough to aim at its middle. */
         const val BAR_HEIGHT = 70f
+
+        /** How long each still case of [probeScreens] is watched. */
+        const val PROBE_MS = 10_000L
     }
 }
 

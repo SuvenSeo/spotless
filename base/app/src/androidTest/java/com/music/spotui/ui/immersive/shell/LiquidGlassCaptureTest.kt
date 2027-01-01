@@ -340,7 +340,9 @@ class LiquidGlassCaptureTest {
         stage = scene
         onMain {
             LookPref.set(app, Look.IMMERSIVE)
-            TransparencyPref.set(app, Transparency.GLASS)
+            // "-e glass solid" is for finding out what the glass itself does to a screen.
+            val solid = InstrumentationRegistry.getArguments().getString("glass") == "solid"
+            TransparencyPref.set(app, if (solid) Transparency.SOLID else Transparency.GLASS)
             ThemeModePref.set(app, mode)
             Graph.currentSongState.updateSongState(cover, SONG, ARTIST, true, 4242, 0, "Colour Study")
             scene.setUp()
@@ -368,7 +370,7 @@ class LiquidGlassCaptureTest {
             assertNotNull("The mini player never appeared", stage.mini)
             // First frames: fonts, the cover, the shaders.
             SystemClock.sleep(5_000)
-            assertTrue("Liquid Glass is off on this device", stage.glass)
+            assertTrue("Liquid Glass is off on this device", stage.glass || TransparencyPref.current == Transparency.SOLID)
             block()
         } finally {
             onMain {

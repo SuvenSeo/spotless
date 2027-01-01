@@ -86,6 +86,8 @@ jobs:
       - name: Boot the emulator
         run: |
           set -euo pipefail
+          # A branch named capture/angle-... draws through ANGLE instead: SwiftShader's GL can die.
+          case "$GITHUB_REF_NAME" in capture/angle-*) export EMU_GPU=swangle_indirect; echo "EMU_GPU=$EMU_GPU" >> "$GITHUB_ENV" ;; esac
           # The app has no x86_64 libraries (build.gradle.kts leaves them out): the emulator image translates arm64.
           test "$RUNNER_ENVIRONMENT" = github-hosted && test -e /dev/kvm
           image='system-images;android-34;google_apis;x86_64'
@@ -104,7 +106,7 @@ jobs:
           sleep 5
           # Given again each time: a crashed emulator can leave the device node without it.
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          nohup "$ANDROID_HOME/emulator/emulator" -avd spotless-capture -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect >> "$RUNNER_TEMP/capture-emulator.log" 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd spotless-capture -no-window -no-snapshot -no-audio -no-boot-anim -gpu "${EMU_GPU:-swiftshader_indirect}" >> "$RUNNER_TEMP/capture-emulator.log" 2>&1 &
           timeout 480 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/capture-emulator.log"; exit 1; }
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 34
           adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a
@@ -141,13 +143,18 @@ jobs:
             screensDark_one-dock screensDark_playlist screensDark_dialog screensDark_home screensDark_search screensDark_settings
             screensDarkPlayer_player screensDarkPlayer_player-full-bleed
             screensLight_playlist screensLight_player screensLight_home"
+          extra=()
           case "$GITHUB_REF_NAME" in
-            capture/only-*) tests="$(printf '%s' "${GITHUB_REF_NAME#capture/only-}" | tr '+' ' ')" ;;
+            capture/solid-only-*) extra=("-Pandroid.testInstrumentationRunnerArguments.glass=solid") ;;
+          esac
+          case "$GITHUB_REF_NAME" in
+            capture/*only-*) tests="$(printf '%s' "${GITHUB_REF_NAME#capture/*only-}" | tr '+' ' ')" ;;
           esac
           for test in $tests; do
             echo "::group::$test"
             args=("-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASS#${test%%_*}")
             [[ "$test" == *_* ]] && args+=("-Pandroid.testInstrumentationRunnerArguments.screens=${test#*_}")
+            args+=(${extra[@]+"${extra[@]}"})
             if ! timeout 420 ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pabis=arm64-v8a "${args[@]}"; then
               failed="$failed $test"
               python3 - <<'PYTHON'
@@ -166,6 +173,7 @@ jobs:
               timeout 180 adb pull "$DEVICE_SHOTS/." "$RUNNER_TEMP/shots" || echo "Nothing to collect after $test"
             else
               echo "::warning::The emulator stopped during $test; starting it again"
+              grep -vE 'StrictMode' "$RUNNER_TEMP/capture-logcat.txt" | tail -30 || true
               tail -20 "$RUNNER_TEMP/capture-emulator.log" || true
               bash "$RUNNER_TEMP/boot-emulator.sh" || exit 1
               timeout 180 adb pull "$DEVICE_SHOTS/." "$RUNNER_TEMP/shots" || echo "Nothing to collect after $test"

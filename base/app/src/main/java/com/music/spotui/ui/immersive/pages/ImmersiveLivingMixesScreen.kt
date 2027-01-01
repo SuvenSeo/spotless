@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import app.myspoti.engine.R
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.data.ask.AskClause
 import com.music.spotui.data.ask.AskLibrary
 import com.music.spotui.data.home.HomeArrangementPref
@@ -314,7 +314,7 @@ private fun MixNameField(name: String, onName: (String) -> Unit) {
     // The field's own text: the draft follows it, and must not hand an older one back mid-word.
     var typed by remember { mutableStateOf(name) }
     Box(Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(top = 6.dp)
-        .background(Immersive.FieldFill, Immersive.Button).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        .immersiveGlassPlate(Immersive.Button, Immersive.FieldFill).padding(horizontal = 14.dp, vertical = 12.dp)) {
         if (typed.isEmpty()) Text(label, style = Immersive.Title.copy(color = Immersive.TextTertiary))
         BasicTextField(
             value = typed,

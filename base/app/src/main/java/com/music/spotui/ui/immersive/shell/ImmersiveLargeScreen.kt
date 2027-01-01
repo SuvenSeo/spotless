@@ -209,6 +209,7 @@ private fun SidebarRow(selected: Boolean, onClick: () -> Unit, role: Role = Role
     Row(
         Modifier
             .fillMaxWidth()
+            .then(if (selected) Modifier.glassRim(RoundedCornerShape(12.dp)) else Modifier)
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) Immersive.PressedFill else Color.Transparent)
             .immersiveClickable(onClick = onClick, role = role)
@@ -254,6 +255,7 @@ private fun RailTab(item: Routes, selected: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
             .width(64.dp)
+            .then(if (selected) Modifier.glassRim(RoundedCornerShape(16.dp)) else Modifier)
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) Immersive.PressedFill else Color.Transparent)
             .immersiveClickable(onClick = onClick, role = Role.Tab)

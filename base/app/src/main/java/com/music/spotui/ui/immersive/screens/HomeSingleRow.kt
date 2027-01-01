@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,12 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -67,6 +63,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import app.myspoti.engine.R
+import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
@@ -173,14 +170,11 @@ private fun FilterPopup(
                 fadeOut(tween(110)) + scaleOut(tween(125), targetScale = .94f, transformOrigin = anchor),
         ) {
             val ink = Immersive.Text
-            val ground = Immersive.Raised
             val shape = RoundedCornerShape(25.dp)
-            val face = Brush.linearGradient(listOf(lerp(ground, ink, .06f), ground))
-            // A popup has its own Android window and cannot legally sample Home's render node.
-            // Give the sheet a legible base and the same slim optic edge, including in Solid mode.
+            // A popup has its own Android window; the glass samples the page by screen position there,
+            // as the sheets' does, and keeps its readable floor (an opaque plate in Solid mode).
             Column(Modifier.width(208.dp).heightIn(max = 360.dp).testTag("home_header_menu")
-                .shadow(12.dp, shape).clip(shape).background(face)
-                .border(.8.dp, ink.copy(alpha = .20f), shape)
+                .immersiveGlassSurface(shape).clip(shape)
                 .verticalScroll(rememberScrollState()).selectableGroup().padding(5.dp)) {
                 choices.forEachIndexed { index, filter ->
                     val chosen = active == index

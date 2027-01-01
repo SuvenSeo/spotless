@@ -6,9 +6,9 @@ package com.music.spotui.ui.immersive.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.focus.onFocusChanged
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.look.rememberFluidMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -55,7 +55,7 @@ import app.myspoti.engine.R
 import com.music.spotui.ui.immersive.Immersive
 
 /**
- * The search field of the Immersive look: a [Immersive.Raised] capsule with a magnifier that
+ * The search field of the Immersive look: a glass capsule with a magnifier that
  * doubles as the submit button, a hint that gives way to the typed text, and a clear button once
  * there is something to clear. Stateless: keep [query] in the caller (the Search view model).
  *
@@ -82,7 +82,7 @@ fun ImmersiveSearchField(
         val opacity = animateFloatAsState(if (focus.value) 0.52f else 0f, tween(185), label = "searchFocus")
         val accent = Immersive.Accent
         Modifier.drawWithCache {
-            val outline = Immersive.Button.createOutline(size, layoutDirection, this)
+            val outline = CircleShape.createOutline(size, layoutDirection, this)
             val edge = Path().apply { addOutline(outline) }
             val stroke = Stroke(2f * 1.dp.toPx())
             onDrawWithContent {
@@ -107,7 +107,7 @@ fun ImmersiveSearchField(
             // is single-line); a least height, so the phone's larger text sizes make it taller
             // instead of clipping the hint and the query (Dynamic Type).
             .heightIn(min = 48.dp)
-            .background(Immersive.Raised, Immersive.Button)
+            .immersiveGlassPlate(CircleShape)
             .then(rim)
             // Asymmetric: the magnifier is a button and wants a real touch target, so it is given
             // the room by pulling the field's own start padding in.

@@ -5,6 +5,7 @@
  */
 package com.music.spotui.ui.immersive.screens
 
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.immersive.motion.CoverCorners
 import com.music.spotui.ui.immersive.motion.rememberTravellingCover
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
@@ -716,8 +717,7 @@ private fun ImmersiveVoiceSearchButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
-            .clip(CircleShape)
-            .background(Immersive.Raised, CircleShape)
+            .immersiveGlassPlate(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         Icon(

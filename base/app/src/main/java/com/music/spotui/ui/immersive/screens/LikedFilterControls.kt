@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
+import com.music.spotui.ui.immersive.shell.glassRim
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.sheets.ImmersiveSheet
 import java.util.Locale
@@ -237,7 +238,7 @@ internal fun LikedFilterSheet(
                     focus.clearFocus(force = true)
                     keyboard?.hide()
                     onApply()
-                }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = pad,
+                }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).glassRim(CircleShape), shape = CircleShape, contentPadding = pad,
                     colors = ButtonDefaults.buttonColors(containerColor = Immersive.Accent, contentColor = Immersive.OnAccent)) {
                     Text(stringResource(R.string.liked_filter_apply), textAlign = TextAlign.Center)
                 }

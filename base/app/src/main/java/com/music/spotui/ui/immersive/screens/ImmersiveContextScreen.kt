@@ -4,6 +4,8 @@
  */
 package com.music.spotui.ui.immersive.screens
 
+import com.music.spotui.ui.immersive.components.ImmersiveDropdownMenu
+import com.music.spotui.ui.immersive.shell.glassRim
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import android.widget.Toast
@@ -64,7 +66,6 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Snackbar
@@ -1559,7 +1560,7 @@ private fun EmptyPlaylist(onAddSongs: (() -> Unit)?) {
                 style = Immersive.Subhead.copy(color = page?.secondary ?: Immersive.TextSecondary))
             val face = page?.ink ?: Immersive.Text
             Row(
-                Modifier.immersiveClickable(onClick = onAddSongs).heightIn(min = 52.dp).clip(CircleShape).background(face)
+                Modifier.immersiveClickable(onClick = onAddSongs).heightIn(min = 52.dp).glassRim(CircleShape).clip(CircleShape).background(face)
                     .padding(horizontal = 24.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1714,6 +1715,7 @@ private fun ApplePlayPill(playing: Boolean, onClick: () -> Unit, editorial: Bool
         modifier = Modifier
             .widthIn(min = if (editorial) 162.dp else 132.dp)
             .heightIn(min = if (editorial) 54.dp else 46.dp)
+            .then(if (enabled) Modifier.glassRim(CircleShape) else Modifier)
             .clip(CircleShape)
             .background(if (enabled) face else face.copy(alpha = .4f))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -1881,7 +1883,7 @@ private fun SortMenu(
     onDismiss: () -> Unit,
     onSort: (TrackOrder) -> Unit,
 ) {
-    DropdownMenu(expanded = open, onDismissRequest = onDismiss, containerColor = Immersive.Raised) {
+    ImmersiveDropdownMenu(expanded = open, onDismiss = onDismiss) {
         Text(
             stringResource(R.string.filter_and_sort_sort_section_title),
             style = Immersive.Caption,
@@ -2055,6 +2057,9 @@ private fun InviteJoinBar(vm: ContextViewModel, p: ContextPageModel, modifier: M
         Text(stringResource(R.string.playlist_invite_banner), style = Immersive.Body, modifier = Modifier.weight(1f).padding(end = 12.dp))
         androidx.compose.material3.Button(
             enabled = !joining,
+            // As tall as its touch target, so the rim runs along the button's own edge.
+            modifier = Modifier.heightIn(min = 48.dp).glassRim(CircleShape),
+            shape = CircleShape,
             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Immersive.Accent, contentColor = Immersive.OnAccentLabel),
             onClick = {
                 joining = true

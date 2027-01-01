@@ -27,6 +27,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.lerp
+import com.music.spotui.ui.immersive.shell.glassRim
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
 
@@ -40,8 +44,8 @@ internal class ImmersiveQuickAction(
 )
 
 /**
- * The things done most, first: up to four round actions side by side, a word under each. Plain
- * fills, because the sheet they stand on is the glass.
+ * The things done most, first: up to four round actions side by side, a word under each. Glass
+ * plates, not glass of their own: the sheet they stand on is what refracts the page.
  */
 @Composable
 internal fun ImmersiveSheetQuickActions(actions: List<ImmersiveQuickAction>, modifier: Modifier = Modifier) {
@@ -59,9 +63,10 @@ internal fun ImmersiveSheetQuickActions(actions: List<ImmersiveQuickAction>, mod
                     .immersiveClickable(onClick = action.onClick, enabled = action.enabled, pressedScale = 0.94f)
                     .padding(vertical = 4.dp),
             ) {
-                val plain = Immersive.PressedFill
+                val disc = Modifier.size(52.dp)
                 Box(
-                    Modifier.size(52.dp).clip(CircleShape).drawBehind { drawRect(if (action.on) accent.value else plain) },
+                    if (action.on) disc.glassRim(CircleShape).clip(CircleShape).drawBehind { drawRect(accent.value) }
+                    else disc.immersiveGlassPlate(CircleShape, Immersive.PressedFill),
                     contentAlignment = Alignment.Center,
                 ) {
                     val glyph = if (!action.on) Immersive.Text else if (accent.value.luminance() > .18f) Color.Black else Color.White
@@ -80,17 +85,28 @@ internal fun ImmersiveSheetQuickActions(actions: List<ImmersiveQuickAction>, mod
     }
 }
 
-/** A run of rows that belong together, under a hairline and a quiet [title]. */
+private val SheetGroupShape = RoundedCornerShape(20.dp)
+
+/**
+ * The body of a group's plate: the look's own glass ground a shade raised, so over a bright page it
+ * holds the words as well as the sheet does, and over a dark one it still lifts off it.
+ */
+private fun sheetGroupFill(): Color =
+    if (Immersive.light) Color.White.copy(alpha = 0.50f)
+    else lerp(Immersive.GlassGround, Color.White, 0.10f).copy(alpha = 0.50f)
+
+/** A run of rows that belong together, on one glass plate under a quiet [title]. */
 @Composable
 internal fun ImmersiveSheetGroup(title: String?, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        ImmersiveSheetDivider(Modifier.padding(horizontal = 22.dp))
         if (title != null) Text(
             title,
             style = Immersive.Caption.copy(fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp).semantics { heading() },
-        ) else Spacer(Modifier.height(4.dp))
-        content()
+            modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 10.dp, bottom = 6.dp).semantics { heading() },
+        ) else Spacer(Modifier.height(6.dp))
+        Column(
+            Modifier.padding(horizontal = 12.dp).fillMaxWidth().immersiveGlassPlate(SheetGroupShape, sheetGroupFill()),
+        ) { content() }
         Spacer(Modifier.height(4.dp))
     }
 }

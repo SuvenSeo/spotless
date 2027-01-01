@@ -5,6 +5,9 @@
  */
 package com.music.spotui.ui.immersive.pages
 
+import androidx.compose.foundation.shape.CircleShape
+import com.music.spotui.ui.immersive.shell.glassRim
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import com.music.spotui.ui.immersive.sheets.ImmersiveGlassSheet
 import androidx.compose.animation.animateColorAsState
@@ -31,7 +34,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -82,7 +84,7 @@ import kotlin.math.roundToInt
 
 /**
  * Sliding pill selector for the two or three views of a page (Songs, Artists, Albums). A
- * [Immersive.Raised] track with the selected option inverted on the accent.
+ * glass track with the selected option inverted on the accent.
  */
 @Composable
 internal fun ImmersiveSegmentedControl(
@@ -96,8 +98,7 @@ internal fun ImmersiveSegmentedControl(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Immersive.Raised)
+            .immersiveGlassPlate(CircleShape)
             // Enough of a margin for the track to read as a track: at 2 dp the selected pill sat
             // flush against the container's own edge and the two shapes merged into one.
             .padding(4.dp),
@@ -118,7 +119,8 @@ internal fun ImmersiveSegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .then(if (chosen) Modifier.glassRim(CircleShape) else Modifier)
+                    .clip(CircleShape)
                     .background(pill)
                     .selectable(selected = chosen, role = Role.Tab) {
                         if (!chosen) {
@@ -138,6 +140,18 @@ internal fun ImmersiveSegmentedControl(
         }
     }
 }
+
+/** The track of a settings card's own segment row. */
+@Composable
+internal fun Modifier.immersiveSegmentTrack(): Modifier =
+    immersiveGlassPlate(CircleShape, Immersive.Separator).padding(3.dp)
+
+/** One option on [immersiveSegmentTrack]: lifted glass when it is the one in use, nothing when it is not. */
+@Composable
+internal fun Modifier.immersiveSegment(selected: Boolean): Modifier =
+    (if (selected) this.glassRim(CircleShape) else this)
+        .clip(CircleShape)
+        .background(if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent)
 
 /**
  * Swipe a row from right to left to remove it: the row follows the finger over a red strip with
@@ -220,7 +234,7 @@ internal fun ImmersiveNameDialog(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(Immersive.FieldFill, Immersive.Button)
+                    .immersiveGlassPlate(Immersive.Button, Immersive.FieldFill)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 if (text.isEmpty()) {

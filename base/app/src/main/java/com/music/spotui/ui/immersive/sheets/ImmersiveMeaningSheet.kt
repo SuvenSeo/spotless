@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.data.api.GeniusMeaning
 import com.music.spotui.ui.components.rememberLinkedText
 import com.music.spotui.ui.components.rememberShown
@@ -274,8 +275,7 @@ private fun FooterPill(label: String, icon: @Composable () -> Unit, color: andro
     Row(
         Modifier
             .padding(start = 6.dp)
-            .clip(RoundedCornerShape(50))
-            .background(Immersive.Text.copy(alpha = 0.08f))
+            .immersiveGlassPlate(RoundedCornerShape(50), Immersive.FieldFill)
             .immersiveClickable(onClick = onClick)
             .heightIn(min = 36.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),

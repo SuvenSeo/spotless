@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
@@ -1468,8 +1467,7 @@ private fun TransparencyRow() {
             Modifier
                 .fillMaxWidth()
                 .padding(top = 10.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Immersive.Separator),
+                .immersiveSegmentTrack(),
         ) {
             for (step in com.music.spotui.data.preferences.Transparency.entries) {
                 val selected = current == step
@@ -1485,8 +1483,7 @@ private fun TransparencyRow() {
                 Box(
                     Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent)
+                        .immersiveSegment(selected)
                         .semantics {
                             contentDescription = name
                             role = Role.RadioButton
@@ -1539,8 +1536,7 @@ private fun ThemeModeRow() {
             Modifier
                 .fillMaxWidth()
                 .padding(top = 10.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Immersive.Separator),
+                .immersiveSegmentTrack(),
         ) {
             for (mode in com.music.spotui.data.preferences.ThemeMode.entries) {
                 val selected = pref.mode == mode
@@ -1554,8 +1550,7 @@ private fun ThemeModeRow() {
                 Box(
                     Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent)
+                        .immersiveSegment(selected)
                         .semantics {
                             contentDescription = name
                             role = Role.RadioButton
@@ -1858,8 +1853,7 @@ private fun PlayerStyleRow() {
             Modifier
                 .fillMaxWidth()
                 .padding(top = 10.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Immersive.Separator),
+                .immersiveSegmentTrack(),
         ) {
             for ((step, label) in listOf(
                 com.music.spotui.data.preferences.PlayerStyle.ORIGINAL to R.string.settings_player_style_original,
@@ -1870,8 +1864,7 @@ private fun PlayerStyleRow() {
                 Box(
                     Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent)
+                        .immersiveSegment(selected)
                         .selectable(selected = selected, role = Role.RadioButton) { com.music.spotui.data.preferences.PlayerStylePref.set(ctx, step) }
                         .heightIn(min = 48.dp),
                     contentAlignment = androidx.compose.ui.Alignment.Center,

@@ -182,7 +182,9 @@ class LiquidGlassCaptureTest {
             shoot("$theme-player")
             press(R.string.immersive_player_queue)
             shoot("$theme-player-queue")
-            press(R.string.immersive_player_queue_close)
+            // Back closes the queue and leaves the player up.
+            shell("input keyevent 4")
+            settle()
             press(R.string.immersive_player_lyrics)
             shoot("$theme-player-lyrics")
         }

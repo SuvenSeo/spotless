@@ -133,14 +133,21 @@ fun rememberImmersiveBackdrop(): LayerBackdrop = rememberLayerBackdrop()
 /**
  * The glass around this content samples a backdrop that does not move (Home's wash: one fixed
  * gradient behind the whole feed), so a surface that scrolls over it keeps its recorded layer
- * until it has moved a blur's width — instead of re-running its colour matrix, blur and lens on
- * every frame of the scroll. The difference it can show is a sampling shift smaller than the
- * blur's own smoothing, over a gradient whose slope is a fraction of a level per pixel.
+ * for longer ([FixedWashShift]) instead of re-running its colour matrix, blur and lens on every
+ * frame of the scroll. The difference it can show is a sampling shift over a gradient whose slope
+ * is under a tenth of a level per pixel.
  */
 val LocalGlassStaticSource = compositionLocalOf { false }
 
-/** How far a [LocalGlassStaticSource] surface may move before its layer is recorded again: half a card's blur (12.5 dp). */
-private val StaticSourceShift = 6.dp
+/** How far a surface over a page may move before its layer is recorded again: half a card's blur (12.5 dp). */
+private val SourceShift = 6.dp
+
+/**
+ * The same over a fixed wash. At 6 dp a fling re-recorded every card on every frame (a frame moves
+ * 6 dp or more); at 16 dp it is every second or third, and the wash under a card moves by about two
+ * levels of colour in that distance once the card's own tint is over it.
+ */
+private val FixedWashShift = 16.dp
 
 /**
  * Where a glass surface composed under it also records the glass it draws (without rim or
@@ -282,7 +289,8 @@ private fun Modifier.immersiveGlassMaterial(
     // invalidates its draw on every frame of its own scrolling, so scrolling a sheet over the player
     // re-ran a full-screen AGSL chain per scroll frame. The page's own version (LayerBackdrop.moves)
     // still re-records the instant the page actually changes, which is what the window was for.
-    val shiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { StaticSourceShift.toPx() }
+    val window = if (LocalGlassStaticSource.current) FixedWashShift else SourceShift
+    val shiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { window.toPx() }
     // The lens only knows rounded rectangles (it throws on anything else).
     val bend = lens && shape is CornerBasedShape && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val adaptive = tint == GlassTint
@@ -425,7 +433,8 @@ internal fun Modifier.immersivePageFrost(page: LayerBackdrop, tint: Color, blur:
     // invalidates its draw on every frame of its own scrolling, so scrolling a sheet over the player
     // re-ran a full-screen AGSL chain per scroll frame. The page's own version (LayerBackdrop.moves)
     // still re-records the instant the page actually changes, which is what the window was for.
-    val shiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { StaticSourceShift.toPx() }
+    val window = if (LocalGlassStaticSource.current) FixedWashShift else SourceShift
+    val shiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { window.toPx() }
     return drawBackdrop(
         backdrop = backdrop,
         shape = { androidx.compose.ui.graphics.RectangleShape },

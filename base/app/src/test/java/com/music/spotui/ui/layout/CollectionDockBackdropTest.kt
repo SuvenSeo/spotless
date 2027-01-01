@@ -127,7 +127,15 @@ class CollectionDockBackdropTest {
             val uri = cover("light-$shade", true, color)
             rule.runOnIdle { detail.value = detail.value!!.copy(coverUri = uri) }
             rule.waitUntil(8_000) { cachedEditorialArtwork(uri, true) != null }
-            val sampled = read("light-$shade")
+            var sampled = read("light-$shade")
+            // The cover's colour is read off the main thread, and Compose's idle does not wait for it:
+            // give the page a few turns to take the new colour before judging it.
+            var turns = 0
+            while (sampled.page == live.page && turns++ < 40) {
+                Thread.sleep(100)
+                rule.waitForIdle()
+                sampled = read("light-$shade")
+            }
             sampled.assertContrast(light = true)
             sampled.reportHomeContrast()
             assertTrue("same dock bounds after palette change", sampled.miniBounds == live.miniBounds && sampled.homeBounds == live.homeBounds)

@@ -148,6 +148,7 @@ internal object SettingsSearch {
         ), group = "looks"),
         SettingsEntry(R.string.settings_glass_strength_title, R.string.settings_glass_strength_detail, "Display"),
         SettingsEntry(R.string.settings_keep_tabs_title, R.string.settings_keep_tabs_detail, "Display"),
+        SettingsEntry(R.string.settings_one_dock_title, R.string.settings_one_dock_detail, "Display"),
         SettingsEntry(R.string.settings_radio_tab_title, R.string.settings_radio_tab_detail, "Display"),
         SettingsEntry(R.string.settings_player_style_title, R.string.settings_player_style_detail, "Display"),
         SettingsEntry(R.string.settings_player_context_wash, R.string.settings_player_context_wash_detail, "Display"),

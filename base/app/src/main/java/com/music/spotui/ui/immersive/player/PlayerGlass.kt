@@ -3,16 +3,12 @@ package com.music.spotui.ui.immersive.player
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -37,21 +33,19 @@ import com.music.spotui.ui.immersive.shell.GlassLight
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.Highlight
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.HighlightElement
 import com.music.spotui.ui.immersive.shell.backdrop.internal.ShapeProvider
-import com.music.spotui.ui.immersive.shell.glassRim
-import com.music.spotui.ui.immersive.shell.rememberGlassPress
 import com.music.spotui.ui.immersive.shell.rememberGlassRim
 import com.music.spotui.ui.look.rememberReduceMotion
 
 /*
  * Glass for the player's own controls. They sit inside the recording the glass would sample, so
- * nothing here refracts: a film of the cover's tint, a curve of light over it, the moving rim, and a
- * swell under the finger.
+ * nothing here refracts: a press that brings up a disc with the moving rim, and a lens under the
+ * finger on a slider.
  */
 
 /** How much a round glass control grows while it is pressed. */
 private const val GLASS_SWELL = 0.08f
 
-/** A glass control swelling under the finger; [press] is null under "reduce motion". */
+/** A glass button swelling under the finger; [press] is null under "reduce motion". */
 internal fun Modifier.glassSwell(press: (() -> Float)?): Modifier =
     if (press == null) this else graphicsLayer {
         val scale = 1f + GLASS_SWELL * press()
@@ -96,34 +90,6 @@ internal fun Modifier.glassRimShare(shape: Shape, share: () -> Float): Modifier 
         block
     }
     return this then HighlightElement(outline, shown)
-}
-
-/** A toggle's light, 0 off to 1 on, in the look's short fade; a cut under "reduce motion". */
-@Composable
-internal fun rememberLit(on: Boolean): State<Float> = animateFloatAsState(
-    targetValue = if (on) 1f else 0f,
-    animationSpec = if (rememberReduceMotion()) snap() else tween(ImmersiveMotion.FADE_MS),
-    label = "glassLit",
-)
-
-/** How much of the cover's tint the body of a round toggle carries, off and on. */
-private const val TOGGLE_FILM = 0.11f
-private const val TOGGLE_LIT = 0.17f
-
-/**
- * A round toggle at the player's foot (lyrics, output, queue) as a disc of glass: a thin film of the
- * cover's tint that fills as [lit] comes up, and swells under the finger on [source].
- */
-@Composable
-internal fun Modifier.glassToggleDisc(source: InteractionSource, lit: State<Float>): Modifier {
-    val tint = LocalPlayerTint.current
-    return this.glassSwell(rememberGlassPress(source))
-        .glassRim(CircleShape)
-        .clip(CircleShape)
-        .drawBehind {
-            drawRect(tint.value.copy(alpha = TOGGLE_FILM + TOGGLE_LIT * lit.value.coerceIn(0f, 1f)))
-            drawControlSheen()
-        }
 }
 
 /**

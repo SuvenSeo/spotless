@@ -17,6 +17,7 @@ import com.music.spotui.ui.components.wideClickable
 import com.music.spotui.ui.components.zoneOn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.setProgress
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.music.spotui.ui.immersive.components.immersiveClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,8 +48,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.MutableFloatState
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
@@ -70,9 +70,9 @@ import app.myspoti.engine.R
 import com.music.spotui.ui.components.playerClock
 import com.music.spotui.ui.components.rememberFrameClock
 import com.music.spotui.ui.immersive.shell.GlassHold
-import com.music.spotui.ui.immersive.shell.glassRim
 import com.music.spotui.ui.look.MeshPalette
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -585,7 +585,6 @@ internal fun CircleGlyph(
     feedback: Boolean = true,
 ) {
     val fluid = com.music.spotui.ui.look.rememberFluidMotion()
-    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     val emphasis = if (fluid) animateFloatAsState(
         if (active) 1.08f else 1f,
         com.music.spotui.ui.immersive.motion.ImmersiveMotion.releaseSpring(),
@@ -593,7 +592,6 @@ internal fun CircleGlyph(
     ) else null
     val discAlpha = animateFloatAsState(
         targetValue = if (active) 0.34f else 0.18f,
-        animationSpec = if (reduce) androidx.compose.animation.core.snap() else tween(180),
         label = "glyphDisc",
     )
     val glyphInteraction = remember { MutableInteractionSource() }
@@ -605,19 +603,20 @@ internal fun CircleGlyph(
                 if (feedback) Haptics.click()
                 onClick()
             })
-            // The plate itself answers the finger, glyph and all. Outside the clip, so it can grow.
-            .glassSwell(com.music.spotui.ui.immersive.shell.rememberGlassPress(glyphInteraction))
-            .glassRim(CircleShape)
             .clip(CircleShape)
             // Rounded by the existing clip; the fade only repaints the disc.
-            .drawBehind {
-                drawRect(tint.value.copy(alpha = discAlpha.value))
-                drawControlSheen()
-            },
+            .drawBehind { drawRect(tint.value.copy(alpha = discAlpha.value)) }
+            .indication(
+                interactionSource = glyphInteraction,
+                indication = if (fluid) PlayerControlPress else null,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        // The star fills with the same little spring as every other glyph that changes state.
-        com.music.spotui.ui.components.GlyphSwap(icon) { glyph ->
+        Crossfade(
+            targetState = icon,
+            animationSpec = tween(durationMillis = 180),
+            label = "playerMenuGlyph",
+        ) { glyph ->
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
@@ -1034,14 +1033,10 @@ private fun OriginalPill(content: @Composable androidx.compose.foundation.layout
     Row(
         modifier = Modifier
             .height(ORIGINAL_BOTTOM_ACTION_SIZE)
-            .glassRim(CircleShape)
             .clip(CircleShape)
-            .then(tintBackground(alpha = 0.14f))
-            .drawBehind { drawControlSheen() }
+            .then(tintBackground(alpha = 0.12f))
             .animateContentSize(
-                animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.chromeSpring(
-                    com.music.spotui.ui.look.rememberReduceMotion(),
-                ),
+                animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.chromeSpring(),
             ),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -1066,17 +1061,14 @@ private fun OriginalPillSegment(
     highlighted: Boolean = false,
     width: Dp = ORIGINAL_PILL_SEGMENT_WIDTH,
 ) {
-    val fill = LocalPlayerTint.current
-    val lit = rememberLit(highlighted)
     Box(
         modifier = Modifier
             .width(width)
             .height(ORIGINAL_BOTTOM_ACTION_SIZE)
-            .drawBehind { if (lit.value > 0f) drawRect(fill.value.copy(alpha = 0.18f * lit.value.coerceAtMost(1f))) }
+            .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = PlayerControlPress,
-                role = Role.Button,
+                indication = null,
             ) {
                 Haptics.click()
                 onClick()
@@ -1085,8 +1077,14 @@ private fun OriginalPillSegment(
         contentAlignment = Alignment.Center,
     ) {
         val tint = LocalPlayerTint.current.value.copy(alpha = if (highlighted) 1f else 0.75f)
-        com.music.spotui.ui.components.GlyphSwap(icon) { current ->
-            Icon(imageVector = current, contentDescription = null, tint = tint, modifier = Modifier.size(ORIGINAL_PILL_ICON_SIZE))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Crossfade(
+                targetState = icon,
+                animationSpec = tween(durationMillis = 200),
+                label = "pillSegmentIcon",
+            ) { current ->
+                Icon(imageVector = current, contentDescription = null, tint = tint, modifier = Modifier.size(ORIGINAL_PILL_ICON_SIZE))
+            }
         }
     }
 }
@@ -1099,15 +1097,15 @@ internal fun OriginalBottomGlyph(
     onClick: () -> Unit,
     highlighted: Boolean = false,
 ) {
-    val source = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .size(ORIGINAL_BOTTOM_ACTION_SIZE)
-            .glassToggleDisc(source, rememberLit(highlighted))
-            .clickable(interactionSource = source, indication = com.music.spotui.ui.components.FocusOnlyIndication, role = Role.Button) {
+            .clip(CircleShape)
+            .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.20f) else Color.Transparent)
+            .immersiveClickable(pressedScale = 0.88f, onClick = {
                 Haptics.click()
                 onClick()
-            }
+            })
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
@@ -1143,8 +1141,6 @@ internal fun OriginalActionRow(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onOpenDevices: () -> Unit,
-    /** Written with how far the capsule stands from the middle, for the line that names the output under it. */
-    capsuleShift: MutableFloatState? = null,
 ) {
     val modes = com.music.spotui.data.preferences.PlayerModesPref.on
     val capsule = com.music.spotui.data.preferences.PlayerCapsulePref.shown
@@ -1182,7 +1178,6 @@ internal fun OriginalActionRow(
                     highlighted = lyricsOpen,
                 )
             }
-            if (!capsule && capsuleShift != null) SideEffect { capsuleShift.floatValue = 0f }
             // Laid out across the whole row and placed by hand: centred at 0, flush with the
             // lyrics glyph's left edge at 1. Not there at all with "Capsule in the player" off.
             if (capsule) Box(
@@ -1191,7 +1186,6 @@ internal fun OriginalActionRow(
                     layout(constraints.maxWidth, placeable.height) {
                         val centred = (constraints.maxWidth - placeable.width) / 2f
                         placeable.place((centred * (1f - toStart.value)).roundToInt(), 0)
-                        capsuleShift?.floatValue = -centred * toStart.value
                     }
                 },
             ) {

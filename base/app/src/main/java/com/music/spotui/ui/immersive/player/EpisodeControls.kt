@@ -23,7 +23,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +35,6 @@ import com.music.spotui.ui.components.LoadedFade
 import com.music.spotui.ui.components.speedLabel
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
-import com.music.spotui.ui.immersive.shell.glassRim
 
 /**
  * What an episode puts into the song player's frame: skips of 15 seconds in place of the next and
@@ -130,10 +128,8 @@ internal fun EpisodeActionRow(
             modifier = Modifier
                 .immersiveClickable(pressedScale = 0.92f, onClick = { Haptics.click(); episode.openSpeed() })
                 .heightIn(min = 44.dp)
-                .glassRim(CircleShape)
                 .clip(CircleShape)
-                .then(tintBackground(0.14f))
-                .drawBehind { drawControlSheen() }
+                .then(tintBackground(0.12f))
                 .padding(horizontal = 16.dp),
         ) {
             Text(

@@ -83,8 +83,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.MutableFloatState
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -158,7 +156,6 @@ import com.music.spotui.ui.look.rememberPlayerColors
 import com.music.spotui.ui.look.rememberPauseScale
 import com.music.spotui.ui.components.StarAction
 import com.music.spotui.ui.screens.PlayerCloseChevron
-import kotlin.math.roundToInt
 import kotlin.math.abs
 
 // Sizes and gaps of the portrait layout, as the player this follows has them.
@@ -1830,16 +1827,6 @@ private fun OriginalControlsBlock(
         // The volume slider already has room below its drawn track.
         Spacer(Modifier.height(if (fullBleed) 3.dp else 6.dp))
     }
-    // Where the devices capsule stands: it moves aside for the queue, and the line naming it goes too.
-    val capsuleShift = remember { mutableFloatStateOf(0f) }
-    val lineFollows = showActions && episode == null && !fullBleed
-    val underCapsule = Modifier.layout { measurable, constraints ->
-        val line = measurable.measure(constraints.copy(minWidth = 0))
-        layout(constraints.maxWidth, line.height) {
-            val shift = if (lineFollows) capsuleShift.floatValue else 0f
-            line.place(((constraints.maxWidth - line.width) / 2f + shift).roundToInt().coerceAtLeast(0), 0)
-        }
-    }
     if (showActions) {
         if (episode != null) EpisodeActionRow(state, episode, queueOpen, onOpenDevices, onToggleQueue)
         else if (fullBleed) FullBleedFooter(
@@ -1850,8 +1837,7 @@ private fun OriginalControlsBlock(
             onOutput = onOpenDevices,
             onQueue = onToggleQueue,
         )
-        else OriginalControlsActions(state, actions, volume, lyricsOpen, queueOpen, onToggleLyrics, onToggleQueue, onOpenDevices,
-            capsuleShift)
+        else OriginalControlsActions(state, actions, volume, lyricsOpen, queueOpen, onToggleLyrics, onToggleQueue, onOpenDevices)
     }
     // Buttons from extensions (player.buttons), under the player's own controls.
     val extTrack = remember(state.title, state.artist) { com.music.spotui.extensions.Extensions.currentTrack() }
@@ -1860,10 +1846,10 @@ private fun OriginalControlsBlock(
     // Keep the polished Full Bleed controls away from the gesture area, on the same page. The
     // room says where the sound goes and when the sleep timer ends it.
     if (statusLine) Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.TopCenter) {
-        PlayerStatusLine(underCapsule)
+        PlayerStatusLine()
     } else if (compact || !showActions) Spacer(Modifier.height(if (compact) 8.dp else if (fullBleed) 38.dp else 18.dp))
     else Box(Modifier.fillMaxWidth().heightIn(min = if (fullBleed) 38.dp else 26.dp), contentAlignment = Alignment.TopCenter) {
-        PlayerStatusLine(underCapsule)
+        PlayerStatusLine()
     }
 }
 
@@ -1894,7 +1880,6 @@ private fun OriginalControlsActions(
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onOpenDevices: () -> Unit,
-    capsuleShift: MutableFloatState,
 ) {
     OriginalActionRow(
         lyricsOpen = lyricsOpen,
@@ -1910,7 +1895,6 @@ private fun OriginalControlsActions(
         onToggleShuffle = actions.toggleShuffle,
         onCycleRepeat = actions.cycleRepeat,
         onOpenDevices = onOpenDevices,
-        capsuleShift = capsuleShift,
     )
 }
 

@@ -20,10 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
 import com.music.spotui.cast.CastPlayback
 import com.music.spotui.di.LocalPlayer
@@ -89,7 +87,8 @@ internal fun FullBleedSourceCaption(state: ImmersivePlayerState, onSource: () ->
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SourceMarkRow(mark: SourceMark, label: String, onSource: () -> Unit, onSourceLong: () -> Unit) {
-    val tint = LocalPlayerTint.current.value.copy(alpha = 0.82f)
+    // The same ink and size as the clocks on either side: a note about the sound, not a control to notice.
+    val tint = LocalPlayerTint.current.value.copy(alpha = LocalPlayerQuiet.current)
     Row(
         modifier = Modifier.heightIn(min = 28.dp).then(
             if (label.isBlank()) Modifier else Modifier.combinedClickable(
@@ -107,13 +106,11 @@ internal fun SourceMarkRow(mark: SourceMark, label: String, onSource: () -> Unit
             Icon(
                 painterResource(if (ribbon) R.drawable.ic_source_ribbons else R.drawable.ic_source_spotify),
                 contentDescription = null,
-                modifier = Modifier.size(if (ribbon) 26.dp else 14.dp, 14.dp), tint = tint,
+                modifier = Modifier.size(if (ribbon) 22.dp else 12.dp, 12.dp), tint = tint,
             )
         }
         if (label.isNotBlank()) Text(
-            text = label, color = tint,
-            style = if (mark == SourceMark.NONE) Immersive.Caption
-                else Immersive.Caption.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold),
+            text = label, color = tint, style = Immersive.Caption,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }

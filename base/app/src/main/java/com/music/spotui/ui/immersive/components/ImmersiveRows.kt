@@ -191,6 +191,7 @@ internal fun rememberNeedsConnection(song: SongsModel): Boolean {
  *
  * @param imageUrl the cover; null/blank draws the placeholder glyph.
  * @param playing bars over the cover and the title in the accent (the playing context).
+ * @param current this is the loaded one, playing or paused: accent title. Defaults to [playing].
  * @param onMore opens the item's menu; null hides the button (and the long press).
  * @param trailing extra content before the more button (a pin, a download badge, a chevron).
  */
@@ -207,8 +208,9 @@ fun ImmersiveListRow(
     playing: Boolean = false,
     itemInk: ImmersiveItemInk? = null,
     trailing: (@Composable () -> Unit)? = null,
+    current: Boolean = playing,
 ) {
-    val titleColor = if (playing) itemInk?.accent ?: Immersive.AccentInk else itemInk?.primary ?: Immersive.Text
+    val titleColor = if (current) itemInk?.accent ?: Immersive.AccentInk else itemInk?.primary ?: Immersive.Text
     val travel = rememberTravellingCover(imageUrl, if (round) CoverCorners.Circle else CoverCorners(6.dp))
     RowScaffold(
         title = title,

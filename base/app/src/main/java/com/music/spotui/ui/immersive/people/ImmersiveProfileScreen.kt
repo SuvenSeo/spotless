@@ -1,5 +1,7 @@
 package com.music.spotui.ui.immersive.people
 
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
+import com.music.spotui.ui.immersive.components.rememberKept
 import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -81,12 +83,13 @@ private val AvatarSize = 168.dp
 @Composable
 fun ImmersiveProfileScreen(navController: NavController, userId: String, userName: String = "") {
     val uri = "spotify:user:$userId"
-    var profile by remember(userId) { mutableStateOf<UserProfile?>(null) }
+    // Kept while the page is on the back stack: Back from a playlist finds its rows, and its place.
+    var profile by rememberKept("profile:$userId") { mutableStateOf<UserProfile?>(null) }
     var failed by remember(userId) { mutableStateOf(false) }
-    var following by remember(userId) { mutableStateOf<Boolean?>(null) }
+    var following by rememberKept("profile:following:$userId") { mutableStateOf<Boolean?>(null) }
     val me = com.music.spotui.data.api.ProfileCache.id == userId
     // Blocking, as on the Classic profile: null until the server has said.
-    var blocked by remember(userId) { mutableStateOf<Boolean?>(null) }
+    var blocked by rememberKept("profile:blocked:$userId") { mutableStateOf<Boolean?>(null) }
     var blockAsk by remember(userId) { mutableStateOf(false) }
     var barMenu by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -96,8 +99,8 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
         failed = false
         runCatching { MyspotiRuntime.api.users.profile(uri) }
             .onSuccess { profile = it }.onFailure { failed = true }
-        if (!me) following = runCatching { MyspotiRuntime.api.users.isFollowing(listOf(uri)).single() }.getOrNull()
-        if (!me) blocked = runCatching { MyspotiRuntime.api.users.isBlocked(uri) }.getOrNull()
+        if (!me) following = runCatching { MyspotiRuntime.api.users.isFollowing(listOf(uri)).single() }.getOrNull() ?: following
+        if (!me) blocked = runCatching { MyspotiRuntime.api.users.isBlocked(uri) }.getOrNull() ?: blocked
     }
     val p = profile
     val displayName = p?.name?.takeIf { it.isNotBlank() } ?: userName
@@ -111,7 +114,7 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = Immersive.BottomChrome),
-                modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+                modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
             ) {
                 item(key = "header") {
                     val glow = rememberHeaderGlow(avatarUrl.orEmpty())
@@ -126,6 +129,8 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
                                 modifier = Modifier.size(AvatarSize).then(shared?.artworkModifier(CoverCorners.Circle) ?: Modifier),
                                 shape = CircleShape,
                                 placeholderIcon = Icons.Rounded.Person,
+                                previewUrl = shared?.coverUrl,
+                                fade = true,
                             )
                             Spacer(Modifier.height(18.dp))
                             Text(

@@ -90,6 +90,10 @@ fun Modifier.immersiveThumbnailBorder(shape: Shape): Modifier =
  *
  * The size comes from [modifier]: `ImmersiveCover(url, Modifier.size(52.dp))`,
  * `Modifier.fillMaxWidth().aspectRatio(1f)`. Use `CircleShape` for artists.
+ *
+ * @param previewUrl for a page's one large cover: the picture already on screen (the tapped card's),
+ * held under [url] so a change to the bigger one never shows the empty plate in between.
+ * @param fade the cover fades in when it has to be fetched. Only for a page's large cover, never a row's.
  */
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
@@ -100,8 +104,11 @@ fun ImmersiveCover(
     contentDescription: String? = null,
     border: Boolean = true,
     placeholderIcon: ImageVector = Icons.Rounded.MusicNote,
+    previewUrl: String? = null,
+    fade: Boolean = false,
 ) {
     val model = spotifyImageUrl(url)
+    val preview = spotifyImageUrl(previewUrl)
     Box(
         modifier = modifier
             .clip(shape)
@@ -125,8 +132,16 @@ fun ImmersiveCover(
             var failed by remember(model) { mutableStateOf(false) }
             var attempt by remember(model) { mutableIntStateOf(0) }
             val request = remember(model, attempt) { coverRequest { failed = true } }
+            // Composed from the start, also while it is the same picture: one added at the change
+            // would itself need a frame to arrive.
+            if (preview != null) GlideImage(
+                model = preview,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
             if (failed) {
-                if (model != Api.HomeCache.LIKED_COVER) ImmersiveCoverPlaceholder(icon = placeholderIcon, modifier = Modifier.matchParentSize())
+                if (preview == null && model != Api.HomeCache.LIKED_COVER) ImmersiveCoverPlaceholder(icon = placeholderIcon, modifier = Modifier.matchParentSize())
                 LaunchedEffect(model) {
                     var wasDown = Connection.offline
                     snapshotFlow { Connection.offline }.first { down -> (!down && wasDown).also { if (down) wasDown = true } }
@@ -138,10 +153,11 @@ fun ImmersiveCover(
                 model = model,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                // No crossfade: this is the cover under thirty lists and grids, and a crossfade
+                // No crossfade unless asked for: this is the cover under thirty lists and grids, and a crossfade
                 // per resolving row means an animator per row across every fling. Rows are short-
                 // lived and their covers are cached, so the fade bought nothing but frame time.
                 modifier = Modifier.fillMaxSize(),
+                transition = if (fade && !rememberReduceMotion()) CrossFade else null,
                 requestBuilderTransform = request,
             )
         }

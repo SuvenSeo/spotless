@@ -72,7 +72,6 @@ import com.music.spotui.ui.immersive.components.ImmersiveMoreButton
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveSongTitle
 import com.music.spotui.ui.immersive.components.immersiveClickable
-import com.music.spotui.ui.immersive.components.immersiveThumbnailBorder
 import com.music.spotui.ui.look.rememberArtworkColors
 import kotlin.math.roundToInt
 
@@ -380,7 +379,7 @@ internal fun ArtistTopReleaseCard(
     ) {
         ImmersiveCover(
             url = album.coverUri,
-            modifier = Modifier.size(88.dp).then(travel?.artworkModifier() ?: Modifier).immersiveThumbnailBorder(coverShape),
+            modifier = Modifier.size(88.dp).then(travel?.artworkModifier() ?: Modifier),
             shape = coverShape,
         )
         Spacer(Modifier.width(14.dp))

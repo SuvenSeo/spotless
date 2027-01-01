@@ -6,6 +6,7 @@
  */
 package com.music.spotui.ui.immersive.components
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -47,10 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.myspoti.engine.R
-import com.bumptech.glide.integration.compose.CrossFade
-import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
-import com.bumptech.glide.integration.compose.GlideImage
-import com.music.spotui.ui.components.spotifyImageUrl
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.motion.CoverCorners
 import com.music.spotui.ui.immersive.motion.rememberTravellingCover
@@ -258,7 +254,6 @@ fun ImmersiveShelfCard(
  * @param playing bars over the artwork and the title in the accent.
  */
 @Composable
-@OptIn(ExperimentalGlideComposeApi::class)
 fun ImmersiveLargeAlbumCard(
     title: String,
     subtitle: String?,
@@ -269,7 +264,6 @@ fun ImmersiveLargeAlbumCard(
     artworkModifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val model = spotifyImageUrl(imageUrl)
     val travel = if (artworkModifier === Modifier) rememberTravellingCover(imageUrl, CoverCorners(14.dp)) else null
     Box(
         modifier = modifier
@@ -279,15 +273,15 @@ fun ImmersiveLargeAlbumCard(
             .background(Immersive.Raised)
             .immersiveThumbnailBorder(Immersive.Card),
     ) {
-        if (model != null) {
-            GlideImage(
-                model = model,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                transition = CrossFade,
-                modifier = Modifier.fillMaxSize().then(travel?.artworkModifier() ?: artworkModifier),
-            )
-        }
+        // The shared cover, so a card without a picture, or one that could not be had, shows the
+        // same placeholder as every other card. The card itself clips and carries the hairline.
+        ImmersiveCover(
+            url = imageUrl,
+            modifier = Modifier.fillMaxSize().then(travel?.artworkModifier() ?: artworkModifier),
+            shape = RectangleShape,
+            border = false,
+            fade = true,
+        )
         if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
         Column(
             modifier = Modifier

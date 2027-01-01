@@ -195,7 +195,10 @@ class LiquidGlassCaptureTest {
      */
     private fun eachScreen(mode: ThemeMode, theme: String, block: ((String, Stage.() -> Unit, () -> Unit) -> Unit) -> Unit) {
         val failed = mutableListOf<String>()
+        // "-e screens playlist,home" takes just those, so each can be a run of its own.
+        val only = InstrumentationRegistry.getArguments().getString("screens")?.split(',')
         fun screen(name: String, setUp: Stage.() -> Unit, shots: () -> Unit) {
+            if (only != null && name !in only) return
             crash.set(null)
             Log.i("LiquidGlassCapture", "$theme-$name starting")
             try {

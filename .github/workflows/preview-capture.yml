@@ -88,7 +88,6 @@ jobs:
           set -euo pipefail
           # The app has no x86_64 libraries (build.gradle.kts leaves them out): the emulator image translates arm64.
           test "$RUNNER_ENVIRONMENT" = github-hosted && test -e /dev/kvm
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           image='system-images;android-34;google_apis;x86_64'
           sdkmanager 'emulator' "$image"
           printf 'no\n' | avdmanager create avd -n spotless-capture -k "$image" --force
@@ -103,6 +102,8 @@ jobs:
           timeout 20 adb emu kill > /dev/null 2>&1 || true
           pkill -9 -f 'qemu-system|emulator.*spotless-capture' || true
           sleep 5
+          # Given again each time: a crashed emulator can leave the device node without it.
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           nohup "$ANDROID_HOME/emulator/emulator" -avd spotless-capture -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect >> "$RUNNER_TEMP/capture-emulator.log" 2>&1 &
           timeout 480 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/capture-emulator.log"; exit 1; }
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 34
@@ -135,10 +136,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shots"
           failed=
           # One run each, its files brought over straight after: a crash loses one run, not the lot.
-          for test in picturesDark picturesLight motionDark motionLight motionOneDock screensDark screensDarkPlayer screensLight; do
+          # "method" or "method_screen". A branch named capture/only-a+b takes just a and b.
+          tests="picturesDark picturesLight motionDark motionLight motionOneDock
+            screensDark_one-dock screensDark_playlist screensDark_dialog screensDark_home screensDark_search screensDark_settings
+            screensDarkPlayer_player screensDarkPlayer_player-full-bleed
+            screensLight_playlist screensLight_player screensLight_home"
+          case "$GITHUB_REF_NAME" in
+            capture/only-*) tests="$(printf '%s' "${GITHUB_REF_NAME#capture/only-}" | tr '+' ' ')" ;;
+          esac
+          for test in $tests; do
             echo "::group::$test"
-            if ! timeout 420 ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pabis=arm64-v8a \
-              "-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASS#$test"; then
+            args=("-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASS#${test%%_*}")
+            [[ "$test" == *_* ]] && args+=("-Pandroid.testInstrumentationRunnerArguments.screens=${test#*_}")
+            if ! timeout 420 ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pabis=arm64-v8a "${args[@]}"; then
               failed="$failed $test"
               python3 - <<'PYTHON'
           from pathlib import Path
@@ -149,7 +159,7 @@ jobs:
                       if error.tag in {"failure", "error"}:
                           print(case.attrib, error.get("message"), (error.text or "")[:4000])
           PYTHON
-              grep -E 'glass: |FATAL EXCEPTION|LiquidGlassCapture|Fatal signal|lowmemorykiller' "$RUNNER_TEMP/capture-logcat.txt" | tail -30 || true
+              grep -E ' [IWE] LiquidGlassCapture|FATAL EXCEPTION|Fatal signal|lowmemorykiller' "$RUNNER_TEMP/capture-logcat.txt" | tail -12 || true
             fi
             echo "::endgroup::"
             if [[ "$(timeout 20 adb get-state 2>/dev/null)" == device ]] && timeout 60 adb shell true; then

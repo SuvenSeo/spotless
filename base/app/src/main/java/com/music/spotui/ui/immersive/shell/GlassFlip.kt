@@ -2,6 +2,7 @@
 package com.music.spotui.ui.immersive.shell
 
 import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -169,7 +170,10 @@ internal fun chromeText(): Color = when (flipped()) {
 @Composable
 internal fun chromeAccent(): Color {
     val flip = LocalChromeFlip.current ?: return Immersive.AccentInk
-    return readableOnGlass(if (flip.isPale) Immersive.AccentInk else Immersive.Accent, flip.isPale, flip.behind.value)
+    val ink = readableOnGlass(if (flip.isPale) Immersive.AccentInk else Immersive.Accent, flip.isPale, flip.behind.value)
+    // Eased, so a page scrolling under the bar does not make the tab's colour step.
+    val eased by animateColorAsState(ink, tween(FLIP_MS), label = "chromeAccent")
+    return eased
 }
 
 /** What Apple's material makes of a flat page of colour [behind], as the shader does (see appleTone). */
@@ -186,14 +190,13 @@ internal fun glassColour(pale: Boolean, behind: Color): Color {
 }
 
 /**
- * [ink] on glass that is [pale] or dark over a page of colour [behind]: moved away from the glass,
- * towards black or white, only as far as it takes to stand 3 to 1 from it, and never much past half
- * way, so the accent still reads as the accent.
+ * [ink] on glass that is [pale] or dark over a page of colour [behind]: deepened on pale glass and
+ * lightened on dark, as iOS does, only as far as it takes to stand 3 to 1 from it, and never much
+ * past half way, so the accent still reads as the accent.
  */
 internal fun readableOnGlass(ink: Color, pale: Boolean, behind: Color): Color {
     val glass = glassColour(pale, behind).luminance()
-    // Mid-bright glass is better served by a deeper ink than by one washed out towards white.
-    val end = if (pale || glass > 0.22f) Color.Black else Color.White
+    val end = if (pale) Color.Black else Color.White
     var shade = ink
     for (step in 1..12) {
         val a = shade.luminance()

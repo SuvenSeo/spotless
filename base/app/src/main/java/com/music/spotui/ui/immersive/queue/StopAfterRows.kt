@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.queue
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -30,6 +28,7 @@ import com.music.spotui.di.SongPlayer
 import com.music.spotui.queue.StopAfter
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.immersive.sheets.ImmersiveSheetOption
 
 /** What the music stops after, in words, while "stop after" is set; null otherwise. */
@@ -68,7 +67,7 @@ private fun Step(icon: ImageVector, label: String, enabled: Boolean, onClick: ()
         Modifier.size(48.dp).alpha(if (enabled) 1f else 0.4f).immersiveClickable(onClick = onClick, enabled = enabled),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(Immersive.PressedFill), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(34.dp).immersiveGlassPlate(CircleShape, fill = Immersive.PressedFill), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = label, tint = Immersive.Text, modifier = Modifier.size(19.dp))
         }
     }

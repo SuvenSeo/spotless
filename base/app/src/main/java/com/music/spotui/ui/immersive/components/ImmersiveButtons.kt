@@ -6,6 +6,7 @@
 package com.music.spotui.ui.immersive.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -38,7 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,7 +52,10 @@ import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.player.LocalPlayerTint
+import com.music.spotui.ui.immersive.player.drawControlSheen
+import com.music.spotui.ui.immersive.player.glassSwell
 import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
+import com.music.spotui.ui.immersive.shell.glassRim
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.immersive.shell.rememberGlassPress
 import com.music.spotui.ui.look.rememberReduceMotion
@@ -63,6 +67,9 @@ import com.music.spotui.ui.navigation.LocalInsidePlayerOverlay
  * grows with it (Dynamic Type).
  */
 val ImmersiveActionButtonHeight = 50.dp
+
+/** The curve of light on a filled button: fainter than on a clear plate, whose body shows less. */
+private const val BUTTON_SHEEN = 0.6f
 
 /**
  * A button of the Immersive look: an optional [icon] and a [text] on a [Immersive.Raised] fill in
@@ -89,8 +96,10 @@ fun ImmersiveButton(
             // At the default text size the min height is what one line plus this padding wants
             // (21 + 2 x 12 = 45 < 50), so the button is the 50 dp it was.
             .heightIn(min = ImmersiveActionButtonHeight)
+            .glassRim(shape)
             .clip(shape)
             .background(fill)
+            .drawBehind { drawControlSheen(BUTTON_SHEEN) }
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -127,8 +136,9 @@ fun ImmersiveCircleButton(
         modifier = modifier
             .immersiveClickable(onClick = onClick)
             .size(size)
+            .then(if (plate == null) Modifier.glassRim(CircleShape) else Modifier)
             .clip(CircleShape)
-            .then(plate ?: Modifier.background(Immersive.Raised)),
+            .then(plate ?: Modifier.background(Immersive.Raised).drawBehind { drawControlSheen(BUTTON_SHEEN) }),
         contentAlignment = Alignment.Center,
     ) {
         GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = shownTint, modifier = Modifier.size(22.dp)) }
@@ -154,38 +164,30 @@ fun ImmersiveToggleChip(
     val matchPlayer = shade != null && LocalInsidePlayerOverlay.current &&
         LocalImmersiveBackdrop.current != null && !Immersive.light && !SolidSurfacesPref.on
     val playerTint = LocalPlayerTint.current
+    // Lit and unlit are one button whose light comes up, not two that replace each other.
+    val lit = animateFloatAsState(
+        targetValue = if (on) 1f else 0f,
+        animationSpec = if (rememberReduceMotion()) snap() else tween(ImmersiveMotion.FADE_MS),
+        label = "chipLit",
+    )
+    val litFill = Immersive.Text
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(36.dp)
             .then(
-                if (on) {
-                    Modifier
-                        .clip(CircleShape)
-                        .background(Immersive.Text)
-                        .immersiveClickable(onClick = onClick, enabled = !loading, pressedScale = 0.9f)
-                } else if (matchPlayer) {
+                if (matchPlayer) {
                     // A child cannot refract its own player recording. Match the translucent
                     // plate used by Favorite and More instead of drawing the black fallback.
-                    val press = rememberGlassPress(source)
                     Modifier
-                        .then(if (press == null) Modifier else Modifier.graphicsLayer {
-                            val scale = 1f - .04f * press()
-                            scaleX = scale
-                            scaleY = scale
-                        })
+                        .glassSwell(rememberGlassPress(source))
+                        .glassRim(CircleShape)
                         .clip(CircleShape)
                         .drawBehind {
                             if (shade > 0f) drawRect(Color.Black.copy(alpha = shade))
                             drawRect(playerTint.value.copy(alpha = .18f))
+                            drawControlSheen()
                         }
-                        .clickable(
-                            interactionSource = source,
-                            indication = com.music.spotui.ui.components.FocusOnlyIndication,
-                            enabled = !loading,
-                            role = Role.Button,
-                            onClick = onClick,
-                        )
                 } else {
                     Modifier
                         // A plate of its own under the glass: the material's body is a dark
@@ -193,21 +195,21 @@ fun ImmersiveToggleChip(
                         // button in it. This lifts it enough to read as one on any ground.
                         .background(Immersive.Text.copy(alpha = 0.10f), CircleShape)
                         .immersiveGlassSurface(CircleShape, interactionSource = source)
-                        .clickable(
-                            interactionSource = source,
-                            indication = com.music.spotui.ui.components.FocusOnlyIndication,
-                            enabled = !loading,
-                            role = Role.Button,
-                            onClick = onClick,
-                        )
                 },
+            )
+            .drawBehind {
+                val share = lit.value
+                if (share > 0f) drawCircle(litFill, alpha = share.coerceAtMost(1f))
+            }
+            .clickable(
+                interactionSource = source,
+                indication = com.music.spotui.ui.components.FocusOnlyIndication,
+                enabled = !loading,
+                role = Role.Button,
+                onClick = onClick,
             ),
     ) {
-        val ink = when {
-            on -> Immersive.Page
-            matchPlayer -> playerTint.value
-            else -> Immersive.Text
-        }
+        val ink = lerp(if (matchPlayer) playerTint.value else Immersive.Text, Immersive.Page, lit.value)
         if (loading) {
             CircularProgressIndicator(
                 color = ink,
@@ -215,7 +217,8 @@ fun ImmersiveToggleChip(
                 modifier = Modifier.size(18.dp),
             )
         } else {
-            Icon(icon, contentDescription = contentDescription, tint = ink, modifier = Modifier.size(20.dp))
+            // Shuffle to smart shuffle, repeat to repeat one: the glyphs swap as the player's do.
+            GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = ink, modifier = Modifier.size(20.dp)) }
         }
     }
 }

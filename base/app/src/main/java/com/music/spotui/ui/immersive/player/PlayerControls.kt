@@ -17,10 +17,10 @@ import com.music.spotui.ui.components.wideClickable
 import com.music.spotui.ui.components.zoneOn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.setProgress
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import com.music.spotui.ui.immersive.components.immersiveClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,9 +68,9 @@ import app.myspoti.engine.R
 import com.music.spotui.ui.components.playerClock
 import com.music.spotui.ui.components.rememberFrameClock
 import com.music.spotui.ui.immersive.shell.GlassHold
+import com.music.spotui.ui.immersive.shell.glassRim
 import com.music.spotui.ui.look.MeshPalette
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -329,6 +328,10 @@ internal fun PlayerSeekBar(
                 cornerRadius = corner,
             )
         }
+        if (durationMs > 0L) GlassSliderLens(
+            held = owner.scrubbing, value = { owner.value }, ink = trackInk,
+            trackHeight = if (com.music.spotui.data.preferences.Spotless13LookPref.on) 12.dp else 16.dp,
+        )
         if (com.music.spotui.ui.look.rememberFluidMotion() && durationMs > 0L) {
             androidx.compose.runtime.key(owner) { FluidSeekHint(owner, durationMs, format) }
         }
@@ -580,6 +583,7 @@ internal fun CircleGlyph(
     feedback: Boolean = true,
 ) {
     val fluid = com.music.spotui.ui.look.rememberFluidMotion()
+    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     val emphasis = if (fluid) animateFloatAsState(
         if (active) 1.08f else 1f,
         com.music.spotui.ui.immersive.motion.ImmersiveMotion.releaseSpring(),
@@ -587,6 +591,7 @@ internal fun CircleGlyph(
     ) else null
     val discAlpha = animateFloatAsState(
         targetValue = if (active) 0.34f else 0.18f,
+        animationSpec = if (reduce) androidx.compose.animation.core.snap() else tween(180),
         label = "glyphDisc",
     )
     val glyphInteraction = remember { MutableInteractionSource() }
@@ -598,20 +603,19 @@ internal fun CircleGlyph(
                 if (feedback) Haptics.click()
                 onClick()
             })
+            // The plate itself answers the finger, glyph and all. Outside the clip, so it can grow.
+            .glassSwell(com.music.spotui.ui.immersive.shell.rememberGlassPress(glyphInteraction))
+            .glassRim(CircleShape)
             .clip(CircleShape)
             // Rounded by the existing clip; the fade only repaints the disc.
-            .drawBehind { drawRect(tint.value.copy(alpha = discAlpha.value)) }
-            .indication(
-                interactionSource = glyphInteraction,
-                indication = if (fluid) PlayerControlPress else com.music.spotui.ui.components.FocusOnlyIndication,
-            ),
+            .drawBehind {
+                drawRect(tint.value.copy(alpha = discAlpha.value))
+                drawControlSheen()
+            },
         contentAlignment = Alignment.Center,
     ) {
-        Crossfade(
-            targetState = icon,
-            animationSpec = tween(durationMillis = 180),
-            label = "playerMenuGlyph",
-        ) { glyph ->
+        // The star fills with the same little spring as every other glyph that changes state.
+        com.music.spotui.ui.components.GlyphSwap(icon) { glyph ->
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
@@ -781,9 +785,12 @@ internal fun OriginalTransportGlyph(
 
 /** How far a pressed glyph shrinks, as every press in this look does. */
 private const val TRANSPORT_PRESS_SCALE = 0.88f
+private val TransportPress = com.music.spotui.ui.components.PressScaleIndication(TRANSPORT_PRESS_SCALE) {
+    com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring()
+}
 
 /**
- * The press of a transport glyph: [immersiveClickable]'s snap shrink and spring back. With a
+ * The press of a transport glyph: a snap shrink and spring back over a disc of glass. With a
  * [hold] the same press stretches — the glyph stays shrunk while the song winds, and letting go
  * springs it back without the tap. Nothing is consumed until the hold is certain, so a tap, a
  * scroll or a drag of the sheet keeps working.
@@ -796,32 +803,52 @@ private fun Modifier.transportPress(
     onClick: () -> Unit,
     keyboard: Boolean = false,
 ): Modifier {
-    if (hold == null) return this.immersiveClickable(pressedScale = TRANSPORT_PRESS_SCALE, onClick = onClick)
-    val scale = remember(hold) { androidx.compose.animation.core.Animatable(1f) }
+    if (hold == null) {
+        val source = remember { MutableInteractionSource() }
+        return this
+            .glassTouchDisc(com.music.spotui.ui.immersive.shell.rememberGlassPress(source))
+            .clickable(interactionSource = source, indication = TransportPress, role = Role.Button, onClick = onClick)
+    }
+    val still = com.music.spotui.ui.look.rememberReduceMotion()
+    val calm by rememberUpdatedState(still)
+    val tap by rememberUpdatedState(onClick)
+    // 1 under the finger, 0 at rest. Not keyed on the hold: that one belongs to the song, and a tap on
+    // Next changes the song while the glyph is still springing back.
+    val touch = remember { androidx.compose.animation.core.Animatable(0f) }
     val scope = rememberCoroutineScope()
+    val press = remember(touch) { { touch.value } }
     return this
+        .glassTouchDisc(if (still) null else press)
         .graphicsLayer {
-            scaleX = scale.value
-            scaleY = scale.value
+            val scale = if (still) 1f else 1f - (1f - TRANSPORT_PRESS_SCALE) * touch.value
+            scaleX = scale
+            scaleY = scale
         }
         .pointerInput(hold, direction) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 down.consume()
-                scope.launch { scale.snapTo(TRANSPORT_PRESS_SCALE) }
-                // Either the finger lifts inside the delay — a tap, which is the button's own — or it
-                // is still there and the hold is ours, or it slid: a drag of the sheet, not a press.
-                val pressed = withTimeoutOrNull(HOLD_SEEK_DELAY_MS) { awaitPressOrDrag(down.id, down.position) }
-                when (pressed) {
-                    true -> onClick()
-                    null -> {
-                        hold.start(direction)
-                        try { awaitHeldLift(down.id) } finally { hold.stop() }
+                scope.launch { touch.snapTo(1f) }
+                try {
+                    // Either the finger lifts inside the delay — a tap, which is the button's own — or it
+                    // is still there and the hold is ours, or it slid: a drag of the sheet, not a press.
+                    val pressed = withTimeoutOrNull(HOLD_SEEK_DELAY_MS) { awaitPressOrDrag(down.id, down.position) }
+                    when (pressed) {
+                        true -> tap()
+                        null -> {
+                            hold.start(direction)
+                            try { awaitHeldLift(down.id) } finally { hold.stop() }
+                        }
+                        // Another gesture has the finger: the glyph springs back and does nothing.
+                        else -> Unit
                     }
-                    // Another gesture has the finger: the glyph springs back and does nothing.
-                    else -> Unit
+                } finally {
+                    // Also when a new song takes the gesture away mid-hold, or the glyph stayed small.
+                    scope.launch {
+                        if (calm) touch.snapTo(0f)
+                        else touch.animateTo(0f, com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring())
+                    }
                 }
-                scope.launch { scale.animateTo(1f, com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring()) }
             }
         }
         .then(if (!keyboard) Modifier else Modifier
@@ -953,6 +980,7 @@ internal fun OriginalVolumeRow(volume: PlayerVolume, modifier: Modifier = Modifi
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.AutoMirrored.Rounded.VolumeDown, null, tint = speakerTint, modifier = Modifier.size(speakerSize))
         Spacer(Modifier.width(gap))
+        Box(Modifier.weight(1f)) {
         ThinSlider(
             value = { volume.level.value },
             onValueChange = volume::drag,
@@ -963,7 +991,7 @@ internal fun OriginalVolumeRow(volume: PlayerVolume, modifier: Modifier = Modifi
             // The player's own ink, near-black in light: the slider's own white was not there at all.
             activeColor = Immersive.OnArtwork,
             inactiveColor = Immersive.OnArtwork.copy(alpha = 0.30f),
-            modifier = Modifier.weight(1f).semantics {
+            modifier = Modifier.semantics {
                 contentDescription = label
                 progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(readValue.value, 0f..1f)
                 setProgress { requested ->
@@ -974,6 +1002,11 @@ internal fun OriginalVolumeRow(volume: PlayerVolume, modifier: Modifier = Modifi
                 }
             },
         )
+        GlassSliderLens(
+            held = volume.dragging, value = { volume.level.value }, ink = Immersive.OnArtwork,
+            trackHeight = if (compact) 7.dp else 10.dp,
+        )
+        }
         Spacer(Modifier.width(gap))
         Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = speakerTint, modifier = Modifier.size(speakerSize))
     }
@@ -999,10 +1032,14 @@ private fun OriginalPill(content: @Composable androidx.compose.foundation.layout
     Row(
         modifier = Modifier
             .height(ORIGINAL_BOTTOM_ACTION_SIZE)
+            .glassRim(CircleShape)
             .clip(CircleShape)
-            .then(tintBackground(alpha = 0.12f))
+            .then(tintBackground(alpha = 0.14f))
+            .drawBehind { drawControlSheen() }
             .animateContentSize(
-                animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.chromeSpring(),
+                animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.chromeSpring(
+                    com.music.spotui.ui.look.rememberReduceMotion(),
+                ),
             ),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -1027,14 +1064,17 @@ private fun OriginalPillSegment(
     highlighted: Boolean = false,
     width: Dp = ORIGINAL_PILL_SEGMENT_WIDTH,
 ) {
+    val fill = LocalPlayerTint.current
+    val lit = rememberLit(highlighted)
     Box(
         modifier = Modifier
             .width(width)
             .height(ORIGINAL_BOTTOM_ACTION_SIZE)
-            .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.14f) else Color.Transparent)
+            .drawBehind { if (lit.value > 0f) drawRect(fill.value.copy(alpha = 0.18f * lit.value.coerceAtMost(1f))) }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = com.music.spotui.ui.components.FocusOnlyIndication,
+                indication = PlayerControlPress,
+                role = Role.Button,
             ) {
                 Haptics.click()
                 onClick()
@@ -1043,14 +1083,8 @@ private fun OriginalPillSegment(
         contentAlignment = Alignment.Center,
     ) {
         val tint = LocalPlayerTint.current.value.copy(alpha = if (highlighted) 1f else 0.75f)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Crossfade(
-                targetState = icon,
-                animationSpec = tween(durationMillis = 200),
-                label = "pillSegmentIcon",
-            ) { current ->
-                Icon(imageVector = current, contentDescription = null, tint = tint, modifier = Modifier.size(ORIGINAL_PILL_ICON_SIZE))
-            }
+        com.music.spotui.ui.components.GlyphSwap(icon) { current ->
+            Icon(imageVector = current, contentDescription = null, tint = tint, modifier = Modifier.size(ORIGINAL_PILL_ICON_SIZE))
         }
     }
 }
@@ -1063,15 +1097,15 @@ internal fun OriginalBottomGlyph(
     onClick: () -> Unit,
     highlighted: Boolean = false,
 ) {
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .size(ORIGINAL_BOTTOM_ACTION_SIZE)
-            .clip(CircleShape)
-            .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.20f) else Color.Transparent)
-            .immersiveClickable(pressedScale = 0.88f, onClick = {
+            .glassToggleDisc(source, rememberLit(highlighted))
+            .clickable(interactionSource = source, indication = com.music.spotui.ui.components.FocusOnlyIndication, role = Role.Button) {
                 Haptics.click()
                 onClick()
-            })
+            }
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {

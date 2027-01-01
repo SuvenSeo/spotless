@@ -65,9 +65,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.myspoti.engine.R
+import com.music.spotui.ui.components.LoadedFade
 import com.music.spotui.ui.components.windowSize
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
+import com.music.spotui.ui.immersive.components.LocalInlinePlayerPlate
 import com.music.spotui.ui.immersive.lyrics.ImmersiveQueuePanel
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.screens.themedGround
@@ -141,7 +143,7 @@ internal fun HalfPlayer(navController: NavController, drag: PlayerSheetDrag, hei
             .playerTouchShield()
             .testTag("spotless_half_player"),
     ) {
-        CompositionLocalProvider(LocalPlayerTint provides tint, LocalPlayerQuiet provides ink.quiet) {
+        CompositionLocalProvider(LocalPlayerTint provides tint, LocalPlayerQuiet provides ink.quiet, LocalInlinePlayerPlate provides 0f) {
             Column(Modifier.fillMaxWidth().height(height)) {
                 Column(Modifier.fillMaxWidth().pullSheet(drag)) {
                     HalfPlayerHandle(actions)
@@ -211,20 +213,23 @@ private fun HalfPlayerSong(state: ImmersivePlayerState, actions: ImmersivePlayer
             }
         }
         Spacer(Modifier.width(8.dp))
-        if (state.buffering) BufferingTransportTarget(
-            requested = state.playbackRequested,
-            onPause = actions.playPause,
-            modifier = Modifier.size(48.dp),
-            tint = Immersive.OnArtwork,
-            indicatorSize = 24.dp,
-            strokeWidth = 2.dp,
-        ) else OriginalTransportGlyph(
-            icon = if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            contentDescription = stringResource(if (state.playing) R.string.immersive_player_pause else R.string.immersive_player_play),
-            size = 38.dp,
-            touchSize = 48.dp,
-            onClick = actions.playPause,
-        )
+        // The spinner and the button hand over in a short fade, as on the whole player.
+        LoadedFade(state.buffering) { loading ->
+            if (loading) BufferingTransportTarget(
+                requested = state.buffering && state.playbackRequested,
+                onPause = actions.playPause,
+                modifier = Modifier.size(48.dp),
+                tint = Immersive.OnArtwork,
+                indicatorSize = 24.dp,
+                strokeWidth = 2.dp,
+            ) else OriginalTransportGlyph(
+                icon = if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(if (state.playing) R.string.immersive_player_pause else R.string.immersive_player_play),
+                size = 38.dp,
+                touchSize = 48.dp,
+                onClick = actions.playPause,
+            )
+        }
         OriginalTransportGlyph(
             icon = Icons.Rounded.SkipNext,
             contentDescription = stringResource(R.string.immersive_player_next),

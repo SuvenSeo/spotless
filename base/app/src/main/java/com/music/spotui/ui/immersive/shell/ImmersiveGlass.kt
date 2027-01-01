@@ -139,8 +139,14 @@ fun rememberImmersiveBackdrop(): LayerBackdrop = rememberLayerBackdrop()
  */
 val LocalGlassStaticSource = compositionLocalOf { false }
 
-/** How far a [LocalGlassStaticSource] surface may move before its layer is recorded again: half a card's blur (12.5 dp). */
-private val StaticSourceShift = 6.dp
+/** How far a surface over a changing page may move before its layer is recorded again: under half its blur. */
+private val RecordShift = 6.dp
+
+/**
+ * The same for a [LocalGlassStaticSource] surface (Home's cards over their fixed wash): the wash
+ * barely changes over this distance, so a scroll re-records a card far less often.
+ */
+private val StaticSourceShift = 24.dp
 
 /**
  * Where a glass surface composed under it also records the glass it draws (without rim or
@@ -313,7 +319,8 @@ private fun Modifier.immersiveGlassMaterial(
     // invalidates its draw on every frame of its own scrolling, so scrolling a sheet over the player
     // re-ran a full-screen AGSL chain per scroll frame. The page's own version (LayerBackdrop.moves)
     // still re-records the instant the page actually changes, which is what the window was for.
-    val shiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { StaticSourceShift.toPx() }
+    val window = if (LocalGlassStaticSource.current) StaticSourceShift else RecordShift
+    val shiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { window.toPx() }
     // The lens only knows rounded rectangles (it throws on anything else).
     val bend = lens && shape is CornerBasedShape && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val adaptive = tint == GlassTint
@@ -457,7 +464,7 @@ internal fun Modifier.immersivePageFrost(page: LayerBackdrop, tint: Color, blur:
     // invalidates its draw on every frame of its own scrolling, so scrolling a sheet over the player
     // re-ran a full-screen AGSL chain per scroll frame. The page's own version (LayerBackdrop.moves)
     // still re-records the instant the page actually changes, which is what the window was for.
-    val shiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { StaticSourceShift.toPx() }
+    val shiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { RecordShift.toPx() }
     return drawBackdrop(
         backdrop = backdrop,
         shape = { androidx.compose.ui.graphics.RectangleShape },

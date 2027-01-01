@@ -129,6 +129,19 @@ class LiquidGlassCaptureTest {
 
     @Test fun picturesLight() = withStage(ThemeMode.LIGHT) { pictures("light") }
 
+    /** The bars over pages laid out like Apple Music's, on a screen as many points as an iPhone's. */
+    @Test fun picturesApple() = atSize("1206x2622", 480) {
+        for ((mode, theme) in listOf(ThemeMode.LIGHT to "light", ThemeMode.DARK to "dark")) {
+            for ((page, name) in listOf(CaptureScreen.APPLE_SEARCH to "search", CaptureScreen.APPLE_NEW to "new")) {
+                withStage(mode, {
+                    screen = page
+                    // The same words and a like cover, so the capsule reads as Apple's.
+                    Graph.currentSongState.updateSongState(coverFile(), "Cruel World", "Holly Humberstone", true, 4243, 0, "Colour Study")
+                }) { shoot("$theme-apple-$name") }
+            }
+        }
+    }
+
     @Test fun motionDark() = atRecordingSize { withStage(ThemeMode.DARK) { motion("dark") } }
 
     @Test fun motionLight() = atRecordingSize { withStage(ThemeMode.LIGHT) { motion("light") } }
@@ -346,7 +359,8 @@ class LiquidGlassCaptureTest {
             ThemeModePref.set(app, mode)
             Graph.currentSongState.updateSongState(cover, SONG, ARTIST, true, 4242, 0, "Colour Study")
             scene.setUp()
-            if (scene.screen != CaptureScreen.BUSY || scene.player) scene.fixture = fixture
+            val generated = scene.screen in setOf(CaptureScreen.BUSY, CaptureScreen.APPLE_SEARCH, CaptureScreen.APPLE_NEW)
+            if (!generated || scene.player) scene.fixture = fixture
             if (scene.player) fixture.fillQueue()
             if (scene.screen == CaptureScreen.SEARCH) fixture.fillBrowse()
         }
@@ -386,9 +400,11 @@ class LiquidGlassCaptureTest {
     }
 
     /** Fewer pixels while recording, same layout: a software GPU keeps up better. */
-    private fun atRecordingSize(block: () -> Unit) {
-        shell("wm size 720x1560")
-        shell("wm density 293")
+    private fun atRecordingSize(block: () -> Unit) = atSize("720x1560", 293, block)
+
+    private fun atSize(size: String, density: Int, block: () -> Unit) {
+        shell("wm size $size")
+        shell("wm density $density")
         SystemClock.sleep(4_000)
         try {
             block()
@@ -590,7 +606,9 @@ private fun CaptureShell(stage: Stage, cover: String) {
                 composable(CaptureScreen.SETTINGS.route) { ImmersiveSettingsScreen(nav) }
                 composable(Routes.Home.route) {
                     val made = stage.fixture
-                    if (stage.screen == CaptureScreen.HOME && made != null) {
+                    if (stage.screen == CaptureScreen.APPLE_NEW) {
+                        AppleNewScene()
+                    } else if (stage.screen == CaptureScreen.HOME && made != null) {
                         CaptureHome(nav, made)
                     } else {
                         val list = rememberLazyListState()
@@ -601,7 +619,8 @@ private fun CaptureShell(stage: Stage, cover: String) {
                 }
                 composable(Routes.Library.route) { BusyPage("Library", 5, rememberLazyListState()) }
                 composable(Routes.Search.route) {
-                    if (stage.screen == CaptureScreen.SEARCH) ImmersiveSearchScreen(nav)
+                    if (stage.screen == CaptureScreen.APPLE_SEARCH) AppleSearchScene()
+                    else if (stage.screen == CaptureScreen.SEARCH) ImmersiveSearchScreen(nav)
                     else BusyPage("Search", 9, rememberLazyListState())
                 }
             }

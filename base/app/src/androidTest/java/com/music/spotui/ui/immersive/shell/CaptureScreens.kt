@@ -60,6 +60,10 @@ internal enum class CaptureScreen(val route: String) {
     SEARCH(Routes.Search.route),
     PLAYLIST("playlist"),
     SETTINGS(Routes.Settings.route),
+
+    /** Pages laid out as Apple Music's Search and New, for setting the glass beside Apple's ([AppleSearchScene]). */
+    APPLE_SEARCH(Routes.Search.route),
+    APPLE_NEW(Routes.Home.route),
 }
 
 /** Made-up music with covers drawn here, for the app's own screens. Nothing in it is asked of a network. */

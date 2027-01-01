@@ -1,5 +1,8 @@
 package com.music.spotui.ui.immersive.lyrics
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,10 +18,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,7 +58,10 @@ import com.music.spotui.audio.karaoke.ScoreLine
 import com.music.spotui.data.entity.Lyrics
 import com.music.spotui.di.Graph
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
+import com.music.spotui.ui.look.rememberReduceMotion
 import kotlin.math.floor
 
 /**
@@ -114,7 +123,10 @@ internal fun KaraokePanel(
                     stringResource(R.string.karaoke_edit_timing),
                     style = Immersive.Body,
                     color = Immersive.AccentInk,
-                    modifier = Modifier.clickable { editing = true },
+                    modifier = Modifier
+                        .immersiveClickable(onClick = { editing = true })
+                        .immersiveGlassPlate(CircleShape, fill = Immersive.Text.copy(alpha = 0.10f))
+                        .padding(horizontal = 18.dp, vertical = 11.dp),
                 )
             }
         } else {
@@ -185,6 +197,12 @@ internal fun KaraokePanel(
     }
 }
 
+private const val NO_LINE = Int.MIN_VALUE
+
+/** How far under its place a line starts, about where it waited ghosted, and how long it takes to come up. */
+private val KARAOKE_RISE = 56.dp
+private const val KARAOKE_RISE_MS = 260
+
 @Composable
 internal fun KaraokeStage(
     lines: List<KaraokeLine>,
@@ -221,7 +239,21 @@ internal fun KaraokeStage(
         // A playhead tick changes the highlight, not the measured lines' right edges.
         val blockWidth = remember(layout) { layout?.widestLineRight() ?: 0f }
         val nextWidth = remember(nextLayout) { nextLayout?.widestLineRight() ?: 0f }
-        Canvas(Modifier.fillMaxSize()) {
+        // The ghosted line comes up into the singing one's place instead of jumping there. Only from
+        // one line to the next: a seek lands where it lands, and the first line is simply there.
+        val still = rememberReduceMotion()
+        val shownLine = remember { intArrayOf(NO_LINE) }
+        val arrival = remember(active) {
+            Animatable(if (still || shownLine[0] == NO_LINE || active != shownLine[0] + 1) 1f else 0f)
+        }
+        SideEffect { shownLine[0] = active }
+        LaunchedEffect(arrival) { arrival.animateTo(1f, tween(KARAOKE_RISE_MS, easing = FastOutSlowInEasing)) }
+        Canvas(
+            Modifier.fillMaxSize().graphicsLayer {
+                translationY = KARAOKE_RISE.toPx() * (1f - arrival.value)
+                alpha = 0.4f + 0.6f * arrival.value
+            },
+        ) {
             drawKaraokeFrame(
                 layout = layout,
                 nextLayout = nextLayout,

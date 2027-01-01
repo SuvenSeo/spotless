@@ -17,7 +17,12 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Mic
 import com.music.spotui.ui.components.secondaryClick
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateDpAsState
@@ -58,6 +63,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -110,6 +116,7 @@ import com.music.spotui.data.preferences.GeniusMeaningsPref
 import com.music.spotui.data.preferences.KaraokePref
 import com.music.spotui.data.preferences.LyricsRomanizationPref
 import com.music.spotui.di.Graph
+import com.music.spotui.di.Haptics
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.look.GLOW_ALPHA
@@ -144,6 +151,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveButton
 import com.music.spotui.ui.immersive.components.ImmersiveToggleChip
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.sheets.LyricsTranslateDisplay
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.components.shareLyricLines
 
@@ -206,10 +214,14 @@ fun ImmersiveLyricsPanel(
     // not at eventual disposal (which may be after a fresh selection in the new pane).
     DisposableEffect(vm, activePane) { onDispose { if (activePane) vm.stopSelecting() } }
 
+    val still = rememberReduceMotion()
+    // A plain holder: the placeholder was on screen just before.
+    val waited = remember { booleanArrayOf(false) }
     when (val current = state) {
-        is LyricsViewModel.State.Loading -> LyricsSkeleton(
-            modifier.padding(contentPadding).padding(horizontal = Immersive.Gutter),
-        )
+        is LyricsViewModel.State.Loading -> {
+            SideEffect { waited[0] = true }
+            LyricsSkeleton(modifier.padding(contentPadding).padding(horizontal = Immersive.Gutter))
+        }
         is LyricsViewModel.State.NotFound -> Box(
             modifier.padding(contentPadding).padding(horizontal = Immersive.Gutter),
             contentAlignment = Alignment.Center,
@@ -231,7 +243,14 @@ fun ImmersiveLyricsPanel(
             // object while someone is reading. Keep the browse state for this track only.
             // Karaoke's timing editor still belongs to its exact set of lines.
             key(trackKey, if (KaraokePref.on) System.identityHashCode(current.lyrics) else null) {
-                Box(modifier) {
+                // Words that had to be waited for come up over their placeholder's place; words that
+                // were there from the start are simply there.
+                val arrival = remember { Animatable(if (waited[0] && !still) 0f else 1f) }
+                LaunchedEffect(arrival) {
+                    waited[0] = false
+                    arrival.animateTo(1f, tween(LYRICS_ARRIVE_MS))
+                }
+                Box(modifier.graphicsLayer { alpha = arrival.value }) {
                     val canKaraoke = current.lyrics.synced && current.lyrics.lines.any { it.timeMs > 0L }
                     // The translation the song options sheet turned on, line for line with the source's.
                     if (KaraokePref.on) {
@@ -267,29 +286,36 @@ fun ImmersiveLyricsPanel(
                                 icon = Icons.Rounded.Mic,
                                 contentDescription = stringResource(R.string.karaoke_mode_description),
                                 on = KaraokePref.on,
-                                onClick = { KaraokePref.set(context, !KaraokePref.on) },
+                                onClick = { Haptics.toggle(!KaraokePref.on); KaraokePref.set(context, !KaraokePref.on) },
                             )
                             if (canRomanize) ImmersiveToggleChip(
                                 icon = Icons.Rounded.Abc,
                                 contentDescription = stringResource(R.string.lyrics_romanize),
                                 on = LyricsRomanizationPref.on,
-                                onClick = { LyricsRomanizationPref.set(context, !LyricsRomanizationPref.on) },
+                                onClick = { Haptics.toggle(!LyricsRomanizationPref.on); LyricsRomanizationPref.set(context, !LyricsRomanizationPref.on) },
                             )
                             if (canTranslate) ImmersiveToggleChip(
                                 icon = Icons.Rounded.Translate,
                                 contentDescription = stringResource(R.string.lyrics_fullscreen_chip_label_translate),
                                 on = current.showTranslation,
                                 loading = current.translating && current.translationRequested,
-                                onClick = { vm.toggleTranslation(target) },
+                                onClick = { Haptics.toggle(!current.showTranslation); vm.toggleTranslation(target) },
                             )
                         }
                     }
-                    if (selecting) ShareBar(
-                        canShare = picked != null,
-                        onCancel = { vm.stopSelecting() },
-                        onShare = { picked?.let { shareLyricLines(context, current.lyrics, it, title, artist); vm.stopSelecting() } },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(contentPadding).padding(horizontal = Immersive.Gutter),
-                    )
+                    AnimatedVisibility(
+                        visible = selecting,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        enter = footBarEnter(still),
+                        exit = footBarExit(still),
+                    ) {
+                        ShareBar(
+                            canShare = picked != null,
+                            onCancel = { vm.stopSelecting() },
+                            onShare = { picked?.let { shareLyricLines(context, current.lyrics, it, title, artist); vm.stopSelecting() } },
+                            modifier = Modifier.padding(contentPadding).padding(horizontal = Immersive.Gutter),
+                        )
+                    }
                 }
             }
         }
@@ -669,18 +695,25 @@ private fun BoxScope.LyricsList(
             )
         }
     }
-    if (isSynced && browsing && !selecting) {
+    AnimatedVisibility(
+        visible = isSynced && browsing && !selecting,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        enter = footBarEnter(reduceMotion),
+        exit = footBarExit(reduceMotion),
+    ) {
         ImmersiveButton(
             text = stringResource(R.string.player_lyrics_resume),
-            onClick = { browsing = false },
+            onClick = { Haptics.click(); browsing = false },
             shape = CircleShape,
-            modifier = Modifier.align(Alignment.BottomCenter)
-                .padding(contentPadding).padding(horizontal = Immersive.Gutter, vertical = 8.dp),
+            modifier = Modifier.padding(contentPadding).padding(horizontal = Immersive.Gutter, vertical = 8.dp),
         )
     }
 }
 
 private const val BLUR_SWITCH_MS = 200
+
+/** Lyrics coming up in place of their placeholder. */
+private const val LYRICS_ARRIVE_MS = 240
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1074,8 +1107,7 @@ private fun NoteMark(onOpen: () -> Unit) {
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(NOTE_MARK_SIZE)
-                .clip(CircleShape)
-                .background(Immersive.Text.copy(alpha = 0.16f)),
+                .immersiveGlassPlate(CircleShape, fill = Immersive.Text.copy(alpha = 0.16f)),
         ) {
             Icon(
                 Icons.Rounded.FormatQuote,
@@ -1113,6 +1145,10 @@ private fun voiceStyle(base: TextStyle, text: String, endLane: Boolean? = null):
     )
 }
 
+/** A finished line's last words closing up as it dims; at once under "reduce motion". */
+@Composable
+private fun tailSpec(): AnimationSpec<Float> = if (rememberReduceMotion()) snap() else spring()
+
 /**
  * One voice of a row: the whole line lit at once, or swept word by word where the source has
  * word timings.
@@ -1144,6 +1180,7 @@ private fun PanelVoice(
         // same arithmetic. Animating the tail lets a finished line close up as it dims away.
         val tail by animateFloatAsState(
             targetValue = if (sung) 1f else if (isActive && !browsing) LyricsListeningFocus.ACTIVE_UNSUNG else LyricsListeningFocus.WAITING_UNSUNG,
+            animationSpec = tailSpec(),
             label = "lyricTail",
         )
         SweptLyricLine(
@@ -1195,7 +1232,7 @@ private fun PanelBackground(
     val dimmer = modifier.graphicsLayer { alpha = BACKGROUND_ALPHA }
     val swept = row.backgroundSwept
     if (swept != null && synced) {
-        val tail by animateFloatAsState(if (sung) 1f else UNSUNG_ALPHA, label = "lyricBackgroundTail")
+        val tail by animateFloatAsState(if (sung) 1f else UNSUNG_ALPHA, tailSpec(), label = "lyricBackgroundTail")
         SweptLyricLine(
             line = swept,
             sourceTimedOnsets = true,

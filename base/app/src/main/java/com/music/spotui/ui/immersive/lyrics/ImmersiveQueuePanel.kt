@@ -17,13 +17,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +74,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
@@ -82,7 +88,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import android.os.SystemClock
 import app.myspoti.host.android.Logbook
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -99,6 +108,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
@@ -124,6 +134,10 @@ import com.music.spotui.ui.immersive.player.ImmersivePlayerActions
 import com.music.spotui.ui.immersive.player.ImmersivePlayerState
 import com.music.spotui.ui.immersive.player.ImmersiveRepeat
 import com.music.spotui.ui.immersive.components.ImmersiveToggleChip
+import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.motion.ImmersiveMotion
+import com.music.spotui.ui.immersive.shell.glassRim
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.ui.screens.ExplicitBadge
 import com.music.spotui.ui.screens.nowPlayingSong
@@ -144,6 +158,8 @@ private val QUEUE_ROW_MOTION = tween<IntOffset>(durationMillis = 200, easing = F
 private val FLUID_QUEUE_MOTION = androidx.compose.animation.core.spring<IntOffset>(
     dampingRatio = 0.93f, stiffness = 560f, visibilityThreshold = IntOffset(1, 1),
 )
+/** A removed row's way out, before the rows under it close up. */
+private const val QUEUE_LEAVE_MS = 170
 private val QUEUE_PRESS = com.music.spotui.ui.components.PressScaleIndication(0.975f) {
     com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring()
 }
@@ -437,6 +453,7 @@ fun ImmersiveQueuePanel(
                     },
                     selecting = selecting,
                     onSelect = {
+                        Haptics.toggle(!selecting)
                         selecting = !selecting
                         picked.clear()
                     }.takeIf { byKey.isNotEmpty() || selecting },
@@ -495,9 +512,9 @@ fun ImmersiveQueuePanel(
                             style = Immersive.Subhead,
                             color = Immersive.TextSecondary,
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { confirmClear = true }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .immersiveClickable(onClick = { confirmClear = true }, pressedScale = 0.92f)
+                                .immersiveGlassPlate(CircleShape, fill = Immersive.Text.copy(alpha = 0.08f))
+                                .padding(horizontal = 11.dp, vertical = 5.dp),
                         )
                     }
                 }
@@ -596,7 +613,12 @@ fun ImmersiveQueuePanel(
         }
 
     // The selection's actions, at the foot of the queue while songs are being picked.
-    if (selecting) {
+    AnimatedVisibility(
+        visible = selecting,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        enter = footBarEnter(reduceMotion),
+        exit = footBarExit(reduceMotion),
+    ) {
         val selectedRows = picked.mapNotNull { k -> if (k in liveKeys) byKey[k] else null }
         QueueSelectionBar(
             count = selectedRows.size,
@@ -612,7 +634,6 @@ fun ImmersiveQueuePanel(
                 picked.clear(); selecting = false
             },
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .padding(bottom = contentPadding.calculateBottomPadding() + 12.dp, start = startPad, end = Immersive.Gutter)
                 .onSizeChanged { selectionHeight = with(density) { it.height.toDp() } },
         )
@@ -694,15 +715,29 @@ private fun QueueEntry(
     selecting: Boolean = false, picked: Boolean = false, onPick: () -> Unit = {},
 ) {
     val item = row.item
-    val remove = {
+    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
+    val scope = rememberCoroutineScope()
+    // 0 in place, 1 gone: the row leaves the way it was pushed, and only then do the others close up.
+    val leaving = remember { Animatable(0f) }
+    fun drop() {
         // Once: a dismissal can be asked for twice by one swipe.
         if (row.key !in removed) {
             removed += row.key
             CollectionQueue.removeAll(listOf(item)) { removed -= row.key }
         }
+    }
+    val remove = {
+        if (reduce) drop()
+        else if (!leaving.isRunning) scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // Scrolled away or closed meanwhile: the song is taken out all the same.
+            try { leaving.animateTo(1f, tween(QUEUE_LEAVE_MS, easing = FastOutLinearInEasing)) } finally { drop() }
+        }
         true
     }
     val playNext = { CollectionQueue.playNext(item); true }
+    // The swipe's state is made once and keeps its first callback: it must act on the row as it is now.
+    val removeNow by rememberUpdatedState(remove)
+    val playNextNow by rememberUpdatedState(playNext)
     val removeLabel = stringResource(R.string.immersive_queue_remove)
     val nextLabel = stringResource(R.string.immersive_queue_play_next)
     val earlierLabel = stringResource(R.string.immersive_queue_move_earlier)
@@ -712,10 +747,10 @@ private fun QueueEntry(
             // The row springs back rather than staying dismissed: CollectionQueue.playNext shows the
             // new order at once, and a row left in the dismissed state would be drawn as gone
             // through the reports of the order before the move.
-            SwipeToDismissBoxValue.StartToEnd -> { playNext(); false }
+            SwipeToDismissBoxValue.StartToEnd -> { playNextNow(); false }
             // Hidden at once by its key; the swipe itself is not kept, or Undo would bring the row
             // back already swiped away.
-            SwipeToDismissBoxValue.EndToStart -> { remove(); false }
+            SwipeToDismissBoxValue.EndToStart -> { removeNow(); false }
             SwipeToDismissBoxValue.Settled -> false
         }
     })
@@ -728,8 +763,16 @@ private fun QueueEntry(
         androidx.compose.animation.core.spring(dampingRatio = 0.92f, stiffness = 660f, visibilityThreshold = 0.0005f),
         label = "queueLift",
     ) else null
-    val veil by animateColorAsState(if (dragging) CARRIED_ROW else Color.Transparent, tween(if (dragging) 90 else 160), label = "veil")
-    val alpha by animateFloatAsState(if (dimmed) DIMMED_ALPHA else 1f, tween(160), label = "dim")
+    val veil by animateColorAsState(
+        if (dragging) CARRIED_ROW else Color.Transparent,
+        if (reduce) snap() else tween(if (dragging) 90 else 160), label = "veil",
+    )
+    val alpha by animateFloatAsState(if (dimmed) DIMMED_ALPHA else 1f, if (reduce) snap() else tween(160), label = "dim")
+    // One tick as the swipe goes far enough to count, so letting go holds no surprise.
+    LaunchedEffect(dismiss) {
+        snapshotFlow { dismiss.targetValue }.drop(1).collect { if (it != SwipeToDismissBoxValue.Settled) Haptics.arm() }
+    }
+    val away = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else -1f
     SwipeToDismissBox(
         state = dismiss,
         enableDismissFromStartToEnd = !next,
@@ -738,10 +781,14 @@ private fun QueueEntry(
         gesturesEnabled = !dragging && !selecting,
         modifier = Modifier
             .graphicsLayer {
-                this.alpha = alpha
+                val gone = leaving.value
+                this.alpha = alpha * (1f - gone)
+                translationX = away * size.width * gone
                 scaleX = lift?.value ?: 1f
                 scaleY = scaleX
             }
+            // In the hand the row is a pane of glass: the veil, and the light along its edge.
+            .then(if (dragging) Modifier.glassRim(RoundedCornerShape(14.dp)) else Modifier)
             .clip(RoundedCornerShape(14.dp))
             .background(veil),
         backgroundContent = {
@@ -751,6 +798,10 @@ private fun QueueEntry(
             if (dir != SwipeToDismissBoxValue.Settled) {
                 // On the side the row has moved away from, and saying what that gesture will do.
                 val removing = dir == SwipeToDismissBoxValue.EndToStart
+                val armed = dismiss.targetValue != SwipeToDismissBoxValue.Settled
+                val swell = animateFloatAsState(
+                    if (armed) 1f else 0.78f, if (reduce) snap() else ImmersiveMotion.glassSpring(), label = "queueSwipe",
+                )
                 Box(
                     Modifier.fillMaxSize().padding(horizontal = 4.dp),
                     contentAlignment = if (removing) Alignment.CenterEnd else Alignment.CenterStart,
@@ -758,8 +809,15 @@ private fun QueueEntry(
                     Icon(
                         if (removing) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.PlaylistPlay,
                         contentDescription = stringResource(if (removing) R.string.immersive_queue_remove else R.string.immersive_queue_play_next),
-                        tint = Immersive.TextSecondary,
-                        modifier = Modifier.size(22.dp),
+                        tint = when {
+                            !armed -> Immersive.TextSecondary
+                            removing -> Immersive.Destructive
+                            else -> Immersive.Text
+                        },
+                        modifier = Modifier
+                            .graphicsLayer { scaleX = swell.value; scaleY = scaleX }
+                            .immersiveGlassPlate(CircleShape, fill = Immersive.Text.copy(alpha = 0.10f))
+                            .padding(8.dp).size(22.dp),
                     )
                 }
             }
@@ -877,9 +935,8 @@ private fun QueueSelectionBar(count: Int, onPlayNext: () -> Unit, onRemove: () -
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Immersive.Raised)
-            .border(1.dp, Immersive.GlassEdge, RoundedCornerShape(22.dp))
+            // Near opaque: the rows go on scrolling under it, and its words have to stay readable.
+            .immersiveGlassPlate(RoundedCornerShape(26.dp), fill = Immersive.GlassFill)
             .padding(start = 18.dp, end = 6.dp)
             .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,0 +1,144 @@
+round 1 old | home playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 old | home playing held | frames 13 | per second 1.3 | main thread ms p50 2.4 p90 4.2 p99 5.6 | gpu ms p50 183.7 p90 254.2 | gpu total ms 2736
+round 1 old | home paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 old | home paused held | frames 7 | per second 0.7 | main thread ms p50 2.0 p90 2.3 p99 2.3 | gpu ms p50 176.1 p90 180.8 | gpu total ms 1238
+round 1 old | home scrolling | frames 44 | per second 4.1 | main thread ms p50 5.8 p90 37.3 p99 147.2 | gpu ms p50 202.1 p90 250.6 | gpu total ms 9025
+round 1 glass | home playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 glass | home playing held | frames 15 | per second 1.5 | main thread ms p50 2.3 p90 3.7 p99 4.9 | gpu ms p50 164.6 p90 243.3 | gpu total ms 2902
+round 1 glass | home paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 glass | home paused held | frames 7 | per second 0.7 | main thread ms p50 2.3 p90 2.3 p99 2.3 | gpu ms p50 160.8 p90 165.7 | gpu total ms 1139
+round 1 glass | home scrolling | frames 53 | per second 4.9 | main thread ms p50 6.0 p90 31.9 p99 75.0 | gpu ms p50 178.4 p90 210.8 | gpu total ms 8924
+round 1 new | home playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 new | home playing held | frames 15 | per second 1.5 | main thread ms p50 2.2 p90 6.2 p99 7.1 | gpu ms p50 173.7 p90 246.6 | gpu total ms 2943
+round 1 new | home paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 new | home paused held | frames 7 | per second 0.7 | main thread ms p50 1.9 p90 2.0 p99 2.0 | gpu ms p50 163.7 p90 176.0 | gpu total ms 1169
+round 1 new | home scrolling | frames 55 | per second 5.0 | main thread ms p50 6.2 p90 32.9 p99 93.7 | gpu ms p50 181.5 p90 215.3 | gpu total ms 9767
+round 1 old | playlist playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 old | playlist playing held | frames 13 | per second 1.3 | main thread ms p50 4.2 p90 7.3 p99 7.6 | gpu ms p50 130.9 p90 171.5 | gpu total ms 1758
+round 1 old | playlist paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 old | playlist paused held | frames 9 | per second 0.9 | main thread ms p50 3.2 p90 3.3 p99 3.3 | gpu ms p50 105.5 p90 107.0 | gpu total ms 956
+round 1 old | playlist scrolling | frames 87 | per second 8.3 | main thread ms p50 10.2 p90 29.8 p99 66.5 | gpu ms p50 86.3 p90 128.8 | gpu total ms 7841
+round 1 glass | playlist playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 glass | playlist playing held | frames 13 | per second 1.3 | main thread ms p50 4.0 p90 7.6 p99 8.3 | gpu ms p50 128.3 p90 154.7 | gpu total ms 1666
+round 1 glass | playlist paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 glass | playlist paused held | frames 9 | per second 0.9 | main thread ms p50 3.1 p90 3.6 p99 3.6 | gpu ms p50 101.3 p90 112.6 | gpu total ms 935
+round 1 glass | playlist scrolling | frames 95 | per second 9.2 | main thread ms p50 8.5 p90 35.1 p99 72.5 | gpu ms p50 81.2 p90 112.7 | gpu total ms 7575
+round 1 new | playlist playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 new | playlist playing held | frames 13 | per second 1.3 | main thread ms p50 3.9 p90 8.9 p99 9.8 | gpu ms p50 102.7 p90 157.2 | gpu total ms 1487
+round 1 new | playlist paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 new | playlist paused held | frames 9 | per second 0.9 | main thread ms p50 3.0 p90 3.5 p99 3.5 | gpu ms p50 101.4 p90 105.8 | gpu total ms 932
+round 1 new | playlist scrolling | frames 96 | per second 9.2 | main thread ms p50 10.4 p90 36.5 p99 74.7 | gpu ms p50 84.0 p90 112.9 | gpu total ms 7916
+round 1 old | search playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 old | search playing held | frames 13 | per second 1.3 | main thread ms p50 1.9 p90 2.2 p99 2.2 | gpu ms p50 145.8 p90 180.7 | gpu total ms 1936
+round 1 old | search paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 old | search paused held | frames 9 | per second 0.9 | main thread ms p50 1.6 p90 1.7 p99 1.7 | gpu ms p50 117.6 p90 119.2 | gpu total ms 1061
+round 1 old | search scrolling | frames 55 | per second 5.3 | main thread ms p50 4.4 p90 30.1 p99 96.5 | gpu ms p50 171.2 p90 203.8 | gpu total ms 9460
+round 1 glass | search playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 glass | search playing held | frames 15 | per second 1.5 | main thread ms p50 2.0 p90 4.0 p99 5.0 | gpu ms p50 113.9 p90 170.4 | gpu total ms 2016
+round 1 glass | search paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 glass | search paused held | frames 9 | per second 0.9 | main thread ms p50 1.5 p90 1.9 p99 1.9 | gpu ms p50 107.0 p90 108.2 | gpu total ms 969
+round 1 glass | search scrolling | frames 60 | per second 5.8 | main thread ms p50 4.2 p90 27.9 p99 65.3 | gpu ms p50 161.3 p90 181.7 | gpu total ms 9423
+round 1 new | search playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 new | search playing held | frames 15 | per second 1.5 | main thread ms p50 1.7 p90 5.0 p99 5.2 | gpu ms p50 113.6 p90 168.2 | gpu total ms 1992
+round 1 new | search paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 new | search paused held | frames 9 | per second 0.9 | main thread ms p50 1.7 p90 1.7 p99 1.7 | gpu ms p50 106.3 p90 107.5 | gpu total ms 959
+round 1 new | search scrolling | frames 64 | per second 5.8 | main thread ms p50 4.2 p90 27.2 p99 93.7 | gpu ms p50 163.8 p90 178.8 | gpu total ms 10103
+round 1 old | player playing still | frames 145 | per second 14.5 | main thread ms p50 1.9 p90 2.2 p99 4.8 | gpu ms p50 32.8 p90 35.1 | gpu total ms 4955
+round 1 old | player playing held | frames 134 | per second 13.3 | main thread ms p50 1.8 p90 3.1 p99 5.7 | gpu ms p50 62.1 p90 79.0 | gpu total ms 8010
+round 1 old | player paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 old | player paused held | frames 9 | per second 0.9 | main thread ms p50 1.5 p90 1.7 p99 1.7 | gpu ms p50 87.1 p90 88.0 | gpu total ms 784
+round 1 glass | player playing still | frames 146 | per second 14.6 | main thread ms p50 1.9 p90 2.1 p99 5.4 | gpu ms p50 32.6 p90 35.1 | gpu total ms 4871
+round 1 glass | player playing held | frames 138 | per second 13.6 | main thread ms p50 1.7 p90 4.7 p99 8.4 | gpu ms p50 62.7 p90 74.4 | gpu total ms 7985
+round 1 glass | player paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 glass | player paused held | frames 9 | per second 0.9 | main thread ms p50 1.5 p90 1.6 p99 1.6 | gpu ms p50 75.6 p90 79.2 | gpu total ms 695
+round 1 new | player playing still | frames 144 | per second 14.4 | main thread ms p50 1.8 p90 2.2 p99 5.4 | gpu ms p50 32.9 p90 36.3 | gpu total ms 4969
+round 1 new | player playing held | frames 135 | per second 13.5 | main thread ms p50 1.7 p90 2.7 p99 6.5 | gpu ms p50 61.4 p90 88.9 | gpu total ms 7726
+round 1 new | player paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 new | player paused held | frames 7 | per second 0.7 | main thread ms p50 1.5 p90 1.5 p99 1.5 | gpu ms p50 76.2 p90 76.9 | gpu total ms 538
+round 1 old | settings playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 old | settings playing held | frames 15 | per second 1.5 | main thread ms p50 2.0 p90 3.2 p99 3.3 | gpu ms p50 100.6 p90 135.2 | gpu total ms 1585
+round 1 old | settings paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 old | settings paused held | frames 9 | per second 0.9 | main thread ms p50 1.9 p90 2.2 p99 2.2 | gpu ms p50 80.9 p90 82.0 | gpu total ms 730
+round 1 old | settings scrolling | frames 98 | per second 9.4 | main thread ms p50 12.8 p90 26.3 p99 55.6 | gpu ms p50 92.7 p90 117.7 | gpu total ms 9562
+round 1 glass | settings playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 glass | settings playing held | frames 13 | per second 1.3 | main thread ms p50 2.1 p90 3.3 p99 5.9 | gpu ms p50 74.3 p90 125.0 | gpu total ms 1103
+round 1 glass | settings paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 glass | settings paused held | frames 9 | per second 0.9 | main thread ms p50 1.9 p90 2.1 p99 2.1 | gpu ms p50 73.0 p90 73.6 | gpu total ms 659
+round 1 glass | settings scrolling | frames 108 | per second 10.6 | main thread ms p50 12.1 p90 21.6 p99 51.5 | gpu ms p50 84.5 p90 99.5 | gpu total ms 9288
+round 1 new | settings playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 new | settings playing held | frames 13 | per second 1.3 | main thread ms p50 2.3 p90 2.9 p99 3.1 | gpu ms p50 90.2 p90 123.5 | gpu total ms 1276
+round 1 new | settings paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 1 new | settings paused held | frames 9 | per second 0.9 | main thread ms p50 1.9 p90 2.1 p99 2.1 | gpu ms p50 72.6 p90 76.8 | gpu total ms 672
+round 1 new | settings scrolling | frames 109 | per second 10.6 | main thread ms p50 11.9 p90 23.2 p99 52.1 | gpu ms p50 84.7 p90 103.8 | gpu total ms 9252
+round 2 new | home playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 new | home playing held | frames 13 | per second 1.3 | main thread ms p50 2.1 p90 5.4 p99 6.1 | gpu ms p50 172.2 p90 244.6 | gpu total ms 2521
+round 2 new | home paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 new | home paused held | frames 9 | per second 0.9 | main thread ms p50 2.0 p90 2.1 p99 2.1 | gpu ms p50 160.9 p90 165.8 | gpu total ms 1473
+round 2 new | home scrolling | frames 56 | per second 5.0 | main thread ms p50 5.7 p90 44.9 p99 133.1 | gpu ms p50 174.0 p90 209.6 | gpu total ms 9888
+round 2 glass | home playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 glass | home playing held | frames 15 | per second 1.5 | main thread ms p50 2.5 p90 5.0 p99 6.3 | gpu ms p50 162.4 p90 245.2 | gpu total ms 2834
+round 2 glass | home paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 glass | home paused held | frames 9 | per second 0.9 | main thread ms p50 2.0 p90 2.3 p99 2.3 | gpu ms p50 162.8 p90 174.9 | gpu total ms 1498
+round 2 glass | home scrolling | frames 56 | per second 5.1 | main thread ms p50 6.8 p90 30.9 p99 74.8 | gpu ms p50 182.5 p90 210.7 | gpu total ms 9961
+round 2 old | home playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 old | home playing held | frames 13 | per second 1.3 | main thread ms p50 2.1 p90 2.8 p99 2.9 | gpu ms p50 184.9 p90 256.5 | gpu total ms 2737
+round 2 old | home paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 old | home paused held | frames 7 | per second 0.7 | main thread ms p50 2.3 p90 2.5 p99 2.5 | gpu ms p50 174.1 p90 181.2 | gpu total ms 1240
+round 2 old | home scrolling | frames 50 | per second 4.4 | main thread ms p50 5.6 p90 36.1 p99 126.8 | gpu ms p50 196.4 p90 246.4 | gpu total ms 9925
+round 2 new | playlist playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 new | playlist playing held | frames 13 | per second 1.3 | main thread ms p50 3.9 p90 8.6 p99 8.9 | gpu ms p50 128.6 p90 165.9 | gpu total ms 1723
+round 2 new | playlist paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 new | playlist paused held | frames 7 | per second 0.7 | main thread ms p50 3.2 p90 3.3 p99 3.3 | gpu ms p50 103.8 p90 104.6 | gpu total ms 723
+round 2 new | playlist scrolling | frames 90 | per second 8.9 | main thread ms p50 10.5 p90 45.6 p99 72.8 | gpu ms p50 80.7 p90 111.6 | gpu total ms 7176
+round 2 glass | playlist playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 glass | playlist playing held | frames 13 | per second 1.3 | main thread ms p50 3.8 p90 8.9 p99 9.1 | gpu ms p50 102.7 p90 164.3 | gpu total ms 1535
+round 2 glass | playlist paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 glass | playlist paused held | frames 7 | per second 0.7 | main thread ms p50 3.2 p90 3.6 p99 3.6 | gpu ms p50 101.8 p90 104.2 | gpu total ms 743
+round 2 glass | playlist scrolling | frames 92 | per second 9.2 | main thread ms p50 9.1 p90 40.9 p99 94.2 | gpu ms p50 82.7 p90 118.7 | gpu total ms 7664
+round 2 old | playlist playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 old | playlist playing held | frames 13 | per second 1.3 | main thread ms p50 3.6 p90 7.7 p99 8.6 | gpu ms p50 137.4 p90 173.4 | gpu total ms 1848
+round 2 old | playlist paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 old | playlist paused held | frames 9 | per second 0.9 | main thread ms p50 3.0 p90 3.3 p99 3.3 | gpu ms p50 105.9 p90 110.4 | gpu total ms 972
+round 2 old | playlist scrolling | frames 87 | per second 8.5 | main thread ms p50 9.8 p90 41.7 p99 82.0 | gpu ms p50 87.0 p90 126.2 | gpu total ms 7687
+round 2 new | search playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 new | search playing held | frames 14 | per second 1.4 | main thread ms p50 1.6 p90 4.7 p99 5.3 | gpu ms p50 117.6 p90 171.7 | gpu total ms 1891
+round 2 new | search paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 new | search paused held | frames 9 | per second 0.9 | main thread ms p50 1.6 p90 1.6 p99 1.6 | gpu ms p50 107.0 p90 108.3 | gpu total ms 967
+round 2 new | search scrolling | frames 64 | per second 6.0 | main thread ms p50 4.0 p90 29.3 p99 49.2 | gpu ms p50 161.4 p90 180.6 | gpu total ms 10059
+round 2 glass | search playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 glass | search playing held | frames 13 | per second 1.3 | main thread ms p50 1.8 p90 2.5 p99 3.8 | gpu ms p50 123.6 p90 170.8 | gpu total ms 1789
+round 2 glass | search paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 glass | search paused held | frames 9 | per second 0.9 | main thread ms p50 1.6 p90 1.7 p99 1.7 | gpu ms p50 107.1 p90 110.9 | gpu total ms 974
+round 2 glass | search scrolling | frames 65 | per second 5.8 | main thread ms p50 4.0 p90 29.1 p99 56.2 | gpu ms p50 164.8 p90 182.1 | gpu total ms 10321
+round 2 old | search playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 old | search playing held | frames 13 | per second 1.3 | main thread ms p50 2.0 p90 2.8 p99 3.3 | gpu ms p50 147.7 p90 177.9 | gpu total ms 1847
+round 2 old | search paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 old | search paused held | frames 9 | per second 0.9 | main thread ms p50 1.6 p90 1.7 p99 1.7 | gpu ms p50 117.6 p90 120.6 | gpu total ms 1068
+round 2 old | search scrolling | frames 61 | per second 5.5 | main thread ms p50 4.6 p90 24.3 p99 75.3 | gpu ms p50 171.6 p90 193.8 | gpu total ms 10256
+round 2 new | player playing still | frames 147 | per second 14.7 | main thread ms p50 1.8 p90 2.0 p99 5.4 | gpu ms p50 32.8 p90 35.2 | gpu total ms 4934
+round 2 new | player playing held | frames 134 | per second 13.3 | main thread ms p50 1.8 p90 5.2 p99 9.7 | gpu ms p50 66.5 p90 80.9 | gpu total ms 9021
+round 2 new | player paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 new | player paused held | frames 9 | per second 0.9 | main thread ms p50 1.4 p90 1.5 p99 1.5 | gpu ms p50 75.6 p90 80.1 | gpu total ms 694
+round 2 glass | player playing still | frames 146 | per second 14.6 | main thread ms p50 1.9 p90 2.4 p99 5.4 | gpu ms p50 33.2 p90 35.2 | gpu total ms 4940
+round 2 glass | player playing held | frames 136 | per second 13.5 | main thread ms p50 1.9 p90 4.2 p99 6.1 | gpu ms p50 65.1 p90 82.5 | gpu total ms 8574
+round 2 glass | player paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 glass | player paused held | frames 7 | per second 0.7 | main thread ms p50 1.5 p90 1.7 p99 1.7 | gpu ms p50 75.7 p90 78.0 | gpu total ms 539
+round 2 old | player playing still | frames 148 | per second 14.8 | main thread ms p50 2.0 p90 2.3 p99 4.0 | gpu ms p50 33.3 p90 35.5 | gpu total ms 5058
+round 2 old | player playing held | frames 130 | per second 12.8 | main thread ms p50 2.0 p90 5.4 p99 7.7 | gpu ms p50 67.9 p90 103.4 | gpu total ms 8742
+round 2 old | player paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 old | player paused held | frames 9 | per second 0.9 | main thread ms p50 1.5 p90 1.7 p99 1.7 | gpu ms p50 87.1 p90 89.8 | gpu total ms 794
+round 2 new | settings playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 new | settings playing held | frames 16 | per second 1.6 | main thread ms p50 2.1 p90 4.3 p99 4.4 | gpu ms p50 84.5 p90 123.9 | gpu total ms 1533
+round 2 new | settings paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 new | settings paused held | frames 9 | per second 0.9 | main thread ms p50 2.2 p90 2.4 p99 2.4 | gpu ms p50 75.5 p90 82.3 | gpu total ms 689
+round 2 new | settings scrolling | frames 110 | per second 10.4 | main thread ms p50 11.5 p90 22.1 p99 54.0 | gpu ms p50 85.8 p90 102.2 | gpu total ms 9466
+round 2 glass | settings playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 glass | settings playing held | frames 15 | per second 1.5 | main thread ms p50 2.0 p90 5.9 p99 6.0 | gpu ms p50 75.0 p90 123.7 | gpu total ms 1406
+round 2 glass | settings paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 glass | settings paused held | frames 9 | per second 0.9 | main thread ms p50 1.9 p90 2.1 p99 2.1 | gpu ms p50 72.8 p90 73.1 | gpu total ms 655
+round 2 glass | settings scrolling | frames 109 | per second 10.5 | main thread ms p50 12.4 p90 22.7 p99 58.4 | gpu ms p50 84.5 p90 100.9 | gpu total ms 9422
+round 2 old | settings playing still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 old | settings playing held | frames 16 | per second 1.6 | main thread ms p50 2.0 p90 2.8 p99 3.2 | gpu ms p50 83.9 p90 136.3 | gpu total ms 1560
+round 2 old | settings paused still | frames 0 | per second 0.0 | main thread ms p50 0.0 p90 0.0 p99 0.0 | gpu ms p50 0.0 p90 0.0 | gpu total ms 0
+round 2 old | settings paused held | frames 9 | per second 0.9 | main thread ms p50 1.9 p90 2.3 p99 2.3 | gpu ms p50 83.8 p90 84.8 | gpu total ms 762
+round 2 old | settings scrolling | frames 96 | per second 9.1 | main thread ms p50 12.2 p90 25.3 p99 66.3 | gpu ms p50 95.8 p90 118.8 | gpu total ms 9708

@@ -59,7 +59,10 @@ float3 appleTone(float3 lin, float pale) {
     float3 chroma = lin - float3(y);
     float3 dim = float3((31.72 + 254.40 * y - 101.01 * y * y) / 255.0)
         + (float3(1.317, 1.256, 1.314) + float3(-0.427, -0.351, -0.429) * y) * chroma;
-    float3 bright = float3(min(132.5 / 255.0 + 0.502 * y, 1.0))
+    // Apple's pale glass tops out a little under white, which keeps its bright edge visible.
+    float lifted = 132.5 / 255.0 + 0.502 * y;
+    float knee = 240.0 / 255.0;
+    float3 bright = float3(lifted > knee ? knee + (lifted - knee) * 0.45 : lifted)
         + (float3(0.988, 0.952, 0.979) + float3(-0.076, 0.028, -0.045) * y) * chroma;
     return clamp(mix(dim, bright, pale), 0.0, 1.0);
 }
@@ -83,18 +86,19 @@ float3 apple(half4 under, float2 n, float inside, float2 at, float2 halfSize) {
     c = mix(c, float3(bodyTint.rgb), mood.x);
 
     float d = inside / max(unit, 0.001);
-    // A hairline on the outline, then a bead just inside it, bright where the edge faces up or down.
-    c -= (1.0 - smoothstep(0.0, 0.6, d)) * mix(0.03, 0.055, pale);
+    // A bead just inside the outline, bright where the edge faces up or down.
     float facing = abs(dot(n, light.xy));
     float lobe = 0.7 * pow(facing, 16.0) + 0.3 * pow(facing, 4.0);
-    float off = (d - 0.55) / 0.65;
+    float off = (d - 0.8) / 0.55;
     float bead = (60.0 * exp(-off * off) + 4.0 * exp(-d / 1.5)) / 255.0;
     c += float3(bead * lobe * light.z);
-    // The sides keep a faint dark step instead.
-    c -= float3((1.0 - smoothstep(0.3, 0.7, facing)) * (1.0 - smoothstep(0.5, 1.4, d)) * 0.05);
     // Under a finger the whole surface lifts a little.
     c += float3(touch.z * 16.0 / 255.0);
-    return clamp(touched(c, at, halfSize, pale), 0.0, 1.0);
+    c = clamp(touched(c, at, halfSize, pale), 0.0, 1.0);
+    // A fine grey line on the outline, as Apple's glass has on white, and a dark step at the sides.
+    c -= float3((1.0 - smoothstep(0.2, 0.9, d)) * mix(6.0, 18.0, pale) / 255.0);
+    c -= float3((1.0 - smoothstep(0.3, 0.7, facing)) * (1.0 - smoothstep(0.5, 1.4, d)) * 0.04);
+    return clamp(c, 0.0, 1.0);
 }
 
 // How far inwards Apple's lens at rest reads, [inside] px from the edge of a corner of radius [R]:
@@ -107,10 +111,11 @@ float appleBend(float inside, float R) {
 // It is the rounded ends that bend; the straight runs hardly do.
 float curvedShare(float2 p, float2 halfSize, float R) {
     float2 cc = abs(p) - (halfSize - float2(R));
-    float band = max(0.35 * R, 0.5);
+    // Wide enough that the bend fades in along the edge rather than starting at a point.
+    float band = max(0.8 * R, 0.5);
     float a = smoothstep(-band, band, cc.x) * smoothstep(-band, band, cc.y + band);
     float b = smoothstep(-band, band, cc.y) * smoothstep(-band, band, cc.x + band);
-    return 0.15 + 0.85 * max(a, b);
+    return 0.1 + 0.9 * max(a, b);
 }
 
 // [n] points out of the glass, [inside] is the distance in from the edge, [at] is the surface px.

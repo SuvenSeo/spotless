@@ -174,7 +174,7 @@ private fun FilterPopup(
             // A popup has its own Android window; the glass samples the page by screen position there,
             // as the sheets' does, and keeps its readable floor (an opaque plate in Solid mode).
             Column(Modifier.width(208.dp).heightIn(max = 360.dp).testTag("home_header_menu")
-                .immersiveGlassSurface(shape).clip(shape)
+                .immersiveGlassSurface(shape, thick = true).clip(shape)
                 .verticalScroll(rememberScrollState()).selectableGroup().padding(5.dp)) {
                 choices.forEachIndexed { index, filter ->
                     val chosen = active == index

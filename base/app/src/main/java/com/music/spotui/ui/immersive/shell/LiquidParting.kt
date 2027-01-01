@@ -32,6 +32,12 @@ internal class PartingGlass {
 
     /** 0 joined to 1 parted: the necks between the pieces thin as it goes. */
     var parted by mutableStateOf(0f)
+
+    /**
+     * True where the mini player and the tabs are separate pieces of glass folding into one row:
+     * they stand clear of each other at both ends and only run together on the way, as Apple's.
+     */
+    var apart by mutableStateOf(false)
 }
 
 private fun Rect.scaled(k: Float) = Rect(left * k, top * k, right * k, bottom * k)
@@ -52,6 +58,9 @@ private val DOCK_CORNER = 24.dp
 /** How far apart two pieces still hold a neck between them, joined and parted. */
 private val FUSE_JOINED = 28.dp
 private val FUSE_PARTED = 8.dp
+
+/** The neck between separate pieces half way through a fold. */
+private val FUSE_FOLDING = 22.dp
 
 /**
  * One piece of liquid glass for the whole parting: it fills the dock's box, and the shader shapes
@@ -78,17 +87,19 @@ internal fun LiquidPartingPlate(glass: PartingGlass, modifier: Modifier = Modifi
             }
             val t = glass.parted.coerceIn(0f, 1f)
             val corner = DOCK_CORNER.toPx() * k
+            val fuse = if (glass.apart) FUSE_FOLDING.toPx() * 4f * t * (1f - t)
+                else FUSE_JOINED.toPx() + (FUSE_PARTED.toPx() - FUSE_JOINED.toPx()) * t
             mergedLiquidLens(
                 boxes = boxes,
                 radii = floatArrayOf(corner, boxes[1].width / 2f, boxes[2].width / 2f),
-                fuse = (FUSE_JOINED.toPx() + (FUSE_PARTED.toPx() - FUSE_JOINED.toPx()) * t) * k,
+                fuse = fuse * k,
                 bezel = 0f,
                 bend = 0f,
                 optics = optics,
                 light = appleLight(GlassLight.toLight),
                 lightStrength = 1f,
-                shadowReach = 10.dp.toPx() * k,
-                shadowStrength = if (light) 0.10f else 0.20f,
+                shadowReach = 6.dp.toPx() * k,
+                shadowStrength = if (light) 0.04f else 0.18f,
                 apple = appleGlassAt(pale, light, themeGround, strength, density * k),
             )
         }

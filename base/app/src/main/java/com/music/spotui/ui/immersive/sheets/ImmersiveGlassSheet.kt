@@ -166,7 +166,7 @@ internal fun ImmersiveSheetOnGlass(
                             else -> Modifier.heightIn(max = maxHeight)
                         },
                     )
-                    .immersiveGlassSurface(ImmersiveSheetShape, tint = tint)
+                    .immersiveGlassSurface(ImmersiveSheetShape, tint = tint, thick = true)
                     // As iOS's sheets: pulled up to full height the glass turns more solid, so a long
                     // list reads on its own ground.
                     .drawBehind {

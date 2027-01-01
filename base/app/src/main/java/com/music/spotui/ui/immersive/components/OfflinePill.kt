@@ -164,7 +164,7 @@ internal fun FluidConnectionPill(
                     translationY = (1f - progress.value) * 5.dp.toPx()
                 }
                 // It floats over the page and the bars, so it is the same glass as they are.
-                .immersiveGlassSurface(shape)
+                .immersiveGlassSurface(shape, control = true)
                 .padding(horizontal = 15.dp, vertical = 9.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             horizontalArrangement = Arrangement.spacedBy(8.dp),

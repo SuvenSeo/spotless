@@ -2,7 +2,6 @@
 package com.music.spotui.ui.immersive.shell
 
 import android.graphics.Bitmap
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -10,6 +9,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -55,10 +58,13 @@ internal class ChromeSpot {
     }
 }
 
-/** Whether the chrome is pale now, and [pale] from 0 to 1 while it turns. */
+/**
+ * [pale] from 0 (dark glass) to 1 (pale) while the chrome turns, and how bright the page behind it
+ * was last seen to be. [isPale] changes halfway through a turn, so words never match their glass.
+ */
 @Stable
-internal class ChromeFlip(val pale: State<Float>, private val paleTarget: State<Boolean>) {
-    val isPale: Boolean get() = paleTarget.value
+internal class ChromeFlip(val pale: State<Float>, private val halfway: State<Boolean>, val behind: State<Float>) {
+    val isPale: Boolean get() = halfway.value
 }
 
 /** The flip of the chrome this is composed in; null leaves glass and words to the theme. */
@@ -80,6 +86,7 @@ internal fun chromeShouldBePale(pale: Boolean, luma: Float, light: Boolean): Boo
 internal fun rememberChromeFlip(page: LayerBackdrop?, spot: ChromeSpot): ChromeFlip {
     val light = Immersive.light
     val pale = remember(light) { mutableStateOf(light) }
+    val behind = remember(light) { mutableFloatStateOf(if (light) 1f else 0f) }
     if (page != null) {
         val layer = rememberGraphicsLayer()
         val units = LocalDensity.current
@@ -100,14 +107,19 @@ internal fun rememberChromeFlip(page: LayerBackdrop?, spot: ChromeSpot): ChromeF
                         }
                         meanLuma(layer.toImageBitmap().asAndroidBitmap())
                     }.getOrNull()
-                    if (luma != null) pale.value = chromeShouldBePale(pale.value, luma, light)
+                    if (luma != null) {
+                        pale.value = chromeShouldBePale(pale.value, luma, light)
+                        // In steps, so a scroll does not recompose the words for every shade.
+                        behind.floatValue = (luma * 10f).roundToInt() / 10f
+                    }
                 }
                 delay(SAMPLE_EVERY_MS)
             }
         }
     }
     val progress = animateFloatAsState(if (pale.value) 1f else 0f, tween(FLIP_MS), label = "chromeFlip")
-    return remember(progress, pale) { ChromeFlip(progress, pale) }
+    val halfway = remember(progress) { derivedStateOf { progress.value > 0.5f } }
+    return remember(progress, halfway, behind) { ChromeFlip(progress, halfway, behind) }
 }
 
 private fun meanLuma(bitmap: Bitmap): Float {
@@ -122,8 +134,8 @@ private fun meanLuma(bitmap: Bitmap): Float {
 }
 
 private const val SAMPLE_WIDTH = 24
-private const val SAMPLE_EVERY_MS = 200L
-private const val FLIP_MS = 250
+private const val SAMPLE_EVERY_MS = 100L
+private const val FLIP_MS = 160
 
 /** True where the chrome is the other theme's glass. */
 @Composable
@@ -134,22 +146,35 @@ private fun flipped(): Boolean? {
 
 /** [Immersive.Text] on the chrome's glass as it is now. */
 @Composable
-internal fun chromeText(): Color {
-    val target = when (flipped()) {
-        true -> Color(0xFF0B0B0C)
-        false -> Color.White
-        null -> Immersive.Text
-    }
-    val colour by animateColorAsState(target, tween(FLIP_MS), label = "chromeText")
-    return colour
+internal fun chromeText(): Color = when (flipped()) {
+    true -> Color(0xFF0B0B0C)
+    false -> Color.White
+    null -> Immersive.Text
 }
 
-/** [Immersive.AccentInk] on the chrome's glass as it is now. */
+/** The accent on the chrome's glass as it is now, lightened or deepened until it reads over the page. */
 @Composable
-internal fun chromeAccent(): Color = when (flipped()) {
-    true -> Immersive.inkOnPale(Immersive.Accent)
-    false -> Immersive.Accent
-    null -> Immersive.AccentInk
+internal fun chromeAccent(): Color {
+    val flip = LocalChromeFlip.current ?: return Immersive.AccentInk
+    return readableOnGlass(if (flip.isPale) Immersive.AccentInk else Immersive.Accent, flip.isPale, flip.behind.value)
+}
+
+/**
+ * [ink] on glass that is [pale] or dark over a page of mean luma [behind]: moved towards black or
+ * white only as far as it takes to stand 3.5 to 1 from the glass (its words are small).
+ */
+internal fun readableOnGlass(ink: Color, pale: Boolean, behind: Float): Color {
+    val y = behind.coerceIn(0f, 1f)
+    val tone = if (pale) minOf(132.5f / 255f + 0.502f * y, 0.977f) else (31.72f + 254.4f * y - 101.01f * y * y) / 255f
+    val glass = Color(tone, tone, tone).luminance()
+    val end = if (pale) Color.Black else Color.White
+    var shade = ink
+    for (step in 1..16) {
+        val a = shade.luminance()
+        if ((maxOf(a, glass) + 0.05f) / (minOf(a, glass) + 0.05f) >= 3.5f) break
+        shade = lerp(ink, end, step / 20f)
+    }
+    return shade
 }
 
 /** The fill under the selected tab: a shade darker on pale glass, a shade lighter on dark. */

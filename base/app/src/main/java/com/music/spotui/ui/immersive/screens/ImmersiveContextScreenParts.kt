@@ -412,7 +412,8 @@ internal fun ImmersiveArtworkBar(
                     Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                     contentDescription = stringResource(R.string.immersive_shell_back),
                     tint = Immersive.Text,
-                    modifier = Modifier.size(28.dp),
+                    // Apple's chevron stands about 18 dp tall in its 44 dp disc.
+                    modifier = Modifier.size(36.dp),
                 )
             }
             Box(Modifier.graphicsLayer { alpha = collapse() }.padding(start = 12.dp)) { cover() }

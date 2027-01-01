@@ -111,6 +111,10 @@ internal fun Modifier.immersiveGlassSurface(
     liquid: Boolean = true,
     interactionSource: androidx.compose.foundation.interaction.InteractionSource? = null,
     tint: Color? = null,
+    /** A sheet, a menu or a dialog: thicker glass, more of its ground over what lies behind. */
+    thick: Boolean = false,
+    /** A floating control that is not a circle: drawn in Apple's material, as the circles are. */
+    control: Boolean = false,
 ): Modifier {
     val page = LocalImmersiveBackdrop.current
     val press = rememberGlassPress(interactionSource)
@@ -126,7 +130,7 @@ internal fun Modifier.immersiveGlassSurface(
     if (liquid && page != null && state != null && state === LocalImmersiveHaze.current) {
         // Not clipped here: the glass clips itself, and its shadow falls outside the shape.
         val touch = rememberGlassTouch(interactionSource)
-        return this.immersiveLiquidGlass(shape, page, tint = tint ?: GlassTint, press = press, touch = touch)
+        return this.immersiveLiquidGlass(shape, page, tint = tint ?: GlassTint, press = press, touch = touch, thick = thick, control = control)
     }
     val pressed = if (press == null) this else this.graphicsLayer {
         val s = 1f - 0.04f * press()

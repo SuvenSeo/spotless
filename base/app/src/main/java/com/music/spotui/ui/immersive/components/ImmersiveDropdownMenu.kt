@@ -25,7 +25,7 @@ internal fun ImmersiveDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.immersiveGlassSurface(MenuShape),
+        modifier = Modifier.immersiveGlassSurface(MenuShape, thick = true),
         shape = MenuShape,
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,

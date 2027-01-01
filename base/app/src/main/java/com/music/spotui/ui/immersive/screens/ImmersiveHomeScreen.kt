@@ -550,6 +550,9 @@ internal fun ImmersiveHomeContent(
                 } }
             } }
         }
+        if (barScroll != null && !com.music.spotui.data.preferences.FullScreenPref.on) {
+            com.music.spotui.ui.immersive.shell.ImmersiveStatusEdge(collapse, Modifier.align(Alignment.TopCenter))
+        }
         val measureHeader = if (edition?.plan?.fullBleed == true) Modifier.testTag("home_aperture_header")
             .onSizeChanged { apertureHeader = with(density) { it.height.toDp() } } else Modifier
         Box(Modifier.fillMaxWidth().then(barScroll?.headerModifier() ?: Modifier).then(measureHeader)) {
@@ -717,7 +720,7 @@ internal fun HomeFacetsBar(
             Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = visible() }
-                .immersiveGlassSurface(HomeFacetsBarShape),
+                .immersiveGlassSurface(HomeFacetsBarShape, control = true),
         )
         Box(
             Modifier.fillMaxWidth()

@@ -1,8 +1,12 @@
 package com.music.spotui.ui.immersive.sheets
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -28,9 +32,9 @@ fun ImmersiveAlertDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        confirmButton = confirmButton,
-        modifier = Modifier.immersiveGlassSurface(ImmersiveDialogShape),
-        dismissButton = dismissButton,
+        confirmButton = { DialogCapsule(confirmButton) },
+        modifier = Modifier.immersiveGlassSurface(ImmersiveDialogShape, thick = true),
+        dismissButton = dismissButton?.let { button -> { DialogCapsule(button) } },
         icon = icon,
         title = title,
         text = text,
@@ -40,4 +44,14 @@ fun ImmersiveAlertDialog(
         textContentColor = Immersive.TextSecondary,
         tonalElevation = 0.dp,
     )
+}
+
+/** A dialog's button in the faint capsule Apple's alerts put theirs in. */
+@Composable
+private fun DialogCapsule(button: @Composable () -> Unit) {
+    Box(
+        Modifier.background(Immersive.Text.copy(alpha = 0.08f), RoundedCornerShape(percent = 50))
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) { button() }
 }

@@ -53,6 +53,7 @@ import com.music.spotui.ui.immersive.shell.backdrop.effects.liquidLens
 import com.music.spotui.ui.immersive.shell.backdrop.effects.scrollEdge
 import com.music.spotui.ui.immersive.shell.backdrop.shadow.Shadow
 import com.music.spotui.ui.look.rememberReduceMotion
+import com.music.spotui.ui.navigation.LocalInsidePlayerOverlay
 
 /** Whether Liquid Glass can run here, before the user's own switch is taken into account. */
 enum class LiquidGlassAvailability {
@@ -187,9 +188,12 @@ internal val GlassClearTint: Color get() = GlassTint.copy(alpha = if (Immersive.
 /** Alpha of the body on large glass: more opaque, there is text on it. */
 private const val LARGE_TINT_ALPHA = 0.48f
 
-/** Apple's floating glass casts a faint, wide shadow. */
+/** Apple's floating glass casts a faint, close shadow. */
 private val AppleShadow: Shadow get() =
-    Shadow(radius = 20.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.07f else 0.20f))
+    Shadow(radius = 12.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.035f else 0.18f))
+
+/** How much of its ground a sheet or dialog lays over Apple's material. */
+private const val THICK_VEIL = 0.45f
 
 private val GlassShadow: Shadow get() =
     Shadow(radius = 24.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.14f else 0.20f))
@@ -310,7 +314,9 @@ internal fun Modifier.immersiveLiquidGlass(
     rim: Boolean = true,
     press: (() -> Float)? = null,
     touch: (() -> Offset)? = null,
-): Modifier = immersiveGlassMaterial(shape, page, tint, lens, rim, press, touch, chrome = false)
+    thick: Boolean = false,
+    control: Boolean = false,
+): Modifier = immersiveGlassMaterial(shape, page, tint, lens, rim, press, touch, chrome = false, thick = thick, control = control)
 
 /** The floating chrome's adaptive body and edge live inside its existing lens shader. */
 @Composable
@@ -334,6 +340,8 @@ private fun Modifier.immersiveGlassMaterial(
     press: (() -> Float)?,
     touch: (() -> Offset)?,
     chrome: Boolean,
+    thick: Boolean = false,
+    control: Boolean = false,
 ): Modifier {
     // Solid wins over a page: the raised material, opaque, no lens and no blur.
     if (GlassDevice.solid) return this.immersiveSolidPlate(tint)
@@ -355,15 +363,17 @@ private fun Modifier.immersiveGlassMaterial(
     val diffusion = diffusionAt(strength)
     // Stable across recompositions: a new lambda per call would rebuild the effect chain.
     val lightGlass = Immersive.light
-    // The floating chrome is Apple's regular glass; it may stand pale in the dark theme and dim in the light one.
-    val apple = chrome && bend
-    val flip = LocalChromeFlip.current
-    val themeGround = Immersive.GlassGround
+    // The floating chrome and controls, sheets, menus and dialogs are Apple's regular glass; the chrome may stand
+    // pale in the dark theme and dim in the light one. The player's own controls stay as they were.
+    val apple = bend && !LocalInsidePlayerOverlay.current && (chrome || thick || control || shape == CircleShape)
+    val flip = if (chrome) LocalChromeFlip.current else null
+    // Large glass takes on more of its ground, so a sheet's words read as Apple's do.
+    val themeGround = if (thick) tint.copy(alpha = 1f) else Immersive.GlassGround
     val scale = if (chrome || shape == CircleShape) GLASS_RESOLUTION_SCALE else PANEL_RESOLUTION_SCALE
     val optics = if (bend) remember(tint, strength, lightGlass) {
         ChromeGlassOptics.forChrome(tint, strength, lightGlass)
     } else null
-    val effects = remember(bend, press, touch, diffusion, lightGlass, optics, adaptive, strength, chrome, scale, flip, themeGround) {
+    val effects = remember(bend, press, touch, diffusion, lightGlass, optics, adaptive, strength, chrome, scale, flip, themeGround, apple, thick) {
         val block: com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope.() -> Unit = {
             val k = scale
             val minDp = size.minDimension / k / density
@@ -372,7 +382,7 @@ private fun Modifier.immersiveGlassMaterial(
             val depth = if (chrome) 0f else ((minDp - THIN_DP) / (LARGE_DP - THIN_DP)).coerceIn(0f, 1f)
             if (apple) {
                 val pale = flip?.pale?.value ?: if (lightGlass) 1f else 0f
-                glassMix(GLASS_BLUR_SIGMA_DP * density * k * diffusion, pale)
+                glassMix(GLASS_BLUR_SIGMA_DP * density * k * diffusion * (if (thick) 1.3f else 1f), pale)
                 val pressed = press?.invoke() ?: 0f
                 val at = touch?.invoke()?.takeIf { it.isSpecified }?.let { it * k }
                     ?: Offset(size.width / 2f, size.height / 2f)
@@ -383,7 +393,8 @@ private fun Modifier.immersiveGlassMaterial(
                     lightStrength = 1f,
                     touch = at,
                     press = pressed,
-                    apple = appleGlassAt(pale, lightGlass, themeGround, strength, density * k),
+                    apple = appleGlassAt(pale, lightGlass, themeGround, strength, density * k)
+                        .let { if (thick) it.copy(veil = maxOf(it.veil, THICK_VEIL)) else it },
                 )
             } else {
                 // Vibrancy: the colours behind the glass come through a little richer than they are.
@@ -452,7 +463,7 @@ private fun Modifier.immersiveGlassMaterial(
         effects = effects,
         // Apple's glass draws its own bead and hairline in the shader.
         highlight = if (rim && !apple) rememberMaterialRim(lightGlass) else null,
-        shadow = if (rim) (if (apple) ({ AppleShadow }) else ({ GlassShadow })) else null,
+        shadow = if (rim) (if (apple && !thick) ({ AppleShadow }) else ({ GlassShadow })) else null,
         layerBlock = layerBlock,
         onDrawSurface = if (optics == null) surface else null,
         exportedBackdrop = export,

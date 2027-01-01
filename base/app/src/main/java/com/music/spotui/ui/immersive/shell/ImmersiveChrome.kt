@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp as lerpRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -176,11 +177,11 @@ private const val DOCK_TABS_FADE = 2.5f
 
 /**
  * Set around the phone's mini player where it shares the folded row with the tab and Search:
- * [nextShare] (1 open, 0 folded) says how much of the Next button the row has room for, and
- * [drawsGlass] that the one-piece dock draws its glass for it.
+ * [openShare] (1 open, 0 folded) says how much room the row has to spare for its buttons, and
+ * [drawsGlass] that the chrome draws its glass for it.
  */
 @Stable
-internal class MiniDock(val nextShare: () -> Float, val drawsGlass: Boolean = true)
+internal class MiniDock(val openShare: () -> Float, val drawsGlass: Boolean = true)
 
 /** The dock the mini player is in, or null where it floats on its own glass. */
 internal val LocalMiniDock = staticCompositionLocalOf<MiniDock?> { null }
@@ -289,9 +290,6 @@ fun ImmersiveBottomChrome(
     // Search has a button of its own in the folded row. On Search itself the current tab's button
     // already is Search.
     val searchButton = !ownBar && tabs.selectedTab != Routes.Search.route
-    val miniDock = remember(joined, searchButton) {
-        if (joined || searchButton) MiniDock({ 1f - progress.value }, drawsGlass = joined) else null
-    }
     // Apart, the folded button takes over from the bar's own Search circle as soon as it moves.
     val searchHandedOver = remember { { progress.value > 0.001f } }
     // The dock's glass, recorded for the tabs' selection lens to refract.
@@ -299,8 +297,15 @@ fun ImmersiveBottomChrome(
     // Over bright content the whole chrome turns pale, over dim content dark (see GlassFlip).
     val spot = remember { ChromeSpot() }
     val flip = rememberChromeFlip(LocalImmersiveBackdrop.current, spot)
-    // While it parts, one piece of liquid glass draws the plate and the buttons budding off it.
-    val flowing = canPartAsLiquid() && joined && miniPresent && moving
+    // While it folds or parts, one piece of liquid glass draws every shape, so one becomes another as
+    // Apple's does instead of fading across.
+    val liquid = canPartAsLiquid() && !ownBar && moving
+    val flowing = liquid && (miniPresent || !joined)
+    // The folded mini player also gives its glass up while the flowing piece draws it.
+    val glassGiven = joined || flowing
+    val miniDock = remember(glassGiven, searchButton) {
+        if (glassGiven || searchButton) MiniDock({ 1f - progress.value }, drawsGlass = glassGiven) else null
+    }
     CompositionLocalProvider(LocalChromeFlip provides flip) { Box(
         modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
@@ -323,6 +328,7 @@ fun ImmersiveBottomChrome(
                         useCompactGlyphs = true,
                         dockGlass = if (joined) dockGlass else null,
                         searchHidden = searchHandedOver.takeIf { searchButton && !joined },
+                        bare = flowing && !joined,
                     )
                 },
                 {
@@ -390,12 +396,34 @@ fun ImmersiveBottomChrome(
             )
             if (flowing) {
                 val q = p.coerceIn(0f, 1f)
-                // The buttons as they are placed below: growing about their own centres.
-                val radius = pillPx / 2f * lerp(0.7f, 1f, q)
                 val y = height - pillPx / 2f
-                parting.plate = Rect(miniX.toFloat(), miniY.toFloat(), (miniX + miniWidth).toFloat(), (miniY + plateHeight).toFloat())
-                parting.left = Rect(Offset(pillPx / 2f, y), radius)
-                parting.right = if (search != null) Rect(Offset(width - pillPx / 2f, y), radius) else Rect.Zero
+                parting.apart = !joined
+                if (joined) {
+                    // The buttons as they are placed below: growing about their own centres.
+                    val radius = pillPx / 2f * lerp(0.7f, 1f, q)
+                    parting.plate = Rect(miniX.toFloat(), miniY.toFloat(), (miniX + miniWidth).toFloat(), (miniY + plateHeight).toFloat())
+                    parting.left = Rect(Offset(pillPx / 2f, y), radius)
+                    parting.right = if (search != null) Rect(Offset(width - pillPx / 2f, y), radius) else Rect.Zero
+                } else {
+                    // The tabs' pill draws in to the folded disc, and the Search circle to its own.
+                    parting.plate = if (miniHeight > 0) {
+                        Rect(miniX.toFloat(), miniY.toFloat(), (miniX + miniWidth).toFloat(), (miniY + miniHeight - miniGap).toFloat())
+                    } else Rect.Zero
+                    val pillEnd = width - tabHeight - TAB_COMPONENT_SPACING.toPx()
+                    val tabTop = (height - tabHeight).toFloat()
+                    val discTop = (height - pillPx).toFloat()
+                    parting.left = lerpRect(
+                        Rect(0f, tabTop, pillEnd, height.toFloat()),
+                        Rect(0f, discTop, pillPx.toFloat(), height.toFloat()), q,
+                    )
+                    val circle = Rect((width - tabHeight).toFloat(), tabTop, width.toFloat(), height.toFloat())
+                    parting.right = lerpRect(
+                        circle,
+                        if (search != null) Rect((width - pillPx).toFloat(), discTop, width.toFloat(), height.toFloat())
+                        else Rect(circle.center, 0f),
+                        q,
+                    )
+                }
                 parting.parted = q
             }
             layout(width, height) {
@@ -412,8 +440,8 @@ fun ImmersiveBottomChrome(
                 // get the layer for its alpha and scale.
                 if (tab != null && p == 0f) {
                     tab.place(0, height - tab.height)
-                } else if (joined) {
-                    // No glass of their own in the dock: they only step aside for the mini player.
+                } else if (joined || flowing) {
+                    // No glass of their own in the dock or in the flowing piece: they only step aside.
                     tab?.placeWithLayer(0, height - tab.height) {
                         alpha = (1f - DOCK_TABS_FADE * progress.value).coerceIn(0f, 1f)
                     }
@@ -491,6 +519,8 @@ private fun FoldedDisc(
     glass: Boolean = true,
 ) {
     val source = remember { MutableInteractionSource() }
+    // The same filled glyph the open bar shows.
+    val glyph = compactTabGlyph(item, selected = true)
     Box(
         modifier = Modifier
             .size(PILL_SIZE)
@@ -505,12 +535,11 @@ private fun FoldedDisc(
             .then(modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(item.icon),
-            contentDescription = description,
-            tint = tint,
-            modifier = Modifier.size(25.dp),
-        )
+        if (glyph != null) {
+            Icon(glyph, contentDescription = description, tint = tint, modifier = Modifier.size(COMPACT_TAB_GLYPH_DP.dp))
+        } else {
+            Icon(painterResource(item.icon), contentDescription = description, tint = tint, modifier = Modifier.size(25.dp))
+        }
     }
 }
 

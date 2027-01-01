@@ -98,9 +98,9 @@ private fun tabBarContentHeight(): Dp = tabBarHeight(androidx.compose.ui.platfor
 
 internal val TabLabel = TextStyle(
     fontFamily = ImmersiveSans,
-    fontSize = 11.sp,
+    fontSize = 10.sp,
     lineHeight = 14.sp,
-    fontWeight = FontWeight.Medium,
+    fontWeight = FontWeight.SemiBold,
 )
 
 /**
@@ -226,6 +226,8 @@ internal fun TabBarContent(
     dockGlass: LayerBackdrop? = null,
     /** True while another button stands for the Search circle, which then draws nothing. */
     searchHidden: (() -> Boolean)? = null,
+    /** True while one flowing piece of glass is drawn for the whole chrome, so the bar draws none. */
+    bare: Boolean = false,
 ) {
     // Held for the same reason the content lambda below is keyed: it is captured once per key.
     val currentOnTabClick by androidx.compose.runtime.rememberUpdatedState(onTabClick)
@@ -238,17 +240,19 @@ internal fun TabBarContent(
 
     // A factory, not a value: each of the surfaces gets its own glass modifier.
     val glassSurface: @Composable () -> Modifier =
-        if (dockGlass != null) ({ Modifier }) else ({ Modifier.immersiveBrowsingChromeSurface(pillShape) })
+        if (dockGlass != null || bare) ({ Modifier }) else ({ Modifier.immersiveBrowsingChromeSurface(pillShape) })
     // In the dock Search has no circle of glass, so being on it shows as it does on the other tabs.
     val selection = chromeSelection()
     val searchFill = if (selectedTab == Routes.Search.route) selection else Color.Transparent
+    // The selected Search circle carries the same bubble, 4 dp inside its glass, as Apple's.
+    val searchMark = Modifier.drawBehind { drawCircle(searchFill, radius = (size.minDimension / 2f - PILL_INSET.toPx()).coerceAtLeast(0f)) }
     val searchSurface: @Composable () -> Modifier = when {
-        dockGlass != null -> ({
-            Modifier.drawBehind { drawCircle(searchFill, radius = (size.minDimension / 2f - PILL_INSET.toPx()).coerceAtLeast(0f)) }
-        })
+        dockGlass != null || bare -> ({ searchMark })
         // A draw modifier, not a layer: a glass inside a layer is not sampled correctly at rest.
-        searchHidden != null -> ({ Modifier.drawWithContent { if (!searchHidden()) drawContent() }.then(glassSurface()) })
-        else -> glassSurface
+        searchHidden != null -> ({
+            Modifier.drawWithContent { if (!searchHidden()) drawContent() }.then(glassSurface()).then(searchMark)
+        })
+        else -> ({ glassSurface().then(searchMark) })
     }
 
     BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.BottomCenter) {
@@ -351,15 +355,15 @@ private fun tabLabel(item: Routes): String =
 internal fun barLabel(item: Routes): String =
     if (item == Routes.Library) stringResource(R.string.aa_library) else tabLabel(item)
 
-/** A tab not in use: nearly the full label colour, as Apple's bars, so only the accent sets the current one apart. */
-private const val TAB_REST_ALPHA = 0.88f
-
-/** A tab's words and glyph on the chrome's glass as it is now, pale or dark. */
+/**
+ * A tab's words and glyph on the chrome's glass as it is now, pale or dark: at rest in the full label
+ * colour, as Apple's bars, so only the accent sets the current one apart.
+ */
 @Composable
-private fun tabInk(selected: Boolean): Color = if (selected) chromeAccent() else chromeText().copy(alpha = TAB_REST_ALPHA)
+private fun tabInk(selected: Boolean): Color = if (selected) chromeAccent() else chromeText()
 
 private const val TAB_GLYPH_SLOT_DP = 25f
-private const val COMPACT_TAB_GLYPH_DP = 31f
+internal const val COMPACT_TAB_GLYPH_DP = 31f
 
 @Composable
 private fun TabIcon(item: Routes, tint: Color, named: Boolean, selected: Boolean, useCompactGlyphs: Boolean) {

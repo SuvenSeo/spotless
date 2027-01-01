@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -194,7 +196,8 @@ fun ImmersiveTopBar(
                                 Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                                 contentDescription = stringResource(R.string.immersive_shell_back),
                                 tint = Immersive.Text,
-                                modifier = Modifier.barControlSquare(controlSize, .64f),
+                                // Apple's chevron stands about 18 dp tall in its 44 dp disc.
+                                modifier = Modifier.barControlSquare(controlSize, .82f),
                             )
                         }
                     }
@@ -438,6 +441,15 @@ fun LazyListScope.immersiveLargeTitle(
     item(key = "immersive:large-title", contentType = "immersive:large-title") {
         ImmersiveLargeTitle(title = title, subtitle = subtitle, trailing = trailing)
     }
+}
+
+/**
+ * The soft edge under a shown status bar where a page's own header has scrolled away, so the feed
+ * does not run into the clock, as on iOS.
+ */
+@Composable
+internal fun ImmersiveStatusEdge(visible: () -> Float, modifier: Modifier = Modifier) {
+    ImmersiveTopGlass(visible, modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars), LocalImmersiveHaze.current)
 }
 
 /** The row of [ImmersiveFloatingHeader] under the status bar. */

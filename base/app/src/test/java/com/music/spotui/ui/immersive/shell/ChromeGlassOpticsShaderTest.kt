@@ -76,7 +76,24 @@ class ChromeGlassOpticsShaderTest {
         assertEquals(134.0, tone(128, pale = false).toDouble(), 2.0)
         assertEquals(32.0, tone(0, pale = false).toDouble(), 2.0)
         assertEquals(132.0, tone(0, pale = true).toDouble(), 2.0)
-        assertEquals(255.0, tone(255, pale = true).toDouble(), 2.0)
+        // White is held a little under white, so the glass's bright edge still shows on it.
+        assertEquals(249.0, tone(255, pale = true).toDouble(), 2.0)
+    }
+
+    @Test fun theSelectedAccentStaysReadableOnColouredGlass() {
+        val accent = androidx.compose.ui.graphics.Color(0xFFFF375F)
+        for (pale in listOf(false, true)) for (step in 0..10) {
+            val behind = step / 10f
+            // Only the pages this glass stays this way over.
+            if (pale && behind < 0.3f || !pale && behind > 0.55f) continue
+            val level = if (pale) minOf(132.5f / 255f + 0.502f * behind, 0.977f)
+                else (31.72f + 254.4f * behind - 101.01f * behind * behind) / 255f
+            val shade = (level * 255f).roundToInt()
+            val ink = readableOnGlass(accent, pale, behind)
+            val argb = NativeColor.rgb((ink.red * 255f).roundToInt(), (ink.green * 255f).roundToInt(), (ink.blue * 255f).roundToInt())
+            val reach = solidContrast(NativeColor.rgb(shade, shade, shade), argb)
+            assertTrue("pale=$pale behind=$behind contrast=$reach", reach >= 3.0)
+        }
     }
 
     @Test fun theChromeGlassKeepsItsWordsReadableBecauseItTurns() {

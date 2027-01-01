@@ -30,9 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +60,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -99,8 +99,10 @@ private val GLYPH_SLOT = 44.dp
 private val GLYPH_SIZE = 32.dp
 /** The next glyph's box: its two triangles are as wide as Apple's at this. */
 private val NEXT_SIZE = 35.dp
+/** A button's slot in the folded row, where the title needs the room. */
+private val FOLDED_SLOT = 40.dp
 private val ART_CORNER = 5.dp
-private val ART_SIZE = 30.dp
+private val ART_SIZE = 31.dp
 private val MINI_HEIGHT = 48.dp
 
 /** How far the capsule travels as it arrives and as it leaves: enough to read as a rise, not a hop. */
@@ -111,9 +113,9 @@ private val MINI_RISE = 16.dp
  * pull up) opens the player ([PlayerSheet.show]); a swipe along it changes track. It fades and
  * rises in over the tab bar when a song starts, and fades and sinks when playback stops, taking
  * its room with it. Give it the horizontal margin and the room above the tab bar through
- * [modifier]; it fills the width it is given. In the phone's folded row ([LocalMiniDock]) Next steps
- * aside to make room for Search (a swipe still changes track), and inside the one-piece dock the
- * dock draws the glass.
+ * [modifier]; it fills the width it is given. In the phone's folded row ([LocalMiniDock]) its
+ * buttons stand a little closer so the title keeps its room, and where the chrome draws one piece of
+ * glass for everything, it draws none of its own.
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -220,7 +222,6 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         val halfFits = rememberPlayerHalfFits()
         val progress = rememberMiniProgress(playing, "$title|$singer|$cover")
         val dock = LocalMiniDock.current
-        val showNext by remember(dock) { derivedStateOf { dock == null || dock.nextShare() > 0.001f } }
         val lineInk = chromeText()
         Row(
             modifier = mini.heightIn(min = MINI_HEIGHT)
@@ -248,7 +249,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                     )
                 }
                 .miniProgressLine(progress, ink = lineInk) { anchor?.dockedTextAlpha() ?: 1f }
-                .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+                .padding(start = 16.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f).onSizeChanged { swipe.stageWidth = it.width }.clipToBounds()) {
@@ -280,7 +281,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 Text(
                     text = if (adPlaying) stringResource(R.string.immersive_player_ad) else title,
                     // Title and artist set close and small, as Apple's mini player.
-                    style = Immersive.BodyStrong.copy(fontSize = 13.5.sp, lineHeight = 16.sp),
+                    style = Immersive.BodyStrong.copy(fontSize = 14.sp, lineHeight = 17.sp),
                     color = chromeText(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -289,7 +290,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 )
                 if (!adPlaying) {
                     Text(
-                        text = singer, style = Immersive.Subhead.copy(fontSize = 13.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        text = singer, style = Immersive.Subhead.copy(fontSize = 12.6.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.titleMarquee(iterations = 1),
                     )
                 }
@@ -325,7 +326,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                     // Play and pause swap as in the full player.
                     com.music.spotui.ui.components.GlyphSwap(playing) { on ->
                         Icon(
-                            imageVector = if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (on) miniPause else miniPlay,
                             contentDescription = stringResource(if (on) R.string.immersive_player_pause else R.string.immersive_player_play),
                             tint = chromeText(),
                             modifier = Modifier.size(GLYPH_SIZE),
@@ -334,8 +335,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 }
             }
             }
-            if (showNext) Box(
-                (if (dock == null) Modifier else Modifier.shrinkingSlot(dock.nextShare)).then(transportSlot).clickable(
+            Box(
+                (if (dock == null) Modifier else Modifier.narrowingSlot(dock.openShare)).then(transportSlot).clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = PlayerControlPress,
                     role = androidx.compose.ui.semantics.Role.Button,
@@ -345,7 +346,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.FastForward,
+                    imageVector = miniNext,
                     contentDescription = stringResource(R.string.immersive_player_next),
                     tint = chromeText(),
                     modifier = Modifier.size(NEXT_SIZE),
@@ -355,19 +356,28 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
     }
 }
 
-/** A button that gives its room back as [share] goes from 1 to 0, shrinking and fading with it. */
-private fun Modifier.shrinkingSlot(share: () -> Float): Modifier = layout { measurable, constraints ->
-    val s = share().coerceIn(0f, 1f)
+/** A button's slot that draws in to [FOLDED_SLOT] as [share] goes from 1 to 0, its glyph the same size. */
+private fun Modifier.narrowingSlot(share: () -> Float): Modifier = layout { measurable, constraints ->
     val button = measurable.measure(constraints)
-    val width = (button.width * s).roundToInt()
-    layout(width, button.height) {
-        button.placeWithLayer((width - button.width) / 2, 0) {
-            alpha = s
-            scaleX = s
-            scaleY = s
-        }
-    }
+    val folded = minOf(FOLDED_SLOT.roundToPx(), button.width)
+    val width = folded + ((button.width - folded) * share().coerceIn(0f, 1f)).roundToInt()
+    layout(width, button.height) { button.place((width - button.width) / 2, 0) }
 }
+
+/** Play, pause and next drawn as Apple's mini player sets them: heavy bars and rounded triangles. */
+private val miniPlay = miniGlyph("Mini play", 32f,
+    "M10,6.9 Q10,5.2 11.5,6.05 L25.6,14.65 Q27.7,16 25.6,17.35 L11.5,25.95 Q10,26.8 10,25.1 Z")
+private val miniPause = miniGlyph("Mini pause", 32f,
+    "M9.6,6 H13.4 Q14.6,6 14.6,7.2 V24.8 Q14.6,26 13.4,26 H9.6 Q8.4,26 8.4,24.8 V7.2 Q8.4,6 9.6,6 Z " +
+        "M18.6,6 H22.4 Q23.6,6 23.6,7.2 V24.8 Q23.6,26 22.4,26 H18.6 Q17.4,26 17.4,24.8 V7.2 Q17.4,6 18.6,6 Z")
+private val miniNext = miniGlyph("Mini next", 35f,
+    "M3.6,10.4 Q3.6,8.9 4.9,9.7 L16.9,16.75 Q18.1,17.5 16.9,18.25 L4.9,25.3 Q3.6,26.1 3.6,24.6 Z " +
+        "M17.7,10.4 Q17.7,8.9 19,9.7 L31,16.75 Q32.2,17.5 31,18.25 L19,25.3 Q17.7,26.1 17.7,24.6 Z")
+
+private fun miniGlyph(name: String, box: Float, path: String): ImageVector =
+    ImageVector.Builder(name, box.dp, box.dp, box, box)
+        .addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.White))
+        .build()
 
 /** The neighbouring song in the capsule, cover and words, coming in beside the one that goes. */
 @Composable
@@ -383,8 +393,8 @@ private fun MiniPeek(swipe: TrackSwipe, modifier: Modifier) {
         TrackPeekCover(song, modifier = Modifier.size(ART_SIZE).clip(RoundedCornerShape(ART_CORNER)))
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.title, style = Immersive.BodyStrong.copy(fontSize = 13.5.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.singer, style = Immersive.Subhead.copy(fontSize = 13.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, style = Immersive.BodyStrong.copy(fontSize = 14.sp, lineHeight = 17.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.singer, style = Immersive.Subhead.copy(fontSize = 12.6.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

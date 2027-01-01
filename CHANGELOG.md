@@ -2,6 +2,15 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 17.5.1
+
+- **Liquid Glass, rebuilt:** The glass now bends the page at its edges with a hint of colour, and its light moves as you tilt the phone. Sheets, menus, pop-ups, chips and search fields are glass too, and pages fade softly under the top bar. With battery saver on, or when the phone runs warm or short of memory, it switches to a lighter frost.
+- **Bottom bar:** Scrolled down, your tab, the mini player and Search share one row. A new **One-piece dock** switch (Settings > Display and language) joins them into one piece of glass that parts like liquid. It is off until you turn it on.
+- **Back as in 17.1.0:** The pink accent, Home's glass cards and green, bouncy motion and the launch artwork.
+- **Queue and player:** Swipe a queued song right to play it next or left to remove it. Covers dissolve into the next song. Wide screens show lyrics or the queue beside the page, and Studio's player follows your finger to the next cover.
+- **Home and Library:** Covers say New, Heard or Continue listening, Library menus have quick actions, and Back returns long lists, albums, artists and profiles to where you left them.
+- **Fixed:** Tapping anywhere on a widget opens the player, an NFC sticker written by the app plays its album or playlist, the artist chooser and accounts sheet scroll, a failed releases or followers page offers Retry, and reduced motion is respected in more places.
+
 ## 17.5.0
 
 - **Player:** The mini player turns into the full player under your finger, with a new half-height stop that shows the song and the queue. Drag between songs and see the next cover, tap the cover to hide the controls, and flick the seek bar for momentum with light ticks.

@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 17.6.1
+
+- **Player:** The progress bar no longer has a dot at its end, the volume bar is as thick as the progress bar, the source label (such as Lossless) is as quiet as the times beside it, and play and pause are a little smaller.
+
 ## 17.6.0
 
 - **Liquid Glass, closer to iOS 27:** Retuned against Apple Music screens, with a softer tone, a fine clean edge with no colour fringes, a gentler lens under your finger, and bars that turn light or dark with what is behind them.

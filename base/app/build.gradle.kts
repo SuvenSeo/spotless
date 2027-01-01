@@ -132,7 +132,7 @@ android {
 
     // Spotless 14 starts a separate Android install. Keep protocol and source namespaces compatible.
     // Local builds (no version given) are on the beta side, like the phone test builds.
-    val version = (findProperty("appVersionName") as String?) ?: "17.6.0-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "17.6.1-beta.1"
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     val releasePackage = if (beta) "app.spotless.music.beta" else "app.spotless.music"
@@ -147,7 +147,7 @@ android {
         minSdk = 29
         targetSdk = 36
         // CI release builds pass the tag's version (-PappVersionName / -PappVersionCode).
-        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 17600
+        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 17601
         versionName = version
         // GitHub "owner/repo" whose releases the app checks for updates. CI sets it to the
         // repository it builds; -PupdateRepo / MYSPOTI_UPDATE_REPO still override it.

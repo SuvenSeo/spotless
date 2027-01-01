@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
@@ -53,7 +51,8 @@ fun ImmersiveAlertDialog(
                 .immersiveGlassSurface(ImmersiveDialogShape, thick = true)
                 .padding(top = 22.dp, start = 16.dp, end = 16.dp, bottom = 16.dp),
         ) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+            // Not scrolled here: a caller with a long message scrolls its own.
+            Column(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp)) {
                 if (icon != null) CompositionLocalProvider(LocalContentColor provides Immersive.Text) {
                     Box(Modifier.padding(bottom = 12.dp)) { icon() }
                 }
@@ -62,7 +61,7 @@ fun ImmersiveAlertDialog(
                 }
                 if (text != null) CompositionLocalProvider(LocalContentColor provides Immersive.TextSecondary) {
                     ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
-                        Box(Modifier.padding(top = if (title != null) 8.dp else 0.dp)) { text() }
+                        Box(Modifier.weight(1f, fill = false).padding(top = if (title != null) 8.dp else 0.dp)) { text() }
                     }
                 }
             }

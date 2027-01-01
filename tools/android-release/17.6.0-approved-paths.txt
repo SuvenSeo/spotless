@@ -48,7 +48,6 @@ base/app/src/test/java/com/music/spotui/ui/immersive/shell/TabBarGeometryTest.kt
 base/app/src/test/java/com/music/spotui/ui/layout/CompactDockLayoutTest.kt
 base/app/src/test/screenshots/full-bleed-inline-closed.png
 base/app/src/test/screenshots/full-bleed-inline-dark-default.png
-base/app/src/test/screenshots/full-bleed-inline-lyrics-transition.png
 base/app/src/test/screenshots/glass-refresh-chrome-on.png
 base/app/src/test/screenshots/glass-refresh-chrome-search.png
 base/app/src/test/screenshots/immersive-cal-sans-home-glass-dark.png

@@ -6,7 +6,6 @@
 package com.music.spotui.ui.immersive.screens
 
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
-import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.immersive.motion.CoverCorners
 import com.music.spotui.ui.immersive.motion.rememberTravellingCover
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
@@ -332,10 +331,9 @@ fun ImmersiveSearchScreen(navController: NavController) {
                                 modifier = Modifier
                                     .weight(1f)
                                     .onFocusChanged { searchFocused = it.hasFocus },
+                                // Voice search: the Google app's own "Search with your voice" for music.
+                                trailing = { ImmersiveVoiceSearchButton(onClick = { launchVoiceSearch(context) }) },
                             )
-                            Spacer(Modifier.width(8.dp))
-                            // Voice search: the Google app's own "Search with your voice" for music.
-                            ImmersiveVoiceSearchButton(onClick = { launchVoiceSearch(context) })
                         }
                         if (text.isNotBlank()) {
                             ImmersiveChipRow {
@@ -714,14 +712,14 @@ private fun LazyListScope.recentSearches(
     }
 }
 
-/** The mic button beside the search field: opens the device's voice search for music. */
+/** The mic at the end of the search field: opens the device's voice search for music. */
 @Composable
 private fun ImmersiveVoiceSearchButton(onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
-            .immersiveGlassPlate(CircleShape)
+            .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         Icon(

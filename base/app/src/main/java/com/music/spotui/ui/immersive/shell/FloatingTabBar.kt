@@ -404,22 +404,9 @@ private fun ExpandedTabs(
                     // interaction, and a tick the moment it is taken, rather than only when the
                     // destination has committed and the pill moves.
                     val tabPress = remember { MutableInteractionSource() }
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.08f else 1f,
-                        animationSpec = selectionSpec,
-                        label = "immersiveTabScale",
-                    )
+                    // The selected glyph keeps its size, as Apple's: its colour and bubble mark it.
                     Tab(
-                        icon = {
-                            Box(
-                                Modifier.graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                },
-                            ) {
-                                tab.icon()
-                            }
-                        },
+                        icon = tab.icon,
                         title = tab.title,
                         modifier = Modifier
                             // An equal share of the pill each, the way the plain nav bar

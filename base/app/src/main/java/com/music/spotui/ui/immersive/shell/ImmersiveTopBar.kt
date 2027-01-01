@@ -93,7 +93,8 @@ private val TitleGap = 8.dp
 private val BarControlSize = 44.dp
 
 /** The same controls while the chrome is minimized ([LocalImmersiveChrome]): small glass pills. */
-private val BarControlSizeMinimized = 38.dp
+// Apple's bar buttons keep their size as a page scrolls.
+private val BarControlSizeMinimized = BarControlSize
 
 /**
  * The size of a top bar control right now: 44 dp, shrinking to small pills on a spring while the

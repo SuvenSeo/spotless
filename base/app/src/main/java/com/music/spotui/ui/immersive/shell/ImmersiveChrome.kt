@@ -175,6 +175,9 @@ private val DockShape = RoundedCornerShape(PILL_SIZE / 2)
 /** The tabs are gone this early in the fold (1 / this), before the mini player comes down over them. */
 private const val DOCK_TABS_FADE = 2.5f
 
+/** How much of a folded button shows [q] of the way through a fold: nothing until the tabs have gone. */
+private fun discAlpha(q: Float): Float = ((q * DOCK_TABS_FADE - 1f) / (DOCK_TABS_FADE - 1f)).coerceIn(0f, 1f)
+
 /**
  * Set around the phone's mini player where it shares the folded row with the tab and Search:
  * [openShare] (1 open, 0 folded) says how much room the row has to spare for its buttons, and
@@ -455,16 +458,23 @@ fun ImmersiveBottomChrome(
                         scaleY = lerp(1f, pillPx / tab.height.coerceAtLeast(1).toFloat(), q)
                     }
                 }
+                // Where the tabs only fade, the folded glyphs wait until they have gone, so there is
+                // never one house over another.
+                val waits = joined || flowing
                 pill?.placeWithLayer(0, height - pill.height) {
                     val q = progress.value.coerceIn(0f, 1f)
-                    alpha = q
-                    scaleX = lerp(0.7f, 1f, q)
+                    alpha = if (waits) discAlpha(q) else q
+                    // The flowing glass does the moving: the glyph on it keeps its size.
+                    scaleX = if (flowing) 1f else lerp(0.7f, 1f, q)
                     scaleY = scaleX
                 }
                 search?.placeWithLayer(width - search.width, height - search.height) {
                     val q = progress.value.coerceIn(0f, 1f)
-                    if (joined) {
-                        alpha = q
+                    if (flowing) {
+                        alpha = discAlpha(q)
+                        scaleX = 1f
+                    } else if (joined) {
+                        alpha = discAlpha(q)
                         scaleX = lerp(0.7f, 1f, q)
                     } else {
                         // Starts where the bar's own circle stood, at its size, and settles to the pill's.

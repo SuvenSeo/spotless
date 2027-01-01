@@ -10,7 +10,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,11 +58,11 @@ internal class ChromeSpot {
 }
 
 /**
- * [pale] from 0 (dark glass) to 1 (pale) while the chrome turns, and how bright the page behind it
- * was last seen to be. [isPale] changes halfway through a turn, so words never match their glass.
+ * [pale] from 0 (dark glass) to 1 (pale) while the chrome turns, and the colour of the page behind
+ * the tabs as last seen. [isPale] changes halfway through a turn, so words never match their glass.
  */
 @Stable
-internal class ChromeFlip(val pale: State<Float>, private val halfway: State<Boolean>, val behind: State<Float>) {
+internal class ChromeFlip(val pale: State<Float>, private val halfway: State<Boolean>, val behind: State<Color>) {
     val isPale: Boolean get() = halfway.value
 }
 
@@ -86,7 +85,7 @@ internal fun chromeShouldBePale(pale: Boolean, luma: Float, light: Boolean): Boo
 internal fun rememberChromeFlip(page: LayerBackdrop?, spot: ChromeSpot): ChromeFlip {
     val light = Immersive.light
     val pale = remember(light) { mutableStateOf(light) }
-    val behind = remember(light) { mutableFloatStateOf(if (light) 1f else 0f) }
+    val behind = remember(light) { mutableStateOf(if (light) Color.White else Color.Black) }
     if (page != null) {
         val layer = rememberGraphicsLayer()
         val units = LocalDensity.current
@@ -98,19 +97,21 @@ internal fun rememberChromeFlip(page: LayerBackdrop?, spot: ChromeSpot): ChromeF
                     // A few pixels across are enough for the mean of what lies behind.
                     val wide = SAMPLE_WIDTH
                     val tall = (wide.toFloat() * at.size.height / at.size.width).roundToInt().coerceIn(2, wide)
-                    val luma = runCatching {
+                    val seen = runCatching {
                         layer.record(units, LayoutDirection.Ltr, IntSize(wide, tall)) {
                             drawRect(ground.value)
                             scale(wide.toFloat() / at.size.width, tall.toFloat() / at.size.height, Offset.Zero) {
                                 with(page) { drawBackdrop(units, at, null) }
                             }
                         }
-                        meanLuma(layer.toImageBitmap().asAndroidBitmap())
+                        val bitmap = layer.toImageBitmap().asAndroidBitmap()
+                        // The whole chrome turns together; the tabs sit in its lower half.
+                        luma(meanColour(bitmap, 0)) to meanColour(bitmap, bitmap.height / 2)
                     }.getOrNull()
-                    if (luma != null) {
-                        pale.value = chromeShouldBePale(pale.value, luma, light)
+                    if (seen != null) {
+                        pale.value = chromeShouldBePale(pale.value, seen.first, light)
                         // In steps, so a scroll does not recompose the words for every shade.
-                        behind.floatValue = (luma * 10f).roundToInt() / 10f
+                        behind.value = seen.second.inSteps()
                     }
                 }
                 delay(SAMPLE_EVERY_MS)
@@ -122,16 +123,28 @@ internal fun rememberChromeFlip(page: LayerBackdrop?, spot: ChromeSpot): ChromeF
     return remember(progress, halfway, behind) { ChromeFlip(progress, halfway, behind) }
 }
 
-private fun meanLuma(bitmap: Bitmap): Float {
+/** The mean colour of [bitmap] from row [top] down. */
+private fun meanColour(bitmap: Bitmap, top: Int): Color {
     val readable = if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
-    val pixels = IntArray(readable.width * readable.height)
-    readable.getPixels(pixels, 0, readable.width, 0, 0, readable.width, readable.height)
-    var sum = 0f
+    val from = top.coerceIn(0, readable.height - 1)
+    val pixels = IntArray(readable.width * (readable.height - from))
+    readable.getPixels(pixels, 0, readable.width, 0, from, readable.width, readable.height - from)
+    var red = 0f
+    var green = 0f
+    var blue = 0f
     for (pixel in pixels) {
-        sum += 0.2126f * (pixel shr 16 and 0xFF) + 0.7152f * (pixel shr 8 and 0xFF) + 0.0722f * (pixel and 0xFF)
+        red += pixel shr 16 and 0xFF
+        green += pixel shr 8 and 0xFF
+        blue += pixel and 0xFF
     }
-    return sum / (pixels.size * 255f)
+    val whole = pixels.size * 255f
+    return Color(red / whole, green / whole, blue / whole)
 }
+
+private fun luma(colour: Color): Float = 0.2126f * colour.red + 0.7152f * colour.green + 0.0722f * colour.blue
+
+private fun Color.inSteps(): Color =
+    Color((red * 10f).roundToInt() / 10f, (green * 10f).roundToInt() / 10f, (blue * 10f).roundToInt() / 10f)
 
 private const val SAMPLE_WIDTH = 24
 private const val SAMPLE_EVERY_MS = 100L
@@ -159,16 +172,28 @@ internal fun chromeAccent(): Color {
     return readableOnGlass(if (flip.isPale) Immersive.AccentInk else Immersive.Accent, flip.isPale, flip.behind.value)
 }
 
+/** What Apple's material makes of a flat page of colour [behind], as the shader does (see appleTone). */
+internal fun glassColour(pale: Boolean, behind: Color): Color {
+    val y = luma(behind).coerceIn(0f, 1f)
+    val lifted = 132.5f / 255f + 0.502f * y
+    val knee = 240f / 255f
+    val tone = if (!pale) (31.72f + 254.4f * y - 101.01f * y * y) / 255f
+        else if (lifted > knee) knee + (lifted - knee) * 0.45f else lifted
+    val gain = if (pale) floatArrayOf(0.988f - 0.076f * y, 0.952f + 0.028f * y, 0.979f - 0.045f * y)
+        else floatArrayOf(1.317f - 0.427f * y, 1.256f - 0.351f * y, 1.314f - 0.429f * y)
+    fun channel(value: Float, gain: Float) = (tone + gain * (value - y)).coerceIn(0f, 1f)
+    return Color(channel(behind.red, gain[0]), channel(behind.green, gain[1]), channel(behind.blue, gain[2]))
+}
+
 /**
- * [ink] on glass that is [pale] or dark over a page of mean luma [behind]: moved towards black or
- * white only as far as it takes to stand 3 to 1 from the glass, and never much past half way, so
- * the accent still reads as the accent.
+ * [ink] on glass that is [pale] or dark over a page of colour [behind]: moved away from the glass,
+ * towards black or white, only as far as it takes to stand 3 to 1 from it, and never much past half
+ * way, so the accent still reads as the accent.
  */
-internal fun readableOnGlass(ink: Color, pale: Boolean, behind: Float): Color {
-    val y = behind.coerceIn(0f, 1f)
-    val tone = if (pale) minOf(132.5f / 255f + 0.502f * y, 0.977f) else (31.72f + 254.4f * y - 101.01f * y * y) / 255f
-    val glass = Color(tone, tone, tone).luminance()
-    val end = if (pale) Color.Black else Color.White
+internal fun readableOnGlass(ink: Color, pale: Boolean, behind: Color): Color {
+    val glass = glassColour(pale, behind).luminance()
+    // Mid-bright glass is better served by a deeper ink than by one washed out towards white.
+    val end = if (pale || glass > 0.22f) Color.Black else Color.White
     var shade = ink
     for (step in 1..12) {
         val a = shade.luminance()

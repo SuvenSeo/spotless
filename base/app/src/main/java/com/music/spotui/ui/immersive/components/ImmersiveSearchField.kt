@@ -8,8 +8,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.focus.onFocusChanged
-import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.look.rememberFluidMotion
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawOutline
@@ -71,6 +72,8 @@ fun ImmersiveSearchField(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester = remember { FocusRequester() },
     placeholder: String = stringResource(R.string.immersive_shell_search_hint),
+    /** What stands at the end of the capsule while it is empty, such as a microphone. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -107,7 +110,9 @@ fun ImmersiveSearchField(
             // is single-line); a least height, so the phone's larger text sizes make it taller
             // instead of clipping the hint and the query (Dynamic Type).
             .heightIn(min = 48.dp)
-            .immersiveGlassPlate(CircleShape)
+            // Part of the page, not glass: a flat grey capsule, as iOS's search field.
+            .clip(CircleShape)
+            .background(Color(0xFF767680).copy(alpha = if (Immersive.light) 0.12f else 0.24f))
             .then(rim)
             // Asymmetric: the magnifier is a button and wants a real touch target, so it is given
             // the room by pulling the field's own start padding in.
@@ -170,7 +175,7 @@ fun ImmersiveSearchField(
                     modifier = Modifier.size(18.dp),
                 )
             }
-        }
+        } else trailing?.invoke()
     }
 }
 

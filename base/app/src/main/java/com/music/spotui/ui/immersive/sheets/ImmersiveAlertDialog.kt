@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,7 +59,7 @@ fun ImmersiveAlertDialog(
                     ProvideTextStyle(Immersive.Headline.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)) { title() }
                 }
                 if (text != null) CompositionLocalProvider(LocalContentColor provides Immersive.TextSecondary) {
-                    ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                    ProvideTextStyle(Immersive.Subhead) {
                         Box(Modifier.weight(1f, fill = false).padding(top = if (title != null) 8.dp else 0.dp)) { text() }
                     }
                 }

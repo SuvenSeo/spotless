@@ -43,6 +43,14 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.remember
+import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LocalBackdropSourceAlpha
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +82,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.data.preferences.LookPref
+import com.music.spotui.data.preferences.FullScreenPref
 import com.music.spotui.data.preferences.OneDockPref
 import com.music.spotui.data.preferences.PlayerStyle
 import com.music.spotui.data.preferences.PlayerStylePref
@@ -353,6 +362,9 @@ class LiquidGlassCaptureTest {
         stage = scene
         onMain {
             LookPref.set(app, Look.IMMERSIVE)
+            // The status bar stays, in the pages' window and the sheet's alike: the app hides it in
+            // both, and hiding it in the sheet's alone would move the page under the sheet.
+            FullScreenPref.set(app, false)
             // "-e glass solid" is for finding out what the glass itself does to a screen.
             val solid = InstrumentationRegistry.getArguments().getString("glass") == "solid"
             TransparencyPref.set(app, if (solid) Transparency.SOLID else Transparency.GLASS)
@@ -391,6 +403,7 @@ class LiquidGlassCaptureTest {
                 shown.finish()
                 ThemeModePref.set(app, ThemeMode.DARK)
                 OneDockPref.set(app, false)
+                FullScreenPref.set(app, true)
                 PlayerStylePref.set(app, PlayerStyle.ORIGINAL)
                 if (scene.player) CaptureFixture.emptyQueue()
             }
@@ -602,10 +615,14 @@ private fun CaptureShell(stage: Stage, cover: String) {
         LocalImmersiveChrome provides chrome,
     ) {
         Box(Modifier.fillMaxSize().background(Immersive.Page)) {
-            NavHost(nav, startDestination = stage.screen.route, modifier = Modifier.fillMaxSize()) {
-                composable(CaptureScreen.PLAYLIST.route) { stage.fixture?.let { CapturePlaylist(nav, it) } }
-                composable(CaptureScreen.SETTINGS.route) { ImmersiveSettingsScreen(nav) }
-                composable(Routes.Home.route) {
+            // Pages fade into each other as the app's do, and tell the glass how far they are.
+            NavHost(
+                nav, startDestination = stage.screen.route, modifier = Modifier.fillMaxSize(),
+                enterTransition = { fadeIn(tween(PAGE_FADE_MS)) }, exitTransition = { fadeOut(tween(PAGE_FADE_MS)) },
+            ) {
+                composable(CaptureScreen.PLAYLIST.route) { Faded { stage.fixture?.let { CapturePlaylist(nav, it) } } }
+                composable(CaptureScreen.SETTINGS.route) { Faded { ImmersiveSettingsScreen(nav) } }
+                composable(Routes.Home.route) { Faded {
                     val made = stage.fixture
                     if (stage.screen == CaptureScreen.APPLE_NEW) {
                         AppleNewScene()
@@ -617,13 +634,13 @@ private fun CaptureShell(stage: Stage, cover: String) {
                         LaunchedEffect(stage.scrolled) { if (stage.scrolled) list.scrollToItem(2, further) }
                         BusyPage("Good evening", 0, list)
                     }
-                }
-                composable(Routes.Library.route) { BusyPage("Library", 5, rememberLazyListState()) }
-                composable(Routes.Search.route) {
+                } }
+                composable(Routes.Library.route) { Faded { BusyPage("Library", 5, rememberLazyListState()) } }
+                composable(Routes.Search.route) { Faded {
                     if (stage.screen == CaptureScreen.APPLE_SEARCH) AppleSearchScene()
                     else if (stage.screen == CaptureScreen.SEARCH) ImmersiveSearchScreen(nav)
                     else BusyPage("Search", 9, rememberLazyListState())
-                }
+                } }
             }
             ImmersiveBottomChrome(
                 nav,
@@ -648,6 +665,18 @@ private fun CaptureShell(stage: Stage, cover: String) {
             if (stage.player && made != null) CapturePlayer(nav, made, glass)
         }
     }
+}
+
+private const val PAGE_FADE_MS = 220
+
+/** A page as MyNavHost wraps it: the glass samples it at the opacity it has on screen. */
+@Composable
+private fun AnimatedVisibilityScope.Faded(content: @Composable () -> Unit) {
+    val fade = transition.animateFloat({ tween(PAGE_FADE_MS) }, label = "captureFade") {
+        if (it == EnterExitState.Visible) 1f else 0f
+    }
+    val alpha = remember(fade) { { fade.value } }
+    CompositionLocalProvider(LocalBackdropSourceAlpha provides alpha, content = content)
 }
 
 /** Shelves of bright covers between rows of words, as the glass meets on a real page. */

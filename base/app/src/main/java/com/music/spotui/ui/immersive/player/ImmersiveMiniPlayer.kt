@@ -99,14 +99,14 @@ import kotlin.math.roundToInt
 private val GLYPH_SLOT = 44.dp
 private val GLYPH_SIZE = 32.dp
 /** The next glyph's box: its two triangles are as wide as Apple's at this. */
-private val NEXT_SIZE = 35.dp
+private val NEXT_SIZE = 31.dp
 /** A button's slot and the leading inset in the folded row, where the title needs the room. */
 private val FOLDED_SLOT = 38.dp
 private val FOLDED_START = 10.dp
 private val OPEN_START = 16.dp
 private val ART_CORNER = 5.dp
 private val ART_SIZE = 31.dp
-private val MINI_HEIGHT = 48.dp
+private val MINI_HEIGHT = 50.dp
 
 /** How far the capsule travels as it arrives and as it leaves: enough to read as a rise, not a hop. */
 private val MINI_RISE = 16.dp
@@ -226,6 +226,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         val progress = rememberMiniProgress(playing, "$title|$singer|$cover")
         val dock = LocalMiniDock.current
         val lineInk = chromeText()
+        // In the folded row a long title ends in an ellipsis: there is no room to run it past.
+        val folded by remember(dock) { derivedStateOf { dock != null && dock.openShare() < 0.5f } }
         Row(
             modifier = mini.heightIn(min = MINI_HEIGHT)
                 .then(positionAnchor)
@@ -290,12 +292,12 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     // Once per song then rests: the mini player is always on screen.
-                    modifier = Modifier.titleMarquee(iterations = 1),
+                    modifier = Modifier.titleMarquee(enabled = !folded, iterations = 1),
                 )
                 if (!adPlaying) {
                     Text(
                         text = singer, style = Immersive.Subhead.copy(fontSize = 12.6.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.titleMarquee(iterations = 1),
+                        modifier = Modifier.titleMarquee(enabled = !folded, iterations = 1),
                     )
                 }
             }

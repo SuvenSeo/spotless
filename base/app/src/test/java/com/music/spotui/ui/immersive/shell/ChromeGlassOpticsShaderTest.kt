@@ -86,16 +86,25 @@ class ChromeGlassOpticsShaderTest {
             val behind = step / 10f
             // Only the pages this glass stays this way over.
             if (pale && behind < 0.3f || !pale && behind > 0.55f) continue
-            val level = if (pale) minOf(132.5f / 255f + 0.502f * behind, 0.977f)
-                else (31.72f + 254.4f * behind - 101.01f * behind * behind) / 255f
-            val shade = (level * 255f).roundToInt()
-            val ink = readableOnGlass(accent, pale, behind)
+            val page = androidx.compose.ui.graphics.Color(behind, behind, behind)
+            val shade = (glassColour(pale, page).red * 255f).roundToInt()
+            val ink = readableOnGlass(accent, pale, page)
             val argb = NativeColor.rgb((ink.red * 255f).roundToInt(), (ink.green * 255f).roundToInt(), (ink.blue * 255f).roundToInt())
             val reach = solidContrast(NativeColor.rgb(shade, shade, shade), argb)
             // 3 to 1 on pale glass and on dark glass over dim pages; over mid ones it stops a little
             // past half way to white, so the accent still reads as the accent.
             assertTrue("pale=$pale behind=$behind contrast=$reach", reach >= if (pale || behind <= 0.3f) 2.95 else 2.2)
             assertTrue("pale=$pale behind=$behind green=${ink.green}", ink.green < 0.8f)
+        }
+        // Over a coloured page the glass takes the colour, and the accent is judged against that.
+        for (page in listOf(androidx.compose.ui.graphics.Color(0.45f, 0.15f, 0.85f), androidx.compose.ui.graphics.Color(0.9f, 0.3f, 0.3f))) {
+            val glass = glassColour(false, page)
+            val ink = readableOnGlass(accent, false, page)
+            fun argb(c: androidx.compose.ui.graphics.Color) =
+                NativeColor.rgb((c.red * 255f).roundToInt(), (c.green * 255f).roundToInt(), (c.blue * 255f).roundToInt())
+            val before = solidContrast(argb(glass), argb(accent))
+            val reach = solidContrast(argb(glass), argb(ink))
+            assertTrue("page=$page before=$before after=$reach", reach >= minOf(2.2, before + 0.5))
         }
     }
 

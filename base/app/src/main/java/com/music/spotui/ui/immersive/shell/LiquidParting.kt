@@ -60,7 +60,7 @@ private val FUSE_JOINED = 28.dp
 private val FUSE_PARTED = 8.dp
 
 /** The neck between separate pieces half way through a fold. */
-private val FUSE_FOLDING = 22.dp
+private val FUSE_FOLDING = 10.dp
 
 /**
  * One piece of liquid glass for the whole parting: it fills the dock's box, and the shader shapes

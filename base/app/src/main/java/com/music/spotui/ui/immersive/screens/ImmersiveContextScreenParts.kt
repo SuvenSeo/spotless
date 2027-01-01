@@ -528,7 +528,9 @@ internal fun AppleGlassCircle(
             .immersiveGlassSurface(CircleShape, tint = pageGlassTint())
             .immersiveClickable(onClick = onClick, enabled = enabled),
     ) {
-        GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = .4f), modifier = Modifier.size(size * 0.46f)) }
+        // Apple's chevron stands about 19 dp tall in its disc; the other glyphs are smaller.
+        val share = if (icon == Icons.AutoMirrored.Rounded.KeyboardArrowLeft) 0.82f else 0.46f
+        GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = if (enabled) tint else tint.copy(alpha = .4f), modifier = Modifier.size(size * share)) }
     }
 }
 

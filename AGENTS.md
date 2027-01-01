@@ -80,13 +80,11 @@ to your user in full.
 
 ## Baseline profile
 
-`app/src/main/baseline-prof.txt` is compiled into every APK. To regenerate it from real use
-(start-up, Home, the player), connect a phone or emulator that is signed in and run:
+Two profiles are compiled into every APK: `app/src/main/baseline-prof.txt` (the model layer, by hand) and
+`app/src/main/baselineProfiles/journey.txt` (start-up and the main screens, recorded). To record the second
+again, push a branch named `profile/<name>`: CI walks the app on an emulator and puts `journey-prof.txt` on the
+`preview-shots` branch under `perf/profile-<name>/`. Copy it over `journey.txt`, keeping the heading.
 
-```
-cd base && ./gradlew -Pbaselineprofile :baselineprofile:connectedBenchmarkAndroidTest
-```
-
-Then copy the `*-baseline-prof.txt` it writes under `baselineprofile/build/outputs/` over
-`app/src/main/baseline-prof.txt`. The `:baselineprofile` module and the app's `benchmark` build
-type only exist when `-Pbaselineprofile` is passed, so normal builds and CI never resolve them.
+On a signed-in phone, `cd base && ./gradlew -Pbaselineprofile :baselineprofile:connectedBenchmarkAndroidTest`
+records real Home content too. The `:baselineprofile` module and the app's `benchmark` build type only exist
+when `-Pbaselineprofile` is passed, so normal builds never resolve them.

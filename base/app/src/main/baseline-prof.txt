@@ -20,11 +20,8 @@
 # So this file lists only what R8 keeps — the JSON model layer, which every page parse (the home
 # feed included) goes through — and nothing that would be a lie about the APK.
 #
-# To cover the UI and startup code as well, the profile has to be generated against the minified
-# dex instead of written by hand: apply androidx.baselineprofile to a :baselineprofile module and
-# run its Macrobenchmark on a device (it emits rules in the post-R8 names, which R8 then keeps).
-# That is the change to make when a device is available; the method-level form below is what such a
-# profile is written in.
+# The UI and startup code are covered by the recorded profile in baselineProfiles/journey.txt (see
+# AGENTS.md); this file keeps the model layer, which an offline recording never parses.
 #
 # Check compiled app methods: python3 tools/spotless_profile.py path/to/Spotless.apk
 # Regenerate from the compiled classes of the release build:

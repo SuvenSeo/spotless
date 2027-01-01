@@ -1,0 +1,1 @@
+GPU: ANGLE on SwiftShader (software). Android 14 emulator, 1080x2340, x86_64 translating arm64.

@@ -169,7 +169,7 @@ internal fun readableOnGlass(ink: Color, pale: Boolean, behind: Float): Color {
     val glass = Color(tone, tone, tone).luminance()
     val end = if (pale) Color.Black else Color.White
     var shade = ink
-    for (step in 1..16) {
+    for (step in 1..17) {
         val a = shade.luminance()
         if ((maxOf(a, glass) + 0.05f) / (minOf(a, glass) + 0.05f) >= 3.5f) break
         shade = lerp(ink, end, step / 20f)

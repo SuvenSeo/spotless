@@ -211,13 +211,14 @@ internal fun rememberMaterialRim(light: Boolean): () -> Highlight? = remember(li
     {
         val to = GlassLight.toLight
         Highlight(
-            width = 0.9f.dp,
-            alpha = if (light) 0.95f else 0.6f,
+            // On a pale page a white line is strong: thinner and quieter there.
+            width = if (light) 0.7f.dp else 0.9f.dp,
+            alpha = if (light) 0.72f else 0.6f,
             style = HighlightStyle.Default(
                 color = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Color.White else Color.White.copy(alpha = 0.35f),
                 angle = Math.toDegrees(kotlin.math.atan2(to.y, to.x).toDouble()).toFloat(),
                 falloff = 3.2f,
-                floor = 0.22f,
+                floor = if (light) 0.12f else 0.22f,
             ),
         )
     }

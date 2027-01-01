@@ -140,18 +140,66 @@ class LiquidGlassCaptureTest {
 
     @Test fun screensDark() = screens(ThemeMode.DARK, "dark", everything = true)
 
-    @Test fun screensLight() = screens(ThemeMode.LIGHT, "light", everything = false)
+    /** The player apart from the other screens: its art and shaders are the heaviest to draw. */
+    @Test fun screensDarkPlayer() = playerScreens(ThemeMode.DARK, "dark", fullBleed = true)
+
+    @Test fun screensLight() {
+        screens(ThemeMode.LIGHT, "light", everything = false)
+        playerScreens(ThemeMode.LIGHT, "light", fullBleed = false)
+    }
+
+    private fun screens(mode: ThemeMode, theme: String, everything: Boolean) = eachScreen(mode, theme) { visit ->
+        visit("one-dock", { OneDockPref.set(app, true) }) {
+            shoot("$theme-one-dock")
+            scrollPage()
+            shoot("$theme-one-dock-parted")
+        }
+        visit("playlist", { screen = CaptureScreen.PLAYLIST }) {
+            shoot("$theme-playlist")
+            scrollPage()
+            shoot("$theme-playlist-scrolled")
+        }
+        visit("dialog", { dialog = true }) { shoot("$theme-dialog") }
+        visit("home", { screen = CaptureScreen.HOME }) {
+            shoot("$theme-home")
+            scrollPage()
+            shoot("$theme-home-scrolled")
+        }
+        if (everything) {
+            visit("search", { screen = CaptureScreen.SEARCH }) { shoot("$theme-search") }
+            visit("settings", { screen = CaptureScreen.SETTINGS }) {
+                shoot("$theme-settings")
+                press(R.string.settings_section_display)
+                reveal(R.string.settings_one_dock_title)
+                shoot("$theme-settings-display")
+            }
+        }
+    }
+
+    private fun playerScreens(mode: ThemeMode, theme: String, fullBleed: Boolean) = eachScreen(mode, theme) { visit ->
+        visit("player", { openPlayer(PlayerStyle.ORIGINAL) }) {
+            onMain { CaptureFixture.unnameSong() }
+            shoot("$theme-player")
+            press(R.string.immersive_player_queue)
+            shoot("$theme-player-queue")
+            press(R.string.immersive_player_queue_close)
+            press(R.string.immersive_player_lyrics)
+            shoot("$theme-player-lyrics")
+        }
+        if (fullBleed) visit("player-full-bleed", { openPlayer(PlayerStyle.FULL_BLEED) }) { shoot("$theme-player-full-bleed") }
+    }
 
     /**
      * The app's own screens, offline, each in an activity of its own: one that fails is named at the
      * end and the others still leave their files.
      */
-    private fun screens(mode: ThemeMode, theme: String, everything: Boolean) {
+    private fun eachScreen(mode: ThemeMode, theme: String, block: ((String, Stage.() -> Unit, () -> Unit) -> Unit) -> Unit) {
         val failed = mutableListOf<String>()
-        fun screen(name: String, setUp: Stage.() -> Unit, block: () -> Unit) {
+        fun screen(name: String, setUp: Stage.() -> Unit, shots: () -> Unit) {
             crash.set(null)
+            Log.i("LiquidGlassCapture", "$theme-$name starting")
             try {
-                withStage(mode, setUp, block)
+                withStage(mode, setUp, shots)
                 throwCrash()
             } catch (error: Throwable) {
                 val cause = crash.getAndSet(null) ?: error
@@ -160,43 +208,7 @@ class LiquidGlassCaptureTest {
             }
         }
         fixture // The covers are drawn here, off the main thread.
-        guarded {
-            screen("one-dock", { OneDockPref.set(app, true) }) {
-                shoot("$theme-one-dock")
-                scrollPage()
-                shoot("$theme-one-dock-parted")
-            }
-            screen("playlist", { screen = CaptureScreen.PLAYLIST }) {
-                shoot("$theme-playlist")
-                scrollPage()
-                shoot("$theme-playlist-scrolled")
-            }
-            screen("player", { openPlayer(PlayerStyle.ORIGINAL) }) {
-                onMain { CaptureFixture.unnameSong() }
-                shoot("$theme-player")
-                press(R.string.immersive_player_queue)
-                shoot("$theme-player-queue")
-                press(R.string.immersive_player_queue_close)
-                press(R.string.immersive_player_lyrics)
-                shoot("$theme-player-lyrics")
-            }
-            screen("dialog", { dialog = true }) { shoot("$theme-dialog") }
-            screen("home", { screen = CaptureScreen.HOME }) {
-                shoot("$theme-home")
-                scrollPage()
-                shoot("$theme-home-scrolled")
-            }
-            if (everything) {
-                screen("player-full-bleed", { openPlayer(PlayerStyle.FULL_BLEED) }) { shoot("$theme-player-full-bleed") }
-                screen("search", { screen = CaptureScreen.SEARCH }) { shoot("$theme-search") }
-                screen("settings", { screen = CaptureScreen.SETTINGS }) {
-                    shoot("$theme-settings")
-                    press(R.string.settings_section_display)
-                    reveal(R.string.settings_one_dock_title)
-                    shoot("$theme-settings-display")
-                }
-            }
-        }
+        guarded { block(::screen) }
         assertTrue(failed.joinToString("\n"), failed.isEmpty())
     }
 

@@ -86,6 +86,7 @@ jobs:
       - name: Boot the emulator
         run: |
           set -euo pipefail
+          # The app has no x86_64 libraries (build.gradle.kts leaves them out): the emulator image translates arm64.
           test "$RUNNER_ENVIRONMENT" = github-hosted && test -e /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           image='system-images;android-34;google_apis;x86_64'
@@ -96,10 +97,15 @@ jobs:
           test -n "$config"
           sed -i -E '/^(hw\.lcd\.(width|height|density)|hw\.ramSize|hw\.keyboard)[ =]/d' "$config"
           printf '%s\n' hw.lcd.width=1080 hw.lcd.height=2340 hw.lcd.density=440 hw.ramSize=4096 hw.keyboard=yes >> "$config"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd spotless-capture -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/capture-emulator.log" 2>&1 &
+          # A script of its own, so that an emulator which dies part-way can be started again.
+          cat > "$RUNNER_TEMP/boot-emulator.sh" <<'BOOT'
+          set -euo pipefail
+          timeout 20 adb emu kill > /dev/null 2>&1 || true
+          pkill -9 -f 'qemu-system|emulator.*spotless-capture' || true
+          sleep 5
+          nohup "$ANDROID_HOME/emulator/emulator" -avd spotless-capture -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect >> "$RUNNER_TEMP/capture-emulator.log" 2>&1 &
           timeout 480 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/capture-emulator.log"; exit 1; }
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 34
-          adb shell getprop ro.product.cpu.abilist
           adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a
           adb shell wm size
           adb shell wm density
@@ -114,16 +120,27 @@ jobs:
           adb shell svc power stayon true
           adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
           adb shell input keyevent 82
-          adb shell rm -rf "$DEVICE_SHOTS"
+          # Kept on this machine as it is written, so it outlives the emulator.
+          nohup adb logcat >> "$RUNNER_TEMP/capture-logcat.txt" 2>&1 &
           # The first minute after boot is the busiest one.
           sleep 45
+          BOOT
+          bash "$RUNNER_TEMP/boot-emulator.sh"
+          adb shell rm -rf "$DEVICE_SHOTS"
       - name: Capture the pictures and recordings
         id: capture
+        timeout-minutes: 45
         run: |
-          set -euo pipefail
-          if ! ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pabis=arm64-v8a \
-            -Pandroid.testInstrumentationRunnerArguments.class="$TEST_CLASS"; then
-            python3 - <<'PYTHON'
+          set +e -uo pipefail
+          mkdir -p "$RUNNER_TEMP/shots"
+          failed=
+          # One run each, its files brought over straight after: a crash loses one run, not the lot.
+          for test in picturesDark picturesLight motionDark motionLight motionOneDock screensDark screensDarkPlayer screensLight; do
+            echo "::group::$test"
+            if ! timeout 420 ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pabis=arm64-v8a \
+              "-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASS#$test"; then
+              failed="$failed $test"
+              python3 - <<'PYTHON'
           from pathlib import Path
           import xml.etree.ElementTree as ET
           for path in Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml"):
@@ -132,17 +149,25 @@ jobs:
                       if error.tag in {"failure", "error"}:
                           print(case.attrib, error.get("message"), (error.text or "")[:4000])
           PYTHON
-            exit 1
-          fi
+              grep -E 'glass: |FATAL EXCEPTION|LiquidGlassCapture|Fatal signal|lowmemorykiller' "$RUNNER_TEMP/capture-logcat.txt" | tail -30 || true
+            fi
+            echo "::endgroup::"
+            if [[ "$(timeout 20 adb get-state 2>/dev/null)" == device ]] && timeout 60 adb shell true; then
+              timeout 180 adb pull "$DEVICE_SHOTS/." "$RUNNER_TEMP/shots" || echo "Nothing to collect after $test"
+            else
+              echo "::warning::The emulator stopped during $test; starting it again"
+              tail -20 "$RUNNER_TEMP/capture-emulator.log" || true
+              bash "$RUNNER_TEMP/boot-emulator.sh" || exit 1
+              timeout 180 adb pull "$DEVICE_SHOTS/." "$RUNNER_TEMP/shots" || echo "Nothing to collect after $test"
+            fi
+          done
+          if [[ -n "$failed" ]]; then echo "::error::Failed:$failed"; exit 1; fi
       - name: Collect the files
         if: ${{ !cancelled() && steps.capture.outcome != 'skipped' }}
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           shots="$RUNNER_TEMP/shots"
-          mkdir -p "$shots"
-          adb logcat -d > "$RUNNER_TEMP/capture-logcat.txt" || true
-          grep -E 'glass: |FATAL EXCEPTION' "$RUNNER_TEMP/capture-logcat.txt" | head -40 || true
-          adb pull "$DEVICE_SHOTS/." "$shots"
           # An empty file is a capture that failed, not a picture.
           find "$shots" -type f -size -2k -print -delete
           test -n "$(find "$shots" -type f -print -quit)"

@@ -234,4 +234,11 @@ class ChromeGlassOpticsShaderTest {
             return try { bitmap.getPixel(x, y) } finally { bitmap.recycle() }
         } finally { frame.recycle() }
     }
+
+    @Test fun theBarLooksBehindItselfLessOftenWhenNothingChangesOrALookIsSlow() {
+        assertEquals(200L, sampleDelayMillis(unchanged = 0, costNanos = 1_000_000))
+        assertEquals(600L, sampleDelayMillis(unchanged = 5, costNanos = 1_000_000))
+        assertEquals(400L, sampleDelayMillis(unchanged = 0, costNanos = 10_000_000))
+        assertEquals(600L, sampleDelayMillis(unchanged = 0, costNanos = 300_000_000))
+    }
 }

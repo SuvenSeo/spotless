@@ -32,14 +32,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.withContext
 
 /*
  * As Apple's bars do, the floating chrome turns pale over bright content and dark over dim
  * content, whatever the theme, and its words and glyphs turn with it. The page behind the chrome
  * is sampled a few times a second while it moves, from its own recording, into a bitmap a couple
- * of dozen pixels wide.
+ * of dozen pixels wide. Reading it back waits for the GPU, so that happens off the UI thread, and
+ * the chrome looks less often while nothing behind it changes.
  */
 
 /** Where the chrome stands on screen, for sampling what lies behind it. */
@@ -92,13 +95,18 @@ internal fun rememberChromeFlip(page: LayerBackdrop?, spot: ChromeSpot): ChromeF
         val units = LocalDensity.current
         val ground = rememberUpdatedState(Immersive.Page)
         LaunchedEffect(page, spot, light, units) {
+            // Looks in a row that found nothing new: a page animating in place (the playing bars,
+            // a video) redraws for ever without changing what lies behind the chrome.
+            var unchanged = 0
             snapshotFlow { page.moves to spot.laidOut }.conflate().collect {
+                var cost = 0L
                 val at = spot.coordinates?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 }
                 if (at != null) {
                     // A few pixels across are enough for the mean of what lies behind.
                     val wide = SAMPLE_WIDTH
                     val tall = (wide.toFloat() * at.size.height / at.size.width).roundToInt().coerceIn(2, wide)
                     val seen = runCatching {
+                        val started = System.nanoTime()
                         layer.record(units, LayoutDirection.Ltr, IntSize(wide, tall)) {
                             drawRect(ground.value)
                             scale(wide.toFloat() / at.size.width, tall.toFloat() / at.size.height, Offset.Zero) {
@@ -106,16 +114,21 @@ internal fun rememberChromeFlip(page: LayerBackdrop?, spot: ChromeSpot): ChromeF
                             }
                         }
                         val bitmap = layer.toImageBitmap().asAndroidBitmap()
-                        // The whole chrome turns together; the tabs sit in its lower half.
-                        luma(meanColour(bitmap, 0)) to meanColour(bitmap, bitmap.height / 2)
+                        cost = System.nanoTime() - started
+                        if (bitmap.config == Bitmap.Config.HARDWARE) {
+                            withContext(Dispatchers.Default) { behindColours(bitmap.copy(Bitmap.Config.ARGB_8888, false)) }
+                        } else behindColours(bitmap)
                     }.getOrNull()
                     if (seen != null) {
-                        pale.value = chromeShouldBePale(pale.value, seen.first, light)
+                        val next = chromeShouldBePale(pale.value, seen.first, light)
                         // In steps, so a scroll does not recompose the words for every shade.
-                        behind.value = seen.second.inSteps()
+                        val colour = seen.second.inSteps()
+                        unchanged = if (next == pale.value && colour == behind.value) unchanged + 1 else 0
+                        pale.value = next
+                        behind.value = colour
                     }
+                    delay(sampleDelayMillis(unchanged, cost))
                 }
-                delay(SAMPLE_EVERY_MS)
             }
         }
     }
@@ -124,9 +137,12 @@ internal fun rememberChromeFlip(page: LayerBackdrop?, spot: ChromeSpot): ChromeF
     return remember(progress, halfway, behind) { ChromeFlip(progress, halfway, behind) }
 }
 
-/** The mean colour of [bitmap] from row [top] down. */
-private fun meanColour(bitmap: Bitmap, top: Int): Color {
-    val readable = if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
+/** The luma of the whole chrome, which turns together, and the mean colour of its lower half, where the tabs sit. */
+private fun behindColours(bitmap: Bitmap): Pair<Float, Color> =
+    luma(meanColour(bitmap, 0)) to meanColour(bitmap, bitmap.height / 2)
+
+/** The mean colour of [readable] from row [top] down. */
+private fun meanColour(readable: Bitmap, top: Int): Color {
     val from = top.coerceIn(0, readable.height - 1)
     val pixels = IntArray(readable.width * (readable.height - from))
     readable.getPixels(pixels, 0, readable.width, 0, from, readable.width, readable.height - from)
@@ -147,8 +163,21 @@ private fun luma(colour: Color): Float = 0.2126f * colour.red + 0.7152f * colour
 private fun Color.inSteps(): Color =
     Color((red * 10f).roundToInt() / 10f, (green * 10f).roundToInt() / 10f, (blue * 10f).roundToInt() / 10f)
 
+/**
+ * How long to wait before looking behind the chrome again, after [unchanged] looks in a row that
+ * found nothing new and a last look that held the UI thread for [costNanos]: longer in both cases,
+ * never so long that a scroll's end is missed by much.
+ */
+internal fun sampleDelayMillis(unchanged: Int, costNanos: Long): Long {
+    val usual = if (unchanged >= LOOKS_UNTIL_CALM) CALM_EVERY_MS else SAMPLE_EVERY_MS
+    return maxOf(usual, (costNanos / 1_000_000 * COST_SHARE).coerceAtMost(CALM_EVERY_MS))
+}
+
 private const val SAMPLE_WIDTH = 24
-private const val SAMPLE_EVERY_MS = 100L
+private const val SAMPLE_EVERY_MS = 200L
+private const val CALM_EVERY_MS = 600L
+private const val LOOKS_UNTIL_CALM = 5
+private const val COST_SHARE = 40L
 private const val FLIP_MS = 160
 
 /** True where the chrome is the other theme's glass. */

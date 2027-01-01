@@ -161,7 +161,8 @@ internal fun chromeAccent(): Color {
 
 /**
  * [ink] on glass that is [pale] or dark over a page of mean luma [behind]: moved towards black or
- * white only as far as it takes to stand 3.5 to 1 from the glass (its words are small).
+ * white only as far as it takes to stand 3 to 1 from the glass, and never more than half way, so
+ * the accent still reads as the accent.
  */
 internal fun readableOnGlass(ink: Color, pale: Boolean, behind: Float): Color {
     val y = behind.coerceIn(0f, 1f)
@@ -169,9 +170,9 @@ internal fun readableOnGlass(ink: Color, pale: Boolean, behind: Float): Color {
     val glass = Color(tone, tone, tone).luminance()
     val end = if (pale) Color.Black else Color.White
     var shade = ink
-    for (step in 1..17) {
+    for (step in 1..10) {
         val a = shade.luminance()
-        if ((maxOf(a, glass) + 0.05f) / (minOf(a, glass) + 0.05f) >= 3.5f) break
+        if ((maxOf(a, glass) + 0.05f) / (minOf(a, glass) + 0.05f) >= 3f) break
         shade = lerp(ink, end, step / 20f)
     }
     return shade

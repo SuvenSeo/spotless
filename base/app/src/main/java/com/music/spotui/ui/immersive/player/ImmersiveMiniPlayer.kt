@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -99,8 +100,10 @@ private val GLYPH_SLOT = 44.dp
 private val GLYPH_SIZE = 32.dp
 /** The next glyph's box: its two triangles are as wide as Apple's at this. */
 private val NEXT_SIZE = 35.dp
-/** A button's slot in the folded row, where the title needs the room. */
-private val FOLDED_SLOT = 40.dp
+/** A button's slot and the leading inset in the folded row, where the title needs the room. */
+private val FOLDED_SLOT = 38.dp
+private val FOLDED_START = 10.dp
+private val OPEN_START = 16.dp
 private val ART_CORNER = 5.dp
 private val ART_SIZE = 31.dp
 private val MINI_HEIGHT = 48.dp
@@ -249,7 +252,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                     )
                 }
                 .miniProgressLine(progress, ink = lineInk) { anchor?.dockedTextAlpha() ?: 1f }
-                .padding(start = 16.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
+                .then(if (dock == null) Modifier.padding(start = OPEN_START) else Modifier.foldingStart(dock.openShare))
+                .padding(end = 10.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f).onSizeChanged { swipe.stageWidth = it.width }.clipToBounds()) {
@@ -362,6 +366,13 @@ private fun Modifier.narrowingSlot(share: () -> Float): Modifier = layout { meas
     val folded = minOf(FOLDED_SLOT.roundToPx(), button.width)
     val width = folded + ((button.width - folded) * share().coerceIn(0f, 1f)).roundToInt()
     layout(width, button.height) { button.place((width - button.width) / 2, 0) }
+}
+
+/** The capsule's leading inset, drawn in a little in the folded row. */
+private fun Modifier.foldingStart(share: () -> Float): Modifier = layout { measurable, constraints ->
+    val start = (FOLDED_START.toPx() + (OPEN_START - FOLDED_START).toPx() * share().coerceIn(0f, 1f)).roundToInt()
+    val content = measurable.measure(constraints.offset(horizontal = -start))
+    layout(content.width + start, content.height) { content.place(start, 0) }
 }
 
 /** Play, pause and next drawn as Apple's mini player sets them: heavy bars and rounded triangles. */

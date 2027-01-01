@@ -92,7 +92,10 @@ class ChromeGlassOpticsShaderTest {
             val ink = readableOnGlass(accent, pale, behind)
             val argb = NativeColor.rgb((ink.red * 255f).roundToInt(), (ink.green * 255f).roundToInt(), (ink.blue * 255f).roundToInt())
             val reach = solidContrast(NativeColor.rgb(shade, shade, shade), argb)
-            assertTrue("pale=$pale behind=$behind contrast=$reach", reach >= 3.0)
+            // 3 to 1 on pale glass and on dark glass over dim pages; over mid ones it stops half way
+            // to white, so the accent still reads as the accent.
+            assertTrue("pale=$pale behind=$behind contrast=$reach", reach >= if (pale || behind <= 0.3f) 3.0 else 2.0)
+            assertTrue("pale=$pale behind=$behind green=${ink.green}", ink.green < 0.8f)
         }
     }
 

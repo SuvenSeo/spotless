@@ -84,8 +84,8 @@ jobs:
             cp "$RUNNER_TEMP/$2"/base/app/build/outputs/apk/androidTest/debug/*.apk "$RUNNER_TEMP/apks/$2-test.apk"
           }
           build cd7dfda3a029671f446c1e5bdda581c59940dfd6 old
-          build 62ac81651fd04765ea845fe73f880bd990cbb1fe glass
-          build 3a9637e3dda360b8b80cdf1a33a8a042ef62e105 new
+          build 3a9637e3dda360b8b80cdf1a33a8a042ef62e105 glass
+          build a9c1189c0533fe784aeda0c712f96e751537eb0a new
       - name: Boot the emulator
         run: |
           set -euo pipefail

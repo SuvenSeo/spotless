@@ -541,7 +541,7 @@ class LiquidGlassCaptureTest {
         const val FOLDER = "/data/local/tmp/spotless-shots"
 
         /** About the tab bar's height at the default text size, in dp: enough to aim at its middle. */
-        const val BAR_HEIGHT = 70f
+        const val BAR_HEIGHT = 62f
     }
 }
 

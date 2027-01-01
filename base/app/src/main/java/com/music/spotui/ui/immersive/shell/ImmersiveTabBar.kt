@@ -79,8 +79,8 @@ internal val ImmersiveBarInsets: WindowInsets
  */
 private val BAR_LIFT = 14.dp
 
-/** A gesture bar's inset: the least the bars may stand off the edge. */
-private val GESTURE_BAR_FLOOR = 10.dp
+/** The least the bars may stand off the edge: Apple's bars stand this far up, over the home indicator. */
+private val GESTURE_BAR_FLOOR = CHROME_MARGIN
 
 /** How wide the floating bars are ever allowed to get: on a tablet they stop growing and centre. */
 val ImmersiveBarMaxWidth = 440.dp
@@ -138,7 +138,7 @@ fun ImmersiveTabBar(navController: NavController, modifier: Modifier = Modifier)
             onTabClick = tabs.onTabClick,
             modifier = Modifier
                 .windowInsetsPadding(ImmersiveBarInsets)
-                .padding(horizontal = Immersive.Gutter)
+                .padding(horizontal = CHROME_MARGIN)
                 .widthIn(max = ImmersiveBarMaxWidth),
         )
     }
@@ -240,7 +240,8 @@ internal fun TabBarContent(
     val glassSurface: @Composable () -> Modifier =
         if (dockGlass != null) ({ Modifier }) else ({ Modifier.immersiveBrowsingChromeSurface(pillShape) })
     // In the dock Search has no circle of glass, so being on it shows as it does on the other tabs.
-    val searchFill = if (selectedTab == Routes.Search.route) Immersive.PressedFill else Color.Transparent
+    val selection = chromeSelection()
+    val searchFill = if (selectedTab == Routes.Search.route) selection else Color.Transparent
     val searchSurface: @Composable () -> Modifier = when {
         dockGlass != null -> ({
             Modifier.drawBehind { drawCircle(searchFill, radius = (size.minDimension / 2f - PILL_INSET.toPx()).coerceAtLeast(0f)) }
@@ -260,7 +261,7 @@ internal fun TabBarContent(
             sharedGlass = dockGlass,
             colors = FloatingTabBarDefaults.colors(
                 backgroundColor = Color.Transparent,
-                indicatorColor = Immersive.PressedFill,
+                indicatorColor = selection,
             ),
             sizes = FloatingTabBarDefaults.sizes(
                 tabBarContentPadding = PaddingValues(PILL_INSET),
@@ -274,18 +275,17 @@ internal fun TabBarContent(
         ) {
             // Search is the odd one out: a circle of its own beside the pill.
             pillTabs.forEach { item ->
-                val tint = if (selectedTab == item.route) Immersive.AccentInk else Immersive.Text.copy(alpha = TAB_REST_ALPHA)
                 tab(
                     key = item.route,
                     icon = {
-                        TabIcon(item, tint, named = !showLabels, selected = selectedTab == item.route, useCompactGlyphs = useCompactGlyphs)
+                        TabIcon(item, tabInk(selectedTab == item.route), named = !showLabels, selected = selectedTab == item.route, useCompactGlyphs = useCompactGlyphs)
                     },
                     title = {
                         if (showLabels) {
                             Text(
                                 text = barLabel(item),
                                 style = TabLabel,
-                                color = tint,
+                                color = tabInk(selectedTab == item.route),
                                 // One line, never shrunk: the pill's height follows the label at
                                 // whatever system text size is set (11 sp, 22 sp at fontScale 2),
                                 // and a label too long for its tab drops the labels altogether
@@ -306,7 +306,7 @@ internal fun TabBarContent(
                 icon = {
                     TabIcon(
                         Routes.Search,
-                        if (selectedTab == Routes.Search.route) Immersive.AccentInk else Immersive.Text.copy(alpha = TAB_REST_ALPHA),
+                        tabInk(selectedTab == Routes.Search.route),
                         named = true,
                         selected = selectedTab == Routes.Search.route,
                         useCompactGlyphs = useCompactGlyphs,
@@ -353,6 +353,10 @@ internal fun barLabel(item: Routes): String =
 
 /** A tab not in use: nearly the full label colour, as Apple's bars, so only the accent sets the current one apart. */
 private const val TAB_REST_ALPHA = 0.88f
+
+/** A tab's words and glyph on the chrome's glass as it is now, pale or dark. */
+@Composable
+private fun tabInk(selected: Boolean): Color = if (selected) chromeAccent() else chromeText().copy(alpha = TAB_REST_ALPHA)
 
 private const val TAB_GLYPH_SLOT_DP = 25f
 private const val COMPACT_TAB_GLYPH_DP = 31f

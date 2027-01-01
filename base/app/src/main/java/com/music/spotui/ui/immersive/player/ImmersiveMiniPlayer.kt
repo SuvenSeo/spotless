@@ -86,6 +86,7 @@ import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.shell.LocalMiniDock
+import com.music.spotui.ui.immersive.shell.chromeText
 import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.PlayerSheet
@@ -94,10 +95,11 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private val GLYPH_SLOT = 40.dp
+private val GLYPH_SLOT = 44.dp
 private val GLYPH_SIZE = 32.dp
-private val ART_CORNER = 8.dp
-private val MINI_HEIGHT = 56.dp
+private val ART_CORNER = 5.dp
+private val ART_SIZE = 30.dp
+private val MINI_HEIGHT = 48.dp
 
 /** How far the capsule travels as it arrives and as it leaves: enough to read as a rise, not a hop. */
 private val MINI_RISE = 16.dp
@@ -217,6 +219,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         val progress = rememberMiniProgress(playing, "$title|$singer|$cover")
         val dock = LocalMiniDock.current
         val showNext by remember(dock) { derivedStateOf { dock == null || dock.nextShare() > 0.001f } }
+        val lineInk = chromeText()
         Row(
             modifier = mini.heightIn(min = MINI_HEIGHT)
                 .then(positionAnchor)
@@ -242,8 +245,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                         CustomAccessibilityAction(queueLabel) { PlayerSheet.showHalf(); true }.takeIf { halfFits },
                     )
                 }
-                .miniProgressLine(progress) { anchor?.dockedTextAlpha() ?: 1f }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .miniProgressLine(progress, ink = lineInk) { anchor?.dockedTextAlpha() ?: 1f }
+                .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f).onSizeChanged { swipe.stageWidth = it.width }.clipToBounds()) {
@@ -252,20 +255,20 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
             Box(
-                Modifier.size(40.dp)
+                Modifier.size(ART_SIZE)
                     .then(coverAnchor)
                     .clip(RoundedCornerShape(ART_CORNER))
                     .then(recordedArt)
                     .background(Immersive.Scrim.copy(alpha = 0.18f)),
             ) {
                 PlayerCover(
-                    url = cover, contentDescription = null, modifier = Modifier.size(40.dp),
+                    url = cover, contentDescription = null, modifier = Modifier.size(ART_SIZE),
                     skip = swipe.side != 0 || blend != null,
                 )
                 // The outgoing cover dissolving into this one.
-                com.music.spotui.ui.components.SongBlendCover(blend, Modifier.size(40.dp))
+                com.music.spotui.ui.components.SongBlendCover(blend, Modifier.size(ART_SIZE))
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)
                 .then(if (handoff == null) Modifier else Modifier.clipToBounds())
                 .graphicsLayer {
@@ -274,8 +277,9 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 }) {
                 Text(
                     text = if (adPlaying) stringResource(R.string.immersive_player_ad) else title,
-                    // Title and artist set close, as the official mini player: the default line heights left a gap.
-                    style = Immersive.BodyStrong.copy(fontSize = 15.sp, lineHeight = 19.sp),
+                    // Title and artist set close and small, as Apple's mini player.
+                    style = Immersive.BodyStrong.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                    color = chromeText(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     // Once per song then rests: the mini player is always on screen.
@@ -283,7 +287,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 )
                 if (!adPlaying) {
                     Text(
-                        text = singer, style = Immersive.Subhead.copy(lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        text = singer, style = Immersive.Subhead.copy(fontSize = 13.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.titleMarquee(iterations = 1),
                     )
                 }
@@ -298,7 +302,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                     requested = buffering && playbackRequested,
                     onPause = { if (SongPlayer.playbackRequested) SongPlayer.pause() },
                     modifier = transportSlot,
-                    tint = Immersive.Text,
+                    tint = chromeText(),
                     indicatorSize = 22.dp,
                     strokeWidth = 2.dp,
                 )
@@ -321,7 +325,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                         Icon(
                             imageVector = if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(if (on) R.string.immersive_player_pause else R.string.immersive_player_play),
-                            tint = Immersive.Text,
+                            tint = chromeText(),
                             modifier = Modifier.size(GLYPH_SIZE),
                         )
                     }
@@ -341,7 +345,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 Icon(
                     imageVector = Icons.Rounded.FastForward,
                     contentDescription = stringResource(R.string.immersive_player_next),
-                    tint = Immersive.Text,
+                    tint = chromeText(),
                     modifier = Modifier.size(GLYPH_SIZE),
                 )
             }
@@ -374,11 +378,11 @@ private fun MiniPeek(swipe: TrackSwipe, modifier: Modifier) {
         }.clearAndSetSemantics {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrackPeekCover(song, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(ART_CORNER)))
-        Spacer(Modifier.width(10.dp))
+        TrackPeekCover(song, modifier = Modifier.size(ART_SIZE).clip(RoundedCornerShape(ART_CORNER)))
+        Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.title, style = Immersive.BodyStrong.copy(fontSize = 15.sp, lineHeight = 19.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.singer, style = Immersive.Subhead.copy(lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, style = Immersive.BodyStrong.copy(fontSize = 13.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.singer, style = Immersive.Subhead.copy(fontSize = 13.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

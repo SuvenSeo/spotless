@@ -49,6 +49,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -162,7 +163,7 @@ fun Modifier.immersiveChromeScroll(state: ImmersiveChromeState? = LocalImmersive
     if (state == null) this else this.nestedScroll(state.scrollConnection)
 
 /** The minimized tab bar's pill (and the mini player's height beside it). */
-private val PILL_SIZE = 56.dp
+private val PILL_SIZE = 48.dp
 
 /** The gap between the folded buttons and the mini player, and above the tab bar when the two are apart. */
 private val CHROME_GAP = 8.dp
@@ -184,8 +185,6 @@ internal class MiniDock(val nextShare: () -> Float, val drawsGlass: Boolean = tr
 /** The dock the mini player is in, or null where it floats on its own glass. */
 internal val LocalMiniDock = staticCompositionLocalOf<MiniDock?> { null }
 
-/** The shared compact dock's margin inside the usable screen, even on a side cutout. */
-private val MINI_MARGIN = 14.dp
 /** Keep the compact dock at the mini player's existing maximum visible width. */
 private val CompactDockMaxWidth = 424.dp
 /** Large windows: the mini player beside the tab bar, never wider than this. */
@@ -233,7 +232,7 @@ fun ImmersiveBottomChrome(
             BoxWithConstraints(
                 modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .padding(horizontal = MINI_MARGIN).padding(bottom = 2.dp),
+                    .padding(horizontal = CHROME_MARGIN).padding(bottom = 2.dp),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 val tabWidth = (maxWidth - CHROME_GAP - 240.dp).coerceIn(0.dp, ImmersiveBarMaxWidth)
@@ -252,7 +251,7 @@ fun ImmersiveBottomChrome(
         if (immersiveSidePaneShown(navController)) return
         Box(
             modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)
-                .padding(start = immersiveRailWidth(navController), end = MINI_MARGIN).padding(bottom = 2.dp),
+                .padding(start = immersiveRailWidth(navController), end = CHROME_MARGIN).padding(bottom = 2.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Box(Modifier.widthIn(max = LargeMiniPlayerWidth)) { miniPlayer(Modifier) }
@@ -297,9 +296,12 @@ fun ImmersiveBottomChrome(
     val searchHandedOver = remember { { progress.value > 0.001f } }
     // The dock's glass, recorded for the tabs' selection lens to refract.
     val dockGlass = rememberLayerBackdrop()
+    // Over bright content the whole chrome turns pale, over dim content dark (see GlassFlip).
+    val spot = remember { ChromeSpot() }
+    val flip = rememberChromeFlip(LocalImmersiveBackdrop.current, spot)
     // While it parts, one piece of liquid glass draws the plate and the buttons budding off it.
     val flowing = canPartAsLiquid() && joined && miniPresent && moving
-    Box(
+    CompositionLocalProvider(LocalChromeFlip provides flip) { Box(
         modifier.fillMaxWidth().windowInsetsPadding(ImmersiveBarInsets)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         contentAlignment = Alignment.BottomCenter,
@@ -330,7 +332,7 @@ fun ImmersiveBottomChrome(
                     if (showPill && searchButton) FoldedDisc(
                         item = Routes.Search,
                         description = barLabel(Routes.Search),
-                        tint = Immersive.Text,
+                        tint = chromeText(),
                         role = Role.Tab,
                         glass = !flowing,
                         onClick = {
@@ -350,9 +352,10 @@ fun ImmersiveBottomChrome(
                 },
             ),
             modifier = Modifier
-                .widthIn(max = CompactDockMaxWidth + MINI_MARGIN * 2)
+                .widthIn(max = CompactDockMaxWidth + CHROME_MARGIN * 2)
                 .fillMaxWidth()
-                .padding(horizontal = MINI_MARGIN),
+                .padding(horizontal = CHROME_MARGIN)
+                .onGloballyPositioned(spot::at),
         ) { (plateSlot, tabSlot, pillSlot, searchSlot, miniSlot), constraints ->
             val p = progress.value
             val width = constraints.maxWidth
@@ -448,7 +451,7 @@ fun ImmersiveBottomChrome(
                 mini?.place(miniX, miniY, zIndex = if (joined) -1f else 0f)
             }
         }
-    }
+    } }
 }
 
 /** The phone dock's glass. What lands between its controls stays in it, not on the page underneath. */
@@ -467,7 +470,7 @@ private fun MinimizedTabPill(selectedTab: String, glass: Boolean, onClick: () ->
     FoldedDisc(
         item = item,
         description = stringResource(R.string.immersive_expand_tab_bar),
-        tint = Immersive.AccentInk,
+        tint = chromeAccent(),
         role = Role.Button,
         glass = glass,
         onClick = onClick,

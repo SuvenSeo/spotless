@@ -17,8 +17,8 @@ import com.music.spotui.data.preferences.GlassStrengthPref
 import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.backdrop.drawBackdrop
-import com.music.spotui.ui.immersive.shell.backdrop.effects.blur
-import com.music.spotui.ui.immersive.shell.backdrop.effects.colorControls
+import com.music.spotui.ui.immersive.shell.backdrop.effects.GLASS_BLUR_SIGMA_DP
+import com.music.spotui.ui.immersive.shell.backdrop.effects.glassMix
 import com.music.spotui.ui.immersive.shell.backdrop.effects.mergedLiquidLens
 
 /**
@@ -46,6 +46,9 @@ internal fun canPartAsLiquid(): Boolean =
 /** Room around the dock for the shadow the shader draws; the plate is laid out this much larger. */
 internal val PARTING_MARGIN = 16.dp
 
+/** The dock's corners: the mini player's, half its height. */
+private val DOCK_CORNER = 24.dp
+
 /** How far apart two pieces still hold a neck between them, joined and parted. */
 private val FUSE_JOINED = 28.dp
 private val FUSE_PARTED = 8.dp
@@ -62,29 +65,31 @@ internal fun LiquidPartingPlate(glass: PartingGlass, modifier: Modifier = Modifi
     val strength = GlassStrengthPref.value
     val tint = GlassTint.copy(alpha = if (light) 0.67f else 0.54f)
     val optics = remember(tint, strength, light) { ChromeGlassOptics.forChrome(tint, strength, light) }
-    val effects = remember(glass, optics, strength, light) {
+    val flip = LocalChromeFlip.current
+    val themeGround = Immersive.GlassGround
+    val effects = remember(glass, optics, strength, light, flip, themeGround) {
         val block: com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope.() -> Unit = {
             val k = GLASS_RESOLUTION_SCALE
-            colorControls(brightness = if (light) 0.1f else 0f, saturation = glassSaturation(light))
-            blur(CHROME_BLUR_DP * density * k * diffusionAt(strength))
+            val pale = flip?.pale?.value ?: if (light) 1f else 0f
+            glassMix(GLASS_BLUR_SIGMA_DP * density * k * diffusionAt(strength), pale)
             val margin = PARTING_MARGIN.roundToPx()
             val boxes = listOf(glass.plate, glass.left, glass.right).map {
                 if (it.isEmpty) Rect.Zero else it.translate(margin.toFloat(), margin.toFloat()).scaled(k)
             }
             val t = glass.parted.coerceIn(0f, 1f)
-            val corner = 28.dp.toPx() * k
+            val corner = DOCK_CORNER.toPx() * k
             mergedLiquidLens(
                 boxes = boxes,
                 radii = floatArrayOf(corner, boxes[1].width / 2f, boxes[2].width / 2f),
                 fuse = (FUSE_JOINED.toPx() + (FUSE_PARTED.toPx() - FUSE_JOINED.toPx()) * t) * k,
-                bezel = CHROME_BEZEL_MAX_DP.dp.toPx() * k,
-                bend = (CHROME_BEZEL_MAX_DP * CHROME_BEND).dp.toPx() * k,
-                dispersion = 0f,
+                bezel = 0f,
+                bend = 0f,
                 optics = optics,
-                light = GlassLight.toLight,
-                lightStrength = if (light) 0.8f else 1f,
+                light = appleLight(GlassLight.toLight),
+                lightStrength = 1f,
                 shadowReach = 10.dp.toPx() * k,
-                shadowStrength = if (light) 0.12f else 0.22f,
+                shadowStrength = if (light) 0.10f else 0.20f,
+                apple = appleGlassAt(pale, light, themeGround, strength, density * k),
             )
         }
         block

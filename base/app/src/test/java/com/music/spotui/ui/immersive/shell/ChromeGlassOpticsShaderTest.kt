@@ -62,11 +62,49 @@ class ChromeGlassOpticsShaderTest {
         }
     }
 
-    @Test fun theMaterialReadsThePageOnceAndSplitsOnlyAtTheEdge() {
+    @Test fun theMaterialReadsThePageOnceWhicheverItIs() {
         val sample = Regex("content\\.eval\\(")
-        // Green at the refracted point, and red and blue beside it where the edge bends.
-        assertEquals(3, sample.findAll(RoundedRectLiquidShaderString).count())
-        assertEquals(3, sample.findAll(MergedLiquidShaderString).count())
+        // One read for the chrome's glass and one for a panel's; no colour fringes.
+        assertEquals(2, sample.findAll(RoundedRectLiquidShaderString).count())
+        assertEquals(2, sample.findAll(MergedLiquidShaderString).count())
+    }
+
+    @Test fun theChromeGlassFollowsTheMeasuredCurve() {
+        // The tone of a flat page, in levels, as measured on iOS 27.
+        fun tone(level: Int, pale: Boolean): Int = NativeColor.red(chrome(NativeColor.rgb(level, level, level), pale))
+        assertEquals(185.0, tone(255, pale = false).toDouble(), 2.0)
+        assertEquals(134.0, tone(128, pale = false).toDouble(), 2.0)
+        assertEquals(32.0, tone(0, pale = false).toDouble(), 2.0)
+        assertEquals(132.0, tone(0, pale = true).toDouble(), 2.0)
+        assertEquals(255.0, tone(255, pale = true).toDouble(), 2.0)
+    }
+
+    @Test fun theChromeGlassKeepsItsWordsReadableBecauseItTurns() {
+        // The brightest page dark glass stays dark over, and the darkest page pale glass meets.
+        val brightestUnderDark = chrome(NativeColor.rgb(140, 140, 140), pale = false)
+        val blackUnderPale = chrome(NativeColor.BLACK, pale = true)
+        assertFalse(chromeShouldBePale(pale = false, luma = 140 / 255f, light = false))
+        assertTrue("dark=${solidContrast(brightestUnderDark, NativeColor.WHITE)}", solidContrast(brightestUnderDark, NativeColor.WHITE) >= 3.0)
+        assertTrue("pale=${solidContrast(blackUnderPale, NativeColor.rgb(11, 11, 12))}", solidContrast(blackUnderPale, NativeColor.rgb(11, 11, 12)) >= 4.5)
+    }
+
+    @Test fun theChromeTurnsWithWhatIsBehindItAndDoesNotFlicker() {
+        // Dark theme: pale only over a bright page, and back only once it has dimmed well.
+        assertFalse(chromeShouldBePale(pale = false, luma = 0.50f, light = false))
+        assertTrue(chromeShouldBePale(pale = false, luma = 0.60f, light = false))
+        assertTrue(chromeShouldBePale(pale = true, luma = 0.50f, light = false))
+        assertFalse(chromeShouldBePale(pale = true, luma = 0.40f, light = false))
+        // Light theme: dim only over a dark page.
+        assertTrue(chromeShouldBePale(pale = true, luma = 0.35f, light = true))
+        assertFalse(chromeShouldBePale(pale = true, luma = 0.20f, light = true))
+        assertFalse(chromeShouldBePale(pale = false, luma = 0.35f, light = true))
+        assertTrue(chromeShouldBePale(pale = false, luma = 0.50f, light = true))
+    }
+
+    @Test fun theChromeGlassLightsItsTopEdge() {
+        val rim = chrome(NativeColor.BLACK, pale = false, y = 0, light = 1f)
+        val middle = chrome(NativeColor.BLACK, pale = false, light = 1f)
+        assertTrue("rim=${NativeColor.red(rim)} middle=${NativeColor.red(middle)}", NativeColor.red(rim) - NativeColor.red(middle) > 30)
     }
 
     @Test fun thePartingDockDrawsGlassInsideItsShapesAndOnlyShadowOutside() {
@@ -88,6 +126,29 @@ class ChromeGlassOpticsShaderTest {
         assertEquals(255, NativeColor.alpha(disc))
         assertTrue(NativeColor.red(body) > NativeColor.blue(body))
         assertTrue("shadow alpha=${NativeColor.alpha(gap)}", NativeColor.alpha(gap) < 80)
+    }
+
+    /** The chrome's glass over a page of one colour, sampled down its middle. */
+    private fun chrome(source: Int, pale: Boolean, y: Int = 22, light: Float = 0f): Int {
+        val shader = RuntimeShader(RoundedRectLiquidShaderString).apply {
+            setInputShader("content", LinearGradient(0f, 0f, 1f, 0f, source, source, Shader.TileMode.CLAMP))
+            setFloatUniform("offset", 0f, 0f)
+            setFloatUniform("size", 128f, 44f)
+            setFloatUniform("cornerRadii", 22f, 22f, 22f, 22f)
+            setColorUniform("bodyTint", NativeColor.GRAY)
+            setFloatUniform("tone", if (pale) 1f else 0f, 0f, 0f, 1f)
+            setFloatUniform("mood", 0f, 0f)
+            setFloatUniform("unit", 1f)
+            setFloatUniform("light", 0f, -1f, light)
+            setFloatUniform("touch", 64f, 22f, 0f)
+        }
+        return render(shader, 64, y)
+    }
+
+    private fun solidContrast(glass: Int, ink: Int): Double {
+        val a = NativeColor.luminance(glass).toDouble()
+        val b = NativeColor.luminance(ink).toDouble()
+        return (maxOf(a, b) + .05) / (minOf(a, b) + .05)
     }
 
     private fun contrast(pixel: Int, light: Boolean): Double {
@@ -117,9 +178,10 @@ class ChromeGlassOpticsShaderTest {
     private fun RuntimeShader.material(body: Color, light: Boolean, groundLuma: Float) {
         setFloatUniform("bezel", 16f)
         setFloatUniform("bend", 30f)
-        setFloatUniform("dispersion", 0.12f)
         setColorUniform("bodyTint", body.toArgb())
         setFloatUniform("tone", if (light) 1f else 0f, groundLuma, 0.05f, 0f)
+        setFloatUniform("mood", 0f, 0f)
+        setFloatUniform("unit", 1f)
         setFloatUniform("light", -0.5f, -0.866f, if (light) 0.8f else 1f)
         setFloatUniform("touch", 64f, 22f, 0f)
     }

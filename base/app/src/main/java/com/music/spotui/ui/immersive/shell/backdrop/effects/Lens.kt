@@ -23,6 +23,7 @@ import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
 import com.music.spotui.ui.immersive.shell.ChromeGlassOptics
 import com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope
+import com.music.spotui.ui.immersive.shell.backdrop.RuntimeShader
 import com.music.spotui.ui.immersive.shell.backdrop.internal.MergedLiquidShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectLiquidShaderString
 import com.music.spotui.ui.immersive.shell.backdrop.internal.RoundedRectRefractionShaderString
@@ -39,26 +40,50 @@ fun BackdropEffectScope.lens(
 ) = roundedLens(refractionHeight, refractionAmount, depthEffect, chromaticAberration)
 
 /**
+ * Apple's material for a floating surface: [pale] from 0 (dark glass) to 1 (pale glass), the
+ * [veil] of [ground] laid over it and the share of the page let back through ([clear]), both nil
+ * at the default glass strength, and [unit] layer pixels to a dp.
+ */
+internal data class AppleGlass(
+    val pale: Float,
+    val ground: Color,
+    val veil: Float,
+    val clear: Float,
+    val unit: Float,
+)
+
+private fun RuntimeShader.setAppleGlass(glass: AppleGlass) {
+    setColorUniform("bodyTint", glass.ground)
+    setFloatUniform("tone", glass.pale, 0f, 0f, 1f)
+    setFloatUniform("mood", glass.veil, glass.clear)
+    setFloatUniform("unit", glass.unit)
+}
+
+/**
  * Spotless's Liquid Glass lens over a rounded surface: a curved edge of [bezel] that reads the page
- * from up to [bend] further in, a middle magnified by [zoom], colours split by [dispersion] where
- * they bend, and the [optics] body lit from [light] (screen coordinates, towards the light).
+ * from up to [bend] further in, a middle magnified by [zoom] and the [optics] body lit from [light] (screen coordinates, towards the light).
  * [touch] (layer px) glows while [press] is above zero. Lengths are layer pixels.
+ *
+ * With [apple] set the surface is Apple's regular glass instead: the recording must already hold
+ * the [glassMix], the bend follows the corner radius, and [bezel], [bend] and [zoom] are unused.
  */
 internal fun BackdropEffectScope.liquidLens(
     bezel: Float,
     bend: Float,
     zoom: Float,
-    dispersion: Float,
     optics: ChromeGlassOptics,
     light: Offset,
     lightStrength: Float,
     touch: Offset = Offset.Zero,
     press: Float = 0f,
+    apple: AppleGlass? = null,
 ) {
     if (!isRuntimeShaderSupported()) return
-    if (bezel <= 0f || bend <= 0f) return
-    // The lens only reads inwards, so the blur's margin is not needed past the bezel.
-    if (padding > 0f) padding = (padding - bezel).fastCoerceAtLeast(0f)
+    if (apple == null) {
+        if (bezel <= 0f || bend <= 0f) return
+        // The lens only reads inwards, so the blur's margin is not needed past the bezel.
+        if (padding > 0f) padding = (padding - bezel).fastCoerceAtLeast(0f)
+    }
     val radii = cornerRadii ?: throwUnsupportedSDFException()
     val shader = obtainRuntimeShader("Liquid", RoundedRectLiquidShaderString).apply {
         setFloatUniform("size", size.width, size.height)
@@ -67,9 +92,14 @@ internal fun BackdropEffectScope.liquidLens(
         setFloatUniform("bezel", bezel)
         setFloatUniform("bend", bend)
         setFloatUniform("zoom", zoom)
-        setFloatUniform("dispersion", dispersion)
-        setColorUniform("bodyTint", optics.tint.copy(alpha = optics.veil))
-        setFloatUniform("tone", if (optics.light) 1f else 0f, optics.groundLuma, optics.lift, 0f)
+        if (apple != null) {
+            setAppleGlass(apple)
+        } else {
+            setColorUniform("bodyTint", optics.tint.copy(alpha = optics.veil))
+            setFloatUniform("tone", if (optics.light) 1f else 0f, optics.groundLuma, optics.lift, 0f)
+            setFloatUniform("mood", 0f, 0f)
+            setFloatUniform("unit", 1f)
+        }
         setFloatUniform("light", light.x, light.y, lightStrength)
         setFloatUniform("touch", touch.x, touch.y, press.coerceIn(0f, 1f))
     }
@@ -87,12 +117,12 @@ internal fun BackdropEffectScope.mergedLiquidLens(
     fuse: Float,
     bezel: Float,
     bend: Float,
-    dispersion: Float,
     optics: ChromeGlassOptics,
     light: Offset,
     lightStrength: Float,
     shadowReach: Float,
     shadowStrength: Float,
+    apple: AppleGlass? = null,
 ) {
     if (!isRuntimeShaderSupported()) return
     val shader = obtainRuntimeShader("MergedLiquid", MergedLiquidShaderString).apply {
@@ -106,9 +136,14 @@ internal fun BackdropEffectScope.mergedLiquidLens(
         setFloatUniform("shadow", shadowReach, shadowStrength)
         setFloatUniform("bezel", bezel)
         setFloatUniform("bend", bend)
-        setFloatUniform("dispersion", dispersion)
-        setColorUniform("bodyTint", optics.tint.copy(alpha = optics.veil))
-        setFloatUniform("tone", if (optics.light) 1f else 0f, optics.groundLuma, optics.lift, 0f)
+        if (apple != null) {
+            setAppleGlass(apple)
+        } else {
+            setColorUniform("bodyTint", optics.tint.copy(alpha = optics.veil))
+            setFloatUniform("tone", if (optics.light) 1f else 0f, optics.groundLuma, optics.lift, 0f)
+            setFloatUniform("mood", 0f, 0f)
+            setFloatUniform("unit", 1f)
+        }
         setFloatUniform("light", light.x, light.y, lightStrength)
         setFloatUniform("touch", 0f, 0f, 0f)
     }

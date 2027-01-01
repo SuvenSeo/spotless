@@ -42,7 +42,10 @@ import com.music.spotui.ui.immersive.shell.backdrop.Backdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.rememberLayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.drawBackdrop
+import com.music.spotui.ui.immersive.shell.backdrop.effects.AppleGlass
+import com.music.spotui.ui.immersive.shell.backdrop.effects.GLASS_BLUR_SIGMA_DP
 import com.music.spotui.ui.immersive.shell.backdrop.effects.blur
+import com.music.spotui.ui.immersive.shell.backdrop.effects.glassMix
 import com.music.spotui.ui.immersive.shell.backdrop.effects.colorControls
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.Highlight
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.HighlightStyle
@@ -230,11 +233,31 @@ internal fun rememberMaterialRim(light: Boolean): () -> Highlight? = remember(li
     }
 }
 
+/**
+ * The light for Apple's glass: straight down on to it while the phone is held as usual, as on iOS,
+ * and still swinging with a tilt.
+ */
+internal fun appleLight(toLight: Offset): Offset = lightAt(lightAngle(toLight) - lightAngle(GlassLight.DEFAULT))
+
+/**
+ * Apple's material at [pale]: the ground that the Clear to Solid slider lays over it comes from the
+ * theme, or from the other one's where the glass has turned. The default strength lays none.
+ */
+internal fun appleGlassAt(pale: Float, light: Boolean, themeGround: Color, strength: Float, unit: Float): AppleGlass {
+    val turned = (pale > 0.5f) != light
+    val ground = if (!turned) themeGround else if (pale > 0.5f) Color(0xFFF2F2F7) else Color(0xFF1C1C1E)
+    val s = strength.coerceIn(0f, 1f)
+    return AppleGlass(
+        pale = pale,
+        ground = ground.copy(alpha = 1f),
+        veil = maxOf(0f, s - 0.5f) * 1.2f,
+        clear = maxOf(0f, 0.5f - s) * 0.5f,
+        unit = unit,
+    )
+}
+
 /** Surfaces up to this size grow the most when pressed. */
 private val PRESS_SMALL = 72.dp
-
-/** The floating chrome's blur, as Apple's regular glass: the page stays there as soft shape and colour. */
-internal const val CHROME_BLUR_DP = 9f
 
 /** How much the lens bulges while the glass is pressed (fraction of its refraction). */
 private const val PRESS_BULGE = 0.35f
@@ -328,28 +351,49 @@ private fun Modifier.immersiveGlassMaterial(
     val diffusion = diffusionAt(strength)
     // Stable across recompositions: a new lambda per call would rebuild the effect chain.
     val lightGlass = Immersive.light
+    // The floating chrome is Apple's regular glass; it may stand pale in the dark theme and dim in the light one.
+    val apple = chrome && bend
+    val flip = LocalChromeFlip.current
+    val themeGround = Immersive.GlassGround
     val scale = if (chrome || shape == CircleShape) GLASS_RESOLUTION_SCALE else PANEL_RESOLUTION_SCALE
     val optics = if (bend) remember(tint, strength, lightGlass) {
         ChromeGlassOptics.forChrome(tint, strength, lightGlass)
     } else null
-    val effects = remember(bend, press, touch, diffusion, lightGlass, optics, adaptive, strength, chrome, scale) {
+    val effects = remember(bend, press, touch, diffusion, lightGlass, optics, adaptive, strength, chrome, scale, flip, themeGround) {
         val block: com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope.() -> Unit = {
             val k = scale
             val minDp = size.minDimension / k / density
             // The floating chrome is thin glass however tall it stands: clear, so the page
             // shows bending through it, not frosted like a sheet.
             val depth = if (chrome) 0f else ((minDp - THIN_DP) / (LARGE_DP - THIN_DP)).coerceIn(0f, 1f)
-            // Vibrancy: the colours behind the glass come through a little richer than they are.
-            colorControls(brightness = if (lightGlass) 0.1f else 0f, saturation = glassSaturation(lightGlass))
-            blur((if (chrome) CHROME_BLUR_DP else mix(5f, 15f, depth)) * density * k * diffusion)
-            if (bend) {
+            if (apple) {
+                val pale = flip?.pale?.value ?: if (lightGlass) 1f else 0f
+                glassMix(GLASS_BLUR_SIGMA_DP * density * k * diffusion, pale)
+                val pressed = press?.invoke() ?: 0f
+                val at = touch?.invoke()?.takeIf { it.isSpecified }?.let { it * k }
+                    ?: Offset(size.width / 2f, size.height / 2f)
+                liquidLens(
+                    bezel = 0f, bend = 0f, zoom = 0f,
+                    optics = optics!!,
+                    light = appleLight(GlassLight.toLight),
+                    lightStrength = 1f,
+                    touch = at,
+                    press = pressed,
+                    apple = appleGlassAt(pale, lightGlass, themeGround, strength, density * k),
+                )
+            } else {
+                // Vibrancy: the colours behind the glass come through a little richer than they are.
+                colorControls(brightness = if (lightGlass) 0.1f else 0f, saturation = glassSaturation(lightGlass))
+                blur(mix(5f, 15f, depth) * density * k * diffusion)
+            }
+            if (bend && !apple) {
                 val pressed = press?.invoke() ?: 0f
                 // Apple bends the page only at the rim: gently on bars, a little wider on sheets.
                 val bezel = mix((minDp * 0.28f).coerceAtMost(CHROME_BEZEL_MAX_DP), 26f, depth)
                 val reach = bezel * mix(CHROME_BEND, 1.1f, depth) * (1f + PRESS_BULGE * pressed)
                 if (optics != null) {
-                    // The chrome's body is one weight; every other surface's follows its size.
-                    val body = if (chrome) optics else optics.copy(
+                    // A surface's body follows its size.
+                    val body = optics.copy(
                         baseAlpha = glassBodyAlpha(minDp, tint, adaptive, strength),
                         // A sheet lifts a touch more, so it reads as glass over a black page too.
                         lift = if (lightGlass) optics.lift else optics.lift + 0.035f * depth,
@@ -360,8 +404,6 @@ private fun Modifier.immersiveGlassMaterial(
                         bezel = bezel * density * k,
                         bend = reach * density * k,
                         zoom = 0f,
-                        // No colour fringes: Apple's glass has none to see, and it reads the page once.
-                        dispersion = 0f,
                         optics = body,
                         // A tilt re-records the glass that reads it here, so only the bars and
                         // buttons do; every surface's rim still follows the light.
@@ -384,11 +426,15 @@ private fun Modifier.immersiveGlassMaterial(
         }
         block
     }
-    val layerBlock = remember(press) {
+    val layerBlock = remember(press, chrome) {
         press?.let { p ->
             val block: GraphicsLayerScope.() -> Unit = {
-                // Glass flexes up under a finger, a button more than a plate.
-                val grow = if (size.minDimension <= PRESS_SMALL.toPx()) 0.10f else 0.025f
+                // Glass flexes up under a finger: a bar by a twentieth, as Apple's, a button more, a plate less.
+                val grow = when {
+                    chrome && size.width > size.height * 2 -> 0.05f
+                    size.minDimension <= PRESS_SMALL.toPx() -> 0.10f
+                    else -> 0.025f
+                }
                 val s = 1f + grow * p()
                 scaleX = s
                 scaleY = s
@@ -400,7 +446,8 @@ private fun Modifier.immersiveGlassMaterial(
         backdrop = backdrop,
         shape = { shape },
         effects = effects,
-        highlight = if (rim) rememberMaterialRim(lightGlass) else null,
+        // Apple's glass draws its own bead and hairline in the shader.
+        highlight = if (rim && !apple) rememberMaterialRim(lightGlass) else null,
         shadow = if (rim) ({ GlassShadow }) else null,
         layerBlock = layerBlock,
         onDrawSurface = if (optics == null) surface else null,

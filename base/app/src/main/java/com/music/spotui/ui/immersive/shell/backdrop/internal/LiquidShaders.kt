@@ -7,9 +7,15 @@ import org.intellij.lang.annotations.Language
  * Spotless's Liquid Glass material, as two shaders that share it: a single rounded surface, and up
  * to three of them flowing into one while the dock parts.
  *
- * The page arrives already blurred and saturated. The shader bends it at the curved edge, splits the
- * colours a little where it bends, magnifies the middle, keeps bright pages under the words' limit by
- * scaling their light down (never by washing them with grey), and lights the glass from [light].
+ * Two materials share the lens. The floating chrome ([tone].w above zero) is Apple's regular glass as
+ * iOS 27 draws it: the page arrives mixed from a wide blur and a share of its own detail (GlassMix),
+ * the rim pulls it inwards, its tone is lifted (pale glass) or folded into a mid grey (dark glass)
+ * with the colours kept, and a thin bright bead runs just inside the top and bottom edge. The curve,
+ * the colour gains, the lens depth and the bead's levels are the values measured on iOS 27 by
+ * github.com/shayann07/liquidglass (Apache-2.0), docs/research/measured-model.md.
+ *
+ * Panels (cards, sheets, plates) take the page blurred and saturated, keep bright pages under the
+ * words' limit by scaling their light down (never by washing them with grey), and light it softly.
  */
 
 @Language("AGSL")
@@ -17,11 +23,12 @@ private const val LIQUID_MATERIAL = """
 uniform float2 offset;
 uniform float bezel;       // width of the curved edge, layer px
 uniform float bend;        // how far the very edge reaches inwards, layer px
-uniform float dispersion;  // share of the bend by which red and blue part
 layout(color) uniform half4 bodyTint;  // the theme's ground colour; alpha is its veil
-uniform float4 tone;       // light palette flag, luma limit, lift, unused
+uniform float4 tone;       // lightness 0 (dark glass) to 1 (pale), luma limit, lift, Apple's material
 uniform float3 light;      // towards the light on screen (y down), strength
 uniform float3 touch;      // finger in surface px, press 0..1
+uniform float2 mood;       // Apple's material: the ground laid over it, and the page let back through
+uniform float unit;        // layer px per dp
 
 const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 
@@ -44,6 +51,66 @@ float3 readable(float3 rgb, float open) {
         c = mix(c, float3(held), (1.0 - held / l) * 0.22);
     }
     return pale > 0.5 ? float3(1.0) - c : c;
+}
+
+// Apple's regular glass over [lin], the page's mix: the tone of its luma, and its colour around it.
+float3 appleTone(float3 lin, float pale) {
+    float y = dot(lin, LUMA);
+    float3 chroma = lin - float3(y);
+    float3 dim = float3((31.72 + 254.40 * y - 101.01 * y * y) / 255.0)
+        + (float3(1.317, 1.256, 1.314) + float3(-0.427, -0.351, -0.429) * y) * chroma;
+    float3 bright = float3(min(132.5 / 255.0 + 0.502 * y, 1.0))
+        + (float3(0.988, 0.952, 0.979) + float3(-0.076, 0.028, -0.045) * y) * chroma;
+    return clamp(mix(dim, bright, pale), 0.0, 1.0);
+}
+
+// A finger lights the glass from where it touches, and the light spreads as the press deepens.
+float3 touched(float3 c, float2 at, float2 halfSize, float pale) {
+    if (touch.z <= 0.0) return c;
+    float2 d = at - touch.xy;
+    float reach = max(min(halfSize.x, halfSize.y) * (0.9 + 1.5 * touch.z), 1.0);
+    float glow = touch.z * exp(-dot(d, d) / (reach * reach));
+    return c + (float3(1.0) - c) * glow * (pale > 0.5 ? 0.40 : 0.26);
+}
+
+float3 apple(half4 under, float2 n, float inside, float2 at, float2 halfSize) {
+    float3 rgb = clamp(float3(under.rgb) / max(float(under.a), 0.001), 0.0, 1.0);
+    rgb = mix(float3(bodyTint.rgb), rgb, smoothstep(0.0, 0.8, float(under.a)));
+    float pale = tone.x;
+    float3 c = appleTone(rgb, pale);
+    // The Clear to Solid slider: the default adds neither.
+    c = mix(c, rgb, mood.y);
+    c = mix(c, float3(bodyTint.rgb), mood.x);
+
+    float d = inside / max(unit, 0.001);
+    // A hairline on the outline, then a bead just inside it, bright where the edge faces up or down.
+    c -= (1.0 - smoothstep(0.0, 0.6, d)) * mix(0.03, 0.055, pale);
+    float facing = abs(dot(n, light.xy));
+    float lobe = 0.7 * pow(facing, 16.0) + 0.3 * pow(facing, 4.0);
+    float off = (d - 0.55) / 0.65;
+    float bead = (60.0 * exp(-off * off) + 4.0 * exp(-d / 1.5)) / 255.0;
+    c += float3(bead * lobe * light.z);
+    // The sides keep a faint dark step instead.
+    c -= float3((1.0 - smoothstep(0.3, 0.7, facing)) * (1.0 - smoothstep(0.5, 1.4, d)) * 0.05);
+    // Under a finger the whole surface lifts a little.
+    c += float3(touch.z * 16.0 / 255.0);
+    return clamp(touched(c, at, halfSize, pale), 0.0, 1.0);
+}
+
+// How far inwards Apple's lens at rest reads, [inside] px from the edge of a corner of radius [R]:
+// 0.4 R at the edge, nothing from 0.46 R on.
+float appleBend(float inside, float R) {
+    float u = inside / max(0.46 * R, 0.001);
+    return u >= 1.0 ? 0.0 : 0.40 * R * pow(1.0 - u, 2.2);
+}
+
+// It is the rounded ends that bend; the straight runs hardly do.
+float curvedShare(float2 p, float2 halfSize, float R) {
+    float2 cc = abs(p) - (halfSize - float2(R));
+    float band = max(0.35 * R, 0.5);
+    float a = smoothstep(-band, band, cc.x) * smoothstep(-band, band, cc.y + band);
+    float b = smoothstep(-band, band, cc.y) * smoothstep(-band, band, cc.x + band);
+    return 0.15 + 0.85 * max(a, b);
 }
 
 // [n] points out of the glass, [inside] is the distance in from the edge, [at] is the surface px.
@@ -70,14 +137,7 @@ float3 liquid(half4 under, float2 n, float inside, float2 at, float2 halfSize) {
     float shine = pool * (0.15 * key + 0.09 * back + 0.015) * light.z;
     c += (glint - c) * clamp(shine, 0.0, 1.0);
 
-    // A finger lights the glass from where it touches, and the light spreads as the press deepens.
-    if (touch.z > 0.0) {
-        float2 d = at - touch.xy;
-        float reach = max(min(halfSize.x, halfSize.y) * (0.9 + 1.5 * touch.z), 1.0);
-        float glow = touch.z * exp(-dot(d, d) / (reach * reach));
-        c += (float3(1.0) - c) * glow * (tone.x > 0.5 ? 0.40 : 0.26);
-    }
-    return c;
+    return touched(c, at, halfSize, tone.x);
 }
 
 // The outward direction, zero rather than undefined along the middle of a pill (the shared
@@ -113,6 +173,12 @@ half4 main(float2 coord) {
     float2 p = at - halfSize;
     float radius = radiusAt(p, cornerRadii);
     float inside = max(-sdRoundedRect(p, halfSize, radius), 0.0);
+    if (tone.w > 0.5) {
+        float R = min(radius, min(halfSize.x, halfSize.y));
+        float2 out0 = outward(p, halfSize, max(R, 0.5));
+        float2 q = coord - out0 * appleBend(inside, R) * curvedShare(p, halfSize, R);
+        return half4(half3(apple(content.eval(q), out0, inside, at, halfSize)), 1.0);
+    }
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
     float2 n = outward(p, halfSize, gradRadius);
     n += 0.3 * p / max(length(p), 0.001);
@@ -123,11 +189,6 @@ half4 main(float2 coord) {
     float2 q = coord + pull - p * zoom;
 
     half4 under = content.eval(q);
-    if (t > 0.0 && dispersion > 0.0) {
-        float2 split = pull * dispersion;
-        under.r = content.eval(q + split).r;
-        under.b = content.eval(q - split).b;
-    }
     return half4(half3(liquid(under, n, inside, at, halfSize)), 1.0);
 }"""
 
@@ -177,16 +238,18 @@ half4 main(float2 coord) {
         field(at + float2(0.0, 1.0)) - field(at - float2(0.0, 1.0)));
     float2 n = grad / max(length(grad), 0.001);
 
+    if (tone.w > 0.5) {
+        float R = radii.x;
+        float2 q = coord - n * appleBend(inside, R);
+        float3 glass = apple(content.eval(q), n, inside, at, box0.zw);
+        return half4(half3(glass * cover), half(cover + dark * (1.0 - cover)));
+    }
+
     float t = clamp(1.0 - inside / max(bezel, 0.001), 0.0, 1.0);
     float2 pull = -n * bend * lensCurve(t);
     float2 q = coord + pull;
 
     half4 under = content.eval(q);
-    if (t > 0.0 && dispersion > 0.0) {
-        float2 split = pull * dispersion;
-        under.r = content.eval(q + split).r;
-        under.b = content.eval(q - split).b;
-    }
     float3 c = liquid(under, n, inside, at, box0.zw);
     // The rim, drawn here because no outline follows a shape that flows.
     float edge = 1.0 - smoothstep(0.0, 1.6, inside);

@@ -13,7 +13,7 @@ import org.junit.Test
  */
 class TabBarGeometryTest {
 
-    private val gutter = 20.dp
+    private val gutter = CHROME_MARGIN
 
     private fun room(widthDp: Int, fontScale: Float, tabs: Int = 3) =
         tabLabelRoom(barWidth = widthDp.dp - gutter * 2, barHeight = tabBarHeight(fontScale), tabs = tabs)
@@ -21,33 +21,33 @@ class TabBarGeometryTest {
     @Test
     fun barHeightGrowsWithTheText() {
         // A 25 dp glyph, the gap, the label's line and the two paddings either side.
-        assertTrue(tabBarHeight(1f).value == 71f)
-        assertTrue(tabBarHeight(2f).value == 85f)
+        assertTrue(tabBarHeight(1f).value == 62f)
+        assertTrue(tabBarHeight(2f).value == 76f)
     }
 
     @Test
     fun narrowPhoneHasNoRoomForLabels() {
-        // 320 dp: (280 - 71 - 8 - 12) / 3 - 12 = 51 dp, short of a 60 dp label.
+        // 320 dp: (278 - 62 - 8 - 8) / 3 - 12 = 54.7 dp, short of a 60 dp label.
         assertTrue(room(320, 1f).value < 55f)
     }
 
     @Test
     fun aNormalPhoneStillShowsThem() {
-        // 411 dp: (371 - 71 - 8 - 12) / 3 - 12 = 81.3 dp.
+        // 411 dp: (369 - 62 - 8 - 8) / 3 - 12 = 85 dp.
         assertTrue(room(411, 1f).value > 60f)
     }
 
     @Test
     fun doubleTextLeavesRoomForGlyphsOnly() {
-        // The label doubles and the circle grows with the bar: 46.3 dp at 320 dp, 76.7 dp at 411 dp.
+        // The label doubles and the circle grows with the bar: 50 dp at 320 dp, 80.3 dp at 411 dp.
         assertTrue(room(320, 2f).value < 60f)
         assertTrue(room(411, 2f).value < 120f)
     }
 
     @Test
     fun theFourthTabIsWhatCostsTheRoom() {
-        // At 320 dp the bar held its labels with two tabs in the pill (82.5 dp each) and does not
-        // with three (51 dp): it is the destination that costs them, not a label being cut.
+        // At 320 dp the bar held its labels with two tabs in the pill (88 dp each) and does not
+        // with three (54.7 dp): it is the destination that costs them, not a label being cut.
         assertTrue(room(320, 1f, tabs = 2).value > 60f)
         assertTrue(room(320, 1f, tabs = 3).value < 60f)
     }

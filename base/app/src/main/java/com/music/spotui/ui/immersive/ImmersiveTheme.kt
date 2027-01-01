@@ -95,6 +95,8 @@ object Immersive {
     fun inkOf(color: Color): Color = if (light) deepen(color, Raised, 5f) else color
     /** [color] as ink on an opaque [background] that is darker than [Raised] (a tinted plate): as [inkOf], measured there. */
     fun inkOn(color: Color, background: Color): Color = if (light) deepen(color, background, 5f) else color
+    /** [color] as ink on pale glass standing over a dark theme (the chrome over a bright page). */
+    fun inkOnPale(color: Color): Color = deepen(color, Color(0xFFF2F2F7), 4.5f)
     /**
      * What the glass is tinted with, opaque: a theme's own surface colour (kept dark or pale enough
      * for the words on it), so its bars and sheets belong to it; without a theme the look's near-black,

@@ -174,7 +174,10 @@ class LiquidGlassCaptureTest {
         val cover = coverFile()
         // A song playing, the phone lying still and then held in a hand; the same again paused.
         for (playing in listOf(true, false)) {
-            onMain { Graph.currentSongState.updateSongState(cover, SONG, ARTIST, playing, 4242, 0, "Colour Study") }
+            onMain {
+                Graph.currentSongState.updateSongState(cover, SONG, ARTIST, playing, 4242, 0, "Colour Study")
+                stage.paused = !playing
+            }
             SystemClock.sleep(6_000)
             val state = if (playing) "playing" else "paused"
             frames("$name $state still") { SystemClock.sleep(PROBE_MS) }
@@ -695,6 +698,9 @@ private class Stage {
 
     var dialog by mutableStateOf(false)
 
+    /** The made-up player's song, paused. */
+    var paused by mutableStateOf(false)
+
     @Volatile var mini: Rect? = null
     @Volatile var glass = false
 }
@@ -754,7 +760,7 @@ private fun CaptureShell(stage: Stage, cover: String) {
             }
             if (stage.dialog) CaptureDialog(onDismiss = { stage.dialog = false })
             val made = stage.fixture
-            if (stage.player && made != null) CapturePlayer(nav, made, glass)
+            if (stage.player && made != null) CapturePlayer(nav, made, glass, stage.paused)
         }
     }
 }

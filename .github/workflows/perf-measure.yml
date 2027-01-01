@@ -127,6 +127,7 @@ jobs:
         timeout-minutes: 12
         run: |
           set -uo pipefail
+          set +e   # a crash is the finding: the log is collected whatever the run's exit code
           export EMU_GPU=swiftshader_indirect
           bash ../tools/perf/boot.sh
           adb install -r -g -t "$RUNNER_TEMP/apks/debug.apk"

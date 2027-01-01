@@ -190,7 +190,7 @@ internal fun CaptureHome(nav: NavController, made: CaptureFixture) {
 
 /** The player as its overlay shows it: over everything, on a recording of its own for the glass. */
 @Composable
-internal fun CapturePlayer(nav: NavController, made: CaptureFixture, glass: Boolean) {
+internal fun CapturePlayer(nav: NavController, made: CaptureFixture, glass: Boolean, paused: Boolean = false) {
     val lyrics: LyricsViewModel = viewModel()
     remember(lyrics) {
         (lyrics.state as MutableStateFlow<LyricsViewModel.State>).value =
@@ -201,7 +201,7 @@ internal fun CapturePlayer(nav: NavController, made: CaptureFixture, glass: Bool
     val page = rememberImmersiveBackdrop()
     CompositionLocalProvider(LocalImmersiveBackdrop provides if (glass) page else null) {
         Box(Modifier.fillMaxSize().layerBackdrop(page).playerTouchShield()) {
-            ImmersivePlayer(made.playing, actions, Modifier.fillMaxSize(), navController = nav)
+            ImmersivePlayer(if (paused) made.playing.copy(playing = false) else made.playing, actions, Modifier.fillMaxSize(), navController = nav)
         }
     }
 }

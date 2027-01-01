@@ -5,6 +5,8 @@
  */
 package com.music.spotui.ui.immersive.screens
 
+import com.music.spotui.ui.immersive.components.ImmersiveMessageState
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,7 +88,7 @@ fun ImmersiveArtistReleasesScreen(navController: NavController, artistName: Stri
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = immersiveTopContentPadding(), bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
         ) {
             immersiveLargeTitle(title = releasesTitle, subtitle = data?.name?.ifBlank { artistName } ?: artistName)
             item(key = "chips") {
@@ -106,6 +108,13 @@ fun ImmersiveArtistReleasesScreen(navController: NavController, artistName: Stri
                         }
                     }
                 }
+            }
+            if (overview is Response.Error) item(key = "error") {
+                ImmersiveMessageState(
+                    message = stringResource(R.string.page_load_failed),
+                    actionLabel = stringResource(R.string.retry_button),
+                    onAction = { artistViewModel.loadArtistOverview(artistName, artistId) },
+                )
             }
             if (overview is Response.Loading) {
                 items(6, key = { "skeleton:release:$it" }) { index -> ImmersiveSongRowSkeleton(index) }

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -67,6 +68,9 @@ private class IosOverscrollEffect : OverscrollEffect {
     private var containerWidthPx = 0f
     private var containerHeightPx = 0f
 
+    /** The two axes springing back. A finger that catches the page takes over from them. */
+    private var settling: List<Job> = emptyList()
+
     override val isInProgress: Boolean
         get() = rawPullX.floatValue != 0f || rawPullY.floatValue != 0f
 
@@ -75,6 +79,11 @@ private class IosOverscrollEffect : OverscrollEffect {
         source: NestedScrollSource,
         performScroll: (Offset) -> Offset,
     ): Offset {
+        // Left running, the spring would go on writing the pull the finger is now moving.
+        if (source == NestedScrollSource.UserInput && settling.isNotEmpty()) {
+            settling.forEach { it.cancel() }
+            settling = emptyList()
+        }
         // When pulling back from an existing stretch, settle the stretch before
         // allowing the list itself to scroll. This keeps the motion continuous.
         val paidX = payDown(rawPullX, delta.x)
@@ -109,8 +118,10 @@ private class IosOverscrollEffect : OverscrollEffect {
         if (!isInProgress && leftover == Velocity.Zero) return
 
         coroutineScope {
-            launch { settle(rawPullX, leftover.x) }
-            launch { settle(rawPullY, leftover.y) }
+            settling = listOf(
+                launch { settle(rawPullX, leftover.x) },
+                launch { settle(rawPullY, leftover.y) },
+            )
         }
     }
 

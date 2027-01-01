@@ -231,7 +231,7 @@ internal fun ImmersiveAboutText(
             onTextLayout = { result -> if (!expanded) clipped = result.hasVisualOverflow },
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize()
+                .then(if (com.music.spotui.ui.look.rememberReduceMotion()) Modifier else Modifier.animateContentSize())
                 .let { m -> if (clipped || expanded) m.clickable { expanded = !expanded } else m },
         )
         if (clipped || expanded) {
@@ -278,8 +278,11 @@ internal fun AlbumBackdrop(
     listState: LazyListState,
     modifier: Modifier = Modifier,
     artworkModifier: Modifier = Modifier,
+    /** The tapped card's picture, held under [coverUrl] while the page's own is fetched. */
+    previewUrl: String? = null,
 ) {
     val model = spotifyImageUrl(coverUrl)
+    val preview = spotifyImageUrl(previewUrl)
     val artHeightPx = with(LocalDensity.current) { artHeight.toPx() }
     val headerTop = listState.rememberHeaderTop(artHeightPx)
     Box(modifier.clip(androidx.compose.ui.graphics.RectangleShape)) {
@@ -301,13 +304,21 @@ internal fun AlbumBackdrop(
                     Icons.Rounded.Favorite, contentDescription = null, tint = Color.White,
                     modifier = Modifier.align(Alignment.Center).size(artHeight * 0.28f),
                 )
-                model != null -> GlideImage(
-                    model = model,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    transition = CrossFade,
-                    modifier = Modifier.matchParentSize().then(artworkModifier),
-                )
+                model != null -> Box(Modifier.matchParentSize().then(artworkModifier)) {
+                    if (preview != null) GlideImage(
+                        model = preview,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    GlideImage(
+                        model = model,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        transition = CrossFade,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
             }
             // Dark over the status bar for the bar's controls, clear across the art, then the page
             // colour at full strength at the foot: no line where the artwork stops.

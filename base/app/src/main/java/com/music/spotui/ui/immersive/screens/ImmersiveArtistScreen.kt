@@ -374,7 +374,7 @@ private fun ArtistOverviewContent(
     var arrived by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(settled) { if (settled) arrived = true }
     val samePicture = shared != null && editorialArtworkKey(shared.coverUrl) == editorialArtworkKey(artistImage)
-    val titleCollapse = rememberImmersiveArtworkCollapse(titleTop)
+    val titleCollapse = rememberImmersiveArtworkCollapse(titleTop, listState = listState)
     val overArt by remember(titleCollapse) { derivedStateOf { titleCollapse() < .5f } }
     LaunchedEffect(overArt) { onOverArt(overArt) }
     var artistTint by remember(artistImage) { mutableStateOf(Palette.cachedSecond(artistImage) ?: Color(0xFF48464A)) }

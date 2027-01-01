@@ -1,5 +1,6 @@
 package com.music.spotui.ui.immersive.pages
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +80,8 @@ private fun AskLibraryContent(navController: NavController) {
     val status by AskLibrary.status.collectAsState()
     val index by AskLibrary.tracks.collectAsState()
     val liveHistory by com.music.spotui.data.index.LibraryIndex.items.collectAsState()
-    var text by remember { mutableStateOf(askLibrarySeed.also { askLibrarySeed = "" }) }
+    // Saved: the seed is used up at once, and Back from a song's artist came to an empty page.
+    var text by rememberSaveable { mutableStateOf(askLibrarySeed.also { askLibrarySeed = "" }) }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
 
     LaunchedEffect(Unit) { AskLibrary.ensureBuilt() }

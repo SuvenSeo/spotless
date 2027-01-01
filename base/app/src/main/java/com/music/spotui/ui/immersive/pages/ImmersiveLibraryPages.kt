@@ -1,5 +1,9 @@
 package com.music.spotui.ui.immersive.pages
 
+import com.music.spotui.ui.immersive.shell.immersiveTopContentPadding
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.music.spotui.ui.immersive.components.ImmersiveRefresh
+import com.music.spotui.ui.immersive.components.rememberKept
 import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -14,7 +18,6 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -62,9 +65,10 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ImmersiveFolderScreen(navController: NavController, uri: String, initialName: String) {
     val context = LocalContext.current
-    var name by remember { mutableStateOf(initialName) }
+    var name by rememberSaveable { mutableStateOf(initialName) }
     // The folder as Spotify gave it; [entries] is that with the changes Spotify has not caught up with.
-    var server by remember { mutableStateOf<List<LibraryEntry>?>(null) }
+    // Kept while the page is on the back stack: Back from a playlist finds its rows, and its place.
+    var server by rememberKept("folder:$uri") { mutableStateOf<List<LibraryEntry>?>(null) }
     val edits by LibraryEdits.version.collectAsState()
     val entries = remember(server, edits) { server?.let { LibraryEdits.applyTo(uri, it) } }
     var menu by remember { mutableStateOf(false) }
@@ -75,7 +79,7 @@ fun ImmersiveFolderScreen(navController: NavController, uri: String, initialName
     var generation by remember { mutableStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     // Never read, which is not the same as an empty folder.
-    var failed by remember { mutableStateOf(false) }
+    var failed by rememberKept("folder:failed:$uri") { mutableStateOf(false) }
     LaunchedEffect(uri, generation) {
         withContext(Dispatchers.IO) {
             Graph.repository.provideLibraryFolder(uri).collect { r ->
@@ -137,10 +141,10 @@ fun ImmersiveFolderScreen(navController: NavController, uri: String, initialName
         entries?.let { list -> LibraryOrder.arrange(list, orderSort, LibraryOrder.custom(uri), 0) }.orEmpty()
     }
     ImmersivePageFrame {
-        PullToRefreshBox(
-            isRefreshing = refreshing,
+        ImmersiveRefresh(
+            refreshing = refreshing,
             onRefresh = { refreshing = true; generation++ },
-            modifier = Modifier.fillMaxSize(),
+            top = immersiveTopContentPadding(),
         ) {
             LibraryList(
                 listState = listState,
@@ -242,14 +246,15 @@ fun ImmersiveLocalPlaylistScreen(navController: NavController, id: String) {
         }
         itemsIndexed(playlist.items, key = { _, item -> item.key }, contentType = { _, _ -> "track" }) { index, item ->
             val current = LocalPlayer.active.value && SongPlayer.nowPlaying.value.uri == "local:${tracks[index].id}"
-            Column(Modifier.animateItem()) {
-                ImmersiveSwipeToRemove(item.key, onRemove = { LocalPlaylists.remove(id, item.key) }) {
+            Column(removableRow()) {
+                ImmersiveSwipeToRemove(item.key, label = stringResource(R.string.queue_swipe_remove), onRemove = { LocalPlaylists.remove(id, item.key) }) {
                     ImmersiveListRow(
                         title = item.title,
                         subtitle = item.artist.ifBlank { null },
                         imageUrl = item.artUri,
                         round = false,
                         playing = current && SongPlayer.isPlaying(),
+                        current = current,
                         onClick = { LocalPlayer.play(tracks, index, context = playlist.name) },
                     )
                 }

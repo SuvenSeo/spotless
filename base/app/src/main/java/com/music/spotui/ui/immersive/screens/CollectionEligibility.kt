@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.screens
 
+import com.music.spotui.ui.immersive.components.rememberKept
+import com.music.spotui.ui.immersive.components.KeptWork
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,10 +42,21 @@ internal fun rememberCollectionEligibility(songs: List<SongsModel>, liked: Boole
     val index = if (rules.hideAiGuess) LibraryIndex.items.collectAsState().value else emptyMap()
     val request = remember(songs, likes, rules, index) { Any() }
     if (likes.isEmpty() && rules.isOff) return songs
-    if (songs.size <= CollectionInlineLimit) return remember(request) { eligibleCollectionRows(songs, likes, rules, index) }
+    // The very same inputs give the very same list, also on the page Back returns to: what is worked
+    // out from it (its order, its keys) is then still good, and its rows are there on the first frame.
+    val keep = rememberKept("collection:eligible") { KeptWork<List<SongsModel>>() }
+    if (songs.size <= CollectionInlineLimit) return remember(request) {
+        keep.take(songs, likes, rules, index)
+            ?: eligibleCollectionRows(songs, likes, rules, index).also { keep.put(it, songs, likes, rules, index) }
+    }
 
-    val result by produceState<Pair<Any, List<SongsModel>>?>(null, request) {
-        value = request to withContext(Dispatchers.Default) { eligibleCollectionRows(songs, likes, rules, index) { ensureActive() } }
+    val result by produceState<Pair<Any, List<SongsModel>>?>(
+        keep.take(songs, likes, rules, index)?.let { request to it }, request,
+    ) {
+        if (value?.first === request) return@produceState
+        val rows = withContext(Dispatchers.Default) { eligibleCollectionRows(songs, likes, rules, index) { ensureActive() } }
+        keep.put(rows, songs, likes, rules, index)
+        value = request to rows
     }
     // A new profile/content preference must never show or play the old generation.
     return result?.takeIf { it.first === request }?.second

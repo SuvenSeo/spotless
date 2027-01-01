@@ -5,6 +5,7 @@
  */
 package com.music.spotui.ui.immersive.screens
 
+import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.motion.CoverCorners
 import com.music.spotui.ui.immersive.motion.rememberTravellingCover
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
@@ -374,6 +375,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
                     if (searchFocused && recents.isNotEmpty()) {
                         recentSearches(
                             recents = recents,
+                            fluid = fluid,
                             onOpen = { item -> openRecent(item, navController, vm, context) },
                             onRemove = {
                                 removeRecentItem(context, it)
@@ -651,6 +653,7 @@ private fun LazyListScope.recentQueries(
 /** The recent searches: a heading with "Clear", then a row per item opened. */
 private fun LazyListScope.recentSearches(
     recents: List<RecentItem>,
+    fluid: Boolean,
     onOpen: (RecentItem) -> Unit,
     onRemove: (RecentItem) -> Unit,
     onClear: () -> Unit,
@@ -692,6 +695,7 @@ private fun LazyListScope.recentSearches(
             subtitle = subtitle,
             imageUrl = item.image,
             round = item.type == "artist",
+            modifier = searchPlacement(fluid),
             onClick = { onOpen(item) },
             trailing = {
                 Icon(
@@ -845,7 +849,7 @@ private fun LazyListScope.searchResults(
     if (hit != null) {
         val topKey = if (fluid) "search:top-result:$hit" else "search:top-result"
         item(key = topKey, contentType = "top-result") {
-            TopHitCard(hit, searchPlacement(fluid), onSong, onSongMore, onArtist, onAlbum, onPlaylist, onShow)
+            TopHitCard(hit, searchPlacement(fluid), currentSongId, playing, onSong, onSongMore, onArtist, onAlbum, onPlaylist, onShow)
         }
     }
     fun title(res: Int): @Composable () -> String = { stringResource(res) }
@@ -1045,6 +1049,8 @@ private fun SearchProgressLine(active: Boolean) {
 private fun TopHitCard(
     hit: TopHit,
     modifier: Modifier,
+    currentSongId: () -> Int,
+    playing: () -> Boolean,
     onSong: (SongsModel) -> Unit,
     onSongMore: (SongsModel) -> Unit,
     onArtist: (ArtistsModel) -> Unit,
@@ -1055,11 +1061,17 @@ private fun TopHitCard(
     val open = stringResource(R.string.browse_open)
     fun joined(kind: String, by: String) = if (by.isBlank()) kind else "$kind • $by"
     when (hit) {
-        is TopHit.Song -> TopResultCard(
-            modifier, hit.song.title, joined(stringResource(R.string.assisted_curation_search_song), hit.song.singer), hit.song.coverUri,
-            action = stringResource(R.string.immersive_shell_play), plays = true,
-            onOpen = { onSong(hit.song) }, onMore = { onSongMore(hit.song) },
-        )
+        is TopHit.Song -> {
+            // Marked as its row would be when it is the song playing.
+            val id = hit.song.id
+            val current by remember(id) { derivedStateOf { id == currentSongId() } }
+            val playingNow by remember(id) { derivedStateOf { id == currentSongId() && playing() } }
+            TopResultCard(
+                modifier, hit.song.title, joined(stringResource(R.string.assisted_curation_search_song), hit.song.singer), hit.song.coverUri,
+                action = stringResource(R.string.immersive_shell_play), plays = true,
+                onOpen = { onSong(hit.song) }, onMore = { onSongMore(hit.song) }, current = current, playing = playingNow,
+            )
+        }
         is TopHit.Artist -> TopResultCard(
             modifier, hit.artist.name, stringResource(R.string.artist_subtitle), hit.artist.coverUri,
             round = true, action = open, onOpen = { onArtist(hit.artist) },
@@ -1091,6 +1103,8 @@ private fun TopResultCard(
     round: Boolean = false,
     plays: Boolean = false,
     onMore: (() -> Unit)? = null,
+    current: Boolean = false,
+    playing: Boolean = false,
 ) {
     // The cover goes along when the card or its button opens a page; a song only plays.
     val travel = rememberTravellingCover(cover, if (round) CoverCorners.Circle else CoverCorners(10.dp))
@@ -1107,10 +1121,16 @@ private fun TopResultCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().immersiveClickable(onClick = open, onLongClick = onMore),
         ) {
-            ImmersiveCover(cover, Modifier.size(72.dp).then(travel?.artworkModifier() ?: Modifier), if (round) CircleShape else Immersive.CoverMedium)
+            Box(Modifier.size(72.dp)) {
+                ImmersiveCover(cover, Modifier.matchParentSize().then(travel?.artworkModifier() ?: Modifier), if (round) CircleShape else Immersive.CoverMedium)
+                if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
+            }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(text = title, style = Immersive.Headline, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = title, style = Immersive.Headline, color = if (current) Immersive.AccentInk else Immersive.Headline.color,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(text = subtitle, style = Immersive.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

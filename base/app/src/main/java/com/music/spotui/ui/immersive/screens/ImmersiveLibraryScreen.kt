@@ -6,6 +6,9 @@
  */
 package com.music.spotui.ui.immersive.screens
 
+import com.music.spotui.ui.immersive.components.ImmersiveRefresh
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import androidx.compose.animation.AnimatedVisibility
@@ -303,10 +306,10 @@ fun ImmersiveLibraryScreen(navController: NavController) {
     val refreshing by vm.refreshing.collectAsState()
     Box(Modifier.fillMaxSize().background(Immersive.Page)) {
       // Pull down to read the library again, as in the Classic look.
-      androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-        isRefreshing = refreshing,
+      ImmersiveRefresh(
+        refreshing = refreshing,
         onRefresh = { vm.refresh() },
-        modifier = Modifier.fillMaxSize(),
+        top = immersiveTopContentPadding(),
       ) {
         if (showingGrid) {
             LibraryGrid(
@@ -541,10 +544,11 @@ private fun LibraryHeader(
                     .padding(15.dp),
             )
         }
+        val reduce = rememberReduceMotion()
         AnimatedVisibility(
             visible = searchActive,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = if (reduce) EnterTransition.None else fadeIn() + expandVertically(),
+            exit = if (reduce) ExitTransition.None else fadeOut() + shrinkVertically(),
         ) {
             val requester = remember { FocusRequester() }
             ImmersiveSearchField(

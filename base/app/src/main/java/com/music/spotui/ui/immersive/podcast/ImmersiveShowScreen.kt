@@ -1,5 +1,7 @@
 package com.music.spotui.ui.immersive.podcast
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,8 +98,9 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
     val cover = if (shared != null && !settled) shared.coverUrl
         else page?.coverUri.orEmpty().ifBlank { shared?.coverUrl.orEmpty() }
 
-    var tab by remember { mutableStateOf(0) }
-    var oldestFirst by remember { mutableStateOf(false) }
+    // Saved: Back from an episode returns to the same tab, in the same order, at the same place.
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var oldestFirst by rememberSaveable { mutableStateOf(false) }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
     val listState = rememberLazyListState()
 
@@ -134,13 +137,14 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = Immersive.BottomChrome),
-                modifier = Modifier.fillMaxSize().immersiveHazeSource(),
+                modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
             ) {
                 item(key = "header") {
                     ShowHeader(
                         show = show,
                         name = displayName,
                         cover = cover,
+                        previewCover = shared?.coverUrl,
                         coverModifier = shared?.artworkModifier(CoverCorners(14.dp)) ?: Modifier,
                         following = vm.following.value,
                         onFollow = { on ->
@@ -251,6 +255,7 @@ private fun ShowHeader(
     show: com.music.spotui.data.entity.PodcastModel?,
     name: String,
     cover: String,
+    previewCover: String?,
     coverModifier: Modifier,
     following: Boolean,
     onFollow: (Boolean) -> Unit,
@@ -262,7 +267,7 @@ private fun ShowHeader(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth().padding(top = immersiveTopContentPadding() + 8.dp, bottom = 8.dp),
         ) {
-            ImmersiveCover(cover, Modifier.size(ShowCover).then(coverModifier), Immersive.CoverLarge, placeholderIcon = Icons.Rounded.Podcasts)
+            ImmersiveCover(cover, Modifier.size(ShowCover).then(coverModifier), Immersive.CoverLarge, placeholderIcon = Icons.Rounded.Podcasts, previewUrl = previewCover, fade = true)
             Spacer(Modifier.height(20.dp))
             Text(
                 text = name,

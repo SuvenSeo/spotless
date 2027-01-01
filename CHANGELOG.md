@@ -2,6 +2,15 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 17.6.0
+
+- **Liquid Glass, closer to iOS 27:** Retuned against Apple Music screens, with a softer tone, a fine clean edge with no colour fringes, a gentler lens under your finger, and bars that turn light or dark with what is behind them.
+- **Bottom bar and mini player:** Apple's sizes and fuller icons. The bar folds like liquid as you scroll, and Next stays on the mini player when it is folded.
+- **Sheets, menus and pop-ups:** Thicker glass that blurs what is behind it, pop-ups laid out like Apple's, glass switches and sliding segmented controls.
+- **Search:** A flat field with the mic inside it.
+- **Faster:** The app opens a little faster right after an update.
+- **Diagnostic report:** It now says which process ended and whether it was in use.
+
 ## 17.5.1
 
 - **Liquid Glass, rebuilt:** The glass now bends the page at its edges with a hint of colour, and its light moves as you tilt the phone. Sheets, menus, pop-ups, chips and search fields are glass too, and pages fade softly under the top bar. With battery saver on, or when the phone runs warm or short of memory, it switches to a lighter frost.

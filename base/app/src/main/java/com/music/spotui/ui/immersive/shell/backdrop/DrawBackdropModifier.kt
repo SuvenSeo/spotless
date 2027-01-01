@@ -328,7 +328,8 @@ private class DrawBackdropNode(
             // previous version; the blur and refraction still update live.
             val location = if (redrawAfterPx > 0f) positionInWindowOrNull() else null
             val version = (backdrop as? PageBackdrop)?.version() ?: Int.MIN_VALUE
-            if (shouldRecord(layerSize, location, version)) {
+            val fading = redrawAfterPx > 0f && (backdrop as? PageBackdrop)?.fading() == true
+            if (fading || shouldRecord(layerSize, location, version)) {
                 recordLayer(
                     this@DrawBackdropNode,
                     layer,

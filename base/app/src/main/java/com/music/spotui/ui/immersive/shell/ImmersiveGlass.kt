@@ -580,6 +580,9 @@ internal class PageBackdrop(private val page: LayerBackdrop) : Backdrop {
     /** The source's version ([LayerBackdrop.moves]): a glass that kept its recording re-records when it changes. */
     internal fun version(): Int = page.moves
 
+    /** A page under this glass is mid fade, so each frame of it must be recorded. */
+    internal fun fading(): Boolean = page.fading()
+
     override fun DrawScope.drawBackdrop(
         density: Density,
         coordinates: LayoutCoordinates?,

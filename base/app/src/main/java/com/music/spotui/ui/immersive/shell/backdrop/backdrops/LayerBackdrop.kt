@@ -108,6 +108,12 @@ class LayerBackdrop internal constructor(
 
     private var inverseLayerScope: InverseLayerScope? = null
 
+    /**
+     * True while a page is fading in or out. Reading it in a draw redraws on each step of the fade,
+     * which bumps no [moves]: a glass that kept its recording would show the page as it was.
+     */
+    internal fun fading(): Boolean = sources.any { it.alpha() < 1f }
+
     /** Size of the largest recording (0x0 when no page has recorded yet). */
     internal fun recordedSize(): androidx.compose.ui.unit.IntSize {
         var largest = androidx.compose.ui.unit.IntSize.Zero

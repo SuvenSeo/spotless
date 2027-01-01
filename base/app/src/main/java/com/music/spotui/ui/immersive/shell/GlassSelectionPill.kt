@@ -535,8 +535,9 @@ internal fun GlassSelectionPill(
     )
 }
 
-private val LENS_HEIGHT = 12.dp
-private val LENS_AMOUNT = 14.dp
+// Apple's lens under a finger bends only a narrow rim, and gently: the tabs inside stay readable.
+private val LENS_HEIGHT = 11.dp
+private val LENS_AMOUNT = 6.dp
 
 private val PILL_SHADOW: Shadow get() = Shadow(
     radius = 12.dp,

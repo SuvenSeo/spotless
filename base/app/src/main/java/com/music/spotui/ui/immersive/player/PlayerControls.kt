@@ -15,7 +15,6 @@ package com.music.spotui.ui.immersive.player
 
 import com.music.spotui.ui.components.wideClickable
 import com.music.spotui.ui.components.zoneOn
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -243,7 +242,7 @@ private fun TintedSpeedNote(modifier: Modifier = Modifier) {
 
 /**
  * The bar on its own, for the players that set their clocks themselves. [value] is read in the
- * draw of the bar, as ThinSlider has it; the ends of the track are marked by a tick at either end.
+ * draw of the bar, as ThinSlider has it.
  */
 @Composable
 internal fun PlayerSeekBar(
@@ -282,8 +281,8 @@ internal fun PlayerSeekBar(
             loading = loading,
             // Restore the 13.0.1 pressed size without reducing the touch band or
             // moving the clocks, changing the gesture owner, or affecting TalkBack.
-            idleHeight = 8.dp,
-            activeHeight = if (com.music.spotui.data.preferences.Spotless13LookPref.on) 12.dp else 16.dp,
+            idleHeight = PLAYER_BAR_HEIGHT,
+            activeHeight = playerBarHeldHeight(),
             touchHeight = 34.dp,
             activeColor = trackInk,
             inactiveColor = trackInk.copy(alpha = 0.30f),
@@ -302,37 +301,9 @@ internal fun PlayerSeekBar(
                     }
                 },
         )
-        // The two ends of the track, as Apple Music marks them: a hairline sitting on the bar's own
-        // ends, thin enough that the capsule's shape is still the capsule's. Drawn over the bar, in
-        // the bar's own white: on the unfilled end it reads, under the fill it all but disappears.
-        val tint = LocalPlayerTint.current
-        // matchParentSize, not fillMaxSize: the box is as tall as the slider, and a child that
-        // fills the *offered* size made it as tall as the rest of the player (the whole controls
-        // column collapsed to nothing and the cover became the header's thumbnail).
-        Canvas(Modifier.matchParentSize()) {
-            // Read at the draw: the tint's own fade redraws the ticks without recomposing the bar.
-            val tick = tint.value.copy(alpha = 0.55f)
-            val tickWidth = 2.dp.toPx()
-            val tickHeight = 3.dp.toPx()
-            val inset = 3.dp.toPx()
-            val middle = size.height / 2f
-            val corner = androidx.compose.ui.geometry.CornerRadius(tickHeight / 2f)
-            drawRoundRect(
-                color = tick,
-                topLeft = androidx.compose.ui.geometry.Offset(inset, middle - tickHeight / 2f),
-                size = androidx.compose.ui.geometry.Size(tickWidth, tickHeight),
-                cornerRadius = corner,
-            )
-            drawRoundRect(
-                color = tick,
-                topLeft = androidx.compose.ui.geometry.Offset(size.width - inset - tickWidth, middle - tickHeight / 2f),
-                size = androidx.compose.ui.geometry.Size(tickWidth, tickHeight),
-                cornerRadius = corner,
-            )
-        }
         if (durationMs > 0L) GlassSliderLens(
             held = owner.scrubbing, value = { owner.value }, ink = trackInk,
-            trackHeight = if (com.music.spotui.data.preferences.Spotless13LookPref.on) 12.dp else 16.dp,
+            trackHeight = playerBarHeldHeight(),
         )
         if (com.music.spotui.ui.look.rememberFluidMotion() && durationMs > 0L) {
             androidx.compose.runtime.key(owner) { FluidSeekHint(owner, durationMs, format) }
@@ -683,7 +654,7 @@ internal fun OriginalTransportRow(
     compact: Boolean = false,
     cinematic: Boolean = false,
 ) {
-    val playSize = if (cinematic) (if (compact) 34.dp else 49.dp) else if (compact) 68.dp else 88.dp
+    val playSize = if (cinematic) (if (compact) 34.dp else 49.dp) else if (compact) 68.dp else 74.dp
     val playTouch = if (cinematic) (if (compact) 52.dp else 68.dp) else if (compact) 72.dp else 92.dp
     val skipTouch = if (cinematic) 48.dp else if (compact) 56.dp else ORIGINAL_SKIP_TOUCH_SIZE
     val skipSize = if (cinematic) (if (compact) 25.dp else 34.dp) else skipTouch
@@ -968,6 +939,12 @@ internal fun ImmersiveTransportRow(
     }
 }
 
+/** The thickness of the player's two bars, seek and volume, at rest. */
+private val PLAYER_BAR_HEIGHT = 8.dp
+
+/** And under the finger. */
+private fun playerBarHeldHeight() = if (com.music.spotui.data.preferences.Spotless13LookPref.on) 12.dp else 16.dp
+
 /** The volume bar between its two speaker glyphs. */
 @Composable
 internal fun OriginalVolumeRow(volume: PlayerVolume, modifier: Modifier = Modifier, compact: Boolean = false) {
@@ -987,8 +964,10 @@ internal fun OriginalVolumeRow(volume: PlayerVolume, modifier: Modifier = Modifi
             onValueChange = volume::drag,
             onValueChangeFinished = volume::release,
             onValueChangeCancelled = volume::release,
-            idleHeight = if (compact) 4.dp else 6.dp,
-            activeHeight = if (compact) 7.dp else 10.dp,
+            idleHeight = PLAYER_BAR_HEIGHT,
+            activeHeight = playerBarHeldHeight(),
+            // The row keeps the height it had when its bar was thinner.
+            touchHeight = if (compact) 29.dp else 32.dp,
             // The player's own ink, near-black in light: the slider's own white was not there at all.
             activeColor = Immersive.OnArtwork,
             inactiveColor = Immersive.OnArtwork.copy(alpha = 0.30f),
@@ -1005,7 +984,7 @@ internal fun OriginalVolumeRow(volume: PlayerVolume, modifier: Modifier = Modifi
         )
         GlassSliderLens(
             held = volume.dragging, value = { volume.level.value }, ink = Immersive.OnArtwork,
-            trackHeight = if (compact) 7.dp else 10.dp,
+            trackHeight = playerBarHeldHeight(),
         )
         }
         Spacer(Modifier.width(gap))

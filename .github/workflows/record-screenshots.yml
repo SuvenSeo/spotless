@@ -66,7 +66,7 @@ jobs:
           for attempt in 1 2 3 4 5 6; do
             git -C "$tree" fetch -q --depth 1 origin preview-shots && git -C "$tree" checkout -q -f -B preview-shots FETCH_HEAD || { sleep 10; continue; }
             rm -rf "$tree/goldens"; mkdir -p "$tree/goldens"
-            cp base/app/src/test/screenshots/*.png "$tree/goldens/"
+            cp -r base/app/src/test/screenshots/. "$tree/goldens/"
             git -C "$tree" add -A goldens
             git -C "$tree" diff --cached --quiet || git -C "$tree" commit -q -m "Add recorded screenshots (${GITHUB_SHA:0:8})"
             if git -C "$tree" push -q origin HEAD:refs/heads/preview-shots; then saved=1; break; fi

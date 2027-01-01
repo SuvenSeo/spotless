@@ -52,7 +52,7 @@ jobs:
       - name: Behaviour tests (pictures are re-recorded, not compared)
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
-        run: ./gradlew :app:testDebugUnitTest -PrecordScreenshots --continue
+        run: ./gradlew :app:testDebugUnitTest :host-android:testDebugUnitTest -PrecordScreenshots --continue
       - name: Lint
         if: ${{ always() }}
         run: ./gradlew :app:lintDebug || { cat app/stdout; exit 1; }

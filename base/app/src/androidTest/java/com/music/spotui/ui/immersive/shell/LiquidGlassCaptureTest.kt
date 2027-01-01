@@ -7,11 +7,15 @@ import android.graphics.Bitmap
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -67,8 +71,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.myspoti.engine.R
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.data.preferences.LookPref
+import com.music.spotui.data.preferences.OneDockPref
+import com.music.spotui.data.preferences.PlayerStyle
+import com.music.spotui.data.preferences.PlayerStylePref
 import com.music.spotui.data.preferences.ThemeMode
 import com.music.spotui.data.preferences.ThemeModePref
 import com.music.spotui.data.preferences.Transparency
@@ -76,7 +84,9 @@ import com.music.spotui.data.preferences.TransparencyPref
 import com.music.spotui.di.Graph
 import com.music.spotui.ui.components.ProvideWindowSize
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.pages.ImmersiveSettingsScreen
 import com.music.spotui.ui.immersive.player.ImmersiveMiniPlayer
+import com.music.spotui.ui.immersive.screens.ImmersiveSearchScreen
 import com.music.spotui.ui.immersive.sheets.ImmersiveSheet
 import com.music.spotui.ui.immersive.sheets.ImmersiveSheetDivider
 import com.music.spotui.ui.immersive.sheets.ImmersiveSheetHeader
@@ -86,24 +96,34 @@ import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.theme.SpotuiTheme
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
 
 /**
- * Pictures and recordings of the real floating chrome in Liquid Glass, for looking at: it asserts
- * only that the glass is on. Needs Android 13 or later, for the lens.
+ * Pictures and recordings of Liquid Glass, for looking at: the real floating chrome over generated
+ * pages, and the app's own screens ([screens]) on made-up data. It asserts only that the glass is on
+ * and that every screen could be shown. Needs Android 13 or later, for the lens.
  *
  * It runs without the Compose test rule on purpose: the rule drives animations from its own clock,
  * and a screen recording needs them at their real speed. Everything goes to [FOLDER], which belongs
- * to the shell, so the files are still there once the test app has been removed.
+ * to the shell, so the files are still there once the test app has been removed. The screens come last
+ * (the tests run by name), so nothing in them can cost the chrome's own files.
  */
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class LiquidGlassCaptureTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app: Context = instrumentation.targetContext.applicationContext
-    private val stage = Stage()
+    private var stage = Stage()
+    private val fixture by lazy { CaptureFixture(app) }
+
+    /** The main thread's first crash while [guarded]. */
+    private val crash = AtomicReference<Throwable?>()
 
     @Test fun picturesDark() = withStage(ThemeMode.DARK) { pictures("dark") }
 
@@ -112,6 +132,123 @@ class LiquidGlassCaptureTest {
     @Test fun motionDark() = atRecordingSize { withStage(ThemeMode.DARK) { motion("dark") } }
 
     @Test fun motionLight() = atRecordingSize { withStage(ThemeMode.LIGHT) { motion("light") } }
+
+    /** The one-piece dock parting and joining again: a setting, off unless asked for. */
+    @Test fun motionOneDock() = atRecordingSize {
+        withStage(ThemeMode.DARK, { OneDockPref.set(app, true) }) { motion("dark-one-dock") }
+    }
+
+    @Test fun screensDark() = screens(ThemeMode.DARK, "dark", everything = true)
+
+    @Test fun screensLight() = screens(ThemeMode.LIGHT, "light", everything = false)
+
+    /**
+     * The app's own screens, offline, each in an activity of its own: one that fails is named at the
+     * end and the others still leave their files.
+     */
+    private fun screens(mode: ThemeMode, theme: String, everything: Boolean) {
+        val failed = mutableListOf<String>()
+        fun screen(name: String, setUp: Stage.() -> Unit, block: () -> Unit) {
+            crash.set(null)
+            try {
+                withStage(mode, setUp, block)
+                throwCrash()
+            } catch (error: Throwable) {
+                val cause = crash.getAndSet(null) ?: error
+                Log.e("LiquidGlassCapture", "$theme-$name failed", cause)
+                failed += "$theme-$name: $cause"
+            }
+        }
+        fixture // The covers are drawn here, off the main thread.
+        guarded {
+            screen("one-dock", { OneDockPref.set(app, true) }) {
+                shoot("$theme-one-dock")
+                scrollPage()
+                shoot("$theme-one-dock-parted")
+            }
+            screen("playlist", { screen = CaptureScreen.PLAYLIST }) {
+                shoot("$theme-playlist")
+                scrollPage()
+                shoot("$theme-playlist-scrolled")
+            }
+            screen("player", { openPlayer(PlayerStyle.ORIGINAL) }) {
+                onMain { CaptureFixture.unnameSong() }
+                shoot("$theme-player")
+                press(R.string.immersive_player_queue)
+                shoot("$theme-player-queue")
+                press(R.string.immersive_player_queue_close)
+                press(R.string.immersive_player_lyrics)
+                shoot("$theme-player-lyrics")
+            }
+            screen("dialog", { dialog = true }) { shoot("$theme-dialog") }
+            screen("home", { screen = CaptureScreen.HOME }) {
+                shoot("$theme-home")
+                scrollPage()
+                shoot("$theme-home-scrolled")
+            }
+            if (everything) {
+                screen("player-full-bleed", { openPlayer(PlayerStyle.FULL_BLEED) }) { shoot("$theme-player-full-bleed") }
+                screen("search", { screen = CaptureScreen.SEARCH }) { shoot("$theme-search") }
+                screen("settings", { screen = CaptureScreen.SETTINGS }) {
+                    shoot("$theme-settings")
+                    press(R.string.settings_section_display)
+                    reveal(R.string.settings_one_dock_title)
+                    shoot("$theme-settings-display")
+                }
+            }
+        }
+        assertTrue(failed.joinToString("\n"), failed.isEmpty())
+    }
+
+    private fun Stage.openPlayer(style: PlayerStyle) {
+        PlayerStylePref.set(app, style)
+        player = true
+    }
+
+    /** A slow pull up the page, let go at rest: the floating chrome folds. */
+    private fun scrollPage() {
+        drag(pagePoint(0.66f), pagePoint(0.30f), 1_600, holdMs = 200)
+        settle()
+    }
+
+    /**
+     * Runs [block] with the main thread kept alive through a crash, which would otherwise end the
+     * process and every capture still to come. The crash is kept in [crash]; the activity it broke is
+     * closed by [withStage] and the next one starts afresh.
+     */
+    private fun guarded(block: () -> Unit) {
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        val done = RuntimeException("The guard is over")
+        val main = Handler(Looper.getMainLooper())
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            // One in the background takes no picture with it.
+            if (thread === main.looper.thread) crash.compareAndSet(null, error)
+            else Log.w("LiquidGlassCapture", "Crash on ${thread.name}", error)
+        }
+        main.post {
+            var guarding = true
+            while (guarding) {
+                try {
+                    Looper.loop()
+                } catch (error: Throwable) {
+                    if (error === done) guarding = false else crash.compareAndSet(null, error)
+                }
+            }
+        }
+        try {
+            onMain { CaptureFixture.showOnline(true) }
+            block()
+        } finally {
+            onMain { CaptureFixture.showOnline(false) }
+            main.post { throw done }
+            onMain { }
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
+    }
+
+    private fun throwCrash() {
+        crash.get()?.let { throw it }
+    }
 
     private fun pictures(theme: String) {
         shoot("$theme-1-dock")
@@ -178,14 +315,21 @@ class LiquidGlassCaptureTest {
 
     private var activity: ComponentActivity? = null
 
-    private fun withStage(mode: ThemeMode, block: () -> Unit) {
+    /** Shows the app in [mode], prepared by [setUp] on the main thread, and runs [block] once it stands. */
+    private fun withStage(mode: ThemeMode, setUp: Stage.() -> Unit = {}, block: () -> Unit) {
         shell("mkdir -p $FOLDER")
         val cover = coverFile()
+        val scene = Stage()
+        stage = scene
         onMain {
             LookPref.set(app, Look.IMMERSIVE)
             TransparencyPref.set(app, Transparency.GLASS)
             ThemeModePref.set(app, mode)
             Graph.currentSongState.updateSongState(cover, SONG, ARTIST, true, 4242, 0, "Colour Study")
+            scene.setUp()
+            if (scene.screen != CaptureScreen.BUSY || scene.player) scene.fixture = fixture
+            if (scene.player) fixture.fillQueue()
+            if (scene.screen == CaptureScreen.SEARCH) fixture.fillBrowse()
         }
         val shown = instrumentation.startActivitySync(
             Intent(app, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -199,10 +343,11 @@ class LiquidGlassCaptureTest {
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
                 bars.isAppearanceLightStatusBars = mode == ThemeMode.LIGHT
                 bars.isAppearanceLightNavigationBars = mode == ThemeMode.LIGHT
-                shown.setContent { SpotuiTheme { ProvideLook { ProvideWindowSize { CaptureShell(stage, cover) } } } }
+                shown.setContent { SpotuiTheme { ProvideLook { ProvideWindowSize { CaptureShell(scene, cover) } } } }
             }
             val until = SystemClock.uptimeMillis() + 30_000
-            while (stage.mini == null && SystemClock.uptimeMillis() < until) SystemClock.sleep(200)
+            while (stage.mini == null && crash.get() == null && SystemClock.uptimeMillis() < until) SystemClock.sleep(200)
+            throwCrash()
             assertNotNull("The mini player never appeared", stage.mini)
             // First frames: fonts, the cover, the shaders.
             SystemClock.sleep(5_000)
@@ -212,6 +357,9 @@ class LiquidGlassCaptureTest {
             onMain {
                 shown.finish()
                 ThemeModePref.set(app, ThemeMode.DARK)
+                OneDockPref.set(app, false)
+                PlayerStylePref.set(app, PlayerStyle.ORIGINAL)
+                if (scene.player) CaptureFixture.emptyQueue()
             }
             activity = null
             SystemClock.sleep(1_000)
@@ -232,12 +380,24 @@ class LiquidGlassCaptureTest {
         }
     }
 
-    private fun onMain(block: () -> Unit) = instrumentation.runOnMainSync { block() }
+    /** On the main thread; what [block] throws is thrown here, not there. */
+    private fun onMain(block: () -> Unit) {
+        val thrown = AtomicReference<Throwable?>()
+        instrumentation.runOnMainSync {
+            try {
+                block()
+            } catch (error: Throwable) {
+                thrown.set(error)
+            }
+        }
+        thrown.get()?.let { throw it }
+    }
 
     private fun settle() = SystemClock.sleep(2_500)
 
     /** The composed frame off the display, GPU shaders included, written by the shell itself. */
     private fun shoot(name: String) {
+        throwCrash()
         shell("screencap -p $FOLDER/$name.png")
     }
 
@@ -256,8 +416,11 @@ class LiquidGlassCaptureTest {
         return Offset(decor.width * 0.5f, decor.height * share)
     }
 
-    /** The tab bar lies 8 dp under the mini player, as wide as it: a pill of two tabs, 8 dp, the Search circle. */
-    private fun barMiddle(): Float = checkNotNull(stage.mini).bottom + px(8f + BAR_HEIGHT / 2f)
+    /**
+     * The tab bar lies 8 dp under the mini player (right under it in the one dock), as wide as it: a pill
+     * of two tabs, 8 dp, the Search circle.
+     */
+    private fun barMiddle(): Float = checkNotNull(stage.mini).bottom + px((if (OneDockPref.on) 0f else 8f) + BAR_HEIGHT / 2f)
     private fun tabStep(): Float = (checkNotNull(stage.mini).width - px(BAR_HEIGHT + 8f)) / 2f
     private fun homeTab(): Offset = Offset(checkNotNull(stage.mini).left + tabStep() / 2f, barMiddle())
     private fun searchTab(): Offset = Offset(checkNotNull(stage.mini).right - px(BAR_HEIGHT / 2f), barMiddle())
@@ -265,6 +428,47 @@ class LiquidGlassCaptureTest {
     // The finger.
 
     private fun tap(at: Offset) = drag(at, at, 60)
+
+    /** Taps the control called [label] once it is there, and waits for what it opens. */
+    private fun press(label: Int) {
+        val name = app.getString(label)
+        val until = SystemClock.uptimeMillis() + 10_000
+        var at = find(name)
+        while (at == null && SystemClock.uptimeMillis() < until) {
+            SystemClock.sleep(300)
+            at = find(name)
+        }
+        tap(checkNotNull(at) { "No \"$name\" on the screen" })
+        settle()
+    }
+
+    /** Scrolls the page until the words [label] stand clear of the floating chrome. */
+    private fun reveal(label: Int) {
+        val name = app.getString(label)
+        val lowest = pagePoint(0.7f).y
+        repeat(14) {
+            SystemClock.sleep(600)
+            val at = find(name)
+            if (at != null && at.y < lowest) return settle()
+            drag(pagePoint(0.68f), pagePoint(0.40f), 500, holdMs = 200)
+        }
+        error("\"$name\" never came up")
+    }
+
+    /** The middle of what says [name], in words or to TalkBack, in the window in front. */
+    private fun find(name: String): Offset? {
+        fun look(node: AccessibilityNodeInfo?): android.graphics.Rect? {
+            if (node == null) return null
+            if (node.isVisibleToUser && (node.text?.toString() == name || node.contentDescription?.toString() == name)) {
+                val box = android.graphics.Rect()
+                node.getBoundsInScreen(box)
+                if (!box.isEmpty) return box
+            }
+            for (i in 0 until node.childCount) look(node.getChild(i))?.let { return it }
+            return null
+        }
+        return look(instrumentation.uiAutomation.rootInActiveWindow)?.let { Offset(it.exactCenterX(), it.exactCenterY()) }
+    }
 
     /** One finger from [from] to [to] in [durationMs] of real time, held there for [holdMs] so that it lets go at rest. */
     private fun drag(from: Offset, to: Offset, durationMs: Long, holdMs: Long = 0, whileHeld: () -> Unit = {}) {
@@ -322,8 +526,8 @@ class LiquidGlassCaptureTest {
     }
 }
 
-private const val SONG = "Paper Lanterns"
-private const val ARTIST = "The Night Kiosk"
+internal const val SONG = "Paper Lanterns"
+internal const val ARTIST = "The Night Kiosk"
 
 /** What the test changes on the screen and reads back from it. */
 private class Stage {
@@ -331,6 +535,17 @@ private class Stage {
 
     /** Home further down its list, without a finger. */
     var scrolled by mutableStateOf(false)
+
+    /** The page under the chrome: generated, or one of the app's own. */
+    var screen = CaptureScreen.BUSY
+
+    /** What the app's own pages show; set with [screen] or [player]. */
+    var fixture: CaptureFixture? = null
+
+    /** The full-screen player over everything. */
+    var player by mutableStateOf(false)
+
+    var dialog by mutableStateOf(false)
 
     @Volatile var mini: Rect? = null
     @Volatile var glass = false
@@ -351,15 +566,25 @@ private fun CaptureShell(stage: Stage, cover: String) {
         LocalImmersiveChrome provides chrome,
     ) {
         Box(Modifier.fillMaxSize().background(Immersive.Page)) {
-            NavHost(nav, startDestination = Routes.Home.route, modifier = Modifier.fillMaxSize()) {
+            NavHost(nav, startDestination = stage.screen.route, modifier = Modifier.fillMaxSize()) {
+                composable(CaptureScreen.PLAYLIST.route) { stage.fixture?.let { CapturePlaylist(nav, it) } }
+                composable(CaptureScreen.SETTINGS.route) { ImmersiveSettingsScreen(nav) }
                 composable(Routes.Home.route) {
-                    val list = rememberLazyListState()
-                    val further = with(LocalDensity.current) { 80.dp.roundToPx() }
-                    LaunchedEffect(stage.scrolled) { if (stage.scrolled) list.scrollToItem(2, further) }
-                    BusyPage("Good evening", 0, list)
+                    val made = stage.fixture
+                    if (stage.screen == CaptureScreen.HOME && made != null) {
+                        CaptureHome(nav, made)
+                    } else {
+                        val list = rememberLazyListState()
+                        val further = with(LocalDensity.current) { 80.dp.roundToPx() }
+                        LaunchedEffect(stage.scrolled) { if (stage.scrolled) list.scrollToItem(2, further) }
+                        BusyPage("Good evening", 0, list)
+                    }
                 }
                 composable(Routes.Library.route) { BusyPage("Library", 5, rememberLazyListState()) }
-                composable(Routes.Search.route) { BusyPage("Search", 9, rememberLazyListState()) }
+                composable(Routes.Search.route) {
+                    if (stage.screen == CaptureScreen.SEARCH) ImmersiveSearchScreen(nav)
+                    else BusyPage("Search", 9, rememberLazyListState())
+                }
             }
             ImmersiveBottomChrome(
                 nav,
@@ -379,6 +604,9 @@ private fun CaptureShell(stage: Stage, cover: String) {
                     ImmersiveSheetRow(Icons.Rounded.Share, "Share", onClick = {})
                 }
             }
+            if (stage.dialog) CaptureDialog(onDismiss = { stage.dialog = false })
+            val made = stage.fixture
+            if (stage.player && made != null) CapturePlayer(nav, made, glass)
         }
     }
 }
@@ -453,7 +681,7 @@ private fun Modifier.generatedCover(seed: Int): Modifier {
     }
 }
 
-private val PALETTE = listOf(
+internal val PALETTE = listOf(
     Color(0xFFFF5F6D) to Color(0xFFFFC371),
     Color(0xFF2193B0) to Color(0xFF6DD5ED),
     Color(0xFF8E2DE2) to Color(0xFF4A00E0),
@@ -464,11 +692,11 @@ private val PALETTE = listOf(
     Color(0xFFDA22FF) to Color(0xFF9733EE),
 )
 
-private val NAMES = listOf(
+internal val NAMES = listOf(
     "Paper Lanterns", "Harbour Lights", "Slow Orange", "Monsoon Radio", "Glass Garden",
     "Seven Trains", "Violet Hours", "Low Tide Choir", "Copper Moon", "Kites at Noon", "Northern Arcade",
 )
 
-private val PEOPLE = listOf(
+internal val PEOPLE = listOf(
     "The Night Kiosk", "Mira Fields", "Tidewater Club", "Orla and the Maps", "Static Palms", "June Avenue", "Little Engines",
 )

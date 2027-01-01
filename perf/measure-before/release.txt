@@ -1,0 +1,13 @@
+apk bytes: 48147060
+dex bytes: 18620316
+profile bytes: 18492
+cold start ms (just installed): median 1398 of 1386 1399 1398 1256 1557 1444 1552 1401 1368 1077 1295 1669
+Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE flg=0x400000 cmp=app.spotless.music.dev/androidx.profileinstaller.ProfileInstallReceiver }
+Broadcast completed: result=1
+compiled with: status=speed-profile
+cold start ms (after Android compiles the shipped profile): median 1438 of 1433 1305 1523 1466 1308 1588 1444 1248 1531 1130 1282 1483
+memory on Home:  TOTAL PSS: 122221 TOTAL RSS: 280452 TOTAL SWAP (KB): 0
+frames drawn in 10 s on an untouched Home: 2
+CPU seconds in 60 s in the background, nothing playing: 0.84
+sensor connections held by the app in the background: 0
+wake locks held by the app in the background: 0

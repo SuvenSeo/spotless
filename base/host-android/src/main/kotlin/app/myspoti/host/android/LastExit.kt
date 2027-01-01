@@ -75,7 +75,8 @@ object LastExit {
                 else -> "reason ${e.reason}"
             }
             val at = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(e.timestamp))
-            Logbook.log("previous exit at $at: $reason${e.description?.let { " ($it)" } ?: ""}")
+            val what = e.description?.let { " ($it)" } ?: ""
+            Logbook.log("previous exit at $at: $reason$what, ${exitDetail(e.processName, context.packageName, e.importance, e.rss)}")
             // An ANR's trace: the main thread's stack is what was holding it.
             if (e.reason == ApplicationExitInfo.REASON_ANR) runCatching {
                 // Only the main thread's section, read line by line up to it and 30 lines of it.
@@ -92,6 +93,28 @@ object LastExit {
                 tombstoneLines(bytes).forEach { Logbook.log("  $it") }
             }
         }
+    }
+
+    /**
+     * Which process ended, how busy Android held it to be and how much memory it had. A phone
+     * reclaiming a copy nobody was using reads very differently from music being cut off, and
+     * "low memory" alone said neither.
+     */
+    internal fun exitDetail(process: String?, packageName: String, importance: Int, rssKb: Long): String {
+        val who = when {
+            process == null || process == packageName -> "the app"
+            "sandboxed_process" in process -> "a web page's process"
+            else -> "process " + process.removePrefix(packageName)
+        }
+        val doing = when {
+            importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> "on screen"
+            importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE -> "playing or downloading"
+            importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE -> "still noticeable"
+            importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> "in the background"
+            else -> "not in use"
+        }
+        val memory = if (rssKb > 0) ", ${rssKb / 1024} MB" else ""
+        return "$who $doing$memory"
     }
 
     /**

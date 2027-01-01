@@ -58,7 +58,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -79,10 +78,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.myspoti.engine.R
-import com.bumptech.glide.integration.compose.CrossFade
-import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
-import com.bumptech.glide.integration.compose.GlideImage
-import com.bumptech.glide.integration.compose.placeholder
 import com.music.spotui.data.art.Artwork
 import com.music.spotui.ui.immersive.studioMusicPlayerActive
 import com.music.spotui.di.SongPlayer
@@ -115,7 +110,7 @@ private val MINI_RISE = 16.dp
  * [modifier]; it fills the width it is given. Inside the phone's one dock ([LocalMiniDock]) the
  * dock draws the glass, and Next steps aside while the dock is parted (a swipe still changes track).
  */
-@OptIn(ExperimentalGlideComposeApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
     val vm: PlayerViewModel = viewModel()
@@ -262,13 +257,9 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                     .then(recordedArt)
                     .background(Immersive.Scrim.copy(alpha = 0.18f)),
             ) {
-                GlideImage(
-                    model = cover.takeIf { it.isNotBlank() },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    loading = placeholder(R.drawable.placeholder),
-                    failure = placeholder(R.drawable.placeholder),
-                    modifier = Modifier.size(40.dp),
+                PlayerCover(
+                    url = cover, contentDescription = null, modifier = Modifier.size(40.dp),
+                    skip = swipe.side != 0 || blend != null,
                 )
                 // The outgoing cover dissolving into this one.
                 com.music.spotui.ui.components.SongBlendCover(blend, Modifier.size(40.dp))
@@ -314,7 +305,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 Box(
                     transportSlot.clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = com.music.spotui.ui.components.FocusOnlyIndication,
+                        indication = PlayerControlPress,
                         role = androidx.compose.ui.semantics.Role.Button,
                     ) {
                         val active = playing || playbackRequested
@@ -339,7 +330,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             if (showNext) Box(
                 (if (dock == null) Modifier else Modifier.shrinkingSlot(dock.nextShare)).then(transportSlot).clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = com.music.spotui.ui.components.FocusOnlyIndication,
+                    indication = PlayerControlPress,
                     role = androidx.compose.ui.semantics.Role.Button,
                 ) {
                     SongPlayer.swipeNext()

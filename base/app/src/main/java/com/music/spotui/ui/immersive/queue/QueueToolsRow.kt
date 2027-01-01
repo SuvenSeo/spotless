@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.queue
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -31,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -46,12 +47,15 @@ import com.music.spotui.queue.StopAfter
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveSongRow
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.pages.ImmersiveNameDialog
+import com.music.spotui.ui.immersive.shell.immersiveGlassPlate
 import com.music.spotui.ui.immersive.sheets.ImmersiveSheet
 import com.music.spotui.ui.immersive.sheets.ImmersiveSheetNote
 import com.music.spotui.ui.immersive.sheets.ImmersiveSheetOption
 import com.music.spotui.ui.immersive.sheets.ImmersiveSheetTitle
 import com.music.spotui.ui.immersive.sheets.ImmersiveSleepTimerSheet
+import com.music.spotui.ui.look.rememberReduceMotion
 
 private enum class QueueTool { PLAYED, SAVE, STOP, TUNE }
 
@@ -91,10 +95,14 @@ private fun ToolChip(icon: ImageVector, label: String, lit: Boolean = false, onC
         Modifier.heightIn(min = 48.dp).immersiveClickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val light by animateFloatAsState(
+            if (lit) 0.24f else 0.10f,
+            if (rememberReduceMotion()) snap() else tween(ImmersiveMotion.FADE_MS),
+            label = "toolLit",
+        )
         Row(
             Modifier
-                .clip(CircleShape)
-                .background(Immersive.Text.copy(alpha = if (lit) 0.22f else 0.10f))
+                .immersiveGlassPlate(CircleShape, fill = Immersive.Text.copy(alpha = light))
                 .padding(start = 10.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -5,6 +5,15 @@
  */
 package com.music.spotui.ui.immersive.lyrics
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -16,6 +25,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 
@@ -60,3 +70,13 @@ internal fun Modifier.fadingEdges(): Modifier = this
             blendMode = BlendMode.DstIn,
         )
     }
+
+/** A bar at the foot of a list (picking songs, sharing lines) rising into place, and sinking away. */
+internal fun footBarEnter(reduce: Boolean): EnterTransition =
+    if (reduce) EnterTransition.None
+    else slideInVertically(spring(dampingRatio = 0.84f, stiffness = 420f, visibilityThreshold = IntOffset(1, 1))) { it / 2 } +
+        fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.84f, stiffness = 420f), initialScale = 0.94f)
+
+internal fun footBarExit(reduce: Boolean): ExitTransition =
+    if (reduce) ExitTransition.None
+    else slideOutVertically(tween(150)) { it / 3 } + fadeOut(tween(130))

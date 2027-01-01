@@ -3,9 +3,7 @@ package com.music.spotui.ui.immersive.player
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -15,7 +13,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -25,8 +25,13 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.shell.glassRim
 
-/** A visual readout only: never participates in measuring the slider, touch, or accessibility. */
+private val HintSheen = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.18f), 0.5f to Color.Transparent, 1f to Color.White.copy(alpha = 0.06f),
+)
+
+/** The time under the thumb. A visual readout only: never participates in measuring the slider, touch, or accessibility. */
 @Composable
 internal fun BoxScope.FluidSeekHint(owner: PlayerScrub, durationMs: Long, format: (Long) -> String) {
     val lift = animateFloatAsState(
@@ -43,12 +48,6 @@ internal fun BoxScope.FluidSeekHint(owner: PlayerScrub, durationMs: Long, format
     if (!visible) return
     val seconds by remember(owner, durationMs) {
         derivedStateOf { (durationMs * owner.value.coerceIn(0f, 1f)).toLong() / 1000L }
-    }
-    val knob = Immersive.OnArtwork
-    Canvas(Modifier.matchParentSize()) {
-        val strength = lift.value.coerceIn(0f, 1f)
-        val tip = Offset(size.width * owner.value.coerceIn(0f, 1f), size.height / 2f)
-        drawCircle(knob, (7f + 4f * strength).dp.toPx(), tip, alpha = strength)
     }
     Text(
         text = remember(seconds, format) { format(seconds * 1000L) },
@@ -70,8 +69,11 @@ internal fun BoxScope.FluidSeekHint(owner: PlayerScrub, durationMs: Long, format
                 scaleX = 0.90f + 0.10f * lift.value
                 scaleY = scaleX
             }
-            .background(Color(0xCA141418), CircleShape)
-            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+            // Glass like the lens under the finger, dark enough for the time to read on any sleeve.
+            .glassRim(CircleShape)
+            .clip(CircleShape)
+            .background(Color(0xCA141418))
+            .drawBehind { drawRect(HintSheen) }
             .padding(horizontal = 13.dp, vertical = 6.dp),
     )
 }

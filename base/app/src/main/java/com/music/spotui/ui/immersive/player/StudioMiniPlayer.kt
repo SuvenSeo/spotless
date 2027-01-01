@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package com.music.spotui.ui.immersive.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -43,13 +45,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import app.myspoti.engine.R
-import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
-import com.bumptech.glide.integration.compose.GlideImage
-import com.bumptech.glide.integration.compose.placeholder
 import com.music.spotui.ui.components.SongBlend
 import com.music.spotui.ui.components.SongBlendCover
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.PlayerSheet
 
 private val StudioCapsule = RoundedCornerShape(percent = 50)
@@ -57,7 +58,6 @@ private val StudioMiniArtwork = RoundedCornerShape(10.dp)
 private val StudioEQ = Color(0xFFDD085F)
 
 /** Draw into the existing mini player's shell: its VM, gestures, anchor and visibility are shared. */
-@OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 internal fun StudioMiniPlayerContent(
     modifier: Modifier = Modifier,
@@ -126,13 +126,9 @@ internal fun StudioMiniPlayerContent(
                     Modifier.size(side).then(coverModifier)
                         .clip(StudioMiniArtwork).background(Color(0xFF454548)),
                 ) {
-                    GlideImage(
-                        model = cover.takeIf(String::isNotBlank),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        loading = placeholder(R.drawable.placeholder),
-                        failure = placeholder(R.drawable.placeholder),
-                        contentScale = ContentScale.Crop,
+                    PlayerCover(
+                        url = cover, contentDescription = null, modifier = Modifier.fillMaxSize(),
+                        skip = (swipe?.side ?: 0) != 0 || blend != null,
                     )
                     SongBlendCover(blend, Modifier.fillMaxSize())
                 }
@@ -193,15 +189,22 @@ private fun StudioMiniPeek(swipe: TrackSwipe, side: Dp, gap: Dp, short: Boolean,
     }
 }
 
+private val StudioBarsUp = floatArrayOf(.50f, .90f, .65f)
+private val StudioBarsDown = floatArrayOf(.30f, .71f, .49f)
+
 /** The mark is a state glyph, not a promised visualization of the audio signal. */
 @Composable
 private fun StudioEqualizer(modifier: Modifier, playing: Boolean) {
+    // The bars stand up as the song starts and sink as it stops, rather than switching.
+    val up = animateFloatAsState(
+        if (playing) 1f else 0f, if (rememberReduceMotion()) snap() else spring(dampingRatio = .62f, stiffness = 380f),
+        label = "studioBars",
+    )
     Canvas(modifier) {
         val bar = size.width * .17f
         val radius = CornerRadius(bar / 2f)
-        val h = if (playing) listOf(.50f, .90f, .65f) else listOf(.30f, .71f, .49f)
-        h.forEachIndexed { i, fraction ->
-            val height = fraction * size.height
+        for (i in 0..2) {
+            val height = lerp(StudioBarsDown[i], StudioBarsUp[i], up.value) * size.height
             drawRoundRect(StudioEQ, Offset((size.width - 3 * bar - 2 * bar * .60f) / 2f + i * bar * 1.60f, size.height - height),
                 Size(bar, height), radius)
         }

@@ -2,6 +2,9 @@
 package com.music.spotui.ui.immersive.player
 
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +58,7 @@ import com.bumptech.glide.integration.compose.placeholder
 import com.music.spotui.data.art.Artwork
 import com.music.spotui.ui.components.SongBlendCover
 import com.music.spotui.ui.look.rememberArtworkColors
+import com.music.spotui.ui.look.rememberReduceMotion
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -87,7 +91,6 @@ internal fun StudioSleeves(
     val frontInset = side * .14444f
     val sleeveWidth = side - frontInset * 2f
     val playableArtwork = state.coverUrl.ifBlank { state.fallbackCoverUrl }.takeIf(String::isNotBlank)
-    val fallback = state.fallbackCoverUrl.takeIf { it.isNotBlank() && it != playableArtwork }
     val artIdentity = state.fallbackCoverUrl.ifBlank { state.coverUrl }
     val artLabel = stringResource(R.string.fullbleed_artwork_description)
     val bodyPalette = rememberStudioSleevePalette(playableArtwork)
@@ -120,21 +123,13 @@ internal fun StudioSleeves(
                         drawContent()
                     } else Modifier),
             ) {
-                val request: RequestBuilderTransform<Drawable> = remember(fallback) {
-                    { current ->
-                        current.override(STUDIO_ART_PX).apply {
-                            if (fallback != null) {
-                                val original = clone().load(fallback).override(640)
-                                thumbnail(original)
-                                error(original.clone())
-                            }
-                        }
-                    }
-                }
-                StudioCover(
-                    playableArtwork, Modifier.fillMaxSize().graphicsLayer {
+                PlayerCover(
+                    url = playableArtwork.orEmpty(), fallbackUrl = state.fallbackCoverUrl, decodePx = STUDIO_ART_PX,
+                    contentDescription = artLabel,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
                         alpha = dock?.heroOpacity(artIdentity) ?: 1f
-                    }, artLabel, request,
+                    },
+                    skip = swipe.side != 0 || state.blend != null,
                 )
                 SongBlendCover(
                     state.blend, Modifier.fillMaxSize().graphicsLayer {
@@ -302,6 +297,11 @@ private fun StudioJacket(modifier: Modifier, palette: SleevePalette, small: Bool
 
 @Composable
 private fun StudioVinyl(modifier: Modifier, playing: Boolean, direction: Int) {
+    // The record slides out of its jacket a little while it plays.
+    val out = animateFloatAsState(
+        if (playing) 1f else 0f, if (rememberReduceMotion()) snap() else spring(dampingRatio = .8f, stiffness = 260f),
+        label = "studioVinyl",
+    )
     Box(
         modifier.drawWithCache {
             val r = size.minDimension * .497f
@@ -313,7 +313,7 @@ private fun StudioVinyl(modifier: Modifier, playing: Boolean, direction: Int) {
                 center = c,
             )
             onDrawBehind {
-                val shift = if (playing) 2.dp.toPx() * direction else 0f
+                val shift = 2.dp.toPx() * direction * out.value
                 val where = c + Offset(shift, 0f)
                 drawCircle(sheen, r, where)
                 val groove = Color.White.copy(alpha = .057f)

@@ -192,8 +192,9 @@ private const val LARGE_TINT_ALPHA = 0.48f
 private val AppleShadow: Shadow get() =
     Shadow(radius = 12.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.035f else 0.18f))
 
-/** How much of its ground a sheet or dialog lays over Apple's material. */
+/** How much of its ground a sheet or dialog lays over Apple's material, and of the sharp page it keeps. */
 private const val THICK_VEIL = 0.45f
+private const val THICK_DETAIL = 0.08f
 
 private val GlassShadow: Shadow get() =
     Shadow(radius = 24.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.14f else 0.20f))
@@ -382,7 +383,8 @@ private fun Modifier.immersiveGlassMaterial(
             val depth = if (chrome) 0f else ((minDp - THIN_DP) / (LARGE_DP - THIN_DP)).coerceIn(0f, 1f)
             if (apple) {
                 val pale = flip?.pale?.value ?: if (lightGlass) 1f else 0f
-                glassMix(GLASS_BLUR_SIGMA_DP * density * k * diffusion * (if (thick) 1.3f else 1f), pale)
+                glassMix(GLASS_BLUR_SIGMA_DP * density * k * diffusion * (if (thick) 1.3f else 1f), pale,
+                    detail = if (thick) THICK_DETAIL else 1f)
                 val pressed = press?.invoke() ?: 0f
                 val at = touch?.invoke()?.takeIf { it.isSpecified }?.let { it * k }
                     ?: Offset(size.width / 2f, size.height / 2f)

@@ -33,8 +33,12 @@ internal fun glassMixWeights(pale: Float): FloatArray {
     return floatArrayOf(mix(0.446f, 0.454f), mix(0.057f, 0.493f), mix(0.497f, 0.053f))
 }
 
-/** Replaces the recorded page with that mix; [sigma] is in layer pixels. */
-internal fun BackdropEffectScope.glassMix(sigma: Float, pale: Float) {
+/**
+ * Replaces the recorded page with that mix; [sigma] is in layer pixels. [detail] is how much of the
+ * sharp page comes through: all of it for the thin bars, next to none for a sheet or a dialog, which
+ * Apple blurs deep enough that no word behind them can be read.
+ */
+internal fun BackdropEffectScope.glassMix(sigma: Float, pale: Float, detail: Float = 1f) {
     // Only the lens path (Android 13+) asks for this.
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || sigma <= 0f) return
     // Android's blur takes a radius: sigma = 0.57735 radius + 0.5.
@@ -43,7 +47,10 @@ internal fun BackdropEffectScope.glassMix(sigma: Float, pale: Float) {
     padding = maxOf(padding, ceil(2f * sigma))
     val page = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
     val blurred = android.graphics.RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
-    val (wide, lighter, darker) = glassMixWeights(pale)
+    val mix = glassMixWeights(pale)
+    val lighter = mix[1] * detail
+    val darker = mix[2] * detail
+    val wide = 1f - lighter - darker
     fun of(effect: android.graphics.RenderEffect, weight: Float) = android.graphics.RenderEffect.createColorFilterEffect(
         // Alpha alone is scaled: the colours add premultiplied, and the three weights make one again.
         ColorMatrixColorFilter(ColorMatrix(floatArrayOf(

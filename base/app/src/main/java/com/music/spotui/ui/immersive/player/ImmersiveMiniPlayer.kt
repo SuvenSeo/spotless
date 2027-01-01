@@ -97,6 +97,8 @@ import kotlin.math.roundToInt
 
 private val GLYPH_SLOT = 44.dp
 private val GLYPH_SIZE = 32.dp
+/** The next glyph's box: its two triangles are as wide as Apple's at this. */
+private val NEXT_SIZE = 35.dp
 private val ART_CORNER = 5.dp
 private val ART_SIZE = 30.dp
 private val MINI_HEIGHT = 48.dp
@@ -278,7 +280,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 Text(
                     text = if (adPlaying) stringResource(R.string.immersive_player_ad) else title,
                     // Title and artist set close and small, as Apple's mini player.
-                    style = Immersive.BodyStrong.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                    style = Immersive.BodyStrong.copy(fontSize = 13.5.sp, lineHeight = 16.sp),
                     color = chromeText(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -346,7 +348,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                     imageVector = Icons.Rounded.FastForward,
                     contentDescription = stringResource(R.string.immersive_player_next),
                     tint = chromeText(),
-                    modifier = Modifier.size(GLYPH_SIZE),
+                    modifier = Modifier.size(NEXT_SIZE),
                 )
             }
         }
@@ -381,7 +383,7 @@ private fun MiniPeek(swipe: TrackSwipe, modifier: Modifier) {
         TrackPeekCover(song, modifier = Modifier.size(ART_SIZE).clip(RoundedCornerShape(ART_CORNER)))
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.title, style = Immersive.BodyStrong.copy(fontSize = 13.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, style = Immersive.BodyStrong.copy(fontSize = 13.5.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(song.singer, style = Immersive.Subhead.copy(fontSize = 13.sp, lineHeight = 16.sp), color = chromeText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

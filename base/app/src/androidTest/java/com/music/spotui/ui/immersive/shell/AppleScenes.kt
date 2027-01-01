@@ -51,7 +51,7 @@ internal fun AppleSearchScene() {
         Color(0xFF171136) to "Charts", Color(0xFFFC0140) to "Videos",
     )
     val tops = floatArrayOf(174f, 284f, 394f, 504f, 615f, 725f, 835f)
-    Box(Modifier.fillMaxSize().background(Color.White).immersiveHazeSource()) {
+    Box(Modifier.fillMaxSize().immersiveHazeSource().background(Color.White)) {
         Words(21f, 66f, "Search", 34f, Ink, FontWeight.Bold)
         At(21f, 118f, 360f, 44f, Color(0xFFEEEEF0), 22f) {
             Words(44f, 11f, "Artists, Songs, Lyrics & More", 17f, Soft)
@@ -72,7 +72,7 @@ internal fun AppleSearchScene() {
 /** A white list of songs, as the foot of New. */
 @Composable
 internal fun AppleNewScene() {
-    Box(Modifier.fillMaxSize().background(Color.White).immersiveHazeSource()) {
+    Box(Modifier.fillMaxSize().immersiveHazeSource().background(Color.White)) {
         Words(21f, 66f, "New", 34f, Ink, FontWeight.Bold)
         At(21.5f, 219f, 330f, 220f, Color.Black, 12f) {
             Words(60f, 30f, "ELTON JOHN", 22f, Color.White, FontWeight.Bold)

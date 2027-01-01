@@ -43,6 +43,7 @@ import com.music.spotui.data.preferences.OneDockPref
 import com.music.spotui.data.preferences.RadioTabPref
 import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.data.preferences.StudioLayoutPref
+import com.music.spotui.ui.immersive.shell.CHROME_MARGIN
 import com.music.spotui.ui.immersive.shell.ImmersiveBottomChrome
 import com.music.spotui.ui.immersive.shell.ImmersiveChromeState
 import com.music.spotui.ui.immersive.shell.ImmersiveTabBar
@@ -106,7 +107,7 @@ class CompactDockLayoutTest {
                             ImmersiveTabBar(nav, Modifier.align(Alignment.BottomCenter))
                         } else {
                             ImmersiveBottomChrome(nav, miniPlayer = { modifier ->
-                                Box(modifier) { Box(Modifier.fillMaxWidth().height(56.dp).testTag("mini-dock-probe")) }
+                                Box(modifier) { Box(Modifier.fillMaxWidth().height(48.dp).testTag("mini-dock-probe")) }
                             }, modifier = Modifier.align(Alignment.BottomCenter))
                         }
                     }
@@ -130,8 +131,8 @@ class CompactDockLayoutTest {
         val pill = fold.bounds()
         val inline = mini.bounds()
         val button = search.bounds()
-        assertEquals(rule.onRoot().bounds().right - pixels(14.dp), button.right, 1f)
-        assertEquals(pixels(56.dp), button.width, 1f)
+        assertEquals(rule.onRoot().bounds().right - pixels(CHROME_MARGIN), button.right, 1f)
+        assertEquals(pixels(48.dp), button.width, 1f)
         assertEquals(pixels(8.dp), button.left - inline.right, 1f)
         assertEquals(pixels(8.dp), inline.left - pill.right, 1f)
         assertEquals(inline.bottom, button.bottom, 1f)
@@ -146,11 +147,11 @@ class CompactDockLayoutTest {
         val miniBounds = mini.bounds()
         val start = home.bounds()
         val end = search.bounds()
-        // The Home button sits inside the existing 6 dp pill padding; Search is its own outer box.
-        assertEquals(start.left - pixels(6.dp), miniBounds.left, 1f)
+        // The Home button sits inside the 4 dp pill padding; Search is its own outer box.
+        assertEquals(start.left - pixels(4.dp), miniBounds.left, 1f)
         assertEquals(end.right, miniBounds.right, 1f)
         assertEquals(end.width, end.height, 1f)
-        assertEquals(start.height + pixels(12.dp), end.height, 1f)
+        assertEquals(start.height + pixels(8.dp), end.height, 1f)
         assertEquals("Search height matches the original icon bar", originalSearch.height, end.height, 0f)
         assertEquals("Search width matches the original icon bar", originalSearch.width, end.width, 0f)
         // One dock: the mini player sits right on the tabs, with no gap between two pieces of glass.
@@ -163,8 +164,8 @@ class CompactDockLayoutTest {
         mount()
         val expanded = assertSharedEdges()
         val root = rule.onRoot().bounds()
-        assertEquals(root.left + pixels(14.dp), expanded.left, 1f)
-        assertEquals(root.right - pixels(14.dp), expanded.right, 1f)
+        assertEquals(root.left + pixels(CHROME_MARGIN), expanded.left, 1f)
+        assertEquals(root.right - pixels(CHROME_MARGIN), expanded.right, 1f)
         for ((node, route) in listOf(search to Routes.Search, library to Routes.Library, home to Routes.Home)) {
             node.performClick()
             rule.onNodeWithText("destination: ${route.route}").assertIsDisplayed()
@@ -184,11 +185,11 @@ class CompactDockLayoutTest {
         // Parted: the current tab, the mini player and Search share the row, out to the same edges.
         val searchButton = search.bounds()
         assertEquals(expanded.right, searchButton.right, 1f)
-        assertEquals(pixels(56.dp), searchButton.width, 1f)
+        assertEquals(pixels(48.dp), searchButton.width, 1f)
         assertEquals(pixels(8.dp), searchButton.left - inline.right, 1f)
         assertEquals(inline.bottom, searchButton.bottom, 1f)
-        assertEquals(pixels(56.dp), pill.width, 1f)
-        assertEquals(pixels(56.dp), pill.height, 1f)
+        assertEquals(pixels(48.dp), pill.width, 1f)
+        assertEquals(pixels(48.dp), pill.height, 1f)
         assertEquals(pixels(8.dp), inline.left - pill.right, 1f)
         assertEquals(inline.bottom, pill.bottom, 1f)
         fold.performClick()
@@ -203,7 +204,7 @@ class CompactDockLayoutTest {
         assertSharedEdges()
         // On Search the current tab's button already is Search, so the mini player has that room.
         rule.runOnIdle { chrome.minimize() }
-        val right = rule.onRoot().bounds().right - pixels(14.dp)
+        val right = rule.onRoot().bounds().right - pixels(CHROME_MARGIN)
         assertEquals(right, mini.bounds().right, 1f)
     }
 
@@ -224,7 +225,7 @@ class CompactDockLayoutTest {
         try {
             assertEquals(pixels(8.dp), search.bounds().top - mini.bounds().bottom, 1f)
             rule.runOnIdle { chrome.minimize() }
-            assertEquals(rule.onRoot().bounds().right - pixels(14.dp), mini.bounds().right, 1f)
+            assertEquals(rule.onRoot().bounds().right - pixels(CHROME_MARGIN), mini.bounds().right, 1f)
         } finally {
             rule.runOnIdle { Spotless13LookPref.set(rule.activity.applicationContext, false) }
         }

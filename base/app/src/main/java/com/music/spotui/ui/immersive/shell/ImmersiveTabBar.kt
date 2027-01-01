@@ -80,7 +80,7 @@ internal val ImmersiveBarInsets: WindowInsets
 private val BAR_LIFT = 14.dp
 
 /** The least the bars may stand off the edge: Apple's bars stand this far up, over the home indicator. */
-private val GESTURE_BAR_FLOOR = CHROME_MARGIN
+private val GESTURE_BAR_FLOOR = 23.dp
 
 /** How wide the floating bars are ever allowed to get: on a tablet they stop growing and centre. */
 val ImmersiveBarMaxWidth = 440.dp

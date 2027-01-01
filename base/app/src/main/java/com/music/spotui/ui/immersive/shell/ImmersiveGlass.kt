@@ -187,6 +187,10 @@ internal val GlassClearTint: Color get() = GlassTint.copy(alpha = if (Immersive.
 /** Alpha of the body on large glass: more opaque, there is text on it. */
 private const val LARGE_TINT_ALPHA = 0.48f
 
+/** Apple's floating glass casts a faint, wide shadow. */
+private val AppleShadow: Shadow get() =
+    Shadow(radius = 20.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.07f else 0.20f))
+
 private val GlassShadow: Shadow get() =
     Shadow(radius = 24.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.14f else 0.20f))
 
@@ -448,7 +452,7 @@ private fun Modifier.immersiveGlassMaterial(
         effects = effects,
         // Apple's glass draws its own bead and hairline in the shader.
         highlight = if (rim && !apple) rememberMaterialRim(lightGlass) else null,
-        shadow = if (rim) ({ GlassShadow }) else null,
+        shadow = if (rim) (if (apple) ({ AppleShadow }) else ({ GlassShadow })) else null,
         layerBlock = layerBlock,
         onDrawSurface = if (optics == null) surface else null,
         exportedBackdrop = export,

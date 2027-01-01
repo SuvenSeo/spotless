@@ -739,4 +739,6 @@
     <string name="party_clear_queue_ask">Wyczyścić kolejkę?</string>
     <string name="party_clear_queue_ask_detail">Wszystkie utwory dodane przez gości zostaną usunięte.</string>
     <string name="party_keep_queue">Zostaw</string>
+    <string name="settings_one_dock_title">Dok z jednego kawałka</string>
+    <string name="settings_one_dock_detail">Miniodtwarzacz, karty i wyszukiwanie na jednej tafli szkła, która przy przewijaniu rozdziela się jak ciecz.</string>
 </resources>

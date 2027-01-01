@@ -1346,6 +1346,14 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                         detail = stringResource(R.string.settings_keep_tabs_detail),
                     )
                 }
+                row {
+                    ImmersiveSwitchRow(
+                        stringResource(R.string.settings_one_dock_title),
+                        checked = com.music.spotui.data.preferences.OneDockPref.on,
+                        onChecked = { com.music.spotui.data.preferences.OneDockPref.set(ctx, it) },
+                        detail = stringResource(R.string.settings_one_dock_detail),
+                    )
+                }
             }
             // How presses and the tab pill spring back (see ImmersiveMotion).
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE && !essentials) row {

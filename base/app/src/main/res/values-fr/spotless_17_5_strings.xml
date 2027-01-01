@@ -643,4 +643,6 @@
     <string name="party_clear_queue_ask">Effacer la file d\'attente ?</string>
     <string name="party_clear_queue_ask_detail">Tous les titres ajoutés par vos invités sont retirés.</string>
     <string name="party_keep_queue">La garder</string>
+    <string name="settings_one_dock_title">Dock d’un seul tenant</string>
+    <string name="settings_one_dock_detail">Le mini-lecteur, les onglets et la recherche partagent une même plaque de verre qui se sépare comme un liquide au défilement.</string>
 </resources>

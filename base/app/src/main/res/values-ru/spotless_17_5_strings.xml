@@ -739,4 +739,6 @@
     <string name="party_clear_queue_ask">Очистить очередь?</string>
     <string name="party_clear_queue_ask_detail">Все треки, добавленные гостями, будут убраны.</string>
     <string name="party_keep_queue">Оставить</string>
+    <string name="settings_one_dock_title">Единая панель</string>
+    <string name="settings_one_dock_detail">Мини-плеер, вкладки и поиск на одном стекле, которое при прокрутке разделяется, как жидкость.</string>
 </resources>

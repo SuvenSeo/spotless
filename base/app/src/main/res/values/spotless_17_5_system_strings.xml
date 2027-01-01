@@ -41,4 +41,6 @@
     <string name="party_clear_queue_ask">Clear the queue?</string>
     <string name="party_clear_queue_ask_detail">Every song your guests added is removed.</string>
     <string name="party_keep_queue">Keep it</string>
+    <string name="settings_one_dock_title">One-piece dock</string>
+    <string name="settings_one_dock_detail">The mini player, tabs and Search share one piece of glass that parts like liquid as you scroll.</string>
 </resources>

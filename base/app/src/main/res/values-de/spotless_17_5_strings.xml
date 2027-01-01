@@ -643,4 +643,6 @@
     <string name="party_clear_queue_ask">Warteschlange leeren?</string>
     <string name="party_clear_queue_ask_detail">Alle Songs, die deine Gäste hinzugefügt haben, werden entfernt.</string>
     <string name="party_keep_queue">Behalten</string>
+    <string name="settings_one_dock_title">Dock aus einem Stück</string>
+    <string name="settings_one_dock_detail">Miniplayer, Tabs und Suche teilen sich eine Glasfläche, die sich beim Scrollen wie Flüssigkeit teilt.</string>
 </resources>

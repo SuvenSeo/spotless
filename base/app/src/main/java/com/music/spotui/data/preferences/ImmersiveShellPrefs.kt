@@ -24,6 +24,23 @@ object KeepTabsPref {
     }
 }
 
+/**
+ * "One-piece dock" (Settings > Display, Immersive look): the mini player, the tabs and Search on one
+ * piece of glass that parts like liquid as a page scrolls. Off by default: the mini player, the tab
+ * bar and Search are their own pieces.
+ */
+object OneDockPref {
+    private const val KEY = "immersive_one_dock"
+
+    var on by mutableStateOf(shellPrefs(com.music.spotui.di.Graph.app).getBoolean(KEY, false))
+        private set
+
+    fun set(c: Context, value: Boolean) {
+        on = value
+        shellPrefs(c).edit().putBoolean(KEY, value).apply()
+    }
+}
+
 /** The pane beside the pages on a wide window: open until it is closed there, on the queue or the lyrics, both remembered. */
 object SidePanePref {
     private const val KEY = "immersive_side_pane"

@@ -61,6 +61,7 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.KeepTabsPref
+import com.music.spotui.data.preferences.OneDockPref
 import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.studioHomeActive
@@ -190,11 +191,11 @@ private val CompactDockMaxWidth = 424.dp
 private val LargeMiniPlayerWidth = 560.dp
 
 /**
- * The Immersive look's bottom chrome. On a phone it is one glass dock: the mini player on top, the
- * tabs and Search under it. While [LocalImmersiveChrome] is minimized the dock parts: its glass
- * closes around the mini player, with the current tab on one side of it and Search on the other.
- * With Spotless 13 or the Studio layout the mini player and the tab bar stay two pieces of glass, and
- * fold into a pill with the mini player beside it. All of it hides on the player and queue routes.
+ * The Immersive look's bottom chrome. On a phone the mini player floats over the tab bar and Search,
+ * and while [LocalImmersiveChrome] is minimized the bar folds into a pill with the mini player beside
+ * it. With [OneDockPref] they are one glass dock that parts as a page scrolls: its glass closes around
+ * the mini player, with the current tab on one side of it and Search on the other. All of it hides on
+ * the player and queue routes.
  *
  * @param miniPlayer the mini player, given the modifier to lay out with; it may draw nothing.
  */
@@ -282,8 +283,8 @@ fun ImmersiveBottomChrome(
     val pillPx = with(density) { PILL_SIZE.roundToPx() }
     val gapPx = with(density) { CHROME_GAP.roundToPx() }
     val marginPx = with(density) { PARTING_MARGIN.roundToPx() }
-    // Those two layouts keep the mini player and the tab bar as separate glass.
-    val joined = !Spotless13LookPref.on && !studioHomeActive()
+    // The one dock is a choice; Spotless 13 and Studio keep the mini player and the tabs apart.
+    val joined = OneDockPref.on && !Spotless13LookPref.on && !studioHomeActive()
     val miniDock = remember(joined) { if (joined) MiniDock { 1f - progress.value } else null }
     // The dock's glass, recorded for the tabs' selection lens to refract.
     val dockGlass = rememberLayerBackdrop()

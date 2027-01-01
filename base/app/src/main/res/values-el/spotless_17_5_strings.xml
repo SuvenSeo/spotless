@@ -643,4 +643,6 @@
     <string name="party_clear_queue_ask">Εκκαθάριση ουράς;</string>
     <string name="party_clear_queue_ask_detail">Κάθε τραγούδι που πρόσθεσαν οι καλεσμένοι σου αφαιρείται.</string>
     <string name="party_keep_queue">Να μείνει</string>
+    <string name="settings_one_dock_title">Ενιαία μπάρα</string>
+    <string name="settings_one_dock_detail">Το μίνι πρόγραμμα αναπαραγωγής, οι καρτέλες και η αναζήτηση μοιράζονται ένα κομμάτι γυαλί που χωρίζει σαν υγρό καθώς κάνετε κύλιση.</string>
 </resources>

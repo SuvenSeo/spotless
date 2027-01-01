@@ -643,4 +643,6 @@
     <string name="party_clear_queue_ask">Limpar a fila?</string>
     <string name="party_clear_queue_ask_detail">Todas as músicas que os teus convidados adicionaram são removidas.</string>
     <string name="party_keep_queue">Mantê-la</string>
+    <string name="settings_one_dock_title">Dock numa só peça</string>
+    <string name="settings_one_dock_detail">O minileitor, os separadores e a pesquisa partilham uma única peça de vidro que se separa como líquido ao deslocar.</string>
 </resources>

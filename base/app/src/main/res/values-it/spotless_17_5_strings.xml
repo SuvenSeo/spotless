@@ -643,4 +643,6 @@
     <string name="party_clear_queue_ask">Svuotare la coda?</string>
     <string name="party_clear_queue_ask_detail">Tutti i brani aggiunti dai tuoi ospiti vengono rimossi.</string>
     <string name="party_keep_queue">Mantienila</string>
+    <string name="settings_one_dock_title">Dock in un unico pezzo</string>
+    <string name="settings_one_dock_detail">Mini player, schede e ricerca condividono un unico pezzo di vetro che si divide come un liquido mentre scorri.</string>
 </resources>

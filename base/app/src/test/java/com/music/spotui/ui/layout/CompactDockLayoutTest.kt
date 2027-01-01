@@ -39,6 +39,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.KeepTabsPref
+import com.music.spotui.data.preferences.OneDockPref
 import com.music.spotui.data.preferences.RadioTabPref
 import com.music.spotui.data.preferences.Spotless13LookPref
 import com.music.spotui.data.preferences.StudioLayoutPref
@@ -48,6 +49,7 @@ import com.music.spotui.ui.immersive.shell.ImmersiveTabBar
 import com.music.spotui.ui.immersive.shell.LocalImmersiveChrome
 import com.music.spotui.ui.look.LocalReduceMotion
 import com.music.spotui.ui.navigation.Routes
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -78,9 +80,11 @@ class CompactDockLayoutTest {
     private fun tab(label: String, description: String = label) =
         rule.onNode(hasClickAction() and (hasText(label) or hasContentDescription(description)))
 
-    private fun mount() {
+    /** The one-piece dock is a setting; it is off unless a test asks for it. */
+    private fun mount(oneDock: Boolean = true) {
         rule.runOnUiThread {
             val context = rule.activity.applicationContext
+            OneDockPref.set(context, oneDock)
             RadioTabPref.set(context, false)
             StudioLayoutPref.set(context, false)
             Spotless13LookPref.set(context, false)
@@ -114,6 +118,15 @@ class CompactDockLayoutTest {
         originalSearch = search.bounds()
         rule.runOnIdle { showOriginalBar.value = false }
         rule.waitForIdle()
+    }
+
+    @After fun oneDockOff() = rule.runOnUiThread { OneDockPref.set(rule.activity.applicationContext, false) }
+
+    @Test fun byDefaultTheMiniPlayerAndTheTabsArePiecesOfTheirOwn() {
+        mount(oneDock = false)
+        assertEquals(pixels(8.dp), search.bounds().top - mini.bounds().bottom, 1f)
+        rule.runOnIdle { chrome.minimize() }
+        assertEquals(rule.onRoot().bounds().right - pixels(14.dp), mini.bounds().right, 1f)
     }
 
     private fun SemanticsNodeInteraction.bounds() = assertIsDisplayed().fetchSemanticsNode().boundsInRoot

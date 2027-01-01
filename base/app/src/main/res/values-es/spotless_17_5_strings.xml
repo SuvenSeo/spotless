@@ -643,4 +643,6 @@
     <string name="party_clear_queue_ask">¿Vaciar la cola?</string>
     <string name="party_clear_queue_ask_detail">Se quitan todas las canciones que añadieron tus invitados.</string>
     <string name="party_keep_queue">Conservarla</string>
+    <string name="settings_one_dock_title">Dock de una pieza</string>
+    <string name="settings_one_dock_detail">El minirreproductor, las pestañas y la búsqueda comparten una sola pieza de cristal que se separa como un líquido al desplazarte.</string>
 </resources>

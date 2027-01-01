@@ -595,4 +595,6 @@
     <string name="party_clear_queue_ask">清空队列？</string>
     <string name="party_clear_queue_ask_detail">你的客人添加的所有歌曲都会被移除。</string>
     <string name="party_keep_queue">保留</string>
+    <string name="settings_one_dock_title">一体式底栏</string>
+    <string name="settings_one_dock_detail">迷你播放器、标签页和搜索共用一块玻璃，滚动时像液体一样分开。</string>
 </resources>

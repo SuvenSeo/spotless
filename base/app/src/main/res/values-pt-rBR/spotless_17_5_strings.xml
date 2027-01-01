@@ -643,4 +643,6 @@
     <string name="party_clear_queue_ask">Limpar a fila?</string>
     <string name="party_clear_queue_ask_detail">Todas as músicas que seus convidados adicionaram são removidas.</string>
     <string name="party_keep_queue">Manter</string>
+    <string name="settings_one_dock_title">Dock em uma peça só</string>
+    <string name="settings_one_dock_detail">O miniplayer, as abas e a busca dividem uma única peça de vidro que se separa como líquido ao rolar.</string>
 </resources>

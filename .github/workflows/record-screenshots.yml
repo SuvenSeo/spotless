@@ -1,0 +1,75 @@
+# Records the screenshot goldens on the release runner and keeps them on preview-shots. Nothing here signs or publishes.
+name: Record screenshots
+
+on:
+  push:
+    branches: ['goldens/**']
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: base
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Fetch and verify the Android unit test runtime
+        run: |
+          set -euo pipefail
+          coord=org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          jar=android-all-instrumented-15-robolectric-12650502-i7.jar
+          dest="$HOME/.m2/repository/$coord"
+          hash=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          mkdir -p "$dest"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 180 "$repo/$coord/$jar" -o "$dest/$jar.part" &&
+               printf '%s  %s\n' "$hash" "$dest/$jar.part" | sha256sum -c; then
+              mv "$dest/$jar.part" "$dest/$jar"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified Android unit test runtime"
+          exit 1
+      - name: Record every screenshot with the release version
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage.googleapis.com/maven2
+        run: ./gradlew unitTests -PrecordScreenshots --continue -PappVersionName=17.5.0 -PappVersionCode=17500 || echo "::warning::Some tests failed while recording"
+      - name: Keep them on preview-shots
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name="$(git log -1 --format=%an)"; email="$(git log -1 --format=%ae)"
+          tree="$RUNNER_TEMP/preview-shots"
+          git init -q -b preview-shots "$tree"
+          git -C "$tree" config user.name "$name"; git -C "$tree" config user.email "$email"
+          git -C "$tree" remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          saved=
+          for attempt in 1 2 3 4 5 6; do
+            git -C "$tree" fetch -q --depth 1 origin preview-shots && git -C "$tree" checkout -q -f -B preview-shots FETCH_HEAD || { sleep 10; continue; }
+            rm -rf "$tree/goldens"; mkdir -p "$tree/goldens"
+            cp base/app/src/test/screenshots/*.png "$tree/goldens/"
+            git -C "$tree" add -A goldens
+            git -C "$tree" diff --cached --quiet || git -C "$tree" commit -q -m "Add recorded screenshots (${GITHUB_SHA:0:8})"
+            if git -C "$tree" push -q origin HEAD:refs/heads/preview-shots; then saved=1; break; fi
+            sleep $((attempt * 5))
+          done
+          test -n "$saved"

@@ -1,0 +1,18 @@
+round 1 old | still art | frames 57 | per second 4.6 | ui p50 6 p90 11 | gpu p50 206 p90 216 | total p50 445 | gpu sum 11736
+round 1 old | moving art | frames 69 | per second 3.4 | ui p50 4 p90 26 | gpu p50 212 p90 255 | total p50 675 | gpu sum 14476
+round 1 old | moving art, pages not drawn | frames 65 | per second 3.2 | ui p50 3 p90 14 | gpu p50 213 p90 258 | total p50 700 | gpu sum 13446
+round 1 new | still art | frames 55 | per second 4.5 | ui p50 6 p90 11 | gpu p50 210 p90 227 | total p50 458 | gpu sum 11691
+round 1 new | moving art | frames 65 | per second 3.1 | ui p50 5 p90 12 | gpu p50 219 p90 233 | total p50 728 | gpu sum 13823
+round 1 new | moving art, pages not drawn | frames 63 | per second 3.1 | ui p50 4 p90 17 | gpu p50 220 p90 261 | total p50 671 | gpu sum 13508
+round 1 nofade | still art | frames 40 | per second 3.2 | ui p50 6 p90 14 | gpu p50 280 p90 299 | total p50 607 | gpu sum 11287
+round 1 nofade | moving art | frames 60 | per second 2.9 | ui p50 4 p90 24 | gpu p50 209 p90 259 | total p50 785 | gpu sum 12947
+round 1 nofade | moving art, pages not drawn | frames 61 | per second 3.0 | ui p50 4 p90 20 | gpu p50 211 p90 265 | total p50 755 | gpu sum 13933
+round 2 nofade | still art | frames 39 | per second 3.2 | ui p50 6 p90 12 | gpu p50 279 p90 299 | total p50 605 | gpu sum 10798
+round 2 nofade | moving art | frames 69 | per second 3.3 | ui p50 4 p90 11 | gpu p50 207 p90 258 | total p50 724 | gpu sum 15023
+round 2 nofade | moving art, pages not drawn | frames 66 | per second 3.2 | ui p50 4 p90 18 | gpu p50 212 p90 271 | total p50 600 | gpu sum 14729
+round 2 new | still art | frames 53 | per second 4.3 | ui p50 6 p90 13 | gpu p50 215 p90 224 | total p50 460 | gpu sum 11152
+round 2 new | moving art | frames 52 | per second 2.5 | ui p50 4 p90 14 | gpu p50 217 p90 235 | total p50 758 | gpu sum 10736
+round 2 new | moving art, pages not drawn | frames 62 | per second 3.0 | ui p50 3 p90 11 | gpu p50 218 p90 266 | total p50 781 | gpu sum 13263
+round 2 old | still art | frames 56 | per second 4.5 | ui p50 7 p90 12 | gpu p50 208 p90 217 | total p50 451 | gpu sum 11682
+round 2 old | moving art | frames 67 | per second 3.3 | ui p50 4 p90 12 | gpu p50 219 p90 242 | total p50 683 | gpu sum 14183
+round 2 old | moving art, pages not drawn | frames 65 | per second 3.2 | ui p50 4 p90 11 | gpu p50 221 p90 277 | total p50 711 | gpu sum 14562

@@ -1,0 +1,133 @@
+# GPU time of the open player with still and moving artwork, for the variants in tools/perf/slow/variants-player.txt.
+name: Open player cost
+
+on:
+  push:
+    branches: ['player/**']
+
+concurrency:
+  group: player-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  player:
+    if: github.repository == 'SuvenSeo/spotless'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: base
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-read-only: true
+      - name: Bootstrap the verified Android updater dependency
+        run: |
+          set -euo pipefail
+          verified="$RUNNER_TEMP/spotless-verified-maven"
+          coord=org/tukaani/xz/1.12
+          jar=xz-1.12.jar
+          digest=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b
+          mkdir -p "$verified/$coord"
+          for repo in https://maven-central.storage.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl -fSL --retry 2 --connect-timeout 10 --max-time 60 "$repo/$coord/$jar" -o "$verified/$coord/$jar.part" &&
+               printf '%s  %s\n' "$digest" "$verified/$coord/$jar.part" | sha256sum -c; then
+              mv "$verified/$coord/$jar.part" "$verified/$coord/$jar"
+              break
+            fi
+          done
+          test -s "$verified/$coord/$jar"
+          echo "SPOTLESS_VERIFIED_MAVEN=$verified" >> "$GITHUB_ENV"
+          initdir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$initdir"
+          cat > "$initdir/spotless-xz-verified.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              if (settings.rootProject.name != "Myspoti") return
+              def repos = settings.dependencyResolutionManagement.repositories
+              repos.exclusiveContent {
+                  forRepository {
+                      repos.maven {
+                          name = "SpotlessVerifiedXz"
+                          url = new File(System.getenv("SPOTLESS_VERIFIED_MAVEN")).toURI()
+                          metadataSources { artifact() }
+                      }
+                  }
+                  filter { includeVersion("org.tukaani", "xz", "1.12") }
+              }
+          }
+          GRADLE
+      - name: Build every variant with the same probe
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/apks"
+          command -v ffmpeg > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=720x1280:rate=30 -t 8 -c:v libx264 -profile:v main -pix_fmt yuv420p "$RUNNER_TEMP/probe-canvas.mp4"
+          grep -v '^#' ../tools/perf/slow/variants-player.txt | while read -r name ref experiments; do
+            git -C .. fetch -q --depth 1 origin "$ref"
+            git -C .. worktree add -q "$RUNNER_TEMP/$name" FETCH_HEAD
+            # shellcheck disable=SC2086
+            python3 ../tools/perf/slow/patch.py "$RUNNER_TEMP/$name" $experiments
+            mkdir -p "$RUNNER_TEMP/$name/base/app/src/androidTest/assets"
+            cp "$RUNNER_TEMP/probe-canvas.mp4" "$RUNNER_TEMP/$name/base/app/src/androidTest/assets/"
+            (cd "$RUNNER_TEMP/$name/base" && ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=arm64-v8a < /dev/null)
+            cp "$RUNNER_TEMP/$name"/base/app/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/$name.apk"
+            cp "$RUNNER_TEMP/$name"/base/app/build/outputs/apk/androidTest/debug/*.apk "$RUNNER_TEMP/apks/$name-test.apk"
+          done
+      - name: Boot the emulator
+        run: |
+          set -euo pipefail
+          bash ../tools/perf/avd.sh
+          bash ../tools/perf/boot.sh
+          mkdir -p "$RUNNER_TEMP/perf"
+      - name: Probe every variant, taking turns
+        timeout-minutes: 55
+        run: bash ../tools/perf/slow/run.sh "$RUNNER_TEMP/apks" "$RUNNER_TEMP/perf/player.txt" 2 ../tools/perf/slow/variants-player.txt probePlayer full-bleed
+      - name: Commit the figures to the preview-shots branch
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/perf"
+          test -n "$(find "$out" -type f -print -quit)"
+          slug="$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '-')"
+          name="$(git log -1 --format=%an)"
+          email="$(git log -1 --format=%ae)"
+          tree="$RUNNER_TEMP/preview-shots"
+          git init -q -b preview-shots "$tree"
+          cd "$tree"
+          git config user.name "$name"
+          git config user.email "$email"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          saved=
+          for attempt in 1 2 3 4 5 6; do
+            found=0
+            git ls-remote --exit-code --heads origin preview-shots > /dev/null || found=$?
+            if [ "$found" = 0 ]; then
+              git fetch -q --depth 1 origin preview-shots && git checkout -q -f -B preview-shots FETCH_HEAD || { sleep 10; continue; }
+            elif [ "$found" != 2 ]; then
+              sleep 10; continue
+            fi
+            rm -rf "perf/$slug"
+            mkdir -p "perf/$slug"
+            cp -R "$out/." "perf/$slug/"
+            git add -A "perf/$slug"
+            git diff --cached --quiet || git commit -q -m "Add performance figures of $GITHUB_REF_NAME (${GITHUB_SHA:0:8})"
+            if git push -q origin HEAD:refs/heads/preview-shots; then saved=1; break; fi
+            sleep $((attempt * 5))
+          done
+          test -n "$saved"

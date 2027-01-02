@@ -91,7 +91,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/perf"
       - name: Probe every variant, taking turns
         timeout-minutes: 55
-        run: bash ../tools/perf/slow/run.sh "$RUNNER_TEMP/apks" "$RUNNER_TEMP/perf/slow.txt" 2
+        run: bash ../tools/perf/slow/run.sh "$RUNNER_TEMP/apks" "$RUNNER_TEMP/perf/slow.txt" 2 ../tools/perf/slow/variants.txt probeSlow home playlist search settings
       - name: Commit the figures to the preview-shots branch
         if: ${{ !cancelled() }}
         env:

@@ -699,6 +699,12 @@ private class PlayerCanvas(val url: String?) {
 @Composable
 private fun PlayerCanvasFrame(canvas: PlayerCanvas, playing: Boolean, modifier: Modifier) {
     val url = canvas.url ?: return
+    // For the diagnostic report: a moving picture redraws the player's page at its own rate.
+    val moving = playing && canvas.shown
+    androidx.compose.runtime.DisposableEffect(moving) {
+        app.myspoti.AppFrames.movingArt = moving
+        onDispose { app.myspoti.AppFrames.movingArt = false }
+    }
     androidx.compose.runtime.key(canvas) {
         com.music.spotui.ui.screens.CanvasVideo(
             url = url,

@@ -58,6 +58,11 @@ internal class FrameDigest {
         var minRate = Int.MAX_VALUE
         var maxRate = 0
         var materials = 0
+        /** What the GPU spent, where Android says (12 and later). */
+        val gpu = IntArray(251)
+        var gpuFrames = 0L
+        /** Frames drawn while the player's artwork was moving behind the controls. */
+        var movingArt = 0L
 
         private fun percentile(samples: IntArray, count: Long, q: Int): String {
             if (count == 0L) return "n/a"
@@ -78,8 +83,11 @@ internal class FrameDigest {
             val material = FrameMaterial.entries.filter { materials and (1 shl it.ordinal) != 0 }.joinToString("/")
             val timing = if (deadlines == 0L) "deadline=n/a" else "missed=$missed/$deadlines " +
                 "overrun95/99ms=${percentile(overrun, deadlines, 95)}/${percentile(overrun, deadlines, 99)}"
+            val render = if (gpuFrames == 0L) "" else " gpu50/95/99ms=${percentile(gpu, gpuFrames, 50)}/" +
+                "${percentile(gpu, gpuFrames, 95)}/${percentile(gpu, gpuFrames, 99)}"
+            val moving = if (movingArt == 0L) "" else " movingArtFrames=$movingArt"
             return "frames=$frames jank=$jank displayHz=$hz material=$material " +
-                "ui95/99ms=${percentile(ui, frames, 95)}/${percentile(ui, frames, 99)} worstUiMs=$worstMs $timing"
+                "ui95/99ms=${percentile(ui, frames, 95)}/${percentile(ui, frames, 99)} worstUiMs=$worstMs $timing$render$moving"
         }
     }
 
@@ -106,6 +114,17 @@ internal class FrameDigest {
         b.materials = b.materials or (1 shl material.ordinal)
     }
 
+    /** The other half of a frame, which arrives by itself: the GPU's time and whether artwork was moving. */
+    @Synchronized
+    fun addRender(surface: FrameSurface, gpuNanos: Long, movingArt: Boolean) {
+        val b = stats[surface.ordinal]
+        if (gpuNanos > 0) {
+            b.gpuFrames++
+            b.gpu[minOf(millis(gpuNanos), 250L).toInt()]++
+        }
+        if (movingArt) b.movingArt++
+    }
+
     @Synchronized
     fun report(clear: Boolean = false): List<Pair<String, String>> = buildList {
         FrameSurface.entries.forEach { surface ->
@@ -127,5 +146,6 @@ internal class FrameDigest {
 internal object AppFrames {
     @Volatile var surface = FrameSurface.START
     @Volatile var material = FrameMaterial.DEFAULT
+    @Volatile var movingArt = false
     val local = FrameDigest()
 }

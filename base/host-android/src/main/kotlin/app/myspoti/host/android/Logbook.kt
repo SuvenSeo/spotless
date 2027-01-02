@@ -182,6 +182,12 @@ object Logbook {
             }
             add("process" to "importance ${me.importance} ($importance)")
         }
+        // Heat slows the GPU: 0 none, 1 light, 2 moderate, 3 severe and up.
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                add("thermal" to "status ${context.getSystemService(android.os.PowerManager::class.java).currentThermalStatus}")
+            }
+        }
         add("maker" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
     }
 

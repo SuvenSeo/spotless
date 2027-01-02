@@ -80,7 +80,8 @@ class MyspotiApplication : Application() {
         // The report's header: the extensions installed, with their versions.
         app.myspoti.host.android.Logbook.headerExtras = {
             val all = com.music.spotui.extensions.Extensions.registry.value.extensions
-            listOf("extensions" to (all.joinToString { "${it.id} ${it.version}${if (it.enabled) "" else " (off)"}" }.ifEmpty { "none" })) + AppFrames.local.report()
+            listOf("extensions" to (all.joinToString { "${it.id} ${it.version}${if (it.enabled) "" else " (off)"}" }.ifEmpty { "none" }),
+                "compiled" to compiledState()) + AppFrames.local.report()
         }
         app.myspoti.host.android.Logbook.playbackExtras = {
             val pref = com.music.spotui.data.preferences.StrictLosslessPref
@@ -101,6 +102,20 @@ class MyspotiApplication : Application() {
         // A TV: what it has no screen for, off; the energy saver on when it is short of means.
         com.music.spotui.ui.tv.TvCaps.apply(this)
     }
+
+    /**
+     * Whether Android has compiled the app ahead of time with its profile. After an update from inside the
+     * app it has not until the phone next idles on charge, and until then screens open more slowly.
+     */
+    private fun compiledState(): String = runCatching {
+        val status = androidx.profileinstaller.ProfileVerifier.getCompilationStatusAsync()
+            .get(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+        when {
+            status.isCompiledWithProfile -> "yes, with the app's profile"
+            status.hasProfileEnqueuedForCompilation() -> "not yet (Android has the profile, waits for an idle charge)"
+            else -> "no (profile result ${status.profileInstallResultCode})"
+        }
+    }.getOrDefault("not known yet")
 
     /**
      * The quality and the extensions' settings are the account's (see ProfilePrefs): when another

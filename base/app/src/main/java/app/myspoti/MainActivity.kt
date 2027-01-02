@@ -247,6 +247,7 @@ class MainActivity : AppCompatActivity() {
         // JankStats requires a non-null Window.peekDecorView(). The root is
         // installed now, still before the first frame or onStart.
         watchJank()
+        watchRenderTimes()
         installPhoneFullScreen(tv)
         // Debug builds: `am start ... --ez showPlayer true` shows the Web Player page full screen.
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -453,6 +454,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** GPU time per frame for the diagnostic report, read off the UI thread. Android 12 and later say it. */
+    private var renderTimes: android.os.HandlerThread? = null
+
+    private fun watchRenderTimes() {
+        if (renderTimes != null || android.os.Build.VERSION.SDK_INT < 31) return
+        val thread = android.os.HandlerThread("frame-times").apply { start() }
+        renderTimes = thread
+        runCatching {
+            window.addOnFrameMetricsAvailableListener({ _, metrics, _ ->
+                AppFrames.local.addRender(AppFrames.surface,
+                    metrics.getMetric(android.view.FrameMetrics.GPU_DURATION), AppFrames.movingArt)
+            }, android.os.Handler(thread.looper))
+        }
+    }
+
     private fun watchJank() {
         if (jank != null) return
         jank = runCatching {
@@ -507,6 +523,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        renderTimes?.quitSafely()
+        renderTimes = null
         // JankStats has no stop of its own: turning tracking off is what detaches its listener.
         runCatching { jank?.isTrackingEnabled = false }
         jank = null

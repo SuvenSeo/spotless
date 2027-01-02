@@ -40,6 +40,18 @@ class FrameDigestTest {
         assertTrue(text.contains("missed=5/100 overrun95/99ms=0/8"))
     }
 
+    @Test fun gpuTimeAndMovingArtworkAreReportedBesideTheFrames() {
+        val d = FrameDigest()
+        d.add(FrameSurface.PLAYER, FrameMaterial.LENS, 120, 3_000_000, false, 2_000_000)
+        d.addRender(FrameSurface.PLAYER, 8_500_000, true)
+        d.addRender(FrameSurface.PLAYER, 0, false)
+        val text = d.report().single().second
+        assertTrue(text, text.contains("gpu50/95/99ms=9/9/9 movingArtFrames=1"))
+        assertTrue(d.report(clear = true).isNotEmpty())
+        d.add(FrameSurface.PLAYER, FrameMaterial.LENS, 120, 3_000_000, false, 2_000_000)
+        assertTrue(!d.report().single().second.contains("gpu"))
+    }
+
     @Test fun routeDoesNotCarryIdentity() {
         assertEquals(FrameSurface.COLLECTION, FrameSurface.from("playlist/private-id?name=private", false, false))
         assertEquals(FrameSurface.OTHER, FrameSurface.from("unknown/private-id", false, false))

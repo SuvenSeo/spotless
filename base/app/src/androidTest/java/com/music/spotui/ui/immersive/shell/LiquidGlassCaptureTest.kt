@@ -170,6 +170,36 @@ class LiquidGlassCaptureTest {
         playerScreens(ThemeMode.LIGHT, "light", fullBleed = false)
     }
 
+    /** The pages, sheets and states the other screens leave out. Each is a picture or two, so "-e screens" can take a few at a time. */
+    @Test fun screensExtraDark() = extraScreens(ThemeMode.DARK, "dark")
+
+    @Test fun screensExtraLight() = extraScreens(ThemeMode.LIGHT, "light")
+
+    private fun extraScreens(mode: ThemeMode, theme: String) = eachScreen(mode, theme) { visit ->
+        for ((name, page) in listOf(
+            "library" to CaptureScreen.LIBRARY, "album" to CaptureScreen.ALBUM, "artist" to CaptureScreen.ARTIST,
+        )) {
+            visit(name, { screen = page }) {
+                shoot("$theme-$name")
+                scrollPage()
+                shoot("$theme-$name-scrolled")
+            }
+        }
+        for ((name, page) in listOf(
+            "home-loading" to CaptureScreen.HOME_LOADING, "home-error" to CaptureScreen.HOME_ERROR,
+            "playlist-loading" to CaptureScreen.PLAYLIST_LOADING, "playlist-error" to CaptureScreen.PLAYLIST_ERROR,
+            "playlist-empty" to CaptureScreen.PLAYLIST_EMPTY, "search-typed" to CaptureScreen.SEARCH_TYPED,
+        )) {
+            visit(name, { screen = page }) { shoot("$theme-$name") }
+        }
+        for ((name, opened) in listOf(
+            "song-menu" to CaptureOver.SONG_MENU, "sleep-timer" to CaptureOver.SLEEP_TIMER,
+            "update-sheet" to CaptureOver.UPDATE, "welcome" to CaptureOver.WELCOME,
+        )) {
+            visit(name, { screen = CaptureScreen.HOME; over = opened }) { shoot("$theme-$name") }
+        }
+    }
+
     private fun screens(mode: ThemeMode, theme: String, everything: Boolean) = eachScreen(mode, theme) { visit ->
         visit("one-dock", { OneDockPref.set(app, true) }) {
             shoot("$theme-one-dock")
@@ -373,8 +403,8 @@ class LiquidGlassCaptureTest {
             scene.setUp()
             val generated = scene.screen in setOf(CaptureScreen.BUSY, CaptureScreen.APPLE_SEARCH, CaptureScreen.APPLE_NEW)
             if (!generated || scene.player) scene.fixture = fixture
-            if (scene.player) fixture.fillQueue()
-            if (scene.screen == CaptureScreen.SEARCH) fixture.fillBrowse()
+            if (scene.queued) fixture.fillQueue()
+            if (scene.screen == CaptureScreen.SEARCH || scene.screen == CaptureScreen.SEARCH_TYPED) fixture.fillBrowse()
         }
         val shown = instrumentation.startActivitySync(
             Intent(app, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -405,7 +435,7 @@ class LiquidGlassCaptureTest {
                 OneDockPref.set(app, false)
                 FullScreenPref.set(app, true)
                 PlayerStylePref.set(app, PlayerStyle.ORIGINAL)
-                if (scene.player) CaptureFixture.emptyQueue()
+                if (scene.queued) CaptureFixture.emptyQueue()
             }
             activity = null
             SystemClock.sleep(1_000)
@@ -596,6 +626,12 @@ private class Stage {
 
     var dialog by mutableStateOf(false)
 
+    /** A sheet of the app's own, or its first screen, over the page. */
+    var over by mutableStateOf<CaptureOver?>(null)
+
+    /** The player and the sleep timer both read the queue. */
+    val queued get() = player || over == CaptureOver.SLEEP_TIMER
+
     @Volatile var mini: Rect? = null
     @Volatile var glass = false
 }
@@ -620,7 +656,9 @@ private fun CaptureShell(stage: Stage, cover: String) {
                 nav, startDestination = stage.screen.route, modifier = Modifier.fillMaxSize(),
                 enterTransition = { fadeIn(tween(PAGE_FADE_MS)) }, exitTransition = { fadeOut(tween(PAGE_FADE_MS)) },
             ) {
-                composable(CaptureScreen.PLAYLIST.route) { Faded { stage.fixture?.let { CapturePlaylist(nav, it) } } }
+                composable(CaptureScreen.PLAYLIST.route) { Faded { stage.fixture?.let { CaptureCollection(nav, it, stage.screen) } } }
+                composable(CaptureScreen.ALBUM.route) { Faded { stage.fixture?.let { CaptureCollection(nav, it, stage.screen) } } }
+                composable(CaptureScreen.ARTIST.route) { Faded { stage.fixture?.let { CaptureArtist(nav, it) } } }
                 composable(CaptureScreen.SETTINGS.route) { Faded { ImmersiveSettingsScreen(nav) } }
                 composable(Routes.Home.route) { Faded {
                     val made = stage.fixture
@@ -628,6 +666,8 @@ private fun CaptureShell(stage: Stage, cover: String) {
                         AppleNewScene()
                     } else if (stage.screen == CaptureScreen.HOME && made != null) {
                         CaptureHome(nav, made)
+                    } else if (stage.screen == CaptureScreen.HOME_LOADING || stage.screen == CaptureScreen.HOME_ERROR) {
+                        CaptureHomeState(nav, failed = stage.screen == CaptureScreen.HOME_ERROR)
                     } else {
                         val list = rememberLazyListState()
                         val further = with(LocalDensity.current) { 80.dp.roundToPx() }
@@ -635,10 +675,15 @@ private fun CaptureShell(stage: Stage, cover: String) {
                         BusyPage("Good evening", 0, list)
                     }
                 } }
-                composable(Routes.Library.route) { Faded { BusyPage("Library", 5, rememberLazyListState()) } }
+                composable(Routes.Library.route) { Faded {
+                    val made = stage.fixture
+                    if (stage.screen == CaptureScreen.LIBRARY && made != null) CaptureLibrary(nav, made)
+                    else BusyPage("Library", 5, rememberLazyListState())
+                } }
                 composable(Routes.Search.route) { Faded {
                     if (stage.screen == CaptureScreen.APPLE_SEARCH) AppleSearchScene()
                     else if (stage.screen == CaptureScreen.SEARCH) ImmersiveSearchScreen(nav)
+                    else if (stage.screen == CaptureScreen.SEARCH_TYPED) CaptureSearchTyped(nav)
                     else BusyPage("Search", 9, rememberLazyListState())
                 } }
             }
@@ -663,6 +708,8 @@ private fun CaptureShell(stage: Stage, cover: String) {
             if (stage.dialog) CaptureDialog(onDismiss = { stage.dialog = false })
             val made = stage.fixture
             if (stage.player && made != null) CapturePlayer(nav, made, glass)
+            val over = stage.over
+            if (over != null && made != null) CaptureOverlay(over, nav, made, onDismiss = { stage.over = null })
         }
     }
 }

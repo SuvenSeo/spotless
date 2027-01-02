@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,14 +23,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.music.spotui.data.Connection
+import com.music.spotui.data.api.Api
+import com.music.spotui.data.api.AppUpdater
 import com.music.spotui.data.api.Response
+import com.music.spotui.data.api.UpdateChecker
+import com.music.spotui.data.entity.AccountModel
+import com.music.spotui.data.entity.AlbumsModel
+import com.music.spotui.data.entity.ArtistOverviewModel
+import com.music.spotui.data.entity.ArtistTrackUi
+import com.music.spotui.data.entity.ArtistsModel
 import com.music.spotui.data.entity.ContextPageModel
 import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
+import com.music.spotui.data.entity.LibraryEntry
 import com.music.spotui.data.entity.LyricLine
 import com.music.spotui.data.entity.Lyrics
 import com.music.spotui.data.entity.SongsModel
@@ -41,16 +52,27 @@ import com.music.spotui.ui.immersive.player.ImmersivePlayerActions
 import com.music.spotui.ui.immersive.player.ImmersivePlayerState
 import com.music.spotui.ui.immersive.player.playerTouchShield
 import com.music.spotui.ui.immersive.screens.FrontRowSession
+import com.music.spotui.ui.immersive.screens.ImmersiveArtistScreen
 import com.music.spotui.ui.immersive.screens.ImmersiveContextPage
 import com.music.spotui.ui.immersive.screens.ImmersiveHomeContent
+import com.music.spotui.ui.immersive.screens.ImmersiveLibraryScreen
+import com.music.spotui.ui.immersive.screens.ImmersiveSearchScreen
 import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
+import com.music.spotui.ui.immersive.sheets.ImmersiveSleepTimerSheet
+import com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheet
+import com.music.spotui.ui.immersive.sheets.SpotlessUpdateSheet
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.screens.ContextViewModel
+import com.music.spotui.ui.screens.WelcomeScreen
+import com.music.spotui.ui.viewmodel.ArtistViewModel
+import com.music.spotui.ui.viewmodel.LibraryViewModel
 import com.music.spotui.ui.viewmodel.LyricsViewModel
+import com.music.spotui.ui.viewmodel.SearchViewModel
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** The page a capture opens on. */
 internal enum class CaptureScreen(val route: String) {
@@ -64,7 +86,21 @@ internal enum class CaptureScreen(val route: String) {
     /** Pages laid out as Apple Music's Search and New, for setting the glass beside Apple's ([AppleSearchScene]). */
     APPLE_SEARCH(Routes.Search.route),
     APPLE_NEW(Routes.Home.route),
+
+    /** The rest of the app's own pages, and the states a page passes through. */
+    LIBRARY(Routes.Library.route),
+    ALBUM(Routes.Album.route),
+    ARTIST(Routes.Artist.route),
+    HOME_LOADING(Routes.Home.route),
+    HOME_ERROR(Routes.Home.route),
+    PLAYLIST_LOADING("playlist"),
+    PLAYLIST_ERROR("playlist"),
+    PLAYLIST_EMPTY("playlist"),
+    SEARCH_TYPED(Routes.Search.route),
 }
+
+/** What a capture opens over its page. */
+internal enum class CaptureOver { SONG_MENU, SLEEP_TIMER, UPDATE, WELCOME }
 
 /** Made-up music with covers drawn here, for the app's own screens. Nothing in it is asked of a network. */
 internal class CaptureFixture(private val app: Context) {
@@ -100,6 +136,54 @@ internal class CaptureFixture(private val app: Context) {
     val playing = ImmersivePlayerState(
         title = SONG, artist = ARTIST, album = "Colour Study", coverUrl = cover(5, 1200), playing = true,
         positionMs = { 74_000L }, durationMs = 214_000L, liked = true, contextName = "Night Ferry", song = current,
+    )
+
+    val emptyPlaylist = playlist.copy(
+        uri = "spotify:playlist:captureempty", name = "First Coffee", description = "", metaLine = "0 songs", tracks = emptyList(),
+    )
+
+    val album = ContextPageModel(
+        uri = "spotify:album:capture", type = "album", name = "Colour Study", coverUri = cover(5, 1200),
+        ownerName = ARTIST, metaLine = "2026", releaseDate = "2026-05-15", label = "Small Hours Records",
+        tracks = songs.take(NAMES.size).map { it.copy(singer = ARTIST, coverUri = covers[5]) },
+    )
+
+    /** The menu's song: with an id of its own, or most of its rows are switched off. */
+    val menuSong = current.copy(spotifyTrackId = "capture000000000000000")
+
+    val library = listOf(
+        LibraryEntry(Api.HomeCache.LIKED_SONGS_ID, "Liked Songs", "", covers[2], isPlaylist = true),
+    ) + List(MIXES.size + NAMES.size) { i ->
+        if (i % 5 < 2 && i / 5 * 2 + i % 5 < MIXES.size) {
+            val at = i / 5 * 2 + i % 5
+            LibraryEntry(
+                "capturelist$i", MIXES[at], "Playlist • Mira Fields", covers[(at + 1) % covers.size],
+                isPlaylist = true, uri = "spotify:playlist:capturelist$i", pinned = i == 0,
+            )
+        } else {
+            val artist = PEOPLE[i % PEOPLE.size]
+            LibraryEntry(
+                "capturelist$i", NAMES[i % NAMES.size], "Album • $artist", covers[(i * 3) % covers.size],
+                isPlaylist = false, artists = artist, uri = "spotify:album:capturelist$i",
+            )
+        }
+    }
+
+    val followed = List(4) { ArtistsModel(PEOPLE[it + 1], covers[(it * 2 + 1) % covers.size], "captureartist$it") }
+
+    val artist = ArtistOverviewModel(
+        id = ARTIST_ID, name = ARTIST, verified = true, monthlyListeners = 1_284_000L,
+        biography = "Three friends, one rented room over a newspaper stand, and songs written after the last train.",
+        headerImage = cover(1, 1200), avatarImage = covers[1],
+        topTracks = songs.take(8).mapIndexed { i, song -> ArtistTrackUi(song.copy(singer = ARTIST), 9_400_000L / (i + 1)) },
+        popularReleases = List(8) { i -> release(i, ARTIST, if (i % 2 == 0) "album" else "single") },
+        appearsOn = List(4) { i -> release(i + 8, PEOPLE[i + 1], "album") },
+        relatedArtists = followed,
+    )
+
+    private fun release(i: Int, by: String, type: String) = AlbumsModel(
+        id = 900 + i, artists = by, coverUri = covers[(i * 3 + 2) % covers.size], name = NAMES[(i + 4) % NAMES.size],
+        time = "${2026 - i}-03-08", type = type, spotifyId = "capturerelease$i",
     )
 
     private fun mix(i: Int, line: String) =
@@ -192,6 +276,91 @@ internal fun CaptureHome(nav: NavController, made: CaptureFixture) {
     ImmersiveHomeContent(nav, feed, facet, made.session, emptyList(), selectFacet = { facet = it }, retry = {})
 }
 
+/** Home before its first answer, and when none came. Nothing plays yet: with a song on, its card stands in for the shimmer. */
+@Composable
+internal fun CaptureHomeState(nav: NavController, failed: Boolean) {
+    val feed = remember(failed) { if (failed) Response.Error<HomeFeedModel>("timeout") else Response.Loading<HomeFeedModel>() }
+    ImmersiveHomeContent(nav, feed, "", null, emptyList(), selectFacet = {}, retry = {})
+}
+
+/** The collection page showing [page], whatever state that is. */
+@Composable
+private fun CaptureState(nav: NavController, page: Response<ContextPageModel>, type: String) {
+    val vm: ContextViewModel = viewModel()
+    val shown = remember { page }
+    ImmersiveContextPage(nav, vm, shown, pageType = type)
+}
+
+/** The collection page a [screen] asks for. */
+@Composable
+internal fun CaptureCollection(nav: NavController, made: CaptureFixture, screen: CaptureScreen) {
+    when (screen) {
+        CaptureScreen.ALBUM -> CaptureState(nav, Response.Success(made.album), "album")
+        CaptureScreen.PLAYLIST_LOADING -> CaptureState(nav, Response.Loading(), "playlist")
+        CaptureScreen.PLAYLIST_ERROR -> CaptureState(nav, Response.Error("timeout"), "playlist")
+        CaptureScreen.PLAYLIST_EMPTY -> CaptureState(nav, Response.Success(made.emptyPlaylist), "playlist")
+        else -> CapturePlaylist(nav, made)
+    }
+}
+
+/** The library, its view model (the one the screen takes) holding made-up lists. */
+@Composable
+internal fun CaptureLibrary(nav: NavController, made: CaptureFixture) {
+    val vm: LibraryViewModel = viewModel()
+    val entries = remember(made) { Response.Success(made.library) }
+    val account = remember { Response.Success(AccountModel(name = "Mira Fields")) }
+    Hold(vm.entries, entries)
+    Hold(vm.account, account)
+    Hold(vm.followedArtists, made.followed)
+    ImmersiveLibraryScreen(nav)
+}
+
+/** The artist page, its view model told that this artist is already loaded, so it asks for nothing. */
+@Composable
+internal fun CaptureArtist(nav: NavController, made: CaptureFixture) {
+    val vm: ArtistViewModel = viewModel()
+    remember(vm) {
+        ArtistViewModel::class.java.getDeclaredField("loadedOverview").apply { isAccessible = true }.set(vm, ARTIST_ID)
+        vm
+    }
+    val overview = remember(made) { Response.Success(made.artist) }
+    Hold(vm.overview, overview)
+    ImmersiveArtistScreen(nav, ARTIST, ARTIST_ID)
+}
+
+/** Search with words typed and an empty answer to them. The words are set, not searched for, so nothing is asked. */
+@Composable
+internal fun CaptureSearchTyped(nav: NavController) {
+    val vm: SearchViewModel = viewModel()
+    remember(vm) {
+        vm.query = "qwertyuiop"
+        vm
+    }
+    ImmersiveSearchScreen(nav)
+}
+
+/** Keeps [value] in a view model's own flow, also when its look-up comes back with nothing. */
+@Composable
+private fun <T> Hold(flow: StateFlow<T>, value: T) {
+    val held = remember(flow, value) { (flow as MutableStateFlow<T>).also { it.value = value } }
+    LaunchedEffect(held, value) { held.collect { if (it != value) held.value = value } }
+}
+
+/** The app's own sheets, and its first screen, over whatever page is up. Their buttons are never pressed here. */
+@Composable
+internal fun CaptureOverlay(over: CaptureOver, nav: NavController, made: CaptureFixture, onDismiss: () -> Unit) {
+    when (over) {
+        CaptureOver.SONG_MENU -> ImmersiveSongOptionsSheet(made.menuSong, nav, LocalContext.current, onDismiss)
+        CaptureOver.SLEEP_TIMER -> ImmersiveSleepTimerSheet(onDismiss)
+        // No file to download: the sheet would ask the network for its size.
+        CaptureOver.UPDATE -> SpotlessUpdateSheet(
+            remember { UpdateChecker.Release(version = "99.0.0", pageUrl = "", notes = UPDATE_NOTES) },
+            AppUpdater.State.Idle, onUpdate = {}, onLater = onDismiss,
+        )
+        CaptureOver.WELCOME -> WelcomeScreen(onLogin = {})
+    }
+}
+
 /** The player as its overlay shows it: over everything, on a recording of its own for the glass. */
 @Composable
 internal fun CapturePlayer(nav: NavController, made: CaptureFixture, glass: Boolean) {
@@ -220,6 +389,15 @@ internal fun CaptureDialog(onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = Immersive.BodyStrong) } },
     )
 }
+
+private const val ARTIST_ID = "captureartist"
+
+private val UPDATE_NOTES = """
+    Smoother scrolling: Long lists keep their pace, also while covers load.
+    Library search: Finds a list by any of its words, in any order.
+    Queue: Songs you add stay where you put them.
+    Quieter updates: The download waits for Wi-Fi if you ask it to.
+""".trimIndent()
 
 private val MIXES = listOf("Night Ferry", "Daylight Mix", "Slow Kitchen", "Rain on Glass", "Long Way Home", "First Coffee", "Neon Garden")
 

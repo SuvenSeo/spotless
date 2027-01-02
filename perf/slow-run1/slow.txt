@@ -1,0 +1,528 @@
+round 1 old | home frames 98 ui p50 7 p90 72 p99 190 max 196 over50 15 over100 6 sum 2378 delaySum 30566 animSum 1195 layoutSum 31 drawSum 1128 syncSum 311
+round 1 old | home worst delay 577 input 0 anim 171 layout 0 draw 24 sync 0
+round 1 old | home worst delay 701 input 0 anim 1 layout 0 draw 6 sync 0
+round 1 old | home worst delay 550 input 0 anim 77 layout 0 draw 68 sync 13
+round 1 old | home worst delay 597 input 0 anim 52 layout 0 draw 43 sync 0
+round 1 old | home worst delay 688 input 0 anim 0 layout 0 draw 1 sync 11
+round 1 old | home worst delay 600 input 0 anim 62 layout 0 draw 10 sync 0
+round 1 old | home slowFrames 87 samplesInThem 3759 of 4042
+round 1 old | home stack x3569 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 old | home stack x12 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 old | home stack x2 SlotTableKt.updateGroupSize:4039 SlotTableKt.access$updateGroupSize:1 SlotWriter.endGroup:2081 |
+round 1 old | home stack x2 Preconditions.checkIndex:267 Objects.checkIndex:359 ArrayList.get:434 |
+round 1 old | home stack x2 MessageQueue.nativePollOnce:-2 MessageQueue.next:335 Looper.loopOnce:162 |
+round 1 old | home stack x2 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 1 old | home stack x2 Float.isNaN:497 GraphicsLayerOwnerLayer.getInverseMatrix-3i98HWw:403 GraphicsLayerOwnerLayer.mapOffset-8S9VItk:320 |
+round 1 old | home stack x2 Object.identityHashCode:134 Object.hashCode:122 ScatterMap.contains:2006 |
+round 1 old | home stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 1 old | home stack x2 Class.getComponentType:1419 Class.isArray:860 Class.isAssignableFrom:810 |
+round 1 old | home stack x2 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 1 old | home stack x1 ThreadLocal.getMap:254 ThreadLocal.get:163 AnimationUtils.lockAnimationClock:89 |
+round 1 old | home stack x1 LayoutNode.getLayoutState$ui:270 LookaheadCapablePlaceable.updatePlacedUnderMotionFrameOfReference:90 Placeable$PlacementScope.handleMotionFrameOfReferencePlacement:516 |
+round 1 old | home stack x1 SlotWriter.forAllDataInRememberOrder:4366 ComposerKt.removeCurrentGroup:1316 SlotTable.clear:181 |
+round 1 old | playlist frames 198 ui p50 11 p90 77 p99 138 max 166 over50 43 over100 8 sum 5577 delaySum 22111 animSum 3721 layoutSum 36 drawSum 1604 syncSum 370
+round 1 old | playlist worst delay 313 input 4 anim 126 layout 0 draw 35 sync 0
+round 1 old | playlist worst delay 401 input 0 anim 12 layout 0 draw 3 sync 16
+round 1 old | playlist worst delay 371 input 0 anim 17 layout 0 draw 12 sync 0
+round 1 old | playlist worst delay 231 input 45 anim 79 layout 0 draw 34 sync 18
+round 1 old | playlist worst delay 264 input 0 anim 94 layout 0 draw 23 sync 1
+round 1 old | playlist worst delay 269 input 0 anim 79 layout 0 draw 17 sync 1
+round 1 old | playlist slowFrames 147 samplesInThem 2636 of 3570
+round 1 old | playlist stack x2163 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 old | playlist stack x26 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 old | playlist stack x4 RectList.indexOf:444 RectManager.indexInRectList:961 RectManager.remove:481 |
+round 1 old | playlist stack x4 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 1 old | playlist stack x4 Object.identityHashCode:134 Object.hashCode:122 ScatterSet.contains:1385 |
+round 1 old | playlist stack x4 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 1 old | playlist stack x4 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 1 old | playlist stack x2 CombinedContext.get:0 Modifier$Node.getCoroutineScope:189 GlideNode$launchRequest$1.invoke:405 |
+round 1 old | playlist stack x2 Object.identityHashCode:134 Object.hashCode:122 PersistentHashMap.get:46 |
+round 1 old | playlist stack x2 Preconditions.checkIndex:267 Objects.checkIndex:359 ArrayList.get:434 |
+round 1 old | playlist stack x2 MeasurePassDelegate.getLayoutPending$ui:119 LayoutNodeLayoutDelegate.getLayoutPending$ui:110 LayoutNode.getLayoutPending$ui:1310 |
+round 1 old | playlist stack x2 MessageQueue.removeMessages:759 Handler.removeCallbacks:621 View.removeCallbacks:20332 |
+round 1 old | playlist stack x2 Object.<init>:56 Number.<init>:59 Integer.<init>:1239 |
+round 1 old | playlist stack x2 Integer.bitCount:1844 SlotTableKt.slotAnchor:4250 SlotTableKt.access$slotAnchor:1 |
+round 1 old | search frames 118 ui p50 6 p90 45 p99 113 max 132 over50 10 over100 3 sum 1808 delaySum 29178 animSum 635 layoutSum 26 drawSum 1112 syncSum 215
+round 1 old | search worst delay 543 input 0 anim 19 layout 0 draw 21 sync 2
+round 1 old | search worst delay 553 input 0 anim 3 layout 0 draw 0 sync 0
+round 1 old | search worst delay 543 input 0 anim 4 layout 0 draw 5 sync 5
+round 1 old | search worst delay 529 input 0 anim 0 layout 3 draw 12 sync 0
+round 1 old | search worst delay 534 input 0 anim 0 layout 0 draw 10 sync 0
+round 1 old | search worst delay 474 input 0 anim 16 layout 0 draw 7 sync 0
+round 1 old | search slowFrames 105 samplesInThem 3701 of 3965
+round 1 old | search stack x3600 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 old | search stack x12 GraphicsLayer.drawWithChildTracking:477 GraphicsLayer.access$drawWithChildTracking:57 GraphicsLayer$clipDrawBlock$1.invoke:70 | LayerRecorderKt.recordLayer-TdoYBX4:33 DrawBackdropNode.drawBackdropLayer$lambda$0:332 DrawBackdropNode$$ExternalSyntheticLambda5.invoke:0 DrawBackdropNode.draw:387
+round 1 old | search stack x7 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 old | search stack x2 ThreadLocal.getMap:254 ThreadLocal.get:163 AnimationUtils.lockAnimationClock:89 |
+round 1 old | search stack x2 Modifier$Node.isAttached:221 FocusTargetNode.getFocusState:83 FocusTargetNode.getFocusState:57 |
+round 1 old | search stack x1 Snapshot.getInvalid$runtime:67 SnapshotKt.readable:2124 SnapshotMutableStateImpl.getValue:142 |
+round 1 old | search stack x1 RuntimeShader.nativeCreateBuilder:-2 RuntimeShader.<init>:277 RuntimeShaderKt.RuntimeShader:24 | RuntimeShaderKt.RuntimeShader:24 RuntimeShaderCacheImpl.obtainRuntimeShader:27 BackdropEffectScopeImpl.obtainRuntimeShader:51 LensKt.liquidLens-C7FStec:63
+round 1 old | search stack x1 Empty.isActive:1418 JobSupport.isActive:176 AbstractCoroutine.isActive:64 |
+round 1 old | search stack x1 SnapshotKt.access$getGlobalSnapshot$p:1 TransparentObserverMutableSnapshot.<init>:1696 SnapshotStateObserver.observeReads:739 |
+round 1 old | search stack x1 System.arraycopy:-2 ArrayList.fastRemove:648 ArrayList.remove:515 | ImmersiveTopBarKt.ImmersiveTopBar:641 ImmersiveTopBarKt.ImmersiveTopBar$lambda$3:16 ImmersiveTopBarKt$$ExternalSyntheticLambda21.invoke:0
+round 1 old | search stack x1 ViewRootImpl.-$$Nest$mmaybeUpdateTooltip:0 ViewRootImpl$ViewPostImeInputStage.processPointerEvent:7023 ViewRootImpl$ViewPostImeInputStage.onProcess:6815 |
+round 1 old | search stack x1 Intrinsics.areEqual:169 CanvasDrawScope.configurePaint-swdJneE:611 CanvasDrawScope.drawImage-AZ2fEMs:268 | PressScaleNode.draw:143 DrawBackdropNode.draw:389
+round 1 old | search stack x1 GapComposer.getSourceMarkersEnabled$runtime:248 GapComposer.sourceInformationMarkerEnd:2478 ComposerKt.sourceInformationMarkerEnd:1165 | ImmersiveTabBarKt.rememberShowTabLabels:334 ImmersiveTabBarKt.TabBarContent$lambda$8:254 ImmersiveTabBarKt$$ExternalSyntheticLambda5.invoke:0 ImmersiveChromeKt$ImmersiveBottomChrome$13$6$1.measure-3p2s80s:359
+round 1 old | search stack x1 System.arraycopy:-2 Arrays.copyOf:3555 Arrays.copyOf:3522 | ImmersiveTabBarKt.TabIcon-sW7UJKQ:367 ImmersiveTabBarKt.TabBarContent$lambda$8$0$0$0$1:281 ImmersiveTabBarKt.$r8$lambda$iodcKCts9fx4nyNGMdyyeE0S9VE:0 ImmersiveTabBarKt$$ExternalSyntheticLambda11.invoke:0
+round 1 old | settings frames 207 ui p50 14 p90 51 p99 97 max 192 over50 22 over100 3 sum 4464 delaySum 25959 animSum 2266 layoutSum 97 drawSum 1944 syncSum 757
+round 1 old | settings worst delay 416 input 0 anim 2 layout 0 draw 10 sync 2
+round 1 old | settings worst delay 357 input 0 anim 35 layout 0 draw 35 sync 0
+round 1 old | settings worst delay 369 input 0 anim 32 layout 0 draw 23 sync 0
+round 1 old | settings worst delay 324 input 0 anim 85 layout 0 draw 12 sync 0
+round 1 old | settings worst delay 334 input 0 anim 25 layout 0 draw 23 sync 0
+round 1 old | settings worst delay 363 input 0 anim 2 layout 0 draw 5 sync 3
+round 1 old | settings slowFrames 179 samplesInThem 3239 of 3736
+round 1 old | settings stack x2989 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 old | settings stack x11 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 old | settings stack x6 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 1 old | settings stack x5 MatrixKt.isIdentity-58bKbWc:664 RectManager.boundingRectInRoot:448 RectManager.insertOrUpdateTransformedNode:400 |
+round 1 old | settings stack x3 Object.identityHashCode:134 Object.hashCode:122 ScatterSet.contains:1385 |
+round 1 old | settings stack x3 RecomposeScopeImpl.isConditional:327 CompositionImpl.addPendingInvalidationsLocked:1068 CompositionImpl.addPendingInvalidationsLocked:1084 |
+round 1 old | settings stack x3 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 1 old | settings stack x2 Float.floatToRawIntBits:-2 RectManager.boundingRectInRoot:827 RectManager.insertOrUpdateTransformedNode:400 |
+round 1 old | settings stack x2 MutableRect.getTop:34 Matrix.map-impl:151 RectManager.boundingRectInRoot:449 |
+round 1 old | settings stack x2 Object.identityHashCode:134 Object.hashCode:122 ScatterMap.containsKey:2046 |
+round 1 old | settings stack x2 RuntimeShader.nativeCreateBuilder:-2 RuntimeShader.<init>:277 RuntimeShaderKt.RuntimeShader:24 | RuntimeShaderKt.RuntimeShader:24 RuntimeShaderCacheImpl.obtainRuntimeShader:27 BackdropEffectScopeImpl.obtainRuntimeShader:51 LensKt.liquidLens-C7FStec:63
+round 1 old | settings stack x2 RectManager.boundingRectInRoot:432 RectManager.insertOrUpdateTransformedNode:400 RectManager.insertOrUpdateTransformedNodeSubhierarchy:379 |
+round 1 old | settings stack x2 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 1 old | settings stack x2 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 1 new | home frames 103 ui p50 9 p90 51 p99 488 max 571 over50 13 over100 6 sum 3421 delaySum 28679 animSum 2622 layoutSum 14 drawSum 776 syncSum 165
+round 1 new | home worst delay 1167 input 0 anim 0 layout 0 draw 6 sync 0
+round 1 new | home worst delay 1154 input 0 anim 6 layout 0 draw 1 sync 1
+round 1 new | home worst delay 1096 input 0 anim 37 layout 0 draw 13 sync 0
+round 1 new | home worst delay 1082 input 0 anim 7 layout 0 draw 6 sync 0
+round 1 new | home worst delay 1034 input 0 anim 36 layout 0 draw 14 sync 0
+round 1 new | home worst delay 550 input 0 anim 525 layout 0 draw 1 sync 0
+round 1 new | home slowFrames 63 samplesInThem 3664 of 4094
+round 1 new | home stack x2075 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 new | home stack x1365 HardwareRenderer.nCreateHardwareBitmap:-2 HardwareRenderer.createHardwareBitmap:1144 Bitmap.createBitmap:1402 | GlassFlipKt$rememberChromeFlip$1$1$2.emit:116 GlassFlipKt$rememberChromeFlip$1$1$2.emit:101
+round 1 new | home stack x6 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 new | home stack x4 Class.isInterface:846 Class.isAssignableFrom:824 Class.isInstance:774 |
+round 1 new | home stack x3 MeasurePassDelegate.getMeasurePending$ui:110 LayoutNodeLayoutDelegate.getMeasurePending$ui:101 LayoutNode.getMeasurePending$ui:1301 |
+round 1 new | home stack x3 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 1 new | home stack x2 Float.isNaN:497 Float.floatToIntBits:788 Float.compare:963 |
+round 1 new | home stack x2 ScatterMap.get:299 CompositionImpl.addPendingInvalidationsLocked:1777 CompositionImpl.addPendingInvalidationsLocked:1082 |
+round 1 new | home stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 1 new | home stack x2 Integer.valueOf:1214 DisplayManagerGlobal.getDisplayInfoLocked:193 DisplayManagerGlobal.getDisplayInfo:182 | GlassLightKt$ObserveGlassLight$3$1$listener$1.onSensorChanged:144
+round 1 new | home stack x2 Arrays.rangeCheck:728 Arrays.fill:3494 ArraysKt___ArraysJvmKt.fill:1563 |
+round 1 new | home stack x1 StaticLayout.getLineTop:1329 Layout.getLineBottom:2407 Layout.getLineBottom:2396 |
+round 1 new | home stack x1 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.get:480 CancellableContinuationImpl.getParentHandle:103 CancellableContinuationImpl.detachChild$kotlinx_coroutines_core:569 |
+round 1 new | home stack x1 MutableSnapshot.getReadOnly:914 SnapshotKt.overwritableRecord:2331 SnapshotMutableStateImpl.setValue:348 |
+round 1 new | playlist frames 232 ui p50 11 p90 88 p99 264 max 282 over50 45 over100 22 sum 7482 delaySum 20301 animSum 5574 layoutSum 37 drawSum 1642 syncSum 392
+round 1 new | playlist worst delay 561 input 2 anim 34 layout 0 draw 7 sync 0
+round 1 new | playlist worst delay 288 input 8 anim 233 layout 0 draw 22 sync 0
+round 1 new | playlist worst delay 264 input 0 anim 231 layout 0 draw 50 sync 0
+round 1 new | playlist worst delay 162 input 0 anim 257 layout 0 draw 18 sync 0
+round 1 new | playlist worst delay 182 input 0 anim 234 layout 0 draw 11 sync 0
+round 1 new | playlist worst delay 108 input 2 anim 272 layout 0 draw 3 sync 0
+round 1 new | playlist slowFrames 150 samplesInThem 2526 of 3638
+round 1 new | playlist stack x1271 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 new | playlist stack x645 HardwareRenderer.nCreateHardwareBitmap:-2 HardwareRenderer.createHardwareBitmap:1144 Bitmap.createBitmap:1402 | GlassFlipKt$rememberChromeFlip$1$1$2.emit:116 GlassFlipKt$rememberChromeFlip$1$1$2.emit:101
+round 1 new | playlist stack x16 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 new | playlist stack x7 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 1 new | playlist stack x7 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 1 new | playlist stack x6 RuntimeShader.nativeCreateBuilder:-2 RuntimeShader.<init>:277 RuntimeShaderKt.RuntimeShader:24 | RuntimeShaderKt.RuntimeShader:24 RuntimeShaderCacheImpl.obtainRuntimeShader:27 BackdropEffectScopeImpl.obtainRuntimeShader:51 LensKt.liquidLens-RzQ3ew4:88
+round 1 new | playlist stack x4 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 1 new | playlist stack x4 Class.isInterface:846 Class.isAssignableFrom:812 Class.isInstance:774 |
+round 1 new | playlist stack x3 RectList.indexOf:444 RectManager.indexInRectList:961 RectManager.remove:481 |
+round 1 new | playlist stack x3 Preconditions.checkIndex:267 Objects.checkIndex:359 ArrayList.get:434 |
+round 1 new | playlist stack x3 Class.isInterface:846 Class.isAssignableFrom:824 Class.isInstance:774 |
+round 1 new | playlist stack x3 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.valueCheck:444 |
+round 1 new | playlist stack x3 Class.getComponentType:1419 Class.isArray:860 Class.isAssignableFrom:810 |
+round 1 new | playlist stack x2 RenderNode.nCreate:-2 RenderNode.<init>:227 RenderNode.<init>:223 |
+round 1 new | search frames 131 ui p50 6 p90 77 p99 461 max 552 over50 16 over100 12 sum 4472 delaySum 30079 animSum 3639 layoutSum 25 drawSum 745 syncSum 161
+round 1 new | search worst delay 912 input 0 anim 1 layout 0 draw 2 sync 0
+round 1 new | search worst delay 284 input 0 anim 501 layout 0 draw 25 sync 0
+round 1 new | search worst delay 308 input 0 anim 458 layout 0 draw 2 sync 0
+round 1 new | search worst delay 758 input 0 anim 0 layout 0 draw 3 sync 1
+round 1 new | search worst delay 197 input 0 anim 550 layout 0 draw 2 sync 0
+round 1 new | search worst delay 695 input 0 anim 29 layout 0 draw 11 sync 0
+round 1 new | search slowFrames 81 samplesInThem 3626 of 3845
+round 1 new | search stack x2287 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 new | search stack x1137 HardwareRenderer.nCreateHardwareBitmap:-2 HardwareRenderer.createHardwareBitmap:1144 Bitmap.createBitmap:1402 | GlassFlipKt$rememberChromeFlip$1$1$2.emit:116 GlassFlipKt$rememberChromeFlip$1$1$2.emit:101
+round 1 new | search stack x7 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 new | search stack x4 RuntimeShader.nativeCreateBuilder:-2 RuntimeShader.<init>:277 RuntimeShaderKt.RuntimeShader:24 | RuntimeShaderKt.RuntimeShader:24 RuntimeShaderCacheImpl.obtainRuntimeShader:27 BackdropEffectScopeImpl.obtainRuntimeShader:51 LensKt.liquidLens-RzQ3ew4:88
+round 1 new | search stack x4 MessageQueue.nativePollOnce:-2 MessageQueue.next:335 Looper.loopOnce:162 |
+round 1 new | search stack x3 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 1 new | search stack x3 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 1 new | search stack x3 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 1 new | search stack x2 MutableVector.contains:237 Recomposer.invalidate$runtime:1583 GapComposer$CompositionContextImpl.invalidate$runtime:3014 |
+round 1 new | search stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 1 new | search stack x1 LayoutNodeLayoutDelegate.getLayoutNode$ui:31 MeasurePassDelegate.getLayoutNode:77 MeasurePassDelegate.remeasure-BRTryo0:476 | ImmersiveChromeKt$ImmersiveBottomChrome$13$1$7$1.measure-3p2s80s:371
+round 1 new | search stack x1 StaticLayout$Builder.setBreakStrategy:345 StaticLayoutFactory23.create:173 StaticLayoutFactory.create:77 | DrawBackdropNode.measure-3p2s80s:376 DrawBackdropNode.maxIntrinsicHeight:242 ImmersiveChromeKt$ImmersiveBottomChrome$13$1$7$1.measure-3p2s80s:371
+round 1 new | search stack x1 ScatterSet.contains:283 ScatterSetWrapper.contains:35 SingleSubscriptionSnapshotFlowManager.unregisterApplyObserver$lambda$0:266 |
+round 1 new | search stack x1 ThreadLocal.getMap:254 ThreadLocal.get:163 AnimationUtils.lockAnimationClock:89 |
+round 1 new | settings frames 236 ui p50 10 p90 72 p99 243 max 316 over50 28 over100 17 sum 6526 delaySum 24936 animSum 4536 layoutSum 74 drawSum 1802 syncSum 546
+round 1 new | settings worst delay 368 input 0 anim 85 layout 0 draw 13 sync 0
+round 1 new | settings worst delay 125 input 0 anim 299 layout 0 draw 17 sync 0
+round 1 new | settings worst delay 377 input 2 anim 38 layout 0 draw 5 sync 0
+round 1 new | settings worst delay 409 input 0 anim 2 layout 0 draw 2 sync 0
+round 1 new | settings worst delay 397 input 0 anim 3 layout 0 draw 2 sync 0
+round 1 new | settings worst delay 95 input 1 anim 230 layout 0 draw 44 sync 0
+round 1 new | settings slowFrames 168 samplesInThem 3137 of 3618
+round 1 new | settings stack x2044 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 new | settings stack x774 HardwareRenderer.nCreateHardwareBitmap:-2 HardwareRenderer.createHardwareBitmap:1144 Bitmap.createBitmap:1402 | GlassFlipKt$rememberChromeFlip$1$1$2.emit:116 GlassFlipKt$rememberChromeFlip$1$1$2.emit:101
+round 1 new | settings stack x15 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 new | settings stack x5 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 1 new | settings stack x4 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 1 new | settings stack x3 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.set:50 |
+round 1 new | settings stack x3 Float.intBitsToFloat:-2 MutableRect.translate-k-4lQ0M:244 RectManager.boundingRectInRoot:452 |
+round 1 new | settings stack x3 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 1 new | settings stack x2 ThreadLocal.getMap:254 ThreadLocal.get:163 Looper.myLooper:318 |
+round 1 new | settings stack x2 Pools$SimplePool.acquire:111 Pools$SynchronizedPool.acquire:171 RecordingCanvas.obtain:64 | LayerRecorderKt.recordLayer-TdoYBX4:33 DrawBackdropNode.drawBackdropLayer$lambda$0:333 DrawBackdropNode$$ExternalSyntheticLambda5.invoke:0 DrawBackdropNode.draw:388
+round 1 new | settings stack x2 MatrixKt.isIdentity-58bKbWc:664 RectManager.boundingRectInRoot:448 RectManager.insertOrUpdateTransformedNode:400 |
+round 1 new | settings stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 | ThemeModePref.getMode:79 ThemeModePref.getLight:72 Immersive.getLight:27 Immersive.getPage-0d7_KjU:30
+round 1 new | settings stack x2 Intrinsics.checkNotNullParameter:133 ImmersiveGlassKt.immersiveGlassMaterial_lUalfw8$lambda$5$0$0:2 ImmersiveGlassKt.$r8$lambda$lhxY-6HDaCYYB7WNW70MW_Z26Xw:0 | ImmersiveGlassKt.immersiveGlassMaterial_lUalfw8$lambda$5$0$0:2 ImmersiveGlassKt.$r8$lambda$lhxY-6HDaCYYB7WNW70MW_Z26Xw:0 ImmersiveGlassKt$$ExternalSyntheticLambda5.invoke:0 InverseLayerScope.inverseTransform:71
+round 1 new | settings stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 | DrawBackdropNode.draw:390
+round 1 noflip | home frames 108 ui p50 7 p90 86 p99 142 max 240 over50 18 over100 10 sum 2722 delaySum 28724 animSum 1488 layoutSum 30 drawSum 1149 syncSum 308
+round 1 noflip | home worst delay 604 input 0 anim 93 layout 0 draw 26 sync 0
+round 1 noflip | home worst delay 464 input 0 anim 193 layout 0 draw 46 sync 0
+round 1 noflip | home worst delay 609 input 6 anim 60 layout 0 draw 7 sync 0
+round 1 noflip | home worst delay 671 input 0 anim 0 layout 0 draw 1 sync 4
+round 1 noflip | home worst delay 573 input 0 anim 69 layout 0 draw 16 sync 0
+round 1 noflip | home worst delay 629 input 0 anim 0 layout 0 draw 0 sync 0
+round 1 noflip | home slowFrames 93 samplesInThem 3552 of 3996
+round 1 noflip | home stack x3324 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 noflip | home stack x9 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 noflip | home stack x3 ScopeMap.removeScope-impl:496 SnapshotStateObserver$ObservedScopeMap.recordRead:467 SnapshotStateObserver$ObservedScopeMap.recordRead:433 |
+round 1 noflip | home stack x3 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 1 noflip | home stack x2 String.charAt:-2 String.indexOf:2184 String.indexOf:2152 |
+round 1 noflip | home stack x2 TransparentObserverMutableSnapshot.setReadObserver$runtime:1704 Snapshot$Companion.restoreNonObservable:592 NodeCoordinator.onMeasured:2099 |
+round 1 noflip | home stack x2 Class.getComponentType:1419 Class.isArray:860 Class.isAssignableFrom:810 |
+round 1 noflip | home stack x2 Object.identityHashCode:134 Object.hashCode:122 ScatterMap.containsKey:2046 |
+round 1 noflip | home stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 1 noflip | home stack x2 Integer.bitCount:1844 SlotTableKt.slotAnchor:4250 SlotTableKt.access$slotAnchor:1 |
+round 1 noflip | home stack x2 DisplayEventReceiver.nativeScheduleVsync:-2 DisplayEventReceiver.scheduleVsync:318 Choreographer.scheduleVsyncLocked:990 |
+round 1 noflip | home stack x2 Pools$SimplePool.acquire:111 Pools$SynchronizedPool.acquire:171 RecordingCanvas.obtain:64 |
+round 1 noflip | home stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 | GlassHold.getHeld:28 LayerBackdropNode.onPointerEvent-H0pRuoY:121
+round 1 noflip | home stack x2 DispatchedTask.getExceptionalResult$kotlinx_coroutines_core:75 CancellableContinuationImpl.getExceptionalResult$kotlinx_coroutines_core:614 DispatchedTaskKt.resume:159 |
+round 1 noflip | playlist frames 231 ui p50 13 p90 65 p99 143 max 179 over50 33 over100 9 sum 5850 delaySum 19806 animSum 3718 layoutSum 36 drawSum 1854 syncSum 496
+round 1 noflip | playlist worst delay 209 input 3 anim 101 layout 0 draw 57 sync 11
+round 1 noflip | playlist worst delay 198 input 0 anim 93 layout 0 draw 50 sync 0
+round 1 noflip | playlist worst delay 223 input 0 anim 74 layout 0 draw 32 sync 0
+round 1 noflip | playlist worst delay 157 input 6 anim 90 layout 0 draw 30 sync 3
+round 1 noflip | playlist worst delay 183 input 5 anim 56 layout 0 draw 36 sync 0
+round 1 noflip | playlist worst delay 278 input 0 anim 1 layout 0 draw 2 sync 2
+round 1 noflip | playlist slowFrames 158 samplesInThem 2359 of 3617
+round 1 noflip | playlist stack x1796 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 noflip | playlist stack x23 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 noflip | playlist stack x9 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 1 noflip | playlist stack x6 Class.getComponentType:1419 Class.isArray:860 Class.isAssignableFrom:810 |
+round 1 noflip | playlist stack x6 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 1 noflip | playlist stack x4 Preconditions.checkIndex:267 Objects.checkIndex:359 ArrayList.get:434 |
+round 1 noflip | playlist stack x4 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 1 noflip | playlist stack x4 Class.isInterface:846 Class.isAssignableFrom:812 Class.isInstance:774 |
+round 1 noflip | playlist stack x3 SemanticsConfigurationKt.getOrNull$lambda$0:208 SemanticsConfigurationKt$$ExternalSyntheticLambda0.invoke:0 SemanticsConfiguration.getOrElseNullable:213 |
+round 1 noflip | playlist stack x3 View.isShowingLayoutBounds:6526 Api30Impl.isShowingLayoutBounds:4030 AndroidComposeView.getShowLayoutBounds:705 | DrawBackdropNode.draw:390
+round 1 noflip | playlist stack x3 Unsafe.compareAndSetReference:-2 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.compareAndSet:455 AbstractResolvableFuture$SafeAtomicHelper$$ExternalSyntheticBackportWithForwarding0.m:0 |
+round 1 noflip | playlist stack x3 DisplayEventReceiver.nativeScheduleVsync:-2 DisplayEventReceiver.scheduleVsync:318 Choreographer.scheduleVsyncLocked:990 |
+round 1 noflip | playlist stack x3 ThreadLocal.getMap:254 ThreadLocal.get:163 Looper.myLooper:318 |
+round 1 noflip | playlist stack x3 MotionEvent.getSource:2248 ViewRootImpl$SyntheticInputStage.onDeliverToNext:7213 ViewRootImpl$InputStage.forward:6252 |
+round 1 noflip | search frames 135 ui p50 6 p90 43 p99 144 max 179 over50 11 over100 10 sum 2588 delaySum 29948 animSum 1387 layoutSum 32 drawSum 1063 syncSum 282
+round 1 noflip | search worst delay 500 input 0 anim 142 layout 0 draw 25 sync 0
+round 1 noflip | search worst delay 462 input 0 anim 101 layout 0 draw 40 sync 0
+round 1 noflip | search worst delay 501 input 0 anim 0 layout 0 draw 0 sync 0
+round 1 noflip | search worst delay 493 input 0 anim 1 layout 0 draw 0 sync 3
+round 1 noflip | search worst delay 372 input 0 anim 34 layout 0 draw 75 sync 0
+round 1 noflip | search worst delay 353 input 8 anim 76 layout 0 draw 29 sync 0
+round 1 noflip | search slowFrames 122 samplesInThem 3697 of 3886
+round 1 noflip | search stack x3512 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 noflip | search stack x8 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 noflip | search stack x2 ThreadLocal.getMap:254 ThreadLocal.get:163 AnimationUtils.lockAnimationClock:89 |
+round 1 noflip | search stack x2 RuntimeShader.nativeCreateBuilder:-2 RuntimeShader.<init>:277 RuntimeShaderKt.RuntimeShader:24 | RuntimeShaderKt.RuntimeShader:24 RuntimeShaderCacheImpl.obtainRuntimeShader:27 BackdropEffectScopeImpl.obtainRuntimeShader:51 LensKt.liquidLens-RzQ3ew4:88
+round 1 noflip | search stack x2 Class.isInterface:846 Class.isAssignableFrom:812 Class.isInstance:774 |
+round 1 noflip | search stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 1 noflip | search stack x2 MessageQueue.nativePollOnce:-2 MessageQueue.next:335 Looper.loopOnce:162 |
+round 1 noflip | search stack x2 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 1 noflip | search stack x2 Object.<init>:56 NativeAllocationRegistry$CleanerThunk.<init>:288 NativeAllocationRegistry.registerNativeAllocation:270 | RenderEffectKt.RuntimeShaderEffect:41 LensKt.liquidLens-RzQ3ew4:106 ImmersiveGlassKt.immersiveGlassMaterial_lUalfw8$lambda$3$0:391 ImmersiveGlassKt.$r8$lambda$0FE0-JWtUbSadp6BwieDklW9HSs:0
+round 1 noflip | search stack x1 ScatterSet.contains:283 ScatterSetWrapper.contains:35 SingleSubscriptionSnapshotFlowManager.unregisterApplyObserver$lambda$0:266 |
+round 1 noflip | search stack x1 Intrinsics.checkNotNull:33 CompositionLocalMapKt.read:88 PersistentCompositionLocalMap.getCurrentValue:65 | ComposableSingletons$ImmersiveMiniPlayerKt.lambda_593200227$lambda$0:336 ComposableSingletons$ImmersiveMiniPlayerKt$$ExternalSyntheticLambda0.invoke:0 MotionKt.GlyphSwap$lambda$1:113 MotionKt$$ExternalSyntheticLambda3.invoke:0
+round 1 noflip | search stack x1 NodeCoordinator.headNode:106 NodeCoordinator.access$headNode:75 NodeCoordinator.head-H91voCI:1874 |
+round 1 noflip | search stack x1 GapComposer.sourceInformationMarkerStart:2474 ComposerKt.sourceInformationMarkerStart:1082 EffectsKt.SideEffect:61 | ImmersiveMiniPlayerKt.ImmersiveMiniPlayer$lambda$3:167 ImmersiveMiniPlayerKt$$ExternalSyntheticLambda4.invoke:0 ImmersiveMiniPlayerKt.ImmersiveMiniPlayer:147 ImmersiveChromeKt.ImmersiveBottomChrome$lambda$29$0$4$0:359
+round 1 noflip | search stack x1 LayoutNode.getDepth$ui:261 NodeCoordinator.findCommonAncestor$ui:1453 NodeCoordinator.localPositionOf-S_NoaFU:1105 |
+round 1 noflip | settings frames 241 ui p50 13 p90 39 p99 128 max 190 over50 21 over100 9 sum 5144 delaySum 25147 animSum 2803 layoutSum 89 drawSum 2086 syncSum 743
+round 1 noflip | settings worst delay 184 input 12 anim 98 layout 0 draw 33 sync 0
+round 1 noflip | settings worst delay 110 input 1 anim 119 layout 0 draw 68 sync 0
+round 1 noflip | settings worst delay 171 input 6 anim 87 layout 0 draw 33 sync 0
+round 1 noflip | settings worst delay 112 input 4 anim 87 layout 1 draw 87 sync 0
+round 1 noflip | settings worst delay 190 input 2 anim 71 layout 0 draw 22 sync 0
+round 1 noflip | settings worst delay 179 input 1 anim 77 layout 0 draw 26 sync 0
+round 1 noflip | settings slowFrames 214 samplesInThem 3121 of 3543
+round 1 noflip | settings stack x2752 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 1 noflip | settings stack x20 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 1 noflip | settings stack x9 MatrixKt.isIdentity-58bKbWc:664 RectManager.boundingRectInRoot:448 RectManager.insertOrUpdateTransformedNode:400 |
+round 1 noflip | settings stack x5 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 1 noflip | settings stack x4 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 1 noflip | settings stack x3 Class.isInterface:846 Class.isAssignableFrom:824 Class.isInstance:774 |
+round 1 noflip | settings stack x3 Float.floatToRawIntBits:-2 RectManager.boundingRectInRoot:827 RectManager.insertOrUpdateTransformedNode:400 |
+round 1 noflip | settings stack x3 Class.isInterface:846 Class.isAssignableFrom:812 Class.isInstance:774 |
+round 1 noflip | settings stack x3 DisplayEventReceiver.nativeScheduleVsync:-2 DisplayEventReceiver.scheduleVsync:318 Choreographer.scheduleVsyncLocked:990 |
+round 1 noflip | settings stack x3 ThreadLocal.getMap:254 ThreadLocal.get:163 ThreadLocalWorkSource.getUid:53 |
+round 1 noflip | settings stack x2 ConstraintsKt.bitsNeedForSizeUnchecked:455 ConstraintsKt.createConstraints:419 ConstraintsKt.Constraints:496 | ImmersiveChromeKt$ImmersiveBottomChrome$13$1$7$1.measure-3p2s80s:371
+round 1 noflip | settings stack x2 RuntimeShader.nativeCreateBuilder:-2 RuntimeShader.<init>:277 RuntimeShaderKt.RuntimeShader:24 | RuntimeShaderKt.RuntimeShader:24 RuntimeShaderCacheImpl.obtainRuntimeShader:27 BackdropEffectScopeImpl.obtainRuntimeShader:51 LensKt.liquidLens-RzQ3ew4:88
+round 1 noflip | settings stack x2 Placeable.getMeasuredWidth:61 MeasurePassDelegate.getMeasuredWidth:547 RectManager.insertOrUpdateTransformedNode:394 |
+round 1 noflip | settings stack x2 Math.min:1850 Matrix.map-impl:732 RectManager.boundingRectInRoot:449 |
+round 2 noflip | home frames 104 ui p50 9 p90 85 p99 161 max 303 over50 19 over100 9 sum 2910 delaySum 28115 animSum 1575 layoutSum 27 drawSum 1189 syncSum 233
+round 2 noflip | home worst delay 634 input 1 anim 126 layout 0 draw 53 sync 0
+round 2 noflip | home worst delay 691 input 0 anim 20 layout 0 draw 32 sync 0
+round 2 noflip | home worst delay 711 input 0 anim 1 layout 0 draw 0 sync 9
+round 2 noflip | home worst delay 586 input 0 anim 101 layout 0 draw 24 sync 0
+round 2 noflip | home worst delay 679 input 0 anim 14 layout 0 draw 11 sync 0
+round 2 noflip | home worst delay 667 input 0 anim 7 layout 0 draw 13 sync 0
+round 2 noflip | home slowFrames 90 samplesInThem 3419 of 3910
+round 2 noflip | home stack x3172 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 noflip | home stack x12 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 noflip | home stack x4 BinderProxy.transactNative:-2 BinderProxy.transact:584 IActivityManager$Stub$Proxy.unbindService:6091 |
+round 2 noflip | home stack x4 Bitmap.nativePrepareToDraw:-2 Bitmap.prepareToDraw:2373 AndroidImageBitmap.prepareToDraw:126 |
+round 2 noflip | home stack x4 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.set:50 |
+round 2 noflip | home stack x3 Log.println_native:-2 Log.i:190 Choreographer.doFrame:819 |
+round 2 noflip | home stack x3 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 2 noflip | home stack x2 Class.isInterface:846 Class.isAssignableFrom:824 Class.isInstance:774 |
+round 2 noflip | home stack x2 Object.identityHashCode:134 Object.hashCode:122 ScatterMap.get:1789 |
+round 2 noflip | home stack x2 Object.getClass:81 Class.isInstance:774 AtomicLongFieldUpdater$CASUpdater.accessCheck:450 |
+round 2 noflip | home stack x2 MeasurePassDelegate.getMeasurePending$ui:110 LayoutNodeLayoutDelegate.getMeasurePending$ui:101 LayoutNode.getMeasurePending$ui:1301 |
+round 2 noflip | home stack x2 Rect.set:371 ViewRootImpl.invalidate:2105 ViewRootImpl.onDescendantInvalidated:2100 |
+round 2 noflip | home stack x2 Float.intBitsToFloat:-2 IntOffsetKt.minus-Nv-tHpc:189 NodeCoordinator.fromParentPosition-8S9VItk:1291 |
+round 2 noflip | home stack x2 Object.<init>:56 Number.<init>:59 Integer.<init>:1239 |
+round 2 noflip | playlist frames 223 ui p50 12 p90 70 p99 143 max 191 over50 39 over100 13 sum 5889 delaySum 18175 animSum 3980 layoutSum 35 drawSum 1618 syncSum 366
+round 2 noflip | playlist worst delay 277 input 4 anim 112 layout 0 draw 25 sync 0
+round 2 noflip | playlist worst delay 184 input 5 anim 141 layout 0 draw 44 sync 0
+round 2 noflip | playlist worst delay 251 input 0 anim 88 layout 0 draw 26 sync 1
+round 2 noflip | playlist worst delay 189 input 0 anim 140 layout 0 draw 31 sync 0
+round 2 noflip | playlist worst delay 289 input 10 anim 17 layout 0 draw 41 sync 0
+round 2 noflip | playlist worst delay 135 input 3 anim 110 layout 0 draw 64 sync 0
+round 2 noflip | playlist slowFrames 144 samplesInThem 2107 of 3498
+round 2 noflip | playlist stack x1591 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 noflip | playlist stack x13 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 noflip | playlist stack x9 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 2 noflip | playlist stack x7 ContinuationImpl.getContext:106 ContinuationImpl.<init>:103 SuspendLambda.<init>:155 |
+round 2 noflip | playlist stack x5 Class.getComponentType:1419 Class.isArray:860 Class.isAssignableFrom:810 |
+round 2 noflip | playlist stack x5 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 noflip | playlist stack x4 RuntimeShader.nativeCreateBuilder:-2 RuntimeShader.<init>:277 RuntimeShaderKt.RuntimeShader:24 | RuntimeShaderKt.RuntimeShader:24 RuntimeShaderCacheImpl.obtainRuntimeShader:27 BackdropEffectScopeImpl.obtainRuntimeShader:51 LensKt.liquidLens-RzQ3ew4:88
+round 2 noflip | playlist stack x4 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 2 noflip | playlist stack x4 Class.isInterface:846 Class.isAssignableFrom:824 Class.isInstance:774 |
+round 2 noflip | playlist stack x4 Bitmap.nativePrepareToDraw:-2 Bitmap.prepareToDraw:2373 AndroidImageBitmap.prepareToDraw:126 |
+round 2 noflip | playlist stack x3 Preconditions.checkIndex:267 Objects.checkIndex:359 ArrayList.get:434 |
+round 2 noflip | playlist stack x3 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 2 noflip | playlist stack x3 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.valueCheck:444 |
+round 2 noflip | playlist stack x3 Unsafe.getReferenceVolatile:-2 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.get:480 LockFreeLinkedListNode.getNext:41 |
+round 2 noflip | search frames 139 ui p50 5 p90 51 p99 137 max 153 over50 15 over100 8 sum 2479 delaySum 29713 animSum 1384 layoutSum 26 drawSum 972 syncSum 420
+round 2 noflip | search worst delay 474 input 0 anim 0 layout 0 draw 0 sync 6
+round 2 noflip | search worst delay 322 input 0 anim 108 layout 0 draw 28 sync 0
+round 2 noflip | search worst delay 451 input 0 anim 4 layout 0 draw 0 sync 3
+round 2 noflip | search worst delay 327 input 0 anim 83 layout 0 draw 38 sync 0
+round 2 noflip | search worst delay 319 input 0 anim 68 layout 0 draw 51 sync 12
+round 2 noflip | search worst delay 437 input 0 anim 0 layout 0 draw 0 sync 20
+round 2 noflip | search slowFrames 128 samplesInThem 3689 of 3964
+round 2 noflip | search stack x3505 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 noflip | search stack x8 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 noflip | search stack x4 RuntimeShader.nativeCreateBuilder:-2 RuntimeShader.<init>:277 RuntimeShaderKt.RuntimeShader:24 | RuntimeShaderKt.RuntimeShader:24 RuntimeShaderCacheImpl.obtainRuntimeShader:27 BackdropEffectScopeImpl.obtainRuntimeShader:51 LensKt.liquidLens-RzQ3ew4:88
+round 2 noflip | search stack x2 Class.isAssignableFrom:827 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 noflip | search stack x2 Preconditions.checkIndex:267 Objects.checkIndex:359 ArrayList.get:434 |
+round 2 noflip | search stack x2 DisplayEventReceiver.nativeScheduleVsync:-2 DisplayEventReceiver.scheduleVsync:318 Choreographer.scheduleVsyncLocked:990 |
+round 2 noflip | search stack x2 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 noflip | search stack x1 Object.<init>:56 AccessibilityAction.<init>:528 SemanticsPropertiesKt.setTextSubstitution:1487 | ImmersiveChromeKt$ImmersiveBottomChrome$13$1$7$1.measure-3p2s80s:371
+round 2 noflip | search stack x1 Unsafe.compareAndSetInt:-2 Unsafe.weakCompareAndSetInt:1702 Unsafe.getAndAddInt:2733 |
+round 2 noflip | search stack x1 TransparentObserverMutableSnapshot.getSnapshotId:1721 SnapshotKt.readable:2124 SnapshotMutableStateImpl.getValue:142 | CuratedAppearance.getSelection:123 CuratedAppearance.roles:120 ExtensionLook.color-6MYuD4A:54 ExtensionLook.color-6MYuD4A$default:52
+round 2 noflip | search stack x1 LayoutNodeLayoutDelegate.getMeasurePassDelegate$ui:305 LayoutNode.getMeasurePassDelegate$ui:285 InnerNodeCoordinator.measure-BRTryo0:126 | ImmersiveMiniPlayerKt.foldingStart$lambda$0:376 ImmersiveMiniPlayerKt$$ExternalSyntheticLambda8.invoke:0 ImmersiveChromeKt$ImmersiveBottomChrome$13$1$7$1.measure-3p2s80s:378
+round 2 noflip | search stack x1 Object.<init>:56 DisplayEventReceiver$VsyncEventData$FrameTimeline.<init>:165 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 |
+round 2 noflip | search stack x1 StateFlowImpl.updateState:436 StateFlowImpl.setValue:321 Recomposer.deriveStateLocked:390 |
+round 2 noflip | search stack x1 String.checkBoundsOffCount:4454 String.getBytes:4373 AbstractStringBuilder.putStringAt:1672 |
+round 2 noflip | settings frames 242 ui p50 13 p90 42 p99 113 max 207 over50 17 over100 7 sum 5023 delaySum 24153 animSum 2489 layoutSum 71 drawSum 2282 syncSum 625
+round 2 noflip | settings worst delay 102 input 1 anim 98 layout 0 draw 106 sync 0
+round 2 noflip | settings worst delay 126 input 0 anim 117 layout 0 draw 23 sync 0
+round 2 noflip | settings worst delay 220 input 5 anim 23 layout 0 draw 16 sync 0
+round 2 noflip | settings worst delay 226 input 11 anim 17 layout 0 draw 2 sync 0
+round 2 noflip | settings worst delay 142 input 0 anim 91 layout 0 draw 22 sync 0
+round 2 noflip | settings worst delay 145 input 11 anim 66 layout 0 draw 24 sync 0
+round 2 noflip | settings slowFrames 207 samplesInThem 2961 of 3509
+round 2 noflip | settings stack x2604 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 noflip | settings stack x16 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 noflip | settings stack x8 MatrixKt.isIdentity-58bKbWc:664 RectManager.boundingRectInRoot:448 RectManager.insertOrUpdateTransformedNode:400 |
+round 2 noflip | settings stack x6 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 2 noflip | settings stack x6 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 noflip | settings stack x5 RuntimeShader.nativeCreateBuilder:-2 RuntimeShader.<init>:277 RuntimeShaderKt.RuntimeShader:24 | RuntimeShaderKt.RuntimeShader:24 RuntimeShaderCacheImpl.obtainRuntimeShader:27 BackdropEffectScopeImpl.obtainRuntimeShader:51 LensKt.liquidLens-RzQ3ew4:88
+round 2 noflip | settings stack x5 Float.intBitsToFloat:-2 MutableRect.translate-k-4lQ0M:244 RectManager.boundingRectInRoot:452 |
+round 2 noflip | settings stack x5 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 2 noflip | settings stack x3 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 | DrawBackdropNode.draw:390
+round 2 noflip | settings stack x3 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 | LayerBackdrop.drawSources$app:147 LayerBackdrop.drawBackdrop:194 PageBackdrop.drawBackdrop:606 DrawBackdropNode.recordBackdropBlock$lambda$0$0:301
+round 2 noflip | settings stack x2 Object.equals:194 Intrinsics.areEqual:169 NodeCoordinator.ancestorToLocal-S_NoaFU:1213 |
+round 2 noflip | settings stack x2 LayoutNode.setRectInParentDirty$ui:103 RectManager.insertOrUpdateTransformedNode:426 RectManager.insertOrUpdateTransformedNodeSubhierarchy:379 |
+round 2 noflip | settings stack x2 ThreadLocal.getMap:254 ThreadLocal.get:163 Looper.myLooper:318 |
+round 2 noflip | settings stack x2 Placeable.getMeasuredWidth:61 MeasurePassDelegate.getMeasuredWidth:547 RectManager.insertOrUpdateTransformedNode:394 |
+round 2 new | home frames 100 ui p50 11 p90 81 p99 466 max 469 over50 16 over100 7 sum 3696 delaySum 29431 animSum 2493 layoutSum 16 drawSum 1161 syncSum 170
+round 2 new | home worst delay 1129 input 0 anim 1 layout 0 draw 0 sync 3
+round 2 new | home worst delay 1080 input 0 anim 1 layout 0 draw 8 sync 1
+round 2 new | home worst delay 1063 input 0 anim 3 layout 0 draw 3 sync 0
+round 2 new | home worst delay 1037 input 0 anim 1 layout 0 draw 0 sync 0
+round 2 new | home worst delay 1010 input 0 anim 5 layout 0 draw 4 sync 1
+round 2 new | home worst delay 999 input 0 anim 1 layout 0 draw 2 sync 0
+round 2 new | home slowFrames 64 samplesInThem 3550 of 3875
+round 2 new | home stack x1977 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 new | home stack x1339 HardwareRenderer.nCreateHardwareBitmap:-2 HardwareRenderer.createHardwareBitmap:1144 Bitmap.createBitmap:1402 | GlassFlipKt$rememberChromeFlip$1$1$2.emit:116 GlassFlipKt$rememberChromeFlip$1$1$2.emit:101
+round 2 new | home stack x7 Bitmap.nativePrepareToDraw:-2 Bitmap.prepareToDraw:2373 AndroidImageBitmap.prepareToDraw:126 | HighlightNode.draw:105
+round 2 new | home stack x5 Class.getComponentType:1419 Class.isArray:860 Class.isAssignableFrom:810 |
+round 2 new | home stack x3 MatrixKt.isIdentity-58bKbWc:664 RectManager.boundingRectInRoot:448 RectManager.insertOrUpdateTransformedNode:400 |
+round 2 new | home stack x3 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 2 new | home stack x3 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 new | home stack x2 Operations$OpIterator.getOperation:540 Operations$OpIterator.next:531 Operations.executeAndFlushAllPendingOperations:688 |
+round 2 new | home stack x2 Object.identityHashCode:134 Object.hashCode:122 ScatterMap.get:1789 |
+round 2 new | home stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 2 new | home stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 2 new | home stack x2 View.skipInvalidate:19871 View.invalidateInternal:19965 View.invalidate:19955 |
+round 2 new | home stack x2 Bitmap.nativePrepareToDraw:-2 Bitmap.prepareToDraw:2373 AndroidImageBitmap.prepareToDraw:126 | PressScaleNode.draw:143
+round 2 new | home stack x2 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 new | playlist frames 226 ui p50 14 p90 95 p99 265 max 368 over50 45 over100 23 sum 8358 delaySum 22560 animSum 6260 layoutSum 34 drawSum 1831 syncSum 467
+round 2 new | playlist worst delay 621 input 0 anim 1 layout 0 draw 4 sync 0
+round 2 new | playlist worst delay 545 input 0 anim 0 layout 0 draw 6 sync 0
+round 2 new | playlist worst delay 163 input 0 anim 367 layout 0 draw 0 sync 0
+round 2 new | playlist worst delay 229 input 7 anim 257 layout 0 draw 14 sync 0
+round 2 new | playlist worst delay 284 input 3 anim 92 layout 0 draw 119 sync 8
+round 2 new | playlist worst delay 362 input 0 anim 88 layout 0 draw 16 sync 0
+round 2 new | playlist slowFrames 155 samplesInThem 2658 of 3453
+round 2 new | playlist stack x1480 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 new | playlist stack x628 HardwareRenderer.nCreateHardwareBitmap:-2 HardwareRenderer.createHardwareBitmap:1144 Bitmap.createBitmap:1402 | GlassFlipKt$rememberChromeFlip$1$1$2.emit:116 GlassFlipKt$rememberChromeFlip$1$1$2.emit:101
+round 2 new | playlist stack x29 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 new | playlist stack x15 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 2 new | playlist stack x8 Class.getComponentType:1419 Class.isArray:860 Class.isAssignableFrom:810 |
+round 2 new | playlist stack x8 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 new | playlist stack x7 Bitmap.nativePrepareToDraw:-2 Bitmap.prepareToDraw:2373 AndroidImageBitmap.prepareToDraw:126 | DrawBackdropNode.draw:390 ShadowNode.draw:122
+round 2 new | playlist stack x6 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 2 new | playlist stack x5 Class.isInterface:846 Class.isAssignableFrom:812 Class.isInstance:774 |
+round 2 new | playlist stack x4 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 2 new | playlist stack x3 Preconditions.checkIndex:267 Objects.checkIndex:359 ArrayList.get:434 |
+round 2 new | playlist stack x3 Object.getClass:81 Class.isInstance:774 SpannableStringInternal.getSpans:371 |
+round 2 new | playlist stack x3 RectList.updateSubhierarchy:353 RectList.updateSubhierarchy:308 RectList.moveBasedOnParentOffset:406 |
+round 2 new | playlist stack x3 DisplayEventReceiver.nativeScheduleVsync:-2 DisplayEventReceiver.scheduleVsync:318 Choreographer.scheduleVsyncLocked:990 |
+round 2 new | search frames 122 ui p50 6 p90 61 p99 402 max 469 over50 16 over100 9 sum 3624 delaySum 31180 animSum 2675 layoutSum 21 drawSum 888 syncSum 172
+round 2 new | search worst delay 916 input 0 anim 61 layout 0 draw 16 sync 0
+round 2 new | search worst delay 907 input 0 anim 22 layout 0 draw 14 sync 1
+round 2 new | search worst delay 882 input 0 anim 1 layout 0 draw 0 sync 0
+round 2 new | search worst delay 876 input 0 anim 1 layout 0 draw 1 sync 0
+round 2 new | search worst delay 865 input 0 anim 5 layout 0 draw 6 sync 1
+round 2 new | search worst delay 746 input 0 anim 6 layout 0 draw 0 sync 0
+round 2 new | search slowFrames 79 samplesInThem 3641 of 3781
+round 2 new | search stack x2220 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 new | search stack x1217 HardwareRenderer.nCreateHardwareBitmap:-2 HardwareRenderer.createHardwareBitmap:1144 Bitmap.createBitmap:1402 | GlassFlipKt$rememberChromeFlip$1$1$2.emit:116 GlassFlipKt$rememberChromeFlip$1$1$2.emit:101
+round 2 new | search stack x10 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 new | search stack x3 MessageQueue.nativePollOnce:-2 MessageQueue.next:335 Looper.loopOnce:162 |
+round 2 new | search stack x2 ThreadLocal.getMap:254 ThreadLocal.get:163 AnimationUtils.lockAnimationClock:89 |
+round 2 new | search stack x2 Preconditions.checkIndex:267 Objects.checkIndex:359 ArrayList.get:434 |
+round 2 new | search stack x2 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 new | search stack x1 RectList.indexOf:444 RectManager.indexInRectList:961 RectManager.remove:481 |
+round 2 new | search stack x1 GapComposer.endRestartGroup:2162 FloatingTabBarKt.ExpandedTabs:460 FloatingTabBarKt.FloatingTabBar:172 | FloatingTabBarKt.ExpandedTabs:460 FloatingTabBarKt.FloatingTabBar:172 ImmersiveTabBarKt.TabBarContent$lambda$10:263 ImmersiveTabBarKt$$ExternalSyntheticLambda20.invoke:0
+round 2 new | search stack x1 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 | LookKt.rememberReduceMotion:77 FluidMotionKt.rememberFluidMotion:12 ImmersiveMiniPlayerKt.ImmersiveMiniPlayer$lambda$3:152 ImmersiveMiniPlayerKt$$ExternalSyntheticLambda4.invoke:0
+round 2 new | search stack x1 LayoutNode.setRectListIndex$ui:107 RectManager.indexInRectList:680 RectManager.getOffsetFromRectListFor-Bjo55l4:355 |
+round 2 new | search stack x1 ScatterMap.getSize:280 ScopeMap.getSize-impl:34 CompositionImpl.getHasInvalidations:973 |
+round 2 new | search stack x1 SnapshotKt.access$getThreadSnapshot$p:1 Snapshot.restoreCurrent:167 Recomposer.performRecompose:1987 |
+round 2 new | search stack x1 Class.isAssignableFrom:827 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 new | settings frames 235 ui p50 12 p90 51 p99 218 max 226 over50 25 over100 13 sum 5830 delaySum 25155 animSum 3519 layoutSum 56 drawSum 2035 syncSum 378
+round 2 new | settings worst delay 234 input 0 anim 213 layout 0 draw 12 sync 0
+round 2 new | settings worst delay 424 input 4 anim 2 layout 4 draw 5 sync 0
+round 2 new | settings worst delay 434 input 0 anim 2 layout 0 draw 0 sync 0
+round 2 new | settings worst delay 413 input 0 anim 1 layout 0 draw 1 sync 3
+round 2 new | settings worst delay 221 input 0 anim 182 layout 0 draw 2 sync 0
+round 2 new | settings worst delay 178 input 0 anim 223 layout 0 draw 2 sync 1
+round 2 new | settings slowFrames 164 samplesInThem 3091 of 3539
+round 2 new | settings stack x2098 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 new | settings stack x669 HardwareRenderer.nCreateHardwareBitmap:-2 HardwareRenderer.createHardwareBitmap:1144 Bitmap.createBitmap:1402 | GlassFlipKt$rememberChromeFlip$1$1$2.emit:116 GlassFlipKt$rememberChromeFlip$1$1$2.emit:101
+round 2 new | settings stack x12 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 new | settings stack x5 MatrixKt.isIdentity-58bKbWc:664 RectManager.boundingRectInRoot:448 RectManager.insertOrUpdateTransformedNode:400 |
+round 2 new | settings stack x4 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 2 new | settings stack x3 Preconditions.checkIndex:267 Objects.checkIndex:359 ArrayList.get:434 |
+round 2 new | settings stack x3 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 new | settings stack x2 ThreadLocal.getMap:254 ThreadLocal.get:163 AnimationUtils.lockAnimationClock:89 |
+round 2 new | settings stack x2 GraphicsLayerOwnerLayer.updateMatrix:445 GraphicsLayerOwnerLayer.getMatrix-sQKQjiQ:393 GraphicsLayerOwnerLayer.getUnderlyingMatrix-sQKQjiQ:398 |
+round 2 new | settings stack x2 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.valueCheck:444 |
+round 2 new | settings stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 | ImmersiveChromeKt.ImmersiveBottomChrome$lambda$16:803 ImmersiveChromeKt.ImmersiveBottomChrome$lambda$29$0$3:341 ImmersiveChromeKt.$r8$lambda$w_-izUZfqHpAGNyyA0aY2-m5nWk:0 ImmersiveChromeKt$$ExternalSyntheticLambda18.invoke:0
+round 2 new | settings stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 | DrawBackdropNode.draw:390
+round 2 new | settings stack x2 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 2 new | settings stack x2 JobSupport.getState$kotlinx_coroutines_core:163 JobSupport.start:1645 JobSupport.initParentJob:147 |
+round 2 old | home frames 105 ui p50 8 p90 71 p99 133 max 178 over50 18 over100 9 sum 2627 delaySum 30209 animSum 1137 layoutSum 18 drawSum 1400 syncSum 444
+round 2 old | home worst delay 694 input 0 anim 65 layout 0 draw 37 sync 0
+round 2 old | home worst delay 587 input 0 anim 17 layout 0 draw 150 sync 2
+round 2 old | home worst delay 670 input 0 anim 27 layout 0 draw 26 sync 0
+round 2 old | home worst delay 596 input 0 anim 53 layout 0 draw 33 sync 0
+round 2 old | home worst delay 636 input 0 anim 25 layout 0 draw 8 sync 0
+round 2 old | home worst delay 649 input 0 anim 5 layout 0 draw 0 sync 3
+round 2 old | home slowFrames 91 samplesInThem 3584 of 3991
+round 2 old | home stack x3390 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 old | home stack x14 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 2 old | home stack x8 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 old | home stack x4 Bitmap.nativePrepareToDraw:-2 Bitmap.prepareToDraw:2373 AndroidImageBitmap.prepareToDraw:126 |
+round 2 old | home stack x2 LockFreeLinkedListNode.get_next$volatile$FU:2 LockFreeLinkedListNode.getNext:41 LockFreeLinkedListNode.getNextNode:45 |
+round 2 old | home stack x2 ComposableSingletons$ImmersiveHomeScreenKt.lambda_1236561652$lambda$0:527 ComposableSingletons$ImmersiveHomeScreenKt$$ExternalSyntheticLambda0.invoke:0 ComposableLambdaImpl.invoke:131 | ComposableSingletons$ImmersiveHomeScreenKt.lambda_1236561652$lambda$0:527 ComposableSingletons$ImmersiveHomeScreenKt$$ExternalSyntheticLambda0.invoke:0
+round 2 old | home stack x2 ArraysKt___ArraysJvmKt.fill:0 ArraysKt___ArraysJvmKt.fill$default:1618 MutableScatterSet.clear:905 |
+round 2 old | home stack x1 Object.<init>:56 Outline.<init>:81 GraphicsLayer.obtainAndroidOutline:726 |
+round 2 old | home stack x1 RectList.indexOf:444 RectManager.indexInRectList:961 RectManager.remove:481 |
+round 2 old | home stack x1 ArraysKt___ArraysJvmKt.fill$default:1618 MutableScatterSet.initializeMetadata:487 MutableScatterSet.initializeStorage:476 | LayerBackdrop.setMoves$app:217 LayerBackdrop.signalChange$app:92 LayerBackdropNode.onAttach:173 ImmersiveChromeKt$ImmersiveBottomChrome$13$6$1.measure-3p2s80s:359
+round 2 old | home stack x1 SmallPersistentVector.getSize:22 AbstractCollection.size:14 AbstractCollection.isEmpty:24 |
+round 2 old | home stack x1 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 | ImmersiveChromeKt.ImmersiveBottomChrome$lambda$16:833 ImmersiveChromeKt.ImmersiveBottomChrome$lambda$28$2:327 ImmersiveChromeKt.$r8$lambda$4GGfkVDE1uyQp2n7i2WbLD4Vtq0:0 ImmersiveChromeKt$$ExternalSyntheticLambda6.invoke:0
+round 2 old | home stack x1 Thread.currentThread:-2 ThreadLocal.get:162 Looper.myLooper:318 |
+round 2 old | home stack x1 MeasurePassDelegate.isPlaced$ui:99 LayoutNode.isPlaced:825 InnerNodeCoordinator.performDraw:178 |
+round 2 old | playlist frames 198 ui p50 14 p90 80 p99 219 max 253 over50 49 over100 15 sum 6376 delaySum 21705 animSum 4257 layoutSum 46 drawSum 1842 syncSum 583
+round 2 old | playlist worst delay 377 input 0 anim 118 layout 0 draw 19 sync 3
+round 2 old | playlist worst delay 170 input 4 anim 187 layout 0 draw 60 sync 0
+round 2 old | playlist worst delay 363 input 0 anim 39 layout 0 draw 14 sync 1
+round 2 old | playlist worst delay 339 input 0 anim 13 layout 16 draw 17 sync 8
+round 2 old | playlist worst delay 263 input 6 anim 88 layout 0 draw 16 sync 2
+round 2 old | playlist worst delay 322 input 0 anim 9 layout 1 draw 12 sync 5
+round 2 old | playlist slowFrames 140 samplesInThem 2454 of 3496
+round 2 old | playlist stack x1985 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 old | playlist stack x12 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 old | playlist stack x11 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 2 old | playlist stack x9 Bitmap.nativePrepareToDraw:-2 Bitmap.prepareToDraw:2373 AndroidImageBitmap.prepareToDraw:126 |
+round 2 old | playlist stack x6 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotStateObserver.observeReads:234 |
+round 2 old | playlist stack x6 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 old | playlist stack x5 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 2 old | playlist stack x4 MessageQueue.nativePollOnce:-2 MessageQueue.next:335 Looper.loopOnce:162 |
+round 2 old | playlist stack x3 RectList.indexOf:444 RectManager.indexInRectList:961 RectManager.remove:481 |
+round 2 old | playlist stack x3 Pools$SimplePool.isInPool:131 Pools$SimplePool.release:119 Pools$SynchronizedPool.release:179 |
+round 2 old | playlist stack x3 Class.isInterface:846 Class.isAssignableFrom:812 Class.isInstance:774 |
+round 2 old | playlist stack x2 Integer.valueOf:1214 SlotWriter.forAllDataInRememberOrder:2249 GapComposerKt.deactivateCurrentGroup:3210 |
+round 2 old | playlist stack x2 WrapperVerificationHelperMethods.setColor-4WTKRHQ:310 AndroidPaint_androidKt.setNativeColor-4WTKRHQ:202 AndroidPaint.setColor-8_81llA:88 |
+round 2 old | playlist stack x2 Preconditions.checkIndex:267 Objects.checkIndex:359 ArrayList.get:434 |
+round 2 old | search frames 117 ui p50 6 p90 45 p99 109 max 220 over50 12 over100 5 sum 2194 delaySum 30349 animSum 759 layoutSum 41 drawSum 1342 syncSum 309
+round 2 old | search worst delay 587 input 0 anim 0 layout 0 draw 4 sync 4
+round 2 old | search worst delay 526 input 0 anim 15 layout 0 draw 30 sync 0
+round 2 old | search worst delay 546 input 0 anim 0 layout 0 draw 4 sync 0
+round 2 old | search worst delay 440 input 0 anim 63 layout 0 draw 38 sync 0
+round 2 old | search worst delay 538 input 0 anim 0 layout 0 draw 0 sync 5
+round 2 old | search worst delay 433 input 0 anim 60 layout 0 draw 29 sync 0
+round 2 old | search slowFrames 108 samplesInThem 3665 of 3784
+round 2 old | search stack x3552 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 old | search stack x14 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 old | search stack x7 Bitmap.nativePrepareToDraw:-2 Bitmap.prepareToDraw:2373 AndroidImageBitmap.prepareToDraw:126 | ImmersiveTabBarKt.TabIcon_sW7UJKQ$lambda$0$0:375 ImmersiveTabBarKt.$r8$lambda$8lWxWqNDFOYDKkfRoKlmzDoRJRY:0 ImmersiveTabBarKt$$ExternalSyntheticLambda18.invoke:0 PressScaleNode.draw:143
+round 2 old | search stack x3 RuntimeShader.nativeCreateBuilder:-2 RuntimeShader.<init>:277 RuntimeShaderKt.RuntimeShader:24 | RuntimeShaderKt.RuntimeShader:24 RuntimeShaderCacheImpl.obtainRuntimeShader:27 HighlightStyle$Default.createShader:69 HighlightNode.configurePaint:170
+round 2 old | search stack x2 DisplayEventReceiver.nativeScheduleVsync:-2 DisplayEventReceiver.scheduleVsync:318 Choreographer.scheduleVsyncLocked:990 |
+round 2 old | search stack x2 RectManager.dispatchCallbacks:780 AndroidComposeView.measureAndLayout:1888 Owner.measureAndLayout$default:257 |
+round 2 old | search stack x2 Class.getComponentType:1419 Class.isArray:860 Class.isAssignableFrom:810 |
+round 2 old | search stack x1 Pools$SimplePool.acquire:111 Pools$SynchronizedPool.acquire:171 RecordingCanvas.obtain:64 |
+round 2 old | search stack x1 View.getViewTreeObserver:26248 AndroidComposeView.dispatchOnScrollChanged-k-4lQ0M:3363 DelegatableNodeKt.dispatchOnScrollChanged-Uv8p0NA:482 |
+round 2 old | search stack x1 LayoutNode.setOuterToInnerOffsetDirty$ui:100 RectManager.recalculateRectIfDirty:253 NodeCoordinator.placeSelf-MLgxB_4:465 | DrawBackdropNode.measure_3p2s80s$lambda$0:377 DrawBackdropNode$$ExternalSyntheticLambda2.invoke:0 ImmersiveChromeKt$ImmersiveBottomChrome$13$6$1.measure_3p2s80s$lambda$0:448 ImmersiveChromeKt$ImmersiveBottomChrome$13$6$1$$ExternalSyntheticLambda5.invoke:0
+round 2 old | search stack x1 MutableVector.getSize:39 SnapshotStateObserver.observeReads:764 NodeCoordinator._get_drawBlock_$lambda$1:2587 |
+round 2 old | search stack x1 SnapshotStateObserver$ObservedScopeMap.clearObsoleteStateReads:739 SnapshotStateObserver$ObservedScopeMap.access$clearObsoleteStateReads:368 SnapshotStateObserver.observeReads:767 |
+round 2 old | search stack x1 Math.max:1767 EdgeEffect.max:687 EdgeEffect.draw:642 |
+round 2 old | search stack x1 Object.<init>:56 CallableReference.<init>:71 FunctionReference.<init>:27 |
+round 2 old | settings frames 202 ui p50 15 p90 47 p99 103 max 186 over50 19 over100 5 sum 4694 delaySum 26229 animSum 2280 layoutSum 161 drawSum 2105 syncSum 521
+round 2 old | settings worst delay 371 input 0 anim 4 layout 0 draw 17 sync 0
+round 2 old | settings worst delay 263 input 0 anim 93 layout 0 draw 30 sync 0
+round 2 old | settings worst delay 335 input 0 anim 4 layout 0 draw 16 sync 0
+round 2 old | settings worst delay 250 input 5 anim 64 layout 0 draw 16 sync 0
+round 2 old | settings worst delay 246 input 1 anim 65 layout 0 draw 20 sync 0
+round 2 old | settings worst delay 261 input 6 anim 31 layout 0 draw 22 sync 0
+round 2 old | settings slowFrames 182 samplesInThem 3110 of 3461
+round 2 old | settings stack x2851 HardwareRenderer.nSyncAndDrawFrame:-2 HardwareRenderer.syncAndDrawFrame:484 ThreadedRenderer.draw:816 |
+round 2 old | settings stack x19 DisplayEventReceiver.nativeGetLatestVsyncEventData:-2 DisplayEventReceiver.getLatestVsyncEventData:326 Choreographer$FrameData.update:1209 |
+round 2 old | settings stack x5 MatrixKt.isIdentity-58bKbWc:664 RectManager.boundingRectInRoot:448 RectManager.insertOrUpdateTransformedNode:400 |
+round 2 old | settings stack x3 LayoutNode.getMeasurePassDelegate$ui:285 RectManager.insertOrUpdateTransformedNode:393 RectManager.insertOrUpdateTransformedNodeSubhierarchy:379 |
+round 2 old | settings stack x3 Float.intBitsToFloat:-2 IntOffsetKt.minus-Nv-tHpc:189 NodeCoordinator.fromParentPosition-8S9VItk:1291 |
+round 2 old | settings stack x3 Thread.getId:2000 Thread_jvmKt.currentThreadId:21 SnapshotThreadLocal.get:41 |
+round 2 old | settings stack x3 InputEventReceiver.nativeFinishInputEvent:-2 InputEventReceiver.finishInputEvent:215 ViewRootImpl.finishInputEvent:9240 |
+round 2 old | settings stack x3 Object.getClass:81 Class.isInstance:774 AtomicReferenceFieldUpdater$AtomicReferenceFieldUpdaterImpl.accessCheck:421 |
+round 2 old | settings stack x2 ThreadLocal.getMap:254 ThreadLocal.get:163 AnimationUtils.lockAnimationClock:89 |
+round 2 old | settings stack x2 Object.equals:194 Intrinsics.areEqual:169 NodeCoordinator.ancestorToLocal-S_NoaFU:1213 |
+round 2 old | settings stack x2 Object.identityHashCode:134 Object.hashCode:122 ScatterSet.contains:1385 |
+round 2 old | settings stack x2 Arrays.fill:3495 ArraysKt___ArraysJvmKt.fill:1563 SlotWriter.clearSlotGap:2986 |
+round 2 old | settings stack x2 Float.isNaN:497 GraphicsLayerOwnerLayer.getInverseMatrix-3i98HWw:403 GraphicsLayerOwnerLayer.mapOffset-8S9VItk:320 |
+round 2 old | settings stack x2 Object.getClass:81 Class.isInstance:774 AtomicLongFieldUpdater$CASUpdater.accessCheck:450 |
